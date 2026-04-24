@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "maghreb-gardener"
+dynamic = ["version", "license"]
+description = 'Gardening assistant for Tunisia and Maghreb - OpenWebUI plugin with weather and plant APIs'
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Badreddine", email = "badreddine@ankaboot.fr" }]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "License :: OSI Approved",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+    "httpx>=0.28.1",
+    "python-dotenv>=1.2.1",
+]
+
+[project.urls]
+Source = "https://github.com/ankaboot-source/m3llm"
+
+[tool.hatch.version]
+path = "maghreb_gardener/__about__.py"
+
+[tool.uv.sources]
