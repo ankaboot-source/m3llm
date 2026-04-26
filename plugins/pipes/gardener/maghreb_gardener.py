@@ -124,6 +124,8 @@ TUNISIA_LOCATIONS = {
     "el ida": {"lat": 36.0833, "lon": 10.7000, "governorate": "Nabeul"},
     "azmour": {"lat": 36.0333, "lon": 10.8000, "governorate": "Nabeul"},
     "el haouaria": {"lat": 36.0333, "lon": 10.4167, "governorate": "Nabeul"},
+    "haouaria": {"lat": 36.0333, "lon": 10.4167, "governorate": "Nabeul"},
+    "hawaria": {"lat": 36.0333, "lon": 10.4167, "governorate": "Nabeul"},
     "takelsa": {"lat": 36.1000, "lon": 10.2333, "governorate": "Nabeul"},
     "koubous": {"lat": 36.1833, "lon": 10.5667, "governorate": "Nabeul"},
     # =============================================================================
@@ -406,6 +408,171 @@ TUNISIA_LOCATIONS = {
 }
 
 TUNISIA_GOVERNORATES = TUNISIA_LOCATIONS
+
+
+# =============================================================================
+# CLIMATE ZONES - Tunisia coastal/interior/desert classification
+# =============================================================================
+CLIMATE_ZONES = {
+    # Coastal zones (Mediterranean - moderate humidity, salt air, wind)
+    "coastal": {
+        "description": "Zone côtière - humidité modérée, air salé, vent",
+        "characteristics": [
+            "空气湿润/Humidité élevée",
+            "盐空气空气调节/Salpêtre (dépôt blanc sur feuilles)",
+            "强风/Vent fort surtout en hiver",
+            "土壤通常是沙质/Sols sableux predominants",
+            "冬季温和/Hivers doux (8-15°C)",
+            "夏季温暖但有海风/Etés chaude avec brise marine",
+        ],
+        "advice": [
+            "建议使用防盐雾保护/Protéger contre le sel marin",
+            "需要更多灌溉频率/Fréquence d'arrosage plus élevée",
+            "适宜抗盐植物/Privilégier les plantes tolérantes au sel",
+            "避免遮荫植物/Eviter les plantes nécessitant ombrage",
+        ],
+    },
+    # Interior zones (continental - bigger temperature swings)
+    "interior": {
+        "description": "Zone intérieure - amplitudes thermiques élevées",
+        "characteristics": [
+            "湿度较低/Humidité plus basse",
+            "无盐雾/Pas de salpêtre",
+            "温差大/Décarts de température importants",
+            "土壤通常是黏土或壤土/Sols argileux ou limoneux",
+            "冬季较冷/Hivers plus froids (3-10°C)",
+            "夏季炎热/Etés chaude et sèche",
+        ],
+        "advice": [
+            "注意防冻保护/Protection antigel importante",
+            "灌溉可以减少频率/Arrosage moins fréquent",
+            "适宜耐旱植物/Privilégier les plantes résistantes à la sécheresse",
+            "覆盖保墒很重要/Mulching recommandé",
+        ],
+    },
+    # Desert zones (Saharan - extreme heat and drought)
+    "desert": {
+        "description": "Zone désertique - chaleur et aridité extrêmes",
+        "characteristics": [
+            "非常干燥/Aridité très élevée",
+            "无盐雾/Pas de salpêtre",
+            "极少降雨/Pluie très rare",
+            "土壤通常是沙质或石质/Sables ou sols rocheux",
+            "冬季温和但夜晚冷/Hivers doux mais nuits froides",
+            "夏季非常炎热/Etés extrêmement chaude",
+        ],
+        "advice": [
+            "必须大量灌溉/Irrigation abondante indispensable",
+            "使用滴灌系统最好/Système drip recommandé",
+            "只适宜耐极旱植物/Onlyultures résistantes adaptées",
+            "遮荫保护非常重要/Ombrage indispensable",
+        ],
+    },
+}
+
+# Determine climate zone based on location
+def get_climate_zone(location_data: dict) -> str:
+    """Determine climate zone from location coordinates"""
+    lat = location_data.get("lat", 36.8)
+    lon = location_data.get("lon", 10.1)
+    governorate = location_data.get("governorate", "").lower()
+    
+    # Coastal: latitude between 32-38 AND longitude between 9.5-11.5
+    # Specifically: Cap Bon, Tunis coast, Sousse coast, Mahdia, Sfax coast
+    coastal_governorates = ["tunis", "nabeul", "ben arous", "sousse", "monastir", "mahdia", "sfax", "gabes", "medenine", "bizerte"]
+    
+    # Desert: southernmost governorates
+    desert_governorates = ["tataouine", "tozeur", "kebili", "gafsa"]
+    
+    if governorate in coastal_governorates:
+        return "coastal"
+    elif governorate in desert_governorates or lat < 34:
+        return "desert"
+    else:
+        return "interior"
+
+
+# =============================================================================
+# SOIL TYPES - Regional soil characteristics
+# =============================================================================
+SOIL_TYPES = {
+    "sandy": {
+        "description": "Sableux - légère, drainante, peu fertile",
+        "french": "sableux",
+        "arabizi": "ramli, rimal",
+        "characteristics": [
+            "排水良好/Drainage rapide",
+            "保持水分差/Mauvaise rétention d'eau",
+            "需要更多灌溉/Arrosage fréquent nécessaire",
+            "需要施肥/Fertilisation régulière indispensable",
+            "适宜耐旱植物/Bon pour plantes résistantes",
+        ],
+    },
+    "clay": {
+        "description": "Argileux - lourde, retenue d'eau, fertile",
+        "french": "argilo-calcaire",
+        "arabizi": "tbibi, tiksabi",
+        "characteristics": [
+            "排水较差/Drainage lent",
+            "保持水分良好/Bonne rétention d'eau",
+            "肥沃/Fertile",
+            "需要改良排水/Drainage à améliorer",
+            "适宜多数蔬菜/Bon pour légumes",
+        ],
+    },
+    "loam": {
+        "description": "Limoneux - idéal, équilibrée",
+        "french": "limoneux",
+        "arabizi": "touri, twil",
+        "characteristics": [
+            "排水平衡/Drainage équilibrée",
+            "保持水分良好/Bonne rétention d'eau",
+            "非常肥沃/Très fertile",
+            "几乎无需改良/Pas d'amélioration nécessaire",
+            "适宜绝大多数植物/Excellent pour presque tout",
+        ],
+    },
+    "coastal_sandy": {
+        "description": "Sableux côtier - salé, drainante, pauvre",
+        "french": "sablo-limoneux côtier",
+        "arabizi": "ramli bahri",
+        "characteristics": [
+            "可能含有盐分/Peut contenir du sel",
+            "排水很快/Drainage très rapide",
+            "需要改良/Fertilisation importante",
+            "需要抗盐品种/Variétés tolérantes au sel",
+            "定期加水调节/Frequency Irrigation importante",
+        ],
+    },
+}
+
+# Default soil types by governorate
+GOVERNORATE_SOIL_TYPES = {
+    "tunis": "coastal_sandy",
+    "nabeul": "coastal_sandy",
+    "ben arous": "coastal_sandy",
+    "sousse": "loam",
+    "monastir": "loam",
+    "mahdia": "sandy",
+    "sfax": "sandy",
+    "gabes": "sandy",
+    "medenine": "sandy",
+    "bizerte": "clay",
+    "ariana": "loam",
+    "zaghouan": "clay",
+    "beja": "clay",
+    "jendouba": "clay",
+    "manouba": "loam",
+    "kairouan": "sandy",
+    "kasserine": "sandy",
+    "sidi bouzid": "sandy",
+    "siliana": "clay",
+    "le kef": "clay",
+    "gafsa": "sandy",
+    "tozeur": "sandy",
+    "kebili": "sandy",
+    "tataouine": "sandy",
+}
 
 
 # =============================================================================
@@ -1514,18 +1681,40 @@ class Tools:
     ) -> dict:
         """
         Get gardening advice based on weather and season.
-
+        
+        IMPORTANT: This function returns RAW DATA. The LLM MUST use this data
+        to construct a natural response in the user's language.
+        DO NOT repeat the function - BUILD your answer FROM the returned data.
+        
+        When a function returns data:
+        1. Read and analyze the returned data first
+        2. Extract relevant information from it
+        3. Build your response FROM that data
+        4. Respond in the same language the user used
+        
         Args:
-            location: Tunisia city/governorate
-            goal: "harvest", "aromatic", "both"
+            location: Tunisia city/governorate (e.g., "Haouaria", "Nabeul", "كلبية")
+            goal: "harvest" (vegetables), "aromatic" (herbs), "both"
 
         Returns:
-            dict: Personalized gardening advice
+            dict: Personalized gardening advice with climate and soil data
         """
+        # Normalize location to get coordinates and governorate
+        location_normalized = self._normalize_location(location)
+        loc_data = location_normalized if isinstance(location_normalized, dict) else {"name": location, "governorate": location.title(), "lat": 36.8, "lon": 10.1}
+        
+        # Get climate zone
+        climate_zone = get_climate_zone(loc_data)
+        climate_info = CLIMATE_ZONES.get(climate_zone, CLIMATE_ZONES["interior"])
+        
+        # Get soil type for governorate
+        governorate = loc_data.get("governorate", "").lower()
+        soil_key = GOVERNORATE_SOIL_TYPES.get(governorate, "sandy")
+        soil_info = SOIL_TYPES.get(soil_key, SOIL_TYPES["sandy"])
+        
         # Get current weather
         weather = self.get_weather(location)
         if "error" in weather:
-            # Use default data without weather
             weather = {"location": location, "temperature": 20, "humidity": 50, "error": "Using seasonal defaults"}
 
         current_month = datetime.now().month
@@ -1564,7 +1753,15 @@ class Tools:
             })
 
         return {
-            "location": location,
+            "location": loc_data.get("name", location),
+            "governorate": loc_data.get("governorate", location.title()),
+            "climate_zone": climate_zone,
+            "climate_description": climate_info.get("description"),
+            "climate_characteristics": climate_info.get("characteristics", []),
+            "climate_advice": climate_info.get("advice", []),
+            "soil_type": soil_key,
+            "soil_description": soil_info.get("description"),
+            "soil_characteristics": soil_info.get("characteristics", []),
             "season": season,
             "temperature": temp,
             "current_month": current_month,
