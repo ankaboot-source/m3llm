@@ -124,8 +124,6 @@ TUNISIA_LOCATIONS = {
     "el ida": {"lat": 36.0833, "lon": 10.7000, "governorate": "Nabeul"},
     "azmour": {"lat": 36.0333, "lon": 10.8000, "governorate": "Nabeul"},
     "el haouaria": {"lat": 36.0333, "lon": 10.4167, "governorate": "Nabeul"},
-    "haouaria": {"lat": 36.0333, "lon": 10.4167, "governorate": "Nabeul"},
-    "hawaria": {"lat": 36.0333, "lon": 10.4167, "governorate": "Nabeul"},
     "takelsa": {"lat": 36.1000, "lon": 10.2333, "governorate": "Nabeul"},
     "koubous": {"lat": 36.1833, "lon": 10.5667, "governorate": "Nabeul"},
     # =============================================================================
@@ -1223,22 +1221,25 @@ class Tools:
             data = TUNISIA_GOVERNORATES[location_lower]
             return {
                 "name": location_lower.title(),
-                "region": data.get("region", location_lower.title()),
+                "region": data.get("governorate", location_lower.title()),
                 "lat": data.get("lat"),
                 "lon": data.get("lon"),
             }
         
-        # Partial match
-        for city, data in TUNISIA_GOVERNORATES.items():
-            if city in location_lower or location_lower in city:
-                return {
-                    "name": city.title(),
-                    "region": data.get("region", city.title()),
-                    "lat": data.get("lat"),
-                    "lon": data.get("lon"),
-                }
+        # Partial match (substring matching for user input vs dict keys)
+        if len(location_lower) >= 4:
+            for city, data in TUNISIA_GOVERNORATES.items():
+                # Match substrings in both directions
+                if location_lower in city or city in location_lower:
+                    return {
+                        "name": city.title(),
+                        "region": data.get("governorate", city.title()),
+                        "lat": data.get("lat"),
+                        "lon": data.get("lon"),
+                    }
         
         # Try Nominatim API for unknown cities
+        return self._geocode_nominatim(location)
         return self._geocode_nominatim(location)
 
     def _geocode_nominatim(self, location: str) -> dict:
