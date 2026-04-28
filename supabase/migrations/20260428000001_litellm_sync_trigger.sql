@@ -17,8 +17,16 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 DROP TRIGGER IF EXISTS tr_sync_litellm_plan ON public."group";
-CREATE TRIGGER tr_sync_litellm_plan
-AFTER INSERT OR UPDATE ON public."group"
+
+DROP TRIGGER IF EXISTS tr_sync_litellm_plan_ins ON public."group";
+CREATE TRIGGER tr_sync_litellm_plan_ins
+AFTER INSERT ON public."group"
 FOR EACH ROW
-WHEN (OLD IS NULL OR NEW.name IS DISTINCT FROM OLD.name)
+EXECUTE FUNCTION public.fn_trigger_update_customer_plan();
+
+DROP TRIGGER IF EXISTS tr_sync_litellm_plan_upd ON public."group";
+CREATE TRIGGER tr_sync_litellm_plan_upd
+AFTER UPDATE ON public."group"
+FOR EACH ROW
+WHEN (NEW.name IS DISTINCT FROM OLD.name)
 EXECUTE FUNCTION public.fn_trigger_update_customer_plan();
