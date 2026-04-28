@@ -13,6 +13,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      - m3llm-net
 
   litellm:
     image: ghcr.io/berriai/litellm:main-latest
@@ -31,16 +33,43 @@ services:
       db:
         condition: service_healthy
     command: ["--config", "/app/config.yaml", "--port", "4000", "--detailed_debug"]
+    networks:
+      - m3llm-net
 
   prometheus:
     image: prom/prometheus
     container_name: prometheus
     volumes:
       - ./litellm/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
     ports:
       - "9090:9090"
     depends_on:
       - litellm
+    networks:
+      - m3llm-net
+
+  open-webui:
+    build:
+      context: https://github.com/ankaboot-source/open-webui.git#main
+    container_name: m3llm.ai
+    volumes:
+      - open-webui-data:/app/backend/data
+    ports:
+      - "127.0.0.1:${OPEN_WEBUI_PORT:-3000}:8080"
+    env_file:
+      - .env
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    restart: unless-stopped
+    networks:
+      - m3llm-net
 
 volumes:
   postgres_data:
+  prometheus_data:
+  open-webui-data:
+
+networks:
+  m3llm-net:
+    driver: bridge
