@@ -1,7 +1,5 @@
--- 1. Enable Vector Extension
 CREATE EXTENSION IF NOT EXISTS vector;
 
--- 2. Enable RLS on all existing tables in public schema
 DO $$
 DECLARE
     row record;
@@ -12,30 +10,43 @@ BEGIN
 END;
 $$;
 
--- 3. Create function to enable RLS on new tables
-CREATE OR REPLACE FUNCTION public.enable_rls_on_new_table()
+CREATE OR REPLACE FUNCTION rls_auto_enable()
 RETURNS event_trigger
 LANGUAGE plpgsql
-AS $func$
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
 DECLARE
-    obj record;
+  cmd record;
 BEGIN
-    FOR obj IN SELECT * FROM pg_event_trigger_ddl_commands() WHERE command_tag = 'CREATE TABLE' LOOP
-        IF obj.schema_name = 'public' THEN
-            EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', obj.object_identity);
-        END IF;
-    END LOOP;
-END;
-$func$;
+  FOR cmd IN
+    SELECT *
+    FROM pg_event_trigger_ddl_commands()
+    WHERE command_tag IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
+      AND object_type IN ('table','partitioned table')
+  LOOP
+    IF cmd.schema_name IS NOT NULL
+       AND cmd.schema_name IN ('public')
+       AND cmd.schema_name NOT IN ('pg_catalog','information_schema')
+       AND cmd.schema_name NOT LIKE 'pg_toast%'
+       AND cmd.schema_name NOT LIKE 'pg_temp%' THEN
 
--- 4. Create Event Trigger for new tables
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_event_trigger WHERE evtname = 'tr_enable_rls_on_new_table') THEN
-        CREATE EVENT TRIGGER tr_enable_rls_on_new_table
-        ON ddl_command_end
-        WHEN TAG IN ('CREATE TABLE')
-        EXECUTE FUNCTION public.enable_rls_on_new_table();
+      BEGIN
+        EXECUTE format('alter table if exists %s enable row level security', cmd.object_identity);
+        RAISE LOG 'rls_auto_enable: enabled RLS on %', cmd.object_identity;
+      EXCEPTION
+        WHEN OTHERS THEN
+          RAISE LOG 'rls_auto_enable: failed to enable RLS on %', cmd.object_identity;
+      END;
+
     END IF;
+  END LOOP;
 END;
 $$;
+
+DROP EVENT TRIGGER IF EXISTS ensure_rls;
+
+CREATE EVENT TRIGGER ensure_rls
+ON ddl_command_end
+WHEN TAG IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
+EXECUTE FUNCTION rls_auto_enable();
