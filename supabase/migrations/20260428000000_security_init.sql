@@ -16,7 +16,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.enable_rls_on_new_table()
 RETURNS event_trigger
 LANGUAGE plpgsql
-AS \$func\$
+AS $func$
 DECLARE
     obj record;
 BEGIN
@@ -26,7 +26,7 @@ BEGIN
         END IF;
     END LOOP;
 END;
-\$func\$;
+$func$;
 
 -- 4. Create Event Trigger for new tables
 DO $$
