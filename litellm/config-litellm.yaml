@@ -31,7 +31,7 @@ general_settings:
   database_url: os.environ/LITELLM_DATABASE_URL
 
 litellm_settings:
-  max_end_user_budget_id: 2b61ff75-1067-4589-b4ae-2c36ff1e9851
+  max_end_user_budget_id: free
 
 guardrails:
   - guardrail_name: "Slurs filter"
