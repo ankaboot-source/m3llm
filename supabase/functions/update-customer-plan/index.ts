@@ -4,9 +4,15 @@ import { DefaultPlanMapper } from "./strategy.ts"
 
 const LITELLM_PROXY_URL = Deno.env.get("LITELLM_PROXY_URL");
 const LITELLM_MASTER_KEY = Deno.env.get("LITELLM_MASTER_KEY");
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
 serve(async (req) => {
   try {
+    const authHeader = req.headers.get("Authorization");
+    if (authHeader !== `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+    }
+
     if (!LITELLM_PROXY_URL || !LITELLM_MASTER_KEY) {
       throw new Error("Missing LITELLM configuration environment variables.");
     }
@@ -20,6 +26,10 @@ serve(async (req) => {
 
     const userId = record.user_id;
     const groupName = record.name;
+
+    if (groupName === '_DELETED_') {
+       console.log(`User ${userId} removed from group, assigning free plan.`);
+    }
     
     const mapper = new DefaultPlanMapper();
     const budgetId = mapper.mapGroupToPlan(groupName);
