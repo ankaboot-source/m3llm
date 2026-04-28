@@ -50,11 +50,12 @@ jobs:
             cd ~/m3llm-prod
             
             # Initialize or update the repository using SSH
-            # Remove directory if it exists but is not a valid git repo
+            # Backup existing dir if it's not a git repo, then clone fresh
             if [ ! -d ".git" ]; then
-              rm -rf *
-              rm -rf .[^.]*
-              git clone git@github.com:ankaboot-source/m3llm.git .
+              if [ "$(ls -A)" ]; then
+                mv ~/m3llm-prod ~/m3llm-prod.old.$(date +%s)
+              fi
+              git clone git@github.com:ankaboot-source/m3llm.git ~/m3llm-prod
             fi
             git fetch origin main
             git reset --hard origin/main
