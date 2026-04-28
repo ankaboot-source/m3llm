@@ -1,1 +1,8 @@
-blocked_words: []
+#-------------------------------------------------
+# Slurs, hate, agressive... Keywords to be blocked
+#-------------------------------------------------
+
+#blocked_words:
+# - keyword: "YOUR_WORD"
+# action: "BLOCK"
+# description: "Your Description Here"
