@@ -1,0 +1,95 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches:
+      - main
+  repository_dispatch:
+    types: [ui-updated]
+  workflow_dispatch: {}
+
+jobs:
+  supabase-migration:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run Supabase Migrations
+        run: |
+          npx supabase db push --project-ref ${{ secrets.SUPABASE_PROJECT_ID }} --password ${{ secrets.SUPABASE_DB_PASSWORD }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: supabase-migration
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Execute Remote Deployment
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          envs: SENSITIVE_KEYWORDS_FILTER,DATABASE_URL,WEBUI_SECRET_KEY,OPENAI_API_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD
+          script: |
+            mkdir -p ~/m3llm-prod
+            cd ~/m3llm-prod
+            
+            # Initialize or update the repository
+            if [ ! -d ".git" ]; then
+              git clone https://github.com/ankaboot-source/m3llm.git .
+            fi
+            git fetch origin main
+            git reset --hard origin/main
+            
+            # Create the final .env file by merging template with secrets
+            cat <<EOF > .env
+            $(cat .env.example | grep -v "YOUR_")
+            
+            # ---- SENSITIVE SECRETS (Injected from GitHub) ----
+            DATABASE_URL='${DATABASE_URL}'
+            WEBUI_SECRET_KEY='${WEBUI_SECRET_KEY}'
+            OPENAI_API_KEY='${OPENAI_API_KEY}'
+            GOOGLE_CLIENT_ID='${GOOGLE_CLIENT_ID}'
+            GOOGLE_CLIENT_SECRET='${GOOGLE_CLIENT_SECRET}'
+            WEBUI_ADMIN_PASSWORD='${WEBUI_ADMIN_PASSWORD}'
+            SERPER_API_KEY='${SERPER_API_KEY}'
+            AUDIO_TTS_API_KEY='${AUDIO_TTS_API_KEY}'
+            OPENROUTER_API_BASE='${OPENROUTER_API_BASE}'
+            OPENROUTER_API_KEY='${OPENROUTER_API_KEY}'
+            LITELLM_MASTER_KEY='${LITELLM_MASTER_KEY}'
+            LITELLM_SALT_KEY='${LITELLM_SALT_KEY}'
+            LITELLM_DB_PASSWORD='${LITELLM_DB_PASSWORD}'
+            EOF
+            
+            # LiteLLM sensitive keywords filter
+            if [ -n "$SENSITIVE_KEYWORDS_FILTER" ]; then
+              printf "%s" "$SENSITIVE_KEYWORDS_FILTER" > litellm/sensitive_keywords.yaml
+            fi
+            
+            # Deploy
+            docker compose up -d --build
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          WEBUI_SECRET_KEY: ${{ secrets.WEBUI_SECRET_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          WEBUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          AUDIO_TTS_API_KEY: ${{ secrets.AUDIO_TTS_API_KEY }}
+          OPENROUTER_API_BASE: ${{ secrets.OPENROUTER_API_BASE || 'https://openrouter.ai/api/v1' }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          LITELLM_MASTER_KEY: ${{ secrets.LITELLM_MASTER_KEY }}
+          LITELLM_SALT_KEY: ${{ secrets.LITELLM_SALT_KEY }}
+          LITELLM_DB_PASSWORD: ${{ secrets.LITELLM_DB_PASSWORD }}
+          SENSITIVE_KEYWORDS_FILTER: ${{ secrets.SENSITIVE_KEYWORDS_FILTER }}

@@ -1,0 +1,8 @@
+#-------------------------------------------------
+# Slurs, hate, agressive... Keywords to be blocked
+#-------------------------------------------------
+
+#blocked_words:
+#  - keyword: "SENSITIVE_WORD"
+#    action: "BLOCK"
+#    description: "YOUR_DESCRIPTION_HERE"
