@@ -51,7 +51,7 @@ jobs:
       - name: Set LiteLLM Secrets
         run: |
           supabase secrets set \
-            LITELLM_PROXY_URL="${{ secrets.LITELLM_PROXY_URL }}" \
+            LITELLM_PROXY_URL="https://litellm.m3llm.cafe" \
             LITELLM_MASTER_KEY="${{ secrets.LITELLM_MASTER_KEY }}"
 
       - name: Deploy All Functions
