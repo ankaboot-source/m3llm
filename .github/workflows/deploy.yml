@@ -1,0 +1,66 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches:
+      - main
+  repository_dispatch:
+    types: [ui-updated]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Execute Remote Deployment
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          envs: DATABASE_URL,WEBUI_SECRET_KEY,OPENAI_API_KEY,OAUTH_CLIENT_ID,OAUTH_CLIENT_SECRET,SERPER_API_KEY,AUDIO_TTS_API_KEY,AZURE_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD
+          script: |
+            mkdir -p ~/m3llm-prod
+            cd ~/m3llm-prod
+            
+            # Initialize or update the repository
+            if [ ! -d ".git" ]; then
+              git clone https://github.com/ankaboot-source/m3llm.git .
+            fi
+            git fetch origin main
+            git reset --hard origin/main
+            
+            # Create the final .env file
+            cp .env.production .env
+            
+            # Append sensitive variables from GitHub Secrets
+            echo "" >> .env
+            echo "# ---- SENSITIVE SECRETS ----" >> .env
+            echo "DATABASE_URL=$DATABASE_URL" >> .env
+            echo "WEBUI_SECRET_KEY=$WEBUI_SECRET_KEY" >> .env
+            echo "OPENAI_API_KEY=$OPENAI_API_KEY" >> .env
+            echo "OAUTH_CLIENT_ID=$OAUTH_CLIENT_ID" >> .env
+            echo "OAUTH_CLIENT_SECRET=$OAUTH_CLIENT_SECRET" >> .env
+            echo "SERPER_API_KEY=$SERPER_API_KEY" >> .env
+            echo "AUDIO_TTS_API_KEY=$AUDIO_TTS_API_KEY" >> .env
+            echo "AZURE_API_KEY=$AZURE_API_KEY" >> .env
+            echo "LITELLM_MASTER_KEY=$LITELLM_MASTER_KEY" >> .env
+            echo "LITELLM_SALT_KEY=$LITELLM_SALT_KEY" >> .env
+            echo "LITELLM_DB_PASSWORD=$LITELLM_DB_PASSWORD" >> .env
+            
+            # Deploy
+            docker compose up -d --build
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          WEBUI_SECRET_KEY: ${{ secrets.WEBUI_SECRET_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
+          OAUTH_CLIENT_SECRET: ${{ secrets.OAUTH_CLIENT_SECRET }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          AUDIO_TTS_API_KEY: ${{ secrets.AUDIO_TTS_API_KEY }}
+          AZURE_API_KEY: ${{ secrets.AZURE_API_KEY }}
+          LITELLM_MASTER_KEY: ${{ secrets.LITELLM_MASTER_KEY }}
+          LITELLM_SALT_KEY: ${{ secrets.LITELLM_SALT_KEY }}
+          LITELLM_DB_PASSWORD: ${{ secrets.LITELLM_DB_PASSWORD }}
