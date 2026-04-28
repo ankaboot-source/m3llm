@@ -31,7 +31,7 @@ $func$;
 -- 4. Create Event Trigger for new tables
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_event_triggers WHERE evtname = 'tr_enable_rls_on_new_table') THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_event_trigger WHERE evtname = 'tr_enable_rls_on_new_table') THEN
         CREATE EVENT TRIGGER tr_enable_rls_on_new_table
         ON ddl_command_end
         WHEN TAG IN ('CREATE TABLE')
