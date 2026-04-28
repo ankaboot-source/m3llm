@@ -42,14 +42,18 @@ jobs:
           host: ${{ vars.SSH_IP_M3LLM }}
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          # Enable SSH agent forwarding for git operations
+          ssh_keys: true
           envs: SENSITIVE_KEYWORDS_FILTER,DATABASE_URL,WEBUI_SECRET_KEY,OPENAI_API_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD
           script: |
+            set -e
+            
             mkdir -p ~/m3llm-prod
             cd ~/m3llm-prod
             
-            # Initialize or update the repository
+            # Initialize or update the repository using SSH
             if [ ! -d ".git" ]; then
-              git clone https://github.com/ankaboot-source/m3llm.git .
+              git clone git@github.com:ankaboot-source/m3llm.git .
             fi
             git fetch origin main
             git reset --hard origin/main
