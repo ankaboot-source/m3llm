@@ -1,0 +1,11 @@
+https://m3llm.cafe {
+    reverse_proxy open-webui:8080
+}
+
+https://litellm.m3llm.cafe {
+    reverse_proxy litellm:4000
+}
+
+https://openchamber.m3llm.cafe {
+    reverse_proxy host.docker.internal:8080
+}
