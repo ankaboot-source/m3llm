@@ -38,4 +38,5 @@ htmlcov/
 *.pot
 *.mo
 .env.local
+.worktrees/
 
