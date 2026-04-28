@@ -1,0 +1,58 @@
+model_list:
+  - model_name: m3llm
+    litellm_params:
+      model: openrouter/inclusionai/ling-2.6-1t:free
+      api_base: os.environ/AZURE_API_BASE
+      api_key: os.environ/AZURE_API_KEY
+    model_info:
+      input_cost_per_token: 0.000421
+      output_cost_per_token: 0.000520
+  - model_name: foondo
+    litellm_params:
+      model: openrouter/nvidia/nemotron-3-super-120b-a12b:free
+      api_base: os.environ/AZURE_API_BASE
+      api_key: os.environ/AZURE_API_KEY
+    model_info:
+      input_cost_per_token: 0.000421
+      output_cost_per_token: 0.000520
+  - model_name: kharbech
+    litellm_params:
+      model: openrouter/black-forest-labs/flux.2-klein-4b
+      api_base: os.environ/AZURE_API_BASE
+      api_key: os.environ/AZURE_API_KEY
+    model_info:
+      input_cost_per_token: 0.000421
+      output_cost_per_token: 0.000520
+
+general_settings:
+  master_key: sk-Y21fcWBnzH6UFdhbHO1LSx4079
+  database_url: "postgresql://llmproxy:dbpassword9090@db:5432/litellm"
+
+litellm_settings:
+  max_end_user_budget_id: 2b61ff75-1067-4589-b4ae-2c36ff1e9851
+
+guardrails:
+  - guardrail_name: "Slurs filter"
+    litellm_params:
+      guardrail: litellm_content_filter
+      mode: "pre_call"
+      blocked_words_file: "/app/sensitive_keywords.yaml"
+      default_on: true
+  - guardrail_name: "PII filter"
+    litellm_params:
+      guardrail: litellm_content_filter
+      mode: "pre_call"
+      default_on: true
+      patterns:
+        - pattern_type: "prebuilt"
+          pattern_name: "us_ssn"
+          action: "BLOCK"
+        - pattern_type: "prebuilt"
+          pattern_name: "email"
+          action: "MASK"
+        - pattern_type: "regex"
+          pattern: "(\\+216|216)?[ \\-]?[2459]\\d{7}"
+          action: "MASK"
+        - pattern_type: "regex"
+          pattern: "(?i)(cin|carte identité|id)[ :\\-]*\\d{8}"
+          action: "MASK"
