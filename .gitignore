@@ -36,4 +36,4 @@ env/
 htmlcov/
 *.log
 *.pot
-*.mo
+*.mo.env.local

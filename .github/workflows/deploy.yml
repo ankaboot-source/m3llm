@@ -16,25 +16,11 @@ jobs:
 
       - name: Execute Remote Deployment
         uses: appleboy/ssh-action@master
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          WEBUI_SECRET_KEY: ${{ secrets.WEBUI_SECRET_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          WEBUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}
-          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
-          AUDIO_TTS_API_KEY: ${{ secrets.AUDIO_TTS_API_KEY }}
-          AZURE_API_KEY: ${{ secrets.AZURE_API_KEY }}
-          LITELLM_MASTER_KEY: ${{ secrets.LITELLM_MASTER_KEY }}
-          LITELLM_SALT_KEY: ${{ secrets.LITELLM_SALT_KEY }}
-          LITELLM_DB_PASSWORD: ${{ secrets.LITELLM_DB_PASSWORD }}
-          SENSITIVE_KEYWORDS_FILTER: ${{ secrets.SENSITIVE_KEYWORDS_FILTER }}
         with:
           host: ${{ vars.SSH_IP_M3LLM }}
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
-          envs: SENSITIVE_KEYWORDS_FILTER,DATABASE_URL,WEBUI_SECRET_KEY,OPENAI_API_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,AZURE_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD
+          envs: SENSITIVE_KEYWORDS_FILTER,DATABASE_URL,WEBUI_SECRET_KEY,OPENAI_API_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD
           script: |
             mkdir -p ~/m3llm-prod
             cd ~/m3llm-prod
@@ -46,26 +32,45 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             
-            # Create the final .env file from the example template
-            # We replace YOUR_ placeholders with actual secrets
-            cp .env.example .env
+            # Create the final .env file by merging template with secrets
+            cat <<EOF > .env
+            $(cat .env.example | grep -v "YOUR_")
             
-            # Use sed to replace placeholders in the file
-            sed -i "s|DATABASE_URL=YOUR_DATABASE_URL|DATABASE_URL=$DATABASE_URL|g" .env
-            sed -i "s|WEBUI_SECRET_KEY=YOUR_WEBUI_SECRET_KEY|WEBUI_SECRET_KEY=$WEBUI_SECRET_KEY|g" .env
-            sed -i "s|OPENAI_API_KEY=YOUR_OPENAI_API_KEY|OPENAI_API_KEY=$OPENAI_API_KEY|g" .env
-            sed -i "s|GOOGLE_CLIENT_ID=YOUR_GOOGLE_CLIENT_ID|GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID|g" .env
-            sed -i "s|GOOGLE_CLIENT_SECRET=YOUR_GOOGLE_CLIENT_SECRET|GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET|g" .env
-            sed -i "s|WEBUI_ADMIN_PASSWORD=YOUR_WEBUI_ADMIN_PASSWORD|WEBUI_ADMIN_PASSWORD=$WEBUI_ADMIN_PASSWORD|g" .env
-            sed -i "s|SERPER_API_KEY=YOUR_SERPER_API_KEY|SERPER_API_KEY=$SERPER_API_KEY|g" .env
-            sed -i "s|AUDIO_TTS_API_KEY=YOUR_AUDIO_TTS_API_KEY|AUDIO_TTS_API_KEY=$AUDIO_TTS_API_KEY|g" .env
-            sed -i "s|AZURE_API_KEY=YOUR_AZURE_API_KEY|AZURE_API_KEY=$AZURE_API_KEY|g" .env
-            sed -i "s|LITELLM_MASTER_KEY=YOUR_LITELLM_MASTER_KEY|LITELLM_MASTER_KEY=$LITELLM_MASTER_KEY|g" .env
-            sed -i "s|LITELLM_SALT_KEY=YOUR_LITELLM_SALT_KEY|LITELLM_SALT_KEY=$LITELLM_SALT_KEY|g" .env
-            sed -i "s|LITELLM_DB_PASSWORD=YOUR_LITELLM_DB_PASSWORD|LITELLM_DB_PASSWORD=$LITELLM_DB_PASSWORD|g" .env
-
-            # LiteLLM sensitive keywords list
-            printf "%s" "$SENSITIVE_KEYWORDS_FILTER" > litellm/sensitive_keywords.yaml
-
+            # ---- SENSITIVE SECRETS (Injected from GitHub) ----
+            DATABASE_URL='${DATABASE_URL}'
+            WEBUI_SECRET_KEY='${WEBUI_SECRET_KEY}'
+            OPENAI_API_KEY='${OPENAI_API_KEY}'
+            GOOGLE_CLIENT_ID='${GOOGLE_CLIENT_ID}'
+            GOOGLE_CLIENT_SECRET='${GOOGLE_CLIENT_SECRET}'
+            WEBUI_ADMIN_PASSWORD='${WEBUI_ADMIN_PASSWORD}'
+            SERPER_API_KEY='${SERPER_API_KEY}'
+            AUDIO_TTS_API_KEY='${AUDIO_TTS_API_KEY}'
+            OPENROUTER_API_BASE='${OPENROUTER_API_BASE}'
+            OPENROUTER_API_KEY='${OPENROUTER_API_KEY}'
+            LITELLM_MASTER_KEY='${LITELLM_MASTER_KEY}'
+            LITELLM_SALT_KEY='${LITELLM_SALT_KEY}'
+            LITELLM_DB_PASSWORD='${LITELLM_DB_PASSWORD}'
+            EOF
+            
+            # LiteLLM sensitive keywords filter
+            if [ -n "$SENSITIVE_KEYWORDS_FILTER" ]; then
+              printf "%s" "$SENSITIVE_KEYWORDS_FILTER" > litellm/sensitive_keywords.yaml
+            fi
+            
             # Deploy
             docker compose up -d --build
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          WEBUI_SECRET_KEY: ${{ secrets.WEBUI_SECRET_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          WEBUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          AUDIO_TTS_API_KEY: ${{ secrets.AUDIO_TTS_API_KEY }}
+          OPENROUTER_API_BASE: ${{ secrets.OPENROUTER_API_BASE || 'https://openrouter.ai/api/v1' }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          LITELLM_MASTER_KEY: ${{ secrets.LITELLM_MASTER_KEY }}
+          LITELLM_SALT_KEY: ${{ secrets.LITELLM_SALT_KEY }}
+          LITELLM_DB_PASSWORD: ${{ secrets.LITELLM_DB_PASSWORD }}
+          SENSITIVE_KEYWORDS_FILTER: ${{ secrets.SENSITIVE_KEYWORDS_FILTER }}

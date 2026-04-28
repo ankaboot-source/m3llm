@@ -4,7 +4,7 @@ services:
     container_name: litellm-db
     environment:
       POSTGRES_USER: ${LITELLM_DB_USER:-llmproxy}
-      POSTGRES_PASSWORD: ${LITELLM_DB_PASSWORD:-dbpassword9090}
+      POSTGRES_PASSWORD: ${LITELLM_DB_PASSWORD}
       POSTGRES_DB: ${LITELLM_DB_NAME:-litellm}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -25,10 +25,10 @@ services:
       - ./litellm/config-litellm.yaml:/app/config.yaml
       - ./litellm/sensitive_keywords.yaml:/app/sensitive_keywords.yaml
     environment:
-      LITELLM_DATABASE_URL: "postgresql://${LITELLM_DB_USER:-llmproxy}:${LITELLM_DB_PASSWORD:-dbpassword9090}@db:5432/${LITELLM_DB_NAME:-litellm}"
+      LITELLM_DATABASE_URL: "postgresql://${LITELLM_DB_USER:-llmproxy}:${LITELLM_DB_PASSWORD}@db:5432/${LITELLM_DB_NAME:-litellm}"
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
-      AZURE_API_BASE: ${AZURE_API_BASE}
-      AZURE_API_KEY: ${AZURE_API_KEY}
+      OPENROUTER_API_BASE: ${OPENROUTER_API_BASE}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
     depends_on:
       db:
         condition: service_healthy
@@ -62,6 +62,8 @@ services:
     extra_hosts:
       - host.docker.internal:host-gateway
     restart: unless-stopped
+    depends_on:
+      - litellm
     networks:
       - m3llm-net
 
