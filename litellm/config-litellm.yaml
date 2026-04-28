@@ -25,8 +25,8 @@ model_list:
       output_cost_per_token: 0.000520
 
 general_settings:
-  master_key: sk-Y21fcWBnzH6UFdhbHO1LSx4079
-  database_url: "postgresql://llmproxy:dbpassword9090@db:5432/litellm"
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/LITELLM_DATABASE_URL
 
 litellm_settings:
   max_end_user_budget_id: 2b61ff75-1067-4589-b4ae-2c36ff1e9851
