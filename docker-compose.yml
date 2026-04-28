@@ -77,11 +77,8 @@ services:
     environment:
       # Explicitly use LiteLLM Master Key for proxy authentication
       OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
-      # Point to litellm container directly
-      OPENAI_API_BASE_URL: http://litellm:4000/v1
-      # Route OpenRouter traffic through LiteLLM proxy
-      OPENROUTER_API_BASE: http://litellm:4000/v1
-      OPENROUTER_API_KEY: ${LITELLM_MASTER_KEY}
+      # Point to litellm container (configurable via OPENROUTER_API_BASE env var)
+      OPENAI_API_BASE_URL: ${OPENROUTER_API_BASE:-http://litellm:4000/v1}
     env_file:
       - .env
     extra_hosts:
