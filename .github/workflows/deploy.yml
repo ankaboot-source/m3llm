@@ -81,6 +81,9 @@ jobs:
             LITELLM_MASTER_KEY='${LITELLM_MASTER_KEY}'
             LITELLM_SALT_KEY='${LITELLM_SALT_KEY}'
             LITELLM_DB_PASSWORD='${LITELLM_DB_PASSWORD}'
+            UI_USERNAME='${UI_USERNAME}'
+            UI_PASSWORD='${UI_PASSWORD}'
+
             EOF
             
             # LiteLLM sensitive keywords filter
@@ -104,3 +107,6 @@ jobs:
           LITELLM_SALT_KEY: ${{ secrets.LITELLM_SALT_KEY }}
           LITELLM_DB_PASSWORD: ${{ secrets.LITELLM_DB_PASSWORD }}
           SENSITIVE_KEYWORDS_FILTER: ${{ secrets.SENSITIVE_KEYWORDS_FILTER }}
+          UI_USERNAME: ${{ secrets.UI_USERNAME }}
+          UI_PASSWORD: ${{ secrets.UI_PASSWORD }}
+
