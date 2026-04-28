@@ -29,9 +29,41 @@ jobs:
           supabase link --project-ref $SUPABASE_PROJECT_ID --password $SUPABASE_DB_PASSWORD
           supabase db push --include-all
 
-  deploy:
+  supabase-functions:
     runs-on: ubuntu-latest
     needs: supabase-migration
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Link Project
+        run: supabase link --project-ref $SUPABASE_PROJECT_ID --password $SUPABASE_DB_PASSWORD
+
+      - name: Set LiteLLM Secrets
+        run: |
+          supabase secrets set \
+            LITELLM_PROXY_URL="${{ secrets.LITELLM_PROXY_URL }}" \
+            LITELLM_MASTER_KEY="${{ secrets.LITELLM_MASTER_KEY }}"
+
+      - name: Deploy All Functions
+        run: |
+          for dir in supabase/functions/*/; do
+            name=$(basename "$dir")
+            supabase functions deploy "$name"
+          done
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: supabase-functions
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
