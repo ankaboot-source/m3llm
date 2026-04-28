@@ -3,6 +3,6 @@
 #-------------------------------------------------
 
 #blocked_words:
-# - keyword: "YOUR_WORD"
-# action: "BLOCK"
-# description: "Your Description Here"
+#  - keyword: "SENSITIVE_WORD"
+#    action: "BLOCK"
+#    description: "YOUR_DESCRIPTION_HERE"
