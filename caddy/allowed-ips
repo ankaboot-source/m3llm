@@ -1,0 +1,3 @@
+@allowedIPs {
+        remote_ip 196.224.24.75 
+}
