@@ -32,7 +32,7 @@ services:
       - m3llm-net
 
   litellm:
-    image: ghcr.io/berriai/litellm:main-latest
+    image: ghcr.io/berriai/litellm:main-v1.83.10-stable
     container_name: litellm-proxy
     ports:
       - "127.0.0.1:4000:4000"
