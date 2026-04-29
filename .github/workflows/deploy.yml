@@ -122,6 +122,7 @@ jobs:
             EOF
 
             # Deploy
+            docker compose down
             docker compose up -d --build
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
