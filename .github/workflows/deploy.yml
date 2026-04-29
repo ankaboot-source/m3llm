@@ -75,7 +75,7 @@ jobs:
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           command_timeout: 30m
-          envs: LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,SENSITIVE_KEYWORDS_FILTER,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD
+          envs: LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD
           script: |
             set -e
             
@@ -118,12 +118,7 @@ jobs:
             UI_PASSWORD='${LITELLM_UI_PASSWORD}'
 
             EOF
-            
-            # LiteLLM sensitive keywords filter
-            if [ -n "$SENSITIVE_KEYWORDS_FILTER" ]; then
-              printf "%s" "$SENSITIVE_KEYWORDS_FILTER" > litellm/sensitive_keywords.yaml
-            fi
-            
+
             # Deploy
             docker compose up -d --build
         env:
@@ -140,7 +135,6 @@ jobs:
           LITELLM_MASTER_KEY: ${{ secrets.LITELLM_MASTER_KEY }}
           LITELLM_SALT_KEY: ${{ secrets.LITELLM_SALT_KEY }}
           LITELLM_DB_PASSWORD: ${{ secrets.LITELLM_DB_PASSWORD }}
-          SENSITIVE_KEYWORDS_FILTER: ${{ secrets.SENSITIVE_KEYWORDS_FILTER }}
           LITELLM_UI_USERNAME: ${{ secrets.LITELLM_UI_USERNAME }}
           LITELLM_UI_PASSWORD: ${{ secrets.LITELLM_UI_PASSWORD }}
 
