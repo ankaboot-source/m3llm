@@ -19,9 +19,10 @@ model_list:
   - model_name: kharbech
     litellm_params:
       model: openrouter/black-forest-labs/flux.2-klein-4b
-#      model: openrouter/sourceful/riverflow-v2-pro
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
+      # drop unsupported params
+      drop_params: true
     model_info:
       input_cost_per_token: 0.000421
       output_cost_per_token: 0.000520
