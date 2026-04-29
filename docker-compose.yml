@@ -7,6 +7,7 @@ services:
       - "443:443"
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/allowed-ips:/etc/caddy/allowed-ips:ro
       - caddy_data:/data
       - caddy_config:/config
     extra_hosts:

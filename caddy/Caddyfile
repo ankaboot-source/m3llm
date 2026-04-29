@@ -3,7 +3,16 @@ https://m3llm.cafe {
 }
 
 https://litellm.m3llm.cafe {
-    reverse_proxy litellm:4000
+
+    import allowed-ips
+
+    handle @allowedIPs {
+        reverse_proxy litellm:4000
+    }
+
+    handle {
+        respond "Forbidden" 403
+    }
 }
 
 https://openchamber.m3llm.cafe {
