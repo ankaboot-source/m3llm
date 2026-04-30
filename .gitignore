@@ -39,5 +39,4 @@ htmlcov/
 *.mo
 .env.local
 .worktrees/
-docs/plans/
 
