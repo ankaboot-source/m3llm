@@ -7,8 +7,8 @@ model_list:
       rpm: 20  # Requests per minute
       tpm: 50000  # Tokens per minute
     model_info:
-      input_cost_per_token: 0.000421
-      output_cost_per_token: 0.000520
+      input_cost_per_token: 0.000001
+      output_cost_per_token: 0.000001
 
   - model_name: m3llm
     litellm_params:
@@ -18,8 +18,8 @@ model_list:
       rpm: 20  # Requests per minute
       tpm: 50000  # Tokens per minute
     model_info:
-      input_cost_per_token: 0.000421
-      output_cost_per_token: 0.000520
+      input_cost_per_token: 0.000001
+      output_cost_per_token: 0.000001
 
   - model_name: m3llm
     litellm_params:
@@ -29,8 +29,8 @@ model_list:
       rpm: 20  # Requests per minute
       tpm: 50000  # Tokens per minute
     model_info:
-      input_cost_per_token: 0.000421
-      output_cost_per_token: 0.000520
+      input_cost_per_token: 0.000001
+      output_cost_per_token: 0.000001
 
   - model_name: m3llm
     litellm_params:
@@ -40,8 +40,8 @@ model_list:
       rpm: 20  # Requests per minute
       tpm: 50000  # Tokens per minute
     model_info:
-      input_cost_per_token: 0.000421
-      output_cost_per_token: 0.000520
+      input_cost_per_token: 0.000001
+      output_cost_per_token: 0.000001
 
   - model_name: kharbech
     litellm_params:
@@ -51,8 +51,21 @@ model_list:
       # drop unsupported params
       drop_params: true
     model_info:
-      input_cost_per_token: 0.000421
-      output_cost_per_token: 0.000520
+      input_cost_per_token: 0.000001
+      output_cost_per_token: 0.000001
+
+budget_list:
+  - budget_id: "free"
+    max_budget: 0.10            # ~100k tokens daily trial
+    budget_duration: "1d"       # Resets daily
+    rpm_limit: 5
+    tpm_limit: 10000
+
+  - budget_id: "prestige"
+    max_budget: 5.50            # 17 TND value (~5.5M tokens)
+    budget_duration: "30d"      # Resets monthly
+    rpm_limit: 15
+    tpm_limit: 45000
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
