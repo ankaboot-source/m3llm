@@ -65,7 +65,7 @@ general_settings:
 
 router_settings:
   routing_strategy: latency-based-routing # Literal["simple-shuffle", "least-busy", "usage-based-routing","latency-based-routing"], default="simple-shuffle"
-  num_retries: 2
+  num_retries: 5
   timeout: 30
 
 litellm_settings:
