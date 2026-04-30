@@ -5,7 +5,7 @@
   <img src="static/assets/m3llm-avatar.png" alt="m3llm Logo" width="150"/>
 </p>
 
-<h1 align="center">m3llm - Tunisian Chat Agent</h1>
+<h1 align="center">m3llm - معلّم</h1>
 
 ## Why m3llm? ☀️
 
@@ -34,6 +34,8 @@
 - **Cultural Practices**: Ramadan traditions, Tunisian holidays
 - **Local Folklore**: Regional myths and historical anecdotes
 
+All content is carefully curated to maintain cultural authenticity while ensuring modern relevance and accessibility.
+
 ## Deployment Options 🛫
 
 ### Multi-Agent Architecture
@@ -55,11 +57,6 @@ We welcome contributions that align with our decolonial and privacy values:
 3. **Cultural Content Development**
 4. **Modular Tools Integration**
 
-## AGPL License Compliance ✅
-Ensure all contributions meet:
-- Source code availability
-- Modification rights
-- Redistribution requirements
 
 ## Technical Implementation 🧠
 
@@ -72,13 +69,3 @@ Ensure all contributions meet:
   - Semantic search across knowledge bases
   - Context-aware response generation
   - Cultural context preservation
-
-## Cultural Content Analysis 📝
-
-Our knowledge base includes:
-- **Proverbs**: 47 traditional Tunisian sayings
-- **Stories**: 24 folktales from Tunisian oral tradition
-- **Medicinal Knowledge**: 89 local plant remedies
-- **Cultural Practices**: 15 Tunisian holiday rituals
-
-All content is carefully curated to maintain cultural authenticity while ensuring modern relevance and accessibility.
