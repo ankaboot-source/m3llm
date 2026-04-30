@@ -7,7 +7,7 @@
 
 <h1 align="center">m3llm - معلّم</h1>
 
-## Why m3llm? ☀️
+## Why m3llm?
 
 **m3llm** is a self-hosted Tunisian Chat Agent that represents a decolonial approach to AI - reclaiming our digital sovereignty while preserving our linguistic and cultural identity through modern large language models.
 
@@ -18,7 +18,7 @@
 - **Cultural Preservation**: Tunisian dialect (MSA), local knowledge bases + popular proverbs/stories
 - **Open Source**: AGPLv3 licensed, community-driven development
 
-## Features ⌀
+## Features
 
 - **Language Support**: Tunisian Arabic dialect with MSA fallback & auto-translation
 - **Medicinal Knowledge**: General medicine & natural remedies database
@@ -48,7 +48,7 @@ All content is carefully curated to maintain cultural authenticity while ensurin
   - Content moderation pipeline
   - Local data encryption
 
-## Contributing 🢝
+## Contributing
 
 We welcome contributions that align with our decolonial and privacy values:
 
