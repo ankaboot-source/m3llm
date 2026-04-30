@@ -58,16 +58,16 @@ model_list:
 
 budget_list:
   - budget_id: "free"
-    max_budget: 0.50            # ~500k tokens daily trial
+    max_budget: 0.20            # ~200k tokens daily trial
     budget_duration: "1d"       # Resets daily
-    rpm_limit: 20
-    tpm_limit: 50000
+    rpm_limit: 10
+    tpm_limit: 25000
 
   - budget_id: "Prestige"
     max_budget: 5.50            # 17 TND value (~5.5M tokens)
     budget_duration: "30d"      # Resets monthly
-    rpm_limit: 15
-    tpm_limit: 45000
+    rpm_limit: 60
+    tpm_limit: 150000
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
