@@ -4,8 +4,6 @@ model_list:
       model: openrouter/poolside/laguna-m.1:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
-      rpm: 20  # Requests per minute
-      tpm: 50000  # Tokens per minute
     model_info:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
@@ -15,8 +13,6 @@ model_list:
       model: openrouter/nvidia/nemotron-3-super-120b-a12b:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
-      rpm: 20  # Requests per minute
-      tpm: 50000  # Tokens per minute
     model_info:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
@@ -26,8 +22,6 @@ model_list:
       model: openrouter/minimax/minimax-m2.5:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
-      rpm: 20  # Requests per minute
-      tpm: 50000  # Tokens per minute
     model_info:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
@@ -37,8 +31,6 @@ model_list:
       model: openrouter/z-ai/glm-4.5-air:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
-      rpm: 20  # Requests per minute
-      tpm: 50000  # Tokens per minute
     model_info:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
@@ -48,8 +40,6 @@ model_list:
       model: openrouter/black-forest-labs/flux.2-klein-4b
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
-      rpm: 100
-      tpm: 100000
       # drop unsupported params
       drop_params: true
     model_info:
