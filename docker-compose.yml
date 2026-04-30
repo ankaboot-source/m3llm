@@ -72,7 +72,7 @@ services:
   open-webui:
     build:
       context: https://github.com/ankaboot-source/open-webui.git#main
-    container_name: m3llm.ai
+    container_name: m3llm-prod
     volumes:
       - open-webui-data:/app/backend/data
     ports:
