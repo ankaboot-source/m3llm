@@ -39,9 +39,16 @@ def sync_budgets():
     try:
         response = requests.get(f"{proxy_url}/budget/list", headers=headers)
         if response.status_code == 200:
-            existing_budgets = {
-                b["budget_id"]: b for b in response.json().get("list", [])
-            }
+            data = response.json()
+            if isinstance(data, list):
+                existing_budgets = {b["budget_id"]: b for b in data if "budget_id" in b}
+            elif isinstance(data, dict):
+                existing_budgets = {
+                    b["budget_id"]: b for b in data.get("list", []) if "budget_id" in b
+                }
+            else:
+                print(f"Unexpected response format from /budget/list: {type(data)}")
+                existing_budgets = {}
         else:
             print(f"Failed to fetch budgets: {response.status_code} {response.text}")
             existing_budgets = {}
