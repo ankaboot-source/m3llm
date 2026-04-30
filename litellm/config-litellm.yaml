@@ -61,7 +61,7 @@ budget_list:
     rpm_limit: 5
     tpm_limit: 10000
 
-  - budget_id: "prestige"
+  - budget_id: "Prestige"
     max_budget: 5.50            # 17 TND value (~5.5M tokens)
     budget_duration: "30d"      # Resets monthly
     rpm_limit: 15
