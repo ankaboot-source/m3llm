@@ -91,7 +91,7 @@ guardrails:
         # TUNISIAN PHONE NUMBERS (WITH IDENTIFIERS ONLY)
         # -------------------------
         - pattern_type: "regex"
-          pattern: "(?i)(t(é|e)l|phone|phone number|t(é|e]l(é|e)phone|num(é|e)ro|num t(é|e)l|t(é|e)l num|mobile|gsm|contact|☎|📞|هاتف|رقم الهاتف|جوال|موبايل)[ :\\-]*((\\+216|216)?[ \\-]?[2459]\\d{7})"
+          pattern: "(?i)(t(é|e)l|phone|phone number|t(é|e)l(é|e)phone|num(é|e)ro|num t(é|e)l|t(é|e)l num|mobile|gsm|contact|☎|📞|هاتف|رقم الهاتف|جوال|موبايل)[ :\\-]*((\\+216|216)?[ \\-]?[2459]\\d{7})"
           action: "MASK"
 
         # -------------------------
