@@ -91,14 +91,14 @@ guardrails:
         # TUNISIAN PHONE NUMBERS (WITH IDENTIFIERS ONLY)
         # -------------------------
         - pattern_type: "regex"
-          pattern: "(?i)(tel|phone|phone number|téléphone|telephone|num(é|e)ro|num tel|tel num|mobile|gsm|contact|☎|📞|هاتف|رقم الهاتف|جوال|موبايل)[ :\\-]*((\\+216|216)?[ \\-]?[2459]\\d{7})"
+          pattern: "(?i)(t(é|e)l|phone|phone number|t(é|e]l(é|e)phone|num(é|e)ro|num t(é|e)l|t(é|e)l num|mobile|gsm|contact|☎|📞|هاتف|رقم الهاتف|جوال|موبايل)[ :\\-]*((\\+216|216)?[ \\-]?[2459]\\d{7})"
           action: "MASK"
 
         # -------------------------
         # CIN (Carte d'identité)
         # -------------------------
         - pattern_type: "regex"
-          pattern: "(?i)(cin|carte identité|carte d'identité|id|تعريف|و\\.ت|ب\\.ت)[ :\\-]*\\d{8}"
+          pattern: "(?i)(cin|carte identit(é|e)|carte d'identit(e|é)|id|تعريف|و\\.ت|ب\\.ت)[ :\\-]*\\d{8}"
           action: "MASK"
 
         # -------------------------
@@ -112,7 +112,7 @@ guardrails:
         # CNSS (social security)
         # -------------------------
         - pattern_type: "regex"
-          pattern: "(?i)(cnss|social security|sécurité sociale|الضمان الاجتماعي)[ :\\-]*\\d{6,10}"
+          pattern: "(?i)(cnss|social security|s(é|e)curit(é|e) sociale|الضمان الاجتماعي)[ :\\-]*\\d{6,10}"
           action: "MASK"
 
         # -------------------------
