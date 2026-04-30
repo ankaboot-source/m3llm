@@ -48,6 +48,8 @@ model_list:
       model: openrouter/black-forest-labs/flux.2-klein-4b
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 100
+      tpm: 100000
       # drop unsupported params
       drop_params: true
     model_info:
@@ -56,10 +58,10 @@ model_list:
 
 budget_list:
   - budget_id: "free"
-    max_budget: 0.10            # ~100k tokens daily trial
+    max_budget: 0.50            # ~500k tokens daily trial
     budget_duration: "1d"       # Resets daily
-    rpm_limit: 5
-    tpm_limit: 10000
+    rpm_limit: 20
+    tpm_limit: 50000
 
   - budget_id: "Prestige"
     max_budget: 5.50            # 17 TND value (~5.5M tokens)
