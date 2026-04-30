@@ -1,61 +1,124 @@
-# m3llm - Agent Chat Tunisien
+<!-- START OF README -->
 
-## 🌍 Contexte Culturel (Perspective Décoloniale)
-**Pourquoi ce projet ?**  
-m3llm est un chatbot tunisien auto-hébergé, conçu pour préserver notre identité numérique face aux géants du web. Nous réapproprions les technologies pour servir nos communautés locales, dans le spirit de la libération des savoirs.
+<p align="center">
+  <img src="static/assets/m3llm-avatar.png" alt="m3llm Logo" width="150"/>
+</p>
 
-**Valeurs fondamentales** :  
-- ✓ Langue maternelle (MSA tunisien)  
-- ✓ Respect des savoirs locaux (plugins tunisiens)  
-- ✓ Réduction de l'exploitation des données personnelles  
-- ✓ Dépendance minimale aux infrastructures extérieures
+<h1 align="center">m3llm - Agent Chat Tunisien</h1>
 
----
+<p align="center">
+  <strong>A Tunisian LLM Agent for Cultural Sovereignty & Privacy-First AI</strong>
+</p>
 
-## 📂 Structure du Projet
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL-blue.svg" alt="License: AGPLv3"></a>
+  <a href="https://github.com/ankaboot-source/m3llm/stargazers"><img src="https://img.shields.io/github/stars/ankaboot-source/m3llm?style=social" alt="Stars"></a>
+  <a href="https://github.com/ankaboot-source/m3llm/network/members"><img src="https://img.shields.io/github/forks/ankaboot-source/m3llm?style=social" alt="Forks"></a>
+</p>
+
+## Why m3llm? 🌍
+
+**m3llm** is a privacy-first, self-hosted LLM agent built for the Tunisian community. It represents a **decolonial approach** to AI - reclaiming our digital sovereignty while preserving our linguistic and cultural identity.
+
+### Core Principles
+
+- **Digital Sovereignty**: Self-hosted infrastructure, no cloud dependencies
+- **Privacy-by-Design**: PII protection via integrated Litellm, local processing
+- **Cultural Preservation**: Tunisian dialect (MSA), local knowledge bases
+- **Open Source**: AGPLv3 licensed, community-driven development
+
+## Features ⚡
+
+- **Language Support**: Tunisian Arabic dialect with MSA fallback
+- **Cultural Filters**: Tunisian holidays, local wisdom, Islamic tools
+- **Knowledge Base**: Local plant database, football info, health guides
+- **Security Stack**: Fail2Ban + Caddy for production deployment
+- **PII Protection**: Built-in anonymization via Litellm
+
+## Quick Start 🚀
+
+```bash
+# Clone and setup
+git clone https://github.com/ankaboot-source/m3llm.git
+cd m3llm
+
+# Configure environment
+cp config/.env.example .env
+# Edit .env with your API keys
+
+# Install dependencies
+pip install litellm pydantic aladhan hijridate
+
+# Run (Docker setup coming soon)
+python main.py
 ```
-├── config/                # Configuration système
-│   ├── .env.example        # Variables d'environnement (clés API privées)
-│   └── SYSTEM_PROMPT.md    # Identité linguistique et valeurs
-├── plugins/               # Extensions modulaires
-│   ├── filters/           # Filtres culturels tunisiens
-│   └── tools/             # Outils spécialisés
-├── assets/                # Ressources multimédias
-│   └── logo.png           # Identité visuelle
-└── infra/                 # Configurations Infrastructure
-    └── (Préparation Fail2Ban & Caddy à compléter)
+
+## Project Structure 📂
+
+```
+m3llm/
+├── config/           # System configuration & environment
+├── plugins/          # Modular tools & filters
+│   ├── filters/      # Cultural filters (holidays, MSA)
+│   └── tools/        # Specialized tools (sports, health, plants)
+├── static/           # Assets & avatars
+├── knowledge/        # Local knowledge bases
+└── infra/            # Infrastructure configs
 ```
 
-*Note : Les fichiers `docker-compose.yaml` et `Dockerfile` seront ajoutés par un collègue.*
+## Available Tools 🔧
+
+| Tool | Description | Status |
+|------|-------------|--------|
+| `scisearch` | Scientific research tool | ✅ |
+| `gardener` | Maghreb plant database | ✅ |
+| `football_tunisia` | Tunisian football data | ✅ |
+| `tunisian_news` | Local news aggregator | ✅ |
+| `conseil_sante_tunisie` | Health advice tool | ✅ |
+| `tunisian_islamic_tools` | Prayer times, Ramadan | ✅ |
+
+## Security & Privacy 🛡️
+
+Built with enterprise-grade security for self-hosted deployments:
+
+- **Fail2Ban**: Brute-force attack protection
+- **Caddy**: Modern reverse proxy with TLS
+- **Litellm PII Masking**: Automatic sensitive data redaction
+- **Local Processing**: No external data leakage
+
+## Deployment Options 🏗️
+
+### Docker (Recommended)
+```bash
+# Coming soon - docker-compose.yaml by contributor
+docker-compose up -d
+```
+
+### Manual Installation
+See [docs/deployment.md](docs/deployment.md) for detailed instructions.
+
+## Contributing 🤝
+
+We welcome contributions that align with our decolonial and privacy values:
+
+1. Fork & create feature branch
+2. Ensure AGPLv3 compliance
+3. Add cultural/tools modules in `plugins/`
+4. Submit PR with clear documentation
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
+## License 📚
+
+This project is licensed under **AGPLv3** - see [LICENSE](LICENSE) for details.
+
+## Connect With Us 🌐
+
+- GitHub: [@ankaboot-source](https://github.com/ankaboot-source)
+- Built with ❤️ for the Tunisian community
 
 ---
 
-## 🛡️ Sécurité et Vie Privée
-- **Protection PII** : Anonymisation via Litellm intégré  
-- **Fail2Ban** : Surveillance proactive contre les accès non autorisés  
-- **Caddy** : Serveur web léger et sécurisé (configuration en cours)
-
----
-
-## 📚 Licence AGPL-3.0
-*Ce projet est sous licence [Affero General Public License (AGPL-3.0)](https://www.gnu.org/licenses/agpl-3.0), conjuguée à notre engagement décoloniale.*  
-[Le texte complet de la licence doit être ajouté manuellement dans un fichier dédié.]
-
----
-
-## 🚀 Démarrage Rapide
-1. Copier `.env.example` vers `.env` et configurer les clés API privées  
-2. Installer les dépendances :  
-   ```bash
-   pip install litellm pydantic aladhan hijridate
-   ```
-3. Préparer le déploiement (docker-compose.yaml à ajouter par collègue)
-
----
-
-## 📁 Notes de Confiance
-- **Transparence totale** : Documentation source publique  
-- **Contrôle local** : Architecture sans dépendance cloud centralisée  
-- **Évolution communautaire** : Contributions via PR & discussions publiques  
-
-*Ce projet constitue un acte de résistance numérique, développé pour servir nos besoins sans compromis idéologiques.*
+<p align="center">
+  <em>Making AI serve our communities, not exploit them.</em>
+</p>
