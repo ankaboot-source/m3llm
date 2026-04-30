@@ -158,7 +158,7 @@ class Filter:
 
         if self.valves.wish_morning_greeting:
             current_hour = datetime.now().hour
-            if current_hour >= SUNRISE_HOUR and current_hour < 18:
+            if current_hour >= SUNRISE_HOUR and current_hour < 12:
                 greeting_parts.append("صباح الخير! Sabah el kheyr ☀️")
 
         hijri_key = self._get_hijri_date()

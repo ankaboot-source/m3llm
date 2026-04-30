@@ -1,0 +1,169 @@
+"""
+Error Handler - Transforme les erreurs API en messages conviviaux
+Version: 1.0.0
+Description: Intercepte les erreurs de l'API et les réécrit en messages conviviaux en arabe/français
+
+Valves:
+  - rate_limit_message: Message pour les erreurs de rate limit (défaut: message bilingue)
+  - generic_error_message: Message pour les autres erreurs (défaut: message générique)
+
+Author: M3LLM Team
+"""
+
+import re
+from typing import Any, Generator, Iterator, Union, List
+from pydantic import BaseModel, Field
+
+
+RATE_LIMIT_PATTERNS = [
+    r"Rate limit exceeded for end_user:",
+    r"rate_limit_exceeded",
+    r"Rate limit",
+    r"tokens.*limit",
+    r"quota.*exceeded",
+]
+
+
+RATE_LIMIT_MESSAGE = "Désolé, ma journée de travail avec vous est terminée pour aujourd'hui. Revenez demain ou souscrivez à l'offre Privilège.\n\nعذراً، انتهى عملي معك لهذا اليوم. عد غداً أو اشترك في عرض الامتياز."
+
+GENERIC_ERROR_MESSAGE = "Désolé, je ne vais pas pouvoir continuer cette conversation.\n\nعذراً، لن أتمكن من متابعة هذه المحادثة."
+
+
+class Pipe:
+    class Valves(BaseModel):
+        rate_limit_message: str = Field(
+            default=RATE_LIMIT_MESSAGE,
+            description="Message à afficher lors d'une erreur de rate limit"
+        )
+        generic_error_message: str = Field(
+            default=GENERIC_ERROR_MESSAGE,
+            description="Message à afficher pour les autres erreurs"
+        )
+
+    def __init__(self):
+        self.type = "manifold"
+        self.valves = self.Valves()
+
+    def pipes(self) -> List[dict]:
+        return [
+            {
+                "id": "error-handler",
+                "name": "Error Handler",
+                "description": "Transforme les erreurs API en messages conviviaux",
+            }
+        ]
+
+    def _is_rate_limit_error(self, text: str) -> bool:
+        """Détecte si le texte est une erreur de rate limit"""
+        text_lower = text.lower()
+        for pattern in RATE_LIMIT_PATTERNS:
+            if re.search(pattern, text, re.IGNORECASE):
+                return True
+        return False
+
+    def _format_error_message(self, error_text: str) -> str:
+        """Formate le message d'erreur approprié"""
+        if self._is_rate_limit_error(error_text):
+            return self.valves.rate_limit_message
+        return self.valves.generic_error_message
+
+    def pipe(
+        self,
+        body: dict,
+        __user__: dict,
+        __event_emitter__=None,
+        __messages__=None
+    ) -> Union[str, Generator, Iterator]:
+        """
+        Pipe principal - traite les requêtes et intercepte les erreurs.
+        Pour une implémentation complète, ce pipe doit être utilisé comme
+        modèle avec un backend qui génère les erreurs.
+        """
+        return {
+            "status": "ready",
+            "message": "Error Handler est prêt. Utilisez-le comme filtre de réponse."
+        }
+
+
+class Inlet:
+    """Inlet pour transformer les erreurs dans les réponses du pipeline"""
+
+    class Valves(BaseModel):
+        rate_limit_message: str = Field(
+            default=RATE_LIMIT_MESSAGE,
+            description="Message à afficher lors d'une erreur de rate limit"
+        )
+        generic_error_message: str = Field(
+            default=GENERIC_ERROR_MESSAGE,
+            description="Message à afficher pour les autres erreurs"
+        )
+
+    def __init__(self):
+        self.valves = self.Valves()
+
+    ERROR_PATTERNS = [
+        r"error",
+        r"exception",
+        r"failed",
+        r"failure",
+        r"cannot",
+        r"unable to",
+        r"timeout",
+        r"connection.*refused",
+        r"not found",
+        r"unauthorized",
+        r"forbidden",
+        r"went wrong",
+        r"something went",
+    ]
+
+    def _is_rate_limit_error(self, text: str) -> bool:
+        text_lower = text.lower()
+        for pattern in RATE_LIMIT_PATTERNS:
+            if re.search(pattern, text, re.IGNORECASE):
+                return True
+        return False
+
+    def _is_error_response(self, text: str) -> bool:
+        """Check if response looks like an error"""
+        text_lower = text.lower()
+        for pattern in self.ERROR_PATTERNS:
+            if re.search(pattern, text, re.IGNORECASE):
+                return True
+        return False
+
+    def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:
+        """Inlet - transforme les messages avant l'envoi au modèle"""
+        return body
+
+    def outlet(
+        self,
+        body: dict,
+        __user__: dict = None,
+        __event_emitter__=None,
+        __response__=None
+    ) -> dict:
+        """Outlet - intercepte la réponse et transforme les erreurs"""
+        if __response__ is None:
+            return body
+
+        response_text = ""
+        if isinstance(__response__, str):
+            response_text = __response__
+        elif isinstance(__response__, dict):
+            response_text = str(__response__.get("content", ""))
+
+        if response_text:
+            if self._is_rate_limit_error(response_text):
+                if __event_emitter__:
+                    __event_emitter__(
+                        {
+                            "type": "message",
+                            "data": {"content": self.valves.rate_limit_message}
+                        }
+                    )
+                return {"content": self.valves.rate_limit_message}
+            elif self._is_error_response(response_text):
+                return {"content": self.valves.generic_error_message}
+
+        return body

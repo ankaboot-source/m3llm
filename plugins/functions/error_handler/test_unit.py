@@ -1,0 +1,178 @@
+"""
+Unit tests for Error Handler plugin
+Tests individual functions and methods
+"""
+
+import pytest
+from error_handler import Pipe, Inlet
+import error_handler.error_handler as eh
+
+
+class TestPipeDetection:
+    """Test rate limit detection in Pipe class"""
+
+    def setup_method(self):
+        self.pipe = Pipe()
+
+    def test_is_rate_limit_user_id(self):
+        """Should detect rate limit with user ID"""
+        text = "Rate limit exceeded for end_user: 55110a23-f0d7-4a3f-9ea1-c2f25819a388. Limit type: tokens. Current limit: 10000, Remaining: 0. Limit resets at: 2026-04-27 21:16:00 UTC"
+        assert self.pipe._is_rate_limit_error(text) is True
+
+    def test_is_rate_limit_pattern(self):
+        """Should detect rate_limit_exceeded"""
+        text = "rate_limit_exceeded"
+        assert self.pipe._is_rate_limit_error(text) is True
+
+    def test_is_rate_limit_simple(self):
+        """Should detect 'Rate limit'"""
+        text = "Rate limit exceeded"
+        assert self.pipe._is_rate_limit_error(text) is True
+
+    def test_is_rate_limit_tokens(self):
+        """Should detect 'tokens.*limit' pattern"""
+        text = "You exceeded your tokens limit"
+        assert self.pipe._is_rate_limit_error(text) is True
+
+    def test_is_rate_limit_quota(self):
+        """Should detect 'quota exceeded'"""
+        text = "API quota exceeded"
+        assert self.pipe._is_rate_limit_error(text) is True
+
+    def test_is_not_rate_limit(self):
+        """Should return False for generic errors"""
+        text = "Connection refused to API"
+        assert self.pipe._is_rate_limit_error(text) is False
+
+    def test_is_not_rate_limit_auth(self):
+        """Should return False for auth errors"""
+        text = "Invalid API key"
+        assert self.pipe._is_rate_limit_error(text) is False
+
+    def test_is_not_rate_limit_404(self):
+        """Should return False for not found errors"""
+        text = "404 Not Found"
+        assert self.pipe._is_rate_limit_error(text) is False
+
+
+class TestPipeMessages:
+    """Test error message formatting"""
+
+    def setup_method(self):
+        self.pipe = Pipe()
+
+    def test_rate_limit_message_content(self):
+        """Rate limit message should contain both languages"""
+        text = "Rate limit exceeded for end_user: 123"
+        result = self.pipe._format_error_message(text)
+        assert "Désolé" in result
+        assert "عذراً" in result
+        assert "journée" in result
+        assert "اليوم" in result
+
+    def test_generic_message_content(self):
+        """Generic message should contain both languages"""
+        text = "Connection refused"
+        result = self.pipe._format_error_message(text)
+        assert "Désolé" in result
+        assert "عذراً" in result
+
+    def test_rate_limit_message_contains_privilege(self):
+        """Rate limit message should mention Privilège offer"""
+        text = "Rate limit exceeded"
+        result = self.pipe._format_error_message(text)
+        assert "Privilège" in result or "امتياز" in result
+
+    def test_custom_rate_limit_message(self):
+        """Should use custom rate limit message"""
+        pipe = Pipe()
+        pipe.valves.rate_limit_message = "Custom rate limit message"
+        text = "Rate limit exceeded"
+        result = pipe._format_error_message(text)
+        assert result == "Custom rate limit message"
+
+    def test_custom_generic_message(self):
+        """Should use custom generic message"""
+        pipe = Pipe()
+        pipe.valves.generic_error_message = "Custom generic message"
+        text = "Some error"
+        result = pipe._format_error_message(text)
+        assert result == "Custom generic message"
+
+
+class TestPipePipes:
+    """Test pipe configuration"""
+
+    def test_pipes_returns_list(self):
+        """pipes() should return a list"""
+        pipe = Pipe()
+        result = pipe.pipes()
+        assert isinstance(result, list)
+
+    def test_pipes_contains_error_handler(self):
+        """pipes() should contain error-handler"""
+        pipe = Pipe()
+        result = pipe.pipes()
+        assert any(p.get("id") == "error-handler" for p in result)
+
+    def test_pipe_type(self):
+        """Pipe should have correct type"""
+        pipe = Pipe()
+        assert pipe.type == "manifold"
+
+
+class TestInletDetection:
+    """Test rate limit detection in Inlet class"""
+
+    def setup_method(self):
+        self.inlet = Inlet()
+
+    def test_is_rate_limit_user_id(self):
+        """Should detect rate limit with user ID"""
+        text = "Rate limit exceeded for end_user: 55110a23-f0d7-4a3f-9ea1-c2f25819a388. Limit type: tokens. Current limit: 10000, Remaining: 0."
+        assert self.inlet._is_rate_limit_error(text) is True
+
+    def test_is_not_rate_limit_generic(self):
+        """Should return False for generic errors"""
+        text = "Internal server error"
+        assert self.inlet._is_rate_limit_error(text) is False
+
+
+class TestDefaultMessages:
+    """Test default message constants"""
+
+    def test_rate_limit_message_not_empty(self):
+        """RATE_LIMIT_MESSAGE should not be empty"""
+        assert eh.RATE_LIMIT_MESSAGE
+        assert len(eh.RATE_LIMIT_MESSAGE) > 10
+
+    def test_generic_error_message_not_empty(self):
+        """GENERIC_ERROR_MESSAGE should not be empty"""
+        assert eh.GENERIC_ERROR_MESSAGE
+        assert len(eh.GENERIC_ERROR_MESSAGE) > 10
+
+
+class TestCaseInsensitive:
+    """Test case insensitive detection"""
+
+    def setup_method(self):
+        self.pipe = Pipe()
+
+    def test_lowercase(self):
+        """Should detect lowercase"""
+        text = "rate limit exceeded"
+        assert self.pipe._is_rate_limit_error(text) is True
+
+    def test_uppercase(self):
+        """Should detect uppercase"""
+        text = "RATE LIMIT EXCEEDED"
+        assert self.pipe._is_rate_limit_error(text) is True
+
+    def test_mixed_case(self):
+        """Should detect mixed case"""
+        text = "Rate Limit Exceeded for end_user"
+        assert self.pipe._is_rate_limit_error(text) is True
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

@@ -1,0 +1,72 @@
+import pytest
+from tunisian_news import Tools
+
+
+class TestTunisianNews:
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_tools_initialization(self):
+        assert self.tools is not None
+        assert hasattr(self.tools, 'valves')
+        assert hasattr(self.tools, 'session')
+
+    def test_valves_default_values(self):
+        assert self.tools.valves.max_articles_per_source == 10
+        assert self.tools.valves.timeout_seconds == 15
+        assert self.tools.valves.prefer_rss is True
+
+    def test_get_tunisia_news_returns_json(self):
+        import asyncio
+        result = asyncio.run(self.tools.get_tunisia_news())
+        assert isinstance(result, str)
+        import json
+        data = json.loads(result)
+        assert "count" in data
+        assert "scope" in data
+        assert data["scope"] == "tunisie"
+
+    def test_get_international_news_returns_json(self):
+        import asyncio
+        result = asyncio.run(self.tools.get_international_news())
+        assert isinstance(result, str)
+        import json
+        data = json.loads(result)
+        assert "count" in data
+        assert "scope" in data
+        assert data["scope"] == "international"
+
+    def test_get_all_news_returns_json(self):
+        import asyncio
+        result = asyncio.run(self.tools.get_all_news())
+        assert isinstance(result, str)
+        import json
+        data = json.loads(result)
+        assert "count" in data
+        assert "scope" in data
+        assert data["scope"] == "both"
+        assert "filters" in data
+
+    def test_get_news_by_source_valid_source(self):
+        import asyncio
+        result = asyncio.run(self.tools.get_news_by_source("webdo"))
+        assert isinstance(result, str)
+        import json
+        data = json.loads(result)
+        assert "source" in data
+
+    def test_get_news_by_source_invalid_source(self):
+        import asyncio
+        result = asyncio.run(self.tools.get_news_by_source("invalid_source"))
+        import json
+        data = json.loads(result)
+        assert "error" in data
+
+    def test_search_news(self):
+        import asyncio
+        result = asyncio.run(self.tools.search_news("tunisie"))
+        assert isinstance(result, str)
+        import json
+        data = json.loads(result)
+        assert "query" in data
+        assert data["query"] == "tunisie"

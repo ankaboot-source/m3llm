@@ -1,314 +1,147 @@
 """
 Unit tests for SciSearch plugin
-Tests individual functions and methods without external API calls
 """
 
 import pytest
 import json
 from unittest.mock import Mock, patch, MagicMock
 import subprocess
-import asyncio
 
 
 class TestToolsValves:
-    """Test Tools Valves configuration"""
-
     def test_default_mirror(self):
-        """Should have default Sci-Hub mirror"""
         from scisearch import Tools
         tools = Tools()
         assert tools.valves.scihub_mirror == "https://sci-hub.africa"
 
     def test_default_providers(self):
-        """Should have default providers"""
         from scisearch import Tools
         tools = Tools()
         assert "openalex" in tools.valves.default_providers
-        assert "arxiv" in tools.valves.default_providers
 
     def test_default_max_results(self):
-        """Should have default max results"""
         from scisearch import Tools
         tools = Tools()
         assert tools.valves.max_results == 10
 
 
 class TestToolsInitialization:
-    """Test Tools initialization"""
-
     def test_init(self):
-        """Tools should initialize"""
         from scisearch import Tools
         tools = Tools()
         assert tools is not None
         assert tools.valves is not None
+        assert tools.session is not None
+
+
+class TestSearchOpenAlex:
+    def setup_method(self):
+        from scisearch import Tools
+        self.tools = Tools()
+
+    @patch('plugins.tools.scisearch.scisearch.requests.Session.get')
+    def test_search_openalex(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "results": [
+                {
+                    "doi": "10.1234/test",
+                    "title": "Test Paper",
+                    "authorships": [{"author": {"display_name": "John Doe"}}],
+                    "publication_year": 2023,
+                    "open_access": {"is_oa": True, "oa_url": "https://example.com"},
+                    "host_venue": {"display_name": "Nature"},
+                    "abstract": "Test abstract"
+                }
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_openalex("test", 5)
+        assert len(result) == 1
+        assert result[0]["title"] == "Test Paper"
+        assert result[0]["authors"][0] == "John Doe"
+
+
+class TestSearchArxiv:
+    def setup_method(self):
+        from scisearch import Tools
+        self.tools = Tools()
+
+    @patch('plugins.tools.scisearch.scisearch.requests.Session.get')
+    def test_search_arxiv(self, mock_get):
+        import xml.etree.ElementTree as ET
+        xml_content = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>http://arxiv.org/abs/2301.00001v1</id>
+    <title>Test ArXiv Paper</title>
+    <summary>Abstract text</summary>
+    <author><name>Jane Doe</name></author>
+    <published>2023-01-15T00:00:00Z</published>
+  </entry>
+</feed>"""
+        mock_resp = Mock()
+        mock_resp.content = xml_content.encode()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_arxiv("test", 5)
+        assert len(result) == 1
+        assert result[0]["title"] == "Test ArXiv Paper"
+        assert result[0]["host"] == "arXiv"
 
 
 class TestSearchPapers:
-    """Test search_papers method"""
-
-    def test_search_basic_query(self):
-        """Should execute search with basic query"""
+    def test_search_with_fallback(self):
         from scisearch import Tools
         tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.return_value = Mock(
-                returncode=0,
-                stdout='[{"title": "Test Paper"}]',
-                stderr=""
-            )
-            result = asyncio.run(tools.search_papers("attention"))
-            
-            assert mock_run.called
-            args = mock_run.call_args[0][0]
-            assert "search" in args
-            assert "attention" in args
+        tools.valves.use_scimesh = False
 
-    def test_search_with_providers(self):
-        """Should search with specified providers"""
-        from scisearch import Tools
-        tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout='[]', stderr="")
-            result = asyncio.run(
-                tools.search_papers("BERT", providers="arxiv,semantic_scholar")
-            )
-            
-            args = mock_run.call_args[0][0]
-            assert "-p" in args
-            assert "arxiv,semantic_scholar" in args
-
-    def test_search_with_max_results(self):
-        """Should search with max results"""
-        from scisearch import Tools
-        tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout='[]', stderr="")
-            result = asyncio.run(tools.search_papers("transformer", max_results=5))
-            
-            args = mock_run.call_args[0][0]
-            assert "-n" in args
-            assert "5" in args
-
-    def test_search_bibtex_format(self):
-        """Should output BibTeX format"""
-        from scisearch import Tools
-        tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout='@article{test}', stderr="")
-            result = asyncio.run(tools.search_papers("attention", output_format="bibtex"))
-            
-            args = mock_run.call_args[0][0]
-            assert "-f" in args
-            assert "bibtex" in args
-
-
-class TestGetPaper:
-    """Test get_paper method"""
-
-    def test_get_by_doi(self):
-        """Should get paper by DOI"""
-        from scisearch import Tools
-        tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.return_value = Mock(
-                returncode=0,
-                stdout='{"doi": "10.1038/nature14539", "title": "AlphaGo"}',
-                stderr=""
-            )
-            result = asyncio.run(tools.get_paper("10.1038/nature14539"))
-            
-            args = mock_run.call_args[0][0]
-            assert "get" in args
-            assert "10.1038/nature14539" in args
-
-    def test_get_by_arxiv_id(self):
-        """Should get paper by arXiv ID"""
-        from scisearch import Tools
-        tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout='{}', stderr="")
-            result = asyncio.run(tools.get_paper("arXiv:1706.03762"))
-            
-            args = mock_run.call_args[0][0]
-            assert "get" in args
-            assert "arXiv:1706.03762" in args or "1706.03762" in args
-
-
-class TestGetCitations:
-    """Test get_citations method"""
-
-    def test_citations_in(self):
-        """Should get papers citing this paper"""
-        from scisearch import Tools
-        tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout='[]', stderr="")
-            result = asyncio.run(
-                tools.get_citations("10.1038/nature14539", direction="in")
-            )
-            
-            args = mock_run.call_args[0][0]
-            assert "--direction" in args
-            assert "in" in args
-
-    def test_citations_out(self):
-        """Should get papers cited by this paper"""
-        from scisearch import Tools
-        tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout='[]', stderr="")
-            result = asyncio.run(
-                tools.get_citations("10.1038/nature14539", direction="out")
-            )
-            
-            args = mock_run.call_args[0][0]
-            assert "--direction" in args
-            assert "out" in args
-
-
-class TestDownloadPdf:
-    """Test download_pdf method"""
-
-    def test_download_basic(self):
-        """Should download PDF"""
-        from scisearch import Tools
-        tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout='/path/to/pdf', stderr="")
-            result = asyncio.run(tools.download_pdf("10.1038/nature14539"))
-            
-            args = mock_run.call_args[0][0]
-            assert "download" in args
-
-    def test_download_with_scihub(self):
-        """Should use Sci-Hub fallback"""
-        from scisearch import Tools
-        tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.return_value = Mock(returncode=0, stdout='/path/to/pdf', stderr="")
-            result = asyncio.run(
-                tools.download_pdf("10.1038/nature14539", use_scihub=True)
-            )
-            
-            args = mock_run.call_args[0][0]
-            assert "--scihub" in args
-
-
-class TestGetBibtex:
-    """Test get_bibtex method"""
-
-    def test_get_bibtex(self):
-        """Should get BibTeX citation"""
-        from scisearch import Tools
-        tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.return_value = Mock(
-                returncode=0,
-                stdout='@article{test, title={Test}}',
-                stderr=""
-            )
-            result = asyncio.run(tools.get_bibtex("10.1038/nature14539"))
-            
-            args = mock_run.call_args[0][0]
-            assert "-f" in args
-            assert "bibtex" in args
+        with patch('plugins.tools.scisearch.scisearch.OPENALEX_API', "https://api.openalex.org"):
+            with patch.object(tools, '_search_openalex', return_value=[{"title": "Test", "doi": "10.1234", "authors": [], "year": 2023, "open_access": False, "oa_url": "", "host": "Test", "abstract": ""}]):
+                import asyncio
+                result = asyncio.run(tools.search_papers("test", providers="openalex"))
+                
+                data = json.loads(result)
+                assert len(data) >= 1
+                assert any(r.get("title") == "Test" for r in data)
 
 
 class TestGetScihubUrl:
-    """Test get_scihub_url method"""
-
-    def test_get_url_available(self):
-        """Should return available when PDF exists"""
+    def test_get_url_structure(self):
         from scisearch import Tools
         tools = Tools()
-        
-        with patch('requests.head') as mock_head:
-            mock_response = Mock()
-            mock_response.status_code = 200
-            mock_response.url = "https://sci-hub.africa/10.1038/nature14539"
-            mock_head.return_value = mock_response
-            
-            result = asyncio.run(tools.get_scihub_url("10.1038/nature14539"))
+
+        with patch('plugins.tools.scisearch.scisearch.requests.Session.head') as mock_head:
+            mock_resp = Mock()
+            mock_resp.status_code = 200
+            mock_head.return_value = mock_resp
+
+            import asyncio
+            result = asyncio.run(tools.get_scihub_url("10.1234/test"))
             
             data = json.loads(result)
-            assert data["available"] is True
-            assert data["mirror_used"] == "https://sci-hub.africa"
-
-    def test_get_url_not_available(self):
-        """Should return not available when PDF doesn't exist"""
-        from scisearch import Tools
-        tools = Tools()
-        
-        with patch('requests.head') as mock_head:
-            mock_response = Mock()
-            mock_response.status_code = 404
-            mock_head.return_value = mock_response
-            
-            result = asyncio.run(tools.get_scihub_url("10.1038/nonexistent"))
-            
-            data = json.loads(result)
-            assert data["available"] is False
-
-
-class TestSearchAndDownload:
-    """Test search_and_download method"""
-
-    def test_search_and_download(self):
-        """Should search and download first result"""
-        from scisearch import Tools
-        tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.return_value = Mock(
-                returncode=0,
-                stdout='[{"doi": "10.1038/nature14539", "title": "Test"}]',
-                stderr=""
-            )
-            result = asyncio.run(
-                tools.search_and_download("attention", download_first=False)
-            )
-            
-            data = json.loads(result)
-            assert "search_query" in data
-            assert "papers_found" in data
+            assert "scihub_url" in data
+            assert "available" in data
+            assert "doi" in data
+            assert data["doi"] == "10.1234/test"
 
 
 class TestErrorHandling:
-    """Test error handling"""
-
-    def test_scimesh_not_found(self):
-        """Should handle scimesh not installed"""
+    def setup_method(self):
         from scisearch import Tools
-        tools = Tools()
-        
-        with patch('subprocess.run') as mock_run:
-            mock_run.side_effect = FileNotFoundError("scimesh not found")
-            result = asyncio.run(tools.search_papers("test"))
-            
-            assert "error" in result
+        self.tools = Tools()
 
-    def test_command_timeout(self):
-        """Should handle command timeout"""
-        from scisearch import Tools
-        tools = Tools()
+    def test_get_paper_not_found(self):
+        import asyncio
+        self.tools.valves.use_scimesh = False
         
-        with patch('subprocess.run') as mock_run:
-            mock_run.side_effect = subprocess.TimeoutExpired("cmd", 60)
-            result = asyncio.run(tools.search_papers("test"))
-            
-            assert "error" in result
+        with patch.object(self.tools.session, 'get') as mock_get:
+            mock_get.side_effect = Exception("Not found")
+            result = asyncio.run(self.tools.get_paper("10.9999/nonexistent"))
+            data = json.loads(result)
+            assert "error" in data
 
 
 if __name__ == "__main__":

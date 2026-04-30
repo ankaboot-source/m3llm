@@ -1,0 +1,219 @@
+/* m3llm Theme - Based on Claude.ai Design System
+ * Color Palette: Coffee/Mocha tones with Harmattan font
+ */
+
+@font-face {
+	font-family: 'Harmattan';
+	src: url('/assets/fonts/Harmattan-Variable.ttf');
+	font-display: swap;
+}
+
+.m3llm * {
+	color: #F5EFE6 !important;
+	stroke: #D4C4B4 !important;
+}
+
+/* Main app background */
+.m3llm .app > * {
+	background-color: #3D2B20 !important;
+}
+
+/* Sidebar navigation */
+.m3llm #nav {
+	background-color: #3D2B20;
+}
+
+.m3llm .py-2\.5.my-auto.flex.flex-col.justify-between.h-screen {
+	background: #3D2B20;
+}
+
+/* Cards and panels */
+.m3llm .bg-white.dark\:bg-gray-800 {
+	background: #4A3A30;
+}
+
+/* Icons */
+.m3llm .w-4.h-4 {
+	fill: #D4C4B4;
+}
+
+/* Chat input */
+.m3llm #chat-input {
+	background: #4A3A30;
+	margin: 0.3rem;
+	padding: 0.5rem;
+}
+
+/* Input gradient background */
+.m3llm .bg-gradient-to-t.from-white.dark\:from-gray-800.from-40\%.pb-2 {
+	background: #4A3A30 !important;
+	padding-top: 0.6rem;
+}
+
+/* Buttons - secondary/disabled */
+.m3llm
+	.text-white.bg-gray-100.dark\:text-gray-800.dark\:bg-gray-600.disabled.transition.rounded-lg.p-1.mr-0\.5.w-7.h-7.self-center {
+	background-color: #5A4A3A;
+	transition: background-color 0.2s ease-out linear;
+}
+
+/* Buttons - primary */
+.m3llm
+	.bg-black.text-white.hover\:bg-gray-900.dark\:bg-white.dark\:text-black.dark\:hover\:bg-gray-100.transition.rounded-lg.p-1.mr-0\.5.w-7.h-7.self-center {
+	background-color: #720603;
+	transition: background-color 0.2s ease-out linear;
+}
+
+/* Button icons */
+.m3llm
+	.bg-black.text-white.hover\:bg-gray-900.dark\:bg-white.dark\:text-black.dark\:hover\:bg-gray-100.transition.rounded-lg.p-1.mr-0\.5.w-7.h-7.self-center
+	> * {
+	fill: #F5EFE6 !important;
+	transition: fill 0.2s ease-out linear;
+}
+
+/* Chat list items */
+.m3llm
+	.w-full.flex.justify-between.rounded-md.px-3.py-2.hover\:bg-gray-900.bg-gray-900.transition.whitespace-nowrap.text-ellipsis {
+	background-color: #4A3A30;
+	font-weight: bold;
+}
+
+/* Hover states */
+.m3llm .hover\:bg-gray-900:hover {
+	--tw-bg-opacity: 1;
+	background-color: rgb(74 58 48 / var(--tw-bg-opacity));
+}
+
+/* Headers and labels */
+.m3llm .text-xs.text-gray-700.uppercase.bg-gray-50.dark\:bg-gray-700.dark\:text-gray-400 {
+	background-color: #5A4A3A;
+}
+
+/* Scrollbar container */
+.m3llm .scrollbar-hidden.relative.overflow-x-auto.whitespace-nowrap.svelte-3g4avz {
+	border-radius: 16px 16px 0 0;
+}
+
+/* Message containers */
+.m3llm .base.enter.svelte-ug60r4 {
+	background-color: #4A3A30;
+}
+
+/* Chat messages */
+.m3llm .message.svelte-1nauejd {
+	color: #F5EFE6 !important;
+}
+
+/* Dropdown menus */
+.m3llm #dropdownDots {
+	background-color: #5A4A3A;
+}
+
+/* Navigation hover */
+.m3llm .flex.py-2\.5.px-3\.5.w-full.hover\:bg-gray-800.transition:hover {
+	background: #4A3A30;
+}
+
+/* Chat containers */
+.m3llm .m-auto.rounded-xl.max-w-full.w-\[40rem\].mx-2.bg-gray-50.dark\:bg-gray-900.shadow-3xl {
+	background-color: #4A3A30;
+}
+
+/* Text inputs */
+.m3llm
+	.w-full.rounded.p-4.text-sm.dark\:text-gray-300.dark\:bg-gray-800.outline-none.resize-none {
+	background-color: #5A4A3A;
+}
+
+.m3llm
+	.w-full.rounded.py-2.px-4.text-sm.dark\:text-gray-300.dark\:bg-gray-800.outline-none.svelte-1vx7r9s {
+	background-color: #5A4A3A;
+}
+
+/* Toggle buttons */
+.m3llm
+	.px-2\.5.py-2\.5.min-w-fit.rounded-lg.flex-1.md\:flex-none.flex.text-right.transition.bg-gray-200.dark\:bg-gray-700 {
+	background-color: #5A4A3A;
+}
+
+.m3llm
+	.px-2\.5.py-2\.5.min-w-fit.rounded-lg.flex-1.md\:flex-none.flex.text-right.transition.hover\:bg-gray-300.dark\:hover\:bg-gray-800:hover {
+	background-color: #6A5A4A;
+}
+
+/* Action buttons */
+.m3llm .px-4.py-2.bg-emerald-600.hover\:bg-emerald-700.text-gray-100.transition.rounded {
+	background-color: #720603;
+}
+
+/* Search */
+.m3llm #chat-search > * {
+	background-color: #5A4A3A !important;
+}
+
+/* Primary accent colors */
+.m3llm .svelte-1ee93ns {
+	--primary: #720603 !important;
+	--secondary: #F5EFE6 !important;
+}
+
+/* Secondary accent */
+.m3llm .svelte-11kvm4p {
+	--primary: #D4C4B4 !important;
+	--secondary: #3D2B20 !important;
+}
+
+/* Font overrides - Harmattan */
+.m3llm,
+.m3llm .font-primary,
+.m3llm .font-secondary {
+	font-family: 'Harmattan', 'Vazirmatn', sans-serif;
+}
+
+/* Light mode overrides */
+.m3llm:not(.dark) {
+	--bg-000: #FFF8ED;
+	--bg-100: #F5EFE6;
+	--bg-200: #EBE4DA;
+	--bg-300: #D4C4B4;
+	--text-000: #3D2B20;
+	--text-100: #4A3A30;
+	--border-100: #D4C4B4;
+}
+
+/* Dark mode overrides */
+.m3llm.dark {
+	--bg-000: #3D2B20;
+	--bg-100: #4A3A30;
+	--bg-200: #5A4A3A;
+	--bg-300: #6A5A4A;
+	--text-000: #F5EFE6;
+	--text-100: #EBE4DA;
+	--border-100: #5A4A3A;
+}
+
+/* Custom scrollbar */
+.m3llm::-webkit-scrollbar-thumb {
+	background-color: #5A4A3A;
+	border-radius: 9999px;
+}
+
+.m3llm::-webkit-scrollbar-track {
+	background-color: transparent;
+}
+
+/* Code blocks */
+.m3llm pre,
+.m3llm code {
+	background-color: #4A3A30 !important;
+}
+
+/* Links */
+.m3llm a {
+	color: #D4C4B4;
+}
+
+.m3llm a:hover {
+	color: #EBE4DA;
+}
