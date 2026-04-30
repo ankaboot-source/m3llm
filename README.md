@@ -4,38 +4,34 @@
   <img src="static/assets/m3llm-avatar.png" alt="m3llm Logo" width="150"/>
 </p>
 
-<h1 align="center">m3llm - Agent Chat Tunisien</h1>
+<h1 align="center">m3llm - Tunisian Chat Agent</h1>
 
 <p align="center">
-  <strong>A Tunisian LLM Agent for Cultural Sovereignty & Privacy-First AI</strong>
+  <strong>A Tunisian Chat Agent for Cultural Sovereignty & Privacy-First AI</strong>
+  <audio controls autoplay><source src="static/audio/greeting.mp3" type="audio/mpeg"></audio>
 </p>
 
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL-blue.svg" alt="License: AGPLv3"></a>
-  <a href="https://github.com/ankaboot-source/m3llm/stargazers"><img src="https://img.shields.io/github/stars/ankaboot-source/m3llm?style=social" alt="Stars"></a>
-  <a href="https://github.com/ankaboot-source/m3llm/network/members"><img src="https://img.shields.io/github/forks/ankaboot-source/m3llm?style=social" alt="Forks"></a>
-</p>
+## Why m3llm? ☀️
 
-## Why m3llm? 🌍
-
-**m3llm** is a privacy-first, self-hosted LLM agent built for the Tunisian community. It represents a **decolonial approach** to AI - reclaiming our digital sovereignty while preserving our linguistic and cultural identity.
+**m3llm** is a self-hosted Tunisian Chat Agent that represents a decolonial approach to AI - reclaiming our digital sovereignty while preserving our linguistic and cultural identity through modern large language models.
 
 ### Core Principles
 
 - **Digital Sovereignty**: Self-hosted infrastructure, no cloud dependencies
-- **Privacy-by-Design**: PII protection via integrated Litellm, local processing
-- **Cultural Preservation**: Tunisian dialect (MSA), local knowledge bases
+- **Privacy-by-Design**: PII protection via integrated Litellm + anti-toxic behavior filtering
+- **Cultural Preservation**: Tunisian dialect (MSA), local knowledge bases + popular proverbs/stories
 - **Open Source**: AGPLv3 licensed, community-driven development
 
-## Features ⚡
+## Features ⌀
 
 - **Language Support**: Tunisian Arabic dialect with MSA fallback
+- **Auto-Translator**: MSA to Tunisian dialect translation module
 - **Cultural Filters**: Tunisian holidays, local wisdom, Islamic tools
-- **Knowledge Base**: Local plant database, football info, health guides
-- **Security Stack**: Fail2Ban + Caddy for production deployment
-- **PII Protection**: Built-in anonymization via Litellm
+- **Knowledge Base**: Local plant database, football info, health guides + proverbs/stories
+- **Security Stack**: Fail2Ban + Caddy + multi-router architecture
+- **Anti-Toxic Behavior**: Content filtering for harmful language
 
-## Quick Start 🚀
+## Quick Start 🐟
 
 ```bash
 # Clone and setup
@@ -53,7 +49,7 @@ pip install litellm pydantic aladhan hijridate
 python main.py
 ```
 
-## Project Structure 📂
+## Project Structure 📍
 
 ```
 m3llm/
@@ -66,7 +62,7 @@ m3llm/
 └── infra/            # Infrastructure configs
 ```
 
-## Available Tools 🔧
+## Available Tools 🛠️
 
 | Tool | Description | Status |
 |------|-------------|--------|
@@ -76,43 +72,37 @@ m3llm/
 | `tunisian_news` | Local news aggregator | ✅ |
 | `conseil_sante_tunisie` | Health advice tool | ✅ |
 | `tunisian_islamic_tools` | Prayer times, Ramadan | ✅ |
+| `proverbs_stories` | Traditional proverbs/stories | ✅ |
 
-## Security & Privacy 🛡️
+## Technical Stack 📌
 
-Built with enterprise-grade security for self-hosted deployments:
-
-- **Fail2Ban**: Brute-force attack protection
-- **Caddy**: Modern reverse proxy with TLS
-- **Litellm PII Masking**: Automatic sensitive data redaction
+- **Multi-Router Architecture**: Routes queries to appropriate tools based on language/dialect
+- **PII Protection**: Litellm + custom toxic behavior filtering
 - **Local Processing**: No external data leakage
 
-## Deployment Options 🏗️
+## Deployment Options 🛫
 
 ### Docker (Recommended)
 ```bash
-# Coming soon - docker-compose.yaml by contributor
-docker-compose up -d
-```
+# Docker setup available in [docs/deployment.md](docs/deployment.md)```
 
 ### Manual Installation
 See [docs/deployment.md](docs/deployment.md) for detailed instructions.
 
-## Contributing 🤝
+## Contributing 🢝
 
 We welcome contributions that align with our decolonial and privacy values:
 
 1. Fork & create feature branch
 2. Ensure AGPLv3 compliance
-3. Add cultural/tools modules in `plugins/`
+3. Add cultural/tools modules in `plugins/` (add proverbs/stories tool)
 4. Submit PR with clear documentation
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
-
-## License 📚
+## License 📖
 
 This project is licensed under **AGPLv3** - see [LICENSE](LICENSE) for details.
 
-## Connect With Us 🌐
+## Connect With Us 🌏
 
 - GitHub: [@ankaboot-source](https://github.com/ankaboot-source)
 - Built with ❤️ for the Tunisian community
