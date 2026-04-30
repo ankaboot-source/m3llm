@@ -126,6 +126,21 @@ jobs:
             # Deploy
             docker compose down
             docker compose up -d --build
+
+            # Sync Budgets
+            echo "Syncing LiteLLM budgets..."
+            # Wait for LiteLLM to be ready
+            for i in {1..12}; do
+              if curl -s http://localhost:4000/health/readiness > /dev/null; then
+                echo "LiteLLM is ready."
+                break
+              fi
+              echo "Waiting for LiteLLM readiness ($i/12)..."
+              sleep 5
+            done
+
+            docker compose cp scripts/sync_budgets.py litellm:/app/sync_budgets.py
+            docker compose exec -T -e LITELLM_CONFIG_PATH=/app/config.yaml litellm python3 /app/sync_budgets.py
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           WEBUI_SECRET_KEY: ${{ secrets.WEBUI_SECRET_KEY }}
