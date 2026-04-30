@@ -1,5 +1,9 @@
 export class LiteLLMRepository {
-  constructor(private baseUrl: string, private masterKey: string) {}
+  constructor(
+    private baseUrl: string, 
+    private masterKey: string,
+    private internalAuthToken: string
+  ) {}
 
   async updateCustomerPlan(userId: string, budgetId: string) {
     console.log(`Repository: Updating user ${userId} to budget ${budgetId}`);
@@ -7,6 +11,7 @@ export class LiteLLMRepository {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${this.masterKey}`,
+        'X-Internal-Auth': this.internalAuthToken,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({ user_id: userId, budget_id: budgetId })

@@ -6,7 +6,15 @@ https://litellm.m3llm.cafe {
 
     import allowed-ips
 
+    @internalAuth {
+        header X-Internal-Auth {$INTERNAL_AUTH_TOKEN}
+    }
+
     handle @allowedIPs {
+        reverse_proxy litellm:4000
+    }
+
+    handle @internalAuth {
         reverse_proxy litellm:4000
     }
 
