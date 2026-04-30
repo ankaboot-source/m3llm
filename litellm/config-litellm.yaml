@@ -82,12 +82,42 @@ guardrails:
         - pattern_type: "prebuilt"
           pattern_name: "us_ssn"
           action: "BLOCK"
+
         - pattern_type: "prebuilt"
           pattern_name: "email"
           action: "MASK"
+
+        # -------------------------
+        # TUNISIAN PHONE NUMBERS (WITH IDENTIFIERS ONLY)
+        # -------------------------
         - pattern_type: "regex"
-          pattern: "(\\+216|216)?[ \\-]?[2459]\\d{7}"
+          pattern: "(?i)(tel|phone|phone number|téléphone|telephone|num(é|e)ro|num tel|tel num|mobile|gsm|contact|☎|📞|هاتف|رقم الهاتف|جوال|موبايل)[ :\\-]*((\\+216|216)?[ \\-]?[2459]\\d{7})"
           action: "MASK"
+
+        # -------------------------
+        # CIN (Carte d'identité)
+        # -------------------------
         - pattern_type: "regex"
-          pattern: "(?i)(cin|carte identité|id)[ :\\-]*\\d{8}"
+          pattern: "(?i)(cin|carte identité|carte d'identité|id|تعريف|و\\.ت|ب\\.ت)[ :\\-]*\\d{8}"
+          action: "MASK"
+
+        # -------------------------
+        # PASSPORT
+        # -------------------------
+        - pattern_type: "regex"
+          pattern: "(?i)(passport|passeport|num passport|num passeport|passport number|رقم جواز السفر|جواز)[^\\w]*([a-zA-Z]\\d{6,8}|[a-zA-Z0-9]{7,9})"
+          action: "MASK"
+
+        # -------------------------
+        # CNSS (social security)
+        # -------------------------
+        - pattern_type: "regex"
+          pattern: "(?i)(cnss|social security|sécurité sociale|الضمان الاجتماعي)[ :\\-]*\\d{6,10}"
+          action: "MASK"
+
+        # -------------------------
+        # CNAM (health insurance)
+        # -------------------------
+        - pattern_type: "regex"
+          pattern: "(?i)(cnam|assurance maladie|num cnam|التأمين الصحي)[ :\\-]*\\d{6,10}"
           action: "MASK"
