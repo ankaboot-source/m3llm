@@ -70,6 +70,8 @@ router_settings:
 
 litellm_settings:
   max_end_user_budget_id: free
+  callbacks:
+    - prometheus
 
 guardrails:
   - guardrail_name: "Slurs filter"
