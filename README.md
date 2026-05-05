@@ -69,3 +69,38 @@ We welcome contributions that align with our decolonial and privacy values:
   - Semantic search across knowledge bases
   - Context-aware response generation
   - Cultural context preservation
+
+##  Adding environment variables
+
+This step is required to persist UI and system configurations for LiteLLM and OpenWebUI
+
+### Source:
+
+LiteLLM
+- https://docs.litellm.ai/docs/proxy/config_settings
+
+
+OpenWebUI
+- https://docs.openwebui.com/reference/env-configuration/
+
+
+
+### Sensitive variables
+
+1- Add your secret variable to [.env.example](https://github.com/ankaboot-source/m3llm/blob/main/.env.example) (MUST HAVE `YOUR_` PREFIX)
+
+Example:
+
+`LITELLM_MASTER_KEY=YOUR_LITELLM_MASTER_KEY`
+
+2- Add the secret value to GitHub secrets
+
+3- Pass the secret to the [deployment workflow](https://github.com/ankaboot-source/m3llm/blob/main/.github/workflows/deploy.yml) (Follow the examples found in same workflow)
+
+### Non secret variables
+
+- Add the plain value of your variable directly to [.env.example](https://github.com/ankaboot-source/m3llm/blob/main/.env.example)
+
+Example: 
+
+`WEBUI_NAME=m3llm`
