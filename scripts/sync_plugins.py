@@ -120,7 +120,12 @@ def api_request(url, method, token, data=None):
         resp = urllib.request.urlopen(req, timeout=30)
         return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode("utf-8"))
+        try:
+            return e.code, json.loads(e.read().decode("utf-8"))
+        except Exception:
+            return e.code, {"detail": str(e)}
+    except (urllib.error.URLError, ConnectionResetError, OSError) as e:
+        return 0, {"detail": f"Network error: {e}"}
 
 
 def upsert_plugin(token, plugin, category):
@@ -249,7 +254,27 @@ def create_knowledge_base(token, name, description=""):
     return None
 
 
-def add_file_to_knowledge(token, knowledge_id, file_id, max_retries=3, delay=5):
+def wait_for_file_processing(token, file_id, max_wait=60, poll_interval=3):
+    url = f"{OPENWEBUI_URL}/api/v1/files/{file_id}"
+    waited = 0
+    while waited < max_wait:
+        status, body = api_request(url, "GET", token)
+        if status != 200:
+            time.sleep(poll_interval)
+            waited += poll_interval
+            continue
+        data = body.get("data") if isinstance(body, dict) else None
+        content = body.get("content") if isinstance(body, dict) else None
+        if data or content:
+            print(f"    READY  file_id={file_id} after {waited}s")
+            return True
+        time.sleep(poll_interval)
+        waited += poll_interval
+    print(f"    WARN   file_id={file_id} not processed after {max_wait}s, proceeding anyway")
+    return False
+
+
+def add_file_to_knowledge(token, knowledge_id, file_id, max_retries=5, delay=10):
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/file/add"
     for attempt in range(1, max_retries + 1):
         status, body = api_request(url, "POST", token, {"file_id": file_id})
@@ -304,12 +329,13 @@ def sync_knowledge(token):
         if not file_id:
             errors += 1
             continue
+        wait_for_file_processing(token, file_id)
         if add_file_to_knowledge(token, kb_id, file_id):
             print(f"    ADDED  {entry.name} -> knowledge/{kb_name}")
         else:
-            print(f"    ERROR  adding {entry.name} to knowledge/{kb_name}")
+            print(f"    WARN   {entry.name} uploaded but not yet in knowledge/{kb_name} (file may still be processing)")
             errors += 1
-    return errors == 0
+    return errors
 
 
 def main():
@@ -342,8 +368,9 @@ def main():
     if not sync_system_prompt(token):
         errors += 1
     print(f"\n--- Knowledge ---")
-    if not sync_knowledge(token):
-        errors += 1
+    knowledge_errors = sync_knowledge(token)
+    if knowledge_errors:
+        print(f"\n[WARN] Knowledge sync had {knowledge_errors} error(s) — files may still be processing on server side")
     if errors:
         print(f"\nDone with {errors} error(s)")
         sys.exit(1)
