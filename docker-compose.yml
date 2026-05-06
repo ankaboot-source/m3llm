@@ -111,6 +111,7 @@ services:
       - OPENWEBUI_URL=http://open-webui:8080
       - WEBUI_ADMIN_EMAIL=${WEBUI_ADMIN_EMAIL}
       - WEBUI_ADMIN_PASSWORD=${WEBUI_ADMIN_PASSWORD}
+      - PYTHONUNBUFFERED=1
     depends_on:
       open-webui:
         condition: service_started

@@ -107,9 +107,9 @@ jobs:
             docker compose down
             docker compose up -d --build
 
-            # Sync plugins to OpenWebUI (profile-controlled, no duplicate)
-            echo "Syncing plugins to OpenWebUI..."
-            timeout 300 docker compose --profile sync run --rm plugin-sync
+            # Sync plugins to OpenWebUI (profile-controlled, runs in background)
+            echo "Starting plugin sync in background..."
+            docker compose --profile sync run -d --rm plugin-sync
 
             # Sync Budgets
             echo "Syncing LiteLLM budgets..."

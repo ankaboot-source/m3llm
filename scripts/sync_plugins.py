@@ -387,43 +387,47 @@ def sync_knowledge(token):
     return errors
 
 
+def log(msg):
+    print(msg, flush=True)
+
+
 def main():
     if not ADMIN_EMAIL or not ADMIN_PASSWORD:
-        print("ERROR: WEBUI_ADMIN_EMAIL and WEBUI_ADMIN_PASSWORD must be set")
+        log("ERROR: WEBUI_ADMIN_EMAIL and WEBUI_ADMIN_PASSWORD must be set")
         sys.exit(1)
-    print(f"Waiting for OpenWebUI at {OPENWEBUI_URL} ...")
+    log(f"Waiting for OpenWebUI at {OPENWEBUI_URL} ...")
     if not wait_for_openwebui():
-        print("ERROR: OpenWebUI not reachable after retries")
+        log("ERROR: OpenWebUI not reachable after retries")
         sys.exit(1)
-    print("OpenWebUI is reachable")
-    print("Authenticating ...")
+    log("OpenWebUI is reachable")
+    log("Authenticating ...")
     try:
         token = authenticate()
     except Exception as e:
-        print(f"ERROR: Authentication failed: {e}")
+        log(f"ERROR: Authentication failed: {e}")
         sys.exit(1)
     if not token:
-        print("ERROR: No token received")
+        log("ERROR: No token received")
         sys.exit(1)
-    print("Authenticated successfully")
-    print(f"Discovering plugins in {PLUGINS_DIR} ...")
+    log("Authenticated successfully")
+    log(f"Discovering plugins in {PLUGINS_DIR} ...")
     plugins = discover_plugins(PLUGINS_DIR)
-    print(f"Found {len(plugins)} plugins")
+    log(f"Found {len(plugins)} plugins")
     errors = 0
     for plugin in plugins:
         if not upsert_plugin(token, plugin, plugin["category"]):
             errors += 1
-    print(f"\n--- System Prompt ---")
+    log("\n--- System Prompt ---")
     if not sync_system_prompt(token):
         errors += 1
-    print(f"\n--- Knowledge ---")
+    log("\n--- Knowledge ---")
     knowledge_errors = sync_knowledge(token)
     if knowledge_errors:
-        print(f"\n[WARN] Knowledge sync had {knowledge_errors} error(s) — files may still be processing on server side")
+        log(f"\n[WARN] Knowledge sync had {knowledge_errors} error(s) — files may still be processing on server side")
     if errors:
-        print(f"\nDone with {errors} error(s)")
+        log(f"\nDone with {errors} error(s)")
         sys.exit(1)
-    print("\nAll synced successfully (plugins + system prompt + knowledge)")
+    log("\nAll synced successfully (plugins + system prompt + knowledge)")
     sys.exit(0)
 
 
