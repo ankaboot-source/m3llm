@@ -4,7 +4,7 @@ Tests individual functions and methods
 """
 
 import pytest
-from maghreb_gardener import (
+from gardener import (
     PLANT_NAMES,
     TUNISIA_GOVERNORATES,
     PLANTING_CALENDAR,

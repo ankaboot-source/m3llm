@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch, MagicMock
 
 import sys
 sys.path.insert(0, str(__file__).rsplit('/tests/', 1)[0])
-from football_tunisia_tool import Tools
+from football_tunisia import Tools
 
 
 class TestToolsInit:

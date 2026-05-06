@@ -261,19 +261,9 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
 }
 
 
-_PUNCT_PATTERN = re.compile(
-    r'([\s'
-    r'\u060C'   # Arabic comma (،)
-    r'\u061F'   # Arabic question mark (؟)
-    r'\u061B'   # Arabic semicolon (؛)
-    r'\u0640'   # Arabic tatweel (ـ)
-    r'\u066A-\u066C'  # Arabic percent, decimal, thousands
-    r'\u06D4'   # Arabic full stop (۔)
-    r',\.!\?;:\-—–\(\)\[\]\{\}"\'\"\/\\@#\$%\^&\*\+=<>~`|'
-    r'])+'
-)
+_PUNCT = '،؟؛ـ.,!?;:—–()[]{}"\'/@#$%^&*+=<>~`|'
+_PUNCT_PATTERN = re.compile(f'([\\s{re.escape(_PUNCT)}]+)')
 
-_ARABIC_PUNCT = set('،؟؛ـ')
 
 def _is_punct_or_space(token: str) -> bool:
     if not token:

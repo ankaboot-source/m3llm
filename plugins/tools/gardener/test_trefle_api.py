@@ -4,7 +4,7 @@ Real user questions in French and Arabic
 """
 
 import json
-from maghreb_gardener import Tools
+from gardener import Tools
 
 
 def test_search_with_api():

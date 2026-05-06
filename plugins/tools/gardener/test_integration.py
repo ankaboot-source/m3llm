@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 # Load .env file
 load_dotenv()
 
-from maghreb_gardener import Tools
+from gardener import Tools
 
 
 class TestTrefleAPI:
