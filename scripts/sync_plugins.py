@@ -301,9 +301,19 @@ def get_knowledge_files(token, knowledge_id):
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}"
     status, body = api_request(url, "GET", token)
     if status != 200:
-        return set()
+        return {}
     files = body.get("files") or []
-    return {f.get("filename", f.get("meta", {}).get("name", "")) for f in files}
+    return {f.get("filename", f.get("meta", {}).get("name", "")): f.get("id", "") for f in files}
+
+
+def remove_file_from_knowledge(token, knowledge_id, file_id):
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/file/remove"
+    status, body = api_request(url, "POST", token, {"file_id": file_id}, timeout=30)
+    if 200 <= status < 300:
+        print(f"    REMOVED old file_id={file_id} from kb={knowledge_id}")
+        return True
+    print(f"    WARN   remove file_id={file_id} from kb={knowledge_id}: {status} {body}")
+    return False
 
 
 def sync_file_to_knowledge(token, entry, kb_name, kb_id):
@@ -358,8 +368,9 @@ def sync_knowledge(token):
                 continue
         existing_files = get_knowledge_files(token, kb_id)
         if entry.name in existing_files:
-            print(f"    SKIP   file already in knowledge: {entry.name}")
-            continue
+            old_file_id = existing_files[entry.name]
+            print(f"    UPDATE {entry.name} (removing old version)")
+            remove_file_from_knowledge(token, kb_id, old_file_id)
         if not sync_file_to_knowledge(token, entry, kb_name, kb_id):
             errors += 1
     return errors
