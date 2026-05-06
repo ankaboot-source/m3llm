@@ -109,7 +109,7 @@ jobs:
 
             # Sync plugins to OpenWebUI (profile-controlled, no duplicate)
             echo "Syncing plugins to OpenWebUI..."
-            docker compose --profile sync run --rm plugin-sync
+            timeout 300 docker compose --profile sync run --rm plugin-sync
 
             # Sync Budgets
             echo "Syncing LiteLLM budgets..."

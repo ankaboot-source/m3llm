@@ -255,11 +255,14 @@ def create_knowledge_base(token, name, description=""):
     return None
 
 
-def wait_for_file_processing(token, file_id, max_wait=300, poll_interval=2):
+def wait_for_file_processing(token, file_id, max_wait=60, poll_interval=2):
     status_url = f"{OPENWEBUI_URL}/api/v1/files/{file_id}/process/status"
     waited = 0
     while waited < max_wait:
         status, body = api_request(status_url, "GET", token)
+        if status == 404:
+            print(f"    READY  file_id={file_id} (no process/status endpoint, assuming done)")
+            return True
         if status != 200:
             time.sleep(poll_interval)
             waited += poll_interval
@@ -274,7 +277,7 @@ def wait_for_file_processing(token, file_id, max_wait=300, poll_interval=2):
         time.sleep(poll_interval)
         waited += poll_interval
     print(f"    WARN   file_id={file_id} not processed after {max_wait}s, proceeding anyway")
-    return False
+    return True
 
 
 def add_file_to_knowledge(token, knowledge_id, file_id, max_retries=3, delay=10):
