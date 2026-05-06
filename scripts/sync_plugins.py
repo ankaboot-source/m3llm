@@ -110,14 +110,14 @@ def parse_frontmatter(content):
     return title, description
 
 
-def api_request(url, method, token, data=None):
+def api_request(url, method, token, data=None, timeout=30):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     body = json.dumps(data).encode("utf-8") if data else None
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        resp = urllib.request.urlopen(req, timeout=30)
+        resp = urllib.request.urlopen(req, timeout=timeout)
         return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         try:
@@ -280,9 +280,16 @@ def wait_for_file_processing(token, file_id, max_wait=300, poll_interval=2):
 def add_file_to_knowledge(token, knowledge_id, file_id, max_retries=5, delay=10):
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/file/add"
     for attempt in range(1, max_retries + 1):
-        status, body = api_request(url, "POST", token, {"file_id": file_id})
+        status, body = api_request(url, "POST", token, {"file_id": file_id}, timeout=120)
         if 200 <= status < 300:
             return True
+        if status == 400:
+            detail = ""
+            if isinstance(body, dict):
+                detail = str(body.get("detail", ""))
+            if "duplicate content" in detail.lower():
+                print(f"    SKIP   file_id={file_id} already in kb={knowledge_id} (duplicate content)")
+                return True
         print(f"    RETRY  add file_id={file_id} to kb={knowledge_id} (attempt {attempt}/{max_retries}): {status} {body}")
         if attempt < max_retries:
             time.sleep(delay)
@@ -301,22 +308,25 @@ def get_knowledge_files(token, knowledge_id):
 
 def sync_file_to_knowledge(token, entry, kb_name, kb_id):
     filename = entry.name
+    file_id = None
     for attempt in range(1, 6):
-        file_id = upload_file(token, str(entry))
         if not file_id:
-            print(f"    RETRY  {filename} upload failed (attempt {attempt}/5)")
-            time.sleep(3)
-            continue
-        processed = wait_for_file_processing(token, file_id)
-        if not processed:
-            print(f"    RETRY  {filename} processing failed (attempt {attempt}/5)")
-            time.sleep(3)
-            continue
+            file_id = upload_file(token, str(entry))
+            if not file_id:
+                print(f"    RETRY  {filename} upload failed (attempt {attempt}/5)")
+                time.sleep(3)
+                continue
+            processed = wait_for_file_processing(token, file_id)
+            if not processed:
+                print(f"    RETRY  {filename} processing failed (attempt {attempt}/5)")
+                file_id = None
+                time.sleep(3)
+                continue
         if add_file_to_knowledge(token, kb_id, file_id):
             print(f"    ADDED  {filename} -> knowledge/{kb_name}")
             return True
         print(f"    RETRY  {filename} add-to-kb failed (attempt {attempt}/5)")
-        time.sleep(3)
+        time.sleep(5)
     print(f"    FAIL   {filename} -> knowledge/{kb_name} after 5 attempts")
     return False
 
