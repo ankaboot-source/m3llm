@@ -299,6 +299,28 @@ def get_knowledge_files(token, knowledge_id):
     return {f.get("filename", f.get("meta", {}).get("name", "")) for f in files}
 
 
+def sync_file_to_knowledge(token, entry, kb_name, kb_id):
+    filename = entry.name
+    for attempt in range(1, 6):
+        file_id = upload_file(token, str(entry))
+        if not file_id:
+            print(f"    RETRY  {filename} upload failed (attempt {attempt}/5)")
+            time.sleep(3)
+            continue
+        processed = wait_for_file_processing(token, file_id)
+        if not processed:
+            print(f"    RETRY  {filename} processing failed (attempt {attempt}/5)")
+            time.sleep(3)
+            continue
+        if add_file_to_knowledge(token, kb_id, file_id):
+            print(f"    ADDED  {filename} -> knowledge/{kb_name}")
+            return True
+        print(f"    RETRY  {filename} add-to-kb failed (attempt {attempt}/5)")
+        time.sleep(3)
+    print(f"    FAIL   {filename} -> knowledge/{kb_name} after 5 attempts")
+    return False
+
+
 def sync_knowledge(token):
     knowledge_path = Path(KNOWLEDGE_DIR)
     if not knowledge_path.is_dir():
@@ -328,15 +350,7 @@ def sync_knowledge(token):
         if entry.name in existing_files:
             print(f"    SKIP   file already in knowledge: {entry.name}")
             continue
-        file_id = upload_file(token, str(entry))
-        if not file_id:
-            errors += 1
-            continue
-        wait_for_file_processing(token, file_id)
-        if add_file_to_knowledge(token, kb_id, file_id):
-            print(f"    ADDED  {entry.name} -> knowledge/{kb_name}")
-        else:
-            print(f"    WARN   {entry.name} uploaded but not yet in knowledge/{kb_name} (file may still be processing)")
+        if not sync_file_to_knowledge(token, entry, kb_name, kb_id):
             errors += 1
     return errors
 
