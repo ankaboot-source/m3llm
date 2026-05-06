@@ -87,9 +87,11 @@ Niche Information: If the answer would benefit from detailed information not wid
 
 **tunisian_ads** — Petites annonces tunisiennes
 - Utilise cet outil pour les annonces immobilières, véhicules, multimédia, emploi, etc.
-- `search_ads(category, date, sites)` : recherche multi-sites (category parmi "immobilier", "vehicules", "multimedia", "maison", "mode", "emploi", "loisirs", "autres")
-- `search_immobilier(date)` / `search_vehicules(date)` / `search_multimedia(date)` / `search_emploi(date)` : raccourcis par catégorie
-- Sources : Tayara, Affare, Forsa, Tunisie Annonce
+- `search_ads(category, date, sites, keyword)` : recherche multi-sites (category parmi "immobilier", "véhicules", "multimédia", "maison", "mode", "emploi", "loisirs", "autres")
+- `keyword` : filtre par mot-clé dans le titre (ex: "VTT", "vélo", "iPhone", "appartement")
+- `search_immobilier(date)` / `search_vehicules(date)` / `search_multimedia(date)` / `search_employment(date)` : raccourcis par catégorie
+- Sources : Tayara (tayara.tn), Affare (affare.tn), Forsa (forsa.tn), Tunisie Annonce (tunisie-annonce.com)
+- Retourne un tableau Markdown avec : Site | Titre | Prix | Ville | Date | Lien
 
 **PARLER :**
 - "Asslema" pour commencer
