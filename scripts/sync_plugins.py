@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+import urllib.error
+from pathlib import Path
+
+
+OPENWEBUI_URL = os.environ.get("OPENWEBUI_URL", "http://localhost:8080")
+ADMIN_EMAIL = os.environ.get("WEBUI_ADMIN_EMAIL", "")
+ADMIN_PASSWORD = os.environ.get("WEBUI_ADMIN_PASSWORD", "")
+PLUGINS_DIR = os.environ.get("PLUGINS_DIR", "/plugins")
+CONFIG_DIR = os.environ.get("CONFIG_DIR", "/config")
+KNOWLEDGE_DIR = os.environ.get("KNOWLEDGE_DIR", "/knowledge")
+MAX_RETRIES = int(os.environ.get("MAX_RETRIES", "30"))
+RETRY_DELAY = int(os.environ.get("RETRY_DELAY", "5"))
+
+
+def wait_for_openwebui():
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            req = urllib.request.Request(f"{OPENWEBUI_URL}/api/v1/auths/signin", method="GET")
+            urllib.request.urlopen(req, timeout=5)
+            return True
+        except urllib.error.URLError:
+            pass
+        except urllib.error.HTTPError:
+            return True
+        except Exception:
+            pass
+        if attempt < MAX_RETRIES:
+            time.sleep(RETRY_DELAY)
+    return False
+
+
+def authenticate():
+    data = json.dumps({"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}).encode("utf-8")
+    req = urllib.request.Request(
+        f"{OPENWEBUI_URL}/api/v1/auths/signin",
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    resp = urllib.request.urlopen(req, timeout=10)
+    body = json.loads(resp.read().decode("utf-8"))
+    return body.get("token", "")
+
+
+def discover_plugins(plugins_dir):
+    plugins = []
+    base = Path(plugins_dir)
+    categories = {"functions": "functions", "tools": "tools"}
+    for cat_key, cat_name in categories.items():
+        cat_path = base / cat_key
+        if not cat_path.is_dir():
+            continue
+        for entry in sorted(cat_path.iterdir()):
+            if not entry.is_dir():
+                continue
+            py_file = entry / f"{entry.name}.py"
+            if not py_file.is_file():
+                continue
+            plugin_id = entry.name
+            if not plugin_id.isidentifier():
+                continue
+            content = py_file.read_text(encoding="utf-8")
+            title, description = parse_frontmatter(content)
+            plugins.append({
+                "id": plugin_id,
+                "name": title or plugin_id,
+                "content": content,
+                "meta": {"description": description} if description else {},
+                "category": cat_name,
+                "file_path": str(py_file),
+            })
+    return plugins
+
+
+def parse_frontmatter(content):
+    match = re.search(r'"""(.*?)"""', content, re.DOTALL)
+    if not match:
+        match = re.search(r"'''(.*?)'''", content, re.DOTALL)
+    if not match:
+        return "", ""
+    docstring = match.group(1).strip()
+    title = ""
+    description = ""
+    for line in docstring.split("\n"):
+        stripped = line.strip()
+        t_match = re.match(r"^title:\s*(.+)$", stripped, re.IGNORECASE)
+        if t_match:
+            title = t_match.group(1).strip()
+            continue
+        d_match = re.match(r"^description:\s*(.+)$", stripped, re.IGNORECASE)
+        if d_match:
+            description = d_match.group(1).strip()
+            continue
+    if not title:
+        first_line = ""
+        for line in docstring.split("\n"):
+            stripped = line.strip()
+            if stripped and not stripped.startswith("==="):
+                first_line = stripped
+                break
+        title = first_line
+    return title, description
+
+
+def api_request(url, method, token, data=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    body = json.dumps(data).encode("utf-8") if data else None
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        resp = urllib.request.urlopen(req, timeout=30)
+        return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read().decode("utf-8"))
+
+
+def upsert_plugin(token, plugin, category):
+    plugin_id = plugin["id"]
+    payload = {
+        "id": plugin_id,
+        "name": plugin["name"],
+        "content": plugin["content"],
+        "meta": plugin["meta"],
+    }
+    endpoint = "functions" if category == "functions" else "tools"
+    create_url = f"{OPENWEBUI_URL}/api/v1/{endpoint}/create"
+    status, body = api_request(create_url, "POST", token, payload)
+    if 200 <= status < 300:
+        print(f"  CREATED {category}/{plugin_id}")
+        return True
+    if status == 400:
+        detail = ""
+        if isinstance(body, dict):
+            detail = body.get("detail", "")
+            if isinstance(detail, dict):
+                detail = str(detail)
+        if "id_taken" in str(detail).lower() or "already exists" in str(detail).lower():
+            update_url = f"{OPENWEBUI_URL}/api/v1/{endpoint}/id/{plugin_id}/update"
+            status2, body2 = api_request(update_url, "POST", token, payload)
+            if 200 <= status2 < 300:
+                print(f"  UPDATED {category}/{plugin_id}")
+                return True
+            else:
+                print(f"  ERROR   {category}/{plugin_id}: update failed ({status2}) {body2}")
+                return False
+    print(f"  ERROR   {category}/{plugin_id}: create failed ({status}) {body}")
+    return False
+
+
+def sync_system_prompt(token):
+    prompt_path = Path(CONFIG_DIR) / "SYSTEM_PROMPT.md"
+    if not prompt_path.is_file():
+        print("[SKIP] No SYSTEM_PROMPT.md found in config dir")
+        return True
+    system_prompt = prompt_path.read_text(encoding="utf-8").strip()
+    if not system_prompt:
+        print("[SKIP] SYSTEM_PROMPT.md is empty")
+        return True
+    url = f"{OPENWEBUI_URL}/api/v1/configs/models"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        print(f"[ERROR] Failed to fetch model config: {status} {body}")
+        return False
+    params = body.get("DEFAULT_MODEL_PARAMS", {}) or {}
+    if params.get("system") == system_prompt:
+        print("[OK] System prompt already up to date")
+        return True
+    params["system"] = system_prompt
+    payload = {
+        "DEFAULT_MODELS": body.get("DEFAULT_MODELS"),
+        "DEFAULT_PINNED_MODELS": body.get("DEFAULT_PINNED_MODELS"),
+        "MODEL_ORDER_LIST": body.get("MODEL_ORDER_LIST", []),
+        "DEFAULT_MODEL_METADATA": body.get("DEFAULT_MODEL_METADATA", {}),
+        "DEFAULT_MODEL_PARAMS": params,
+    }
+    status2, body2 = api_request(url, "POST", token, payload)
+    if 200 <= status2 < 300:
+        print("[OK] System prompt injected")
+        return True
+    print(f"[ERROR] Failed to set system prompt: {status2} {body2}")
+    return False
+
+
+def upload_file(token, file_path):
+    url = f"{OPENWEBUI_URL}/api/v1/files/"
+    boundary = "----FormBoundary7MA4YWxkTrZu0gW"
+    filename = Path(file_path).name
+    with open(file_path, "rb") as f:
+        file_data = f.read()
+    parts = []
+    parts.append(f"--{boundary}".encode())
+    parts.append(f'Content-Disposition: form-data; name="file"; filename="{filename}"'.encode())
+    parts.append(b"Content-Type: application/octet-stream")
+    parts.append(b"")
+    parts.append(file_data)
+    parts.append(f"--{boundary}".encode())
+    parts.append(f'Content-Disposition: form-data; name="process"'.encode())
+    parts.append(b"")
+    parts.append(b"true")
+    parts.append(f"--{boundary}--".encode())
+    body = b"\r\n".join(parts)
+    headers = {
+        "Content-Type": f"multipart/form-data; boundary={boundary}",
+        "Authorization": f"Bearer {token}",
+    }
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        resp = urllib.request.urlopen(req, timeout=120)
+        result = json.loads(resp.read().decode("utf-8"))
+        return result.get("id")
+    except urllib.error.HTTPError as e:
+        err = e.read().decode()
+        print(f"[ERROR] File upload failed for {filename}: {e.code} {err}")
+        return None
+
+
+def list_knowledge_bases(token):
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        return {}
+    existing = {}
+    items = body if isinstance(body, list) else []
+    for kb in items:
+        existing[kb.get("name", "")] = kb.get("id", "")
+    return existing
+
+
+def create_knowledge_base(token, name, description=""):
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/create"
+    payload = {"name": name, "description": description}
+    status, body = api_request(url, "POST", token, payload)
+    if 200 <= status < 300:
+        kb_id = body.get("id", "")
+        print(f"  CREATED knowledge: {name}")
+        return kb_id
+    print(f"  ERROR creating knowledge {name}: {status} {body}")
+    return None
+
+
+def add_file_to_knowledge(token, knowledge_id, file_id):
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/file/add"
+    status, body = api_request(url, "POST", token, {"file_id": file_id})
+    return 200 <= status < 300
+
+
+def get_knowledge_files(token, knowledge_id):
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        return set()
+    files = body.get("files") or []
+    return {f.get("filename", f.get("meta", {}).get("name", "")) for f in files}
+
+
+def sync_knowledge(token):
+    knowledge_path = Path(KNOWLEDGE_DIR)
+    if not knowledge_path.is_dir():
+        print("[SKIP] No knowledge directory found")
+        return True
+    existing_kbs = list_knowledge_bases(token)
+    errors = 0
+    for entry in sorted(knowledge_path.iterdir()):
+        if not entry.is_file():
+            continue
+        if entry.name.startswith("."):
+            continue
+        suffix = entry.suffix.lower()
+        if suffix not in (".md", ".txt", ".pdf", ".csv", ".json"):
+            continue
+        kb_name = entry.stem
+        description = f"Auto-synced from {entry.name}"
+        if kb_name in existing_kbs:
+            kb_id = existing_kbs[kb_name]
+            print(f"  EXISTS  knowledge: {kb_name}")
+        else:
+            kb_id = create_knowledge_base(token, kb_name, description)
+            if not kb_id:
+                errors += 1
+                continue
+        existing_files = get_knowledge_files(token, kb_id)
+        if entry.name in existing_files:
+            print(f"    SKIP   file already in knowledge: {entry.name}")
+            continue
+        file_id = upload_file(token, str(entry))
+        if not file_id:
+            errors += 1
+            continue
+        if add_file_to_knowledge(token, kb_id, file_id):
+            print(f"    ADDED  {entry.name} -> knowledge/{kb_name}")
+        else:
+            print(f"    ERROR  adding {entry.name} to knowledge/{kb_name}")
+            errors += 1
+    return errors == 0
+
+
+def main():
+    if not ADMIN_EMAIL or not ADMIN_PASSWORD:
+        print("ERROR: WEBUI_ADMIN_EMAIL and WEBUI_ADMIN_PASSWORD must be set")
+        sys.exit(1)
+    print(f"Waiting for OpenWebUI at {OPENWEBUI_URL} ...")
+    if not wait_for_openwebui():
+        print("ERROR: OpenWebUI not reachable after retries")
+        sys.exit(1)
+    print("OpenWebUI is reachable")
+    print("Authenticating ...")
+    try:
+        token = authenticate()
+    except Exception as e:
+        print(f"ERROR: Authentication failed: {e}")
+        sys.exit(1)
+    if not token:
+        print("ERROR: No token received")
+        sys.exit(1)
+    print("Authenticated successfully")
+    print(f"Discovering plugins in {PLUGINS_DIR} ...")
+    plugins = discover_plugins(PLUGINS_DIR)
+    print(f"Found {len(plugins)} plugins")
+    errors = 0
+    for plugin in plugins:
+        if not upsert_plugin(token, plugin, plugin["category"]):
+            errors += 1
+    print(f"\n--- System Prompt ---")
+    if not sync_system_prompt(token):
+        errors += 1
+    print(f"\n--- Knowledge ---")
+    if not sync_knowledge(token):
+        errors += 1
+    if errors:
+        print(f"\nDone with {errors} error(s)")
+        sys.exit(1)
+    print("\nAll synced successfully (plugins + system prompt + knowledge)")
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

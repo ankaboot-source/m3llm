@@ -76,7 +76,7 @@ jobs:
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           command_timeout: 30m
-          envs: LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN
+          envs: LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN
           script: |
             set -e
             
@@ -106,6 +106,7 @@ jobs:
             WEBUI_SECRET_KEY='${WEBUI_SECRET_KEY}'
             GOOGLE_CLIENT_ID='${GOOGLE_CLIENT_ID}'
             GOOGLE_CLIENT_SECRET='${GOOGLE_CLIENT_SECRET}'
+            WEBUI_ADMIN_EMAIL='${WEBUI_ADMIN_EMAIL}'
             WEBUI_ADMIN_PASSWORD='${WEBUI_ADMIN_PASSWORD}'
             SERPER_API_KEY='${SERPER_API_KEY}'
             AUDIO_TTS_API_KEY='${AUDIO_TTS_API_KEY}'
@@ -126,6 +127,17 @@ jobs:
             # Deploy
             docker compose down
             docker compose up -d --build
+            
+            # Sync plugins to OpenWebUI
+            echo "Syncing plugins to OpenWebUI..."
+            for i in {1..6}; do
+              if docker compose run --rm plugin-sync; then
+                echo "Plugin sync completed successfully."
+                break
+              fi
+              echo "Retrying plugin sync ($i/6)..."
+              sleep 10
+            done
 
             # Sync Budgets
             echo "Syncing LiteLLM budgets..."
@@ -158,4 +170,5 @@ jobs:
           LITELLM_UI_USERNAME: ${{ secrets.LITELLM_UI_USERNAME }}
           LITELLM_UI_PASSWORD: ${{ secrets.LITELLM_UI_PASSWORD }}
           INTERNAL_AUTH_TOKEN: ${{ secrets.INTERNAL_AUTH_TOKEN }}
+          WEBUI_ADMIN_EMAIL: ${{ vars.WEBUI_ADMIN_EMAIL }}
 
