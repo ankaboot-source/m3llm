@@ -107,6 +107,10 @@ jobs:
             docker compose down
             docker compose up -d --build
 
+            # Sync plugins to OpenWebUI (profile-controlled, no duplicate)
+            echo "Syncing plugins to OpenWebUI..."
+            docker compose --profile sync run --rm plugin-sync
+
             # Sync Budgets
             echo "Syncing LiteLLM budgets..."
             # Wait for LiteLLM to be ready

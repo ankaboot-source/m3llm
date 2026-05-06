@@ -99,6 +99,7 @@ services:
       - m3llm-net
 
   plugin-sync:
+    profiles: ["sync"]
     image: python:3.11-alpine
     container_name: plugin-sync
     volumes:
