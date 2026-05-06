@@ -106,17 +106,6 @@ jobs:
             # Deploy
             docker compose down
             docker compose up -d --build
-            
-            # Sync plugins to OpenWebUI
-            echo "Syncing plugins to OpenWebUI..."
-            for i in {1..6}; do
-              if docker compose run --rm plugin-sync; then
-                echo "Plugin sync completed successfully."
-                break
-              fi
-              echo "Retrying plugin sync ($i/6)..."
-              sleep 10
-            done
 
             # Sync Budgets
             echo "Syncing LiteLLM budgets..."
