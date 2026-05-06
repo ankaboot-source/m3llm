@@ -39,7 +39,7 @@ class TestSearchOpenAlex:
         from scisearch import Tools
         self.tools = Tools()
 
-    @patch('plugins.tools.scisearch.scisearch.requests.Session.get')
+    @patch('scisearch.requests.Session.get')
     def test_search_openalex(self, mock_get):
         mock_resp = Mock()
         mock_resp.json.return_value = {

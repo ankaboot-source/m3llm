@@ -21,13 +21,13 @@ RATE_LIMIT_PATTERNS = [
     r"Rate limit",
     r"tokens.*limit",
     r"quota.*exceeded",
+    r"ExceededBudget:"
 ]
 
 
-RATE_LIMIT_MESSAGE = "Désolé, ma journée de travail avec vous est terminée pour aujourd'hui. Revenez demain ou souscrivez à l'offre Privilège.\n\nعذراً، انتهى عملي معك لهذا اليوم. عد غداً أو اشترك في عرض الامتياز."
+RATE_LIMIT_MESSAGE = "Désolé, ma journée de travail avec vous est terminée pour aujourd'hui. Revenez demain ou souscrivez à l'offre Privilège.\n\nسَمْحْنِي كَمِلْتِ الْخِدْمَة مَعَاكِ لْيَوْم، ارْجَعْ غَدًا واخْتَر فِي عَرْض الْبَرِيلِيج."
 
-GENERIC_ERROR_MESSAGE = "Désolé, je ne vais pas pouvoir continuer cette conversation.\n\nعذراً، لن أتمكن من متابعة هذه المحادثة."
-
+GENERIC_ERROR_MESSAGE = "Désolé, je ne vais pas pouvoir continuer cette conversation.\n\nسَمْحْنِي، مَا نِجْمِش نْكَمْل مَعَاك فِي هَادِي الْمُحَادَثَة."
 
 class Pipe:
     class Valves(BaseModel):

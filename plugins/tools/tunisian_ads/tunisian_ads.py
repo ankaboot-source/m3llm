@@ -1,0 +1,411 @@
+"""
+title: Tunisian Classified Ads Search
+author: Badreddine
+description: Recherche les petites annonces sur les principaux sites tunisiens (Tayara, Affare, Forsa) par catégorie et date avec affichage en tableau Markdown
+requirements: requests, beautifulsoup4
+version: 1.0.0
+"""
+
+import json
+import re
+from datetime import datetime, timedelta
+from typing import Optional, List, Dict
+from pydantic import BaseModel, Field
+import requests
+from bs4 import BeautifulSoup
+
+
+CATEGORIES = {
+    "immobilier": {
+        "tayara": "immobilier",
+        "affare": "immobilier",
+        "forsa": "immobilier",
+        "tunisie_annonce": "immobilier"
+    },
+    "véhicules": {
+        "tayara": "véhicules",
+        "affare": "voiture-neuve-occassion-prix-tayara-a-vendre",
+        "forsa": "vehicules",
+        "tunisie_annonce": "vehicules"
+    },
+    "multimédia": {
+        "tayara": "informatique-et-multimedias",
+        "affare": "multimedia-high-tech-a-vendre",
+        "forsa": "multimedia",
+        "tunisie_annonce": "multimedia"
+    },
+    "maison": {
+        "tayara": "pour-la-maison-et-jardin",
+        "affare": "equipements-maison-a-vendre",
+        "forsa": "pour-la-maison",
+        "tunisie_annonce": "pour-la-maison"
+    },
+    "mode": {
+        "tayara": "habillement-et-bien-etre",
+        "affare": "vetements-objets-a-vendre",
+        "forsa": "mode",
+        "tunisie_annonce": "mode"
+    },
+    "emploi": {
+        "tayara": "emploi-et-services",
+        "affare": "emploi-formation-service",
+        "forsa": "emploi",
+        "tunisie_annonce": "emploi"
+    },
+    "loisirs": {
+        "tayara": "loisirs-et-divertissement",
+        "affare": "loisir",
+        "forsa": "loisirs"
+    },
+    "autres": {
+        "tayara": "autres",
+        "affare": "autres",
+        "forsa": "autres",
+        "tunisie_annonce": "autres"
+    }
+}
+
+
+SITES = {
+    "tayara": {
+        "name": "Tayara",
+        "base_url": "https://www.tayara.tn",
+        "search_url": "https://www.tayara.tn/ads/c/{category}",
+        "date_filter": "?page={page}"
+    },
+    "affare": {
+        "name": "Affare",
+        "base_url": "https://www.affare.tn",
+        "search_url": "https://www.affare.tn/petites-annonces/tunisie/{category}",
+        "date_filter": ""
+    },
+    "forsa": {
+        "name": "Forsa",
+        "base_url": "https://www.forsa.tn",
+        "search_url": "https://www.forsa.tn/category/{category}",
+        "date_filter": ""
+    },
+    "tunisie_annonce": {
+        "name": "Tunisie Annonce",
+        "base_url": "https://www.tunisie-annonce.com",
+        "search_url": "https://www.tunisie-annonce.com/{category}",
+        "date_filter": ""
+    }
+}
+
+
+class Tools:
+    def __init__(self):
+        self.valves = self.Valves()
+        self.session = requests.Session()
+        self.session.headers.update({
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+            "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"
+        })
+
+    class Valves(BaseModel):
+        max_results_per_site: int = Field(default=10, description="Max results per site")
+        timeout_seconds: int = Field(default=15, description="Request timeout")
+        enabled_sites: List[str] = Field(
+            default=["tayara", "affare", "forsa", "tunisie_annonce"],
+            description="Sites to search"
+        )
+
+    def _parse_date(self, date_str: str) -> Optional[datetime]:
+        if not date_str:
+            return None
+        try:
+            date_str = date_str.strip()
+            formats = [
+                "%Y-%m-%d",
+                "%d/%m/%Y",
+                "%d-%m-%Y",
+                "%d %B %Y",
+                "%d %b %Y"
+            ]
+            for fmt in formats:
+                try:
+                    return datetime.strptime(date_str, fmt)
+                except:
+                    continue
+            return None
+        except:
+            return None
+
+    def _filter_by_date(self, date_str: str, target_date: Optional[str]) -> bool:
+        if not target_date:
+            return True
+        parsed_date = self._parse_date(date_str)
+        if not parsed_date:
+            return True
+        try:
+            target = datetime.strptime(target_date, "%Y-%m-%d")
+            return parsed_date.date() == target.date()
+        except:
+            return True
+
+    def _build_markdown_table(self, results: List[Dict]) -> str:
+        if not results:
+            return "Aucune annonce trouvée pour les critères spécifiés."
+
+        header = "| Site | Titre | Prix | Ville | Date | Lien |\n"
+        separator = "|------|-------|------|-------|------|------|\n"
+        rows = []
+
+        for item in results:
+            site = item.get("site", "")
+            title = item.get("title", "")[:50]
+            price = item.get("price", "-")
+            city = item.get("city", "-")
+            date = item.get("date", "-")
+            url = item.get("url", "")
+            link = f"[Voir]({url})"
+
+            rows.append(f"| {site} | {title} | {price} | {city} | {date} | {link} |")
+
+        return header + separator + "\n".join(rows)
+
+    def _search_tayara(self, category: str, target_date: Optional[str] = None) -> List[Dict]:
+        results = []
+        cat_slug = CATEGORIES.get(category, {}).get("tayara", "autres")
+        url = SITES["tayara"]["search_url"].format(category=cat_slug)
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            for item in soup.select("div.listing-item, article.ad-item, div[data-testid='listing-item']")[:self.valves.max_results_per_site]:
+                try:
+                    title_elem = item.select_one("h3, h2, a.title")
+                    price_elem = item.select_one(".price, [data-testid='price']")
+                    city_elem = item.select_one(".location, .city, [data-testid='location']")
+                    date_elem = item.select_one(".date, time, .posted-date")
+                    link_elem = item.select_one("a[href*='/annonce/'], a[href*='/ads/']")
+
+                    title = title_elem.text.strip() if title_elem else "Sans titre"
+                    price = price_elem.text.strip() if price_elem else "-"
+                    city = city_elem.text.strip() if city_elem else "-"
+                    date_text = date_elem.text.strip() if date_elem else ""
+                    link = SITES["tayara"]["base_url"] + link_elem.get("href", "") if link_elem else ""
+
+                    if link and self._filter_by_date(date_text, target_date):
+                        results.append({
+                            "site": "Tayara",
+                            "title": title,
+                            "price": price,
+                            "city": city,
+                            "date": date_text,
+                            "url": link
+                        })
+                except:
+                    continue
+        except Exception as e:
+            pass
+
+        return results
+
+    def _search_affare(self, category: str, target_date: Optional[str] = None) -> List[Dict]:
+        results = []
+        cat_slug = CATEGORIES.get(category, {}).get("affare", "autres")
+        url = SITES["affare"]["search_url"].format(category=cat_slug)
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            for item in soup.select("div.listing-card, article.ad-card, a[href*='/annonce/']")[:self.valves.max_results_per_site]:
+                try:
+                    if item.name == "a":
+                        parent = item
+                    else:
+                        parent = item.find_parent("a") or item
+
+                    title = item.select_one("h3, h4, .title").text.strip() if item.select_one("h3, h4, .title") else "Sans titre"
+                    price_elem = item.select_one(".price, .price-tag")
+                    city_elem = item.select_one(".location, .city")
+                    date_elem = item.select_one(".date, time")
+
+                    price = price_elem.text.strip() if price_elem else "-"
+                    city = city_elem.text.strip() if city_elem else "-"
+                    date_text = date_elem.text.strip() if date_elem else ""
+                    link = SITES["affare"]["base_url"] + parent.get("href", "") if parent.get("href") else ""
+
+                    if link and self._filter_by_date(date_text, target_date):
+                        results.append({
+                            "site": "Affare",
+                            "title": title[:60],
+                            "price": price,
+                            "city": city,
+                            "date": date_text,
+                            "url": link
+                        })
+                except:
+                    continue
+        except Exception as e:
+            pass
+
+        return results
+
+    def _search_forsa(self, category: str, target_date: Optional[str] = None) -> List[Dict]:
+        results = []
+        cat_slug = CATEGORIES.get(category, {}).get("forsa", "autres")
+        url = SITES["forsa"]["search_url"].format(category=cat_slug)
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            for item in soup.select("div.ad-box, article.post, .classifieds-list .item")[:self.valves.max_results_per_site]:
+                try:
+                    title_elem = item.select_one("h3 a, h2 a, .title a, a.post-title")
+                    price_elem = item.select_one(".price, .post-price")
+                    city_elem = item.select_one(".location, .city, .post-location")
+                    date_elem = item.select_one(".date, time, .post-date")
+                    link_elem = item.select_one("a[href]")
+
+                    title = title_elem.text.strip() if title_elem else "Sans titre"
+                    price = price_elem.text.strip() if price_elem else "-"
+                    city = city_elem.text.strip() if city_elem else "-"
+                    date_text = date_elem.text.strip() if date_elem else ""
+                    link = link_elem.get("href", "") if link_elem else ""
+
+                    if link and not link.startswith("http"):
+                        link = SITES["forsa"]["base_url"] + link_elem.get("href", "")
+
+                    if link and self._filter_by_date(date_text, target_date):
+                        results.append({
+                            "site": "Forsa",
+                            "title": title[:60],
+                            "price": price,
+                            "city": city,
+                            "date": date_text,
+                            "url": link
+                        })
+                except:
+                    continue
+        except Exception as e:
+            pass
+
+        return results
+
+    def _search_tunisie_annonce(self, category: str, target_date: Optional[str] = None) -> List[Dict]:
+        results = []
+        cat_slug = CATEGORIES.get(category, {}).get("tunisie_annonce", "autres")
+        url = SITES["tunisie_annonce"]["search_url"].format(category=cat_slug)
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            for item in soup.select("div.annonce, article.annonce, a[href*='/annonce']")[:self.valves.max_results_per_site]:
+                try:
+                    title_elem = item.select_one("h3, h2, .titre, .title")
+                    price_elem = item.select_one(".prix, .price, .price-tag")
+                    city_elem = item.select_one(".ville, .city, .location")
+                    date_elem = item.select_one(".date, time, .date-publication")
+                    link_elem = item.select_one("a[href]")
+
+                    title = title_elem.text.strip() if title_elem else "Sans titre"
+                    price = price_elem.text.strip() if price_elem else "-"
+                    city = city_elem.text.strip() if city_elem else "-"
+                    date_text = date_elem.text.strip() if date_elem else ""
+                    link = link_elem.get("href", "") if link_elem else ""
+
+                    if link and not link.startswith("http"):
+                        link = SITES["tunisie_annonce"]["base_url"] + link
+
+                    if link and self._filter_by_date(date_text, target_date):
+                        results.append({
+                            "site": "Tunisie Annonce",
+                            "title": title[:60],
+                            "price": price,
+                            "city": city,
+                            "date": date_text,
+                            "url": link
+                        })
+                except:
+                    continue
+        except Exception as e:
+            pass
+
+        return results
+
+    async def search_ads(
+        self,
+        category: str = "immobilier",
+        date: Optional[str] = None,
+        sites: Optional[List[str]] = None
+    ) -> str:
+        enabled = sites or self.valves.enabled_sites
+        all_results = []
+
+        if "tayara" in enabled:
+            all_results.extend(self._search_tayara(category, date))
+
+        if "affare" in enabled:
+            all_results.extend(self._search_affare(category, date))
+
+        if "forsa" in enabled:
+            all_results.extend(self._search_forsa(category, date))
+
+        if "tunisie_annonce" in enabled:
+            all_results.extend(self._search_tunisie_annonce(category, date))
+
+        table = self._build_markdown_table(all_results)
+
+        return json.dumps({
+            "query": {
+                "category": category,
+                "date": date,
+                "sites": enabled
+            },
+            "total_results": len(all_results),
+            "results": all_results,
+            "markdown_table": table
+        }, indent=2, ensure_ascii=False)
+
+    async def search_by_category(
+        self,
+        category: str,
+        max_results: Optional[int] = None
+    ) -> str:
+        return await self.search_ads(category=category, date=None)
+
+    async def search_immobilier(
+        self,
+        date: Optional[str] = None
+    ) -> str:
+        return await self.search_ads(category="immobilier", date=date)
+
+    async def search_vehicules(
+        self,
+        date: Optional[str] = None
+    ) -> str:
+        return await self.search_ads(category="véhicules", date=date)
+
+    async def search_multimedia(
+        self,
+        date: Optional[str] = None
+    ) -> str:
+        return await self.search_ads(category="multimédia", date=date)
+
+    async def search_emploi(
+        self,
+        date: Optional[str] = None
+    ) -> str:
+        return await self.search_ads(category="emploi", date=date)
+
+
+class Meta:
+    name = "Tunisian Classified Ads"
+    description = "Recherche les petites annonces sur les principaux sites tunisiens (Tayara, Affare, Forsa) avec résultats en tableau Markdown"
+    icon_url = "https://favicon.shopeer.com/https://www.tayara.tn"
+    category = "shopping"
+
+    class Valves:
+        pass

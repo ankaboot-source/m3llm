@@ -390,6 +390,7 @@ class Tools:
         ayah: int,
         language: str = "ar"
     ) -> str:
+        language = language or "ar"
         if surah < 1 or surah > 114:
             return json.dumps({"error": "Numeros de sourate invalide (1-114)"}, indent=2)
 
@@ -450,6 +451,7 @@ class Tools:
         hadith_number: int,
         language: str = "fr"
     ) -> str:
+        language = language or "fr"
         collection = collection.lower()
         
         if collection not in HADITH_COLLECTIONS:
@@ -519,6 +521,7 @@ class Tools:
         collection: Optional[str] = None,
         language: str = "fr"
     ) -> str:
+        language = language or "fr"
         results = []
         lang = "fr" if language.lower().startswith("fr") else "ara"
 
