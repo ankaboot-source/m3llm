@@ -213,6 +213,7 @@ def upload_file(token, file_path):
     headers = {
         "Content-Type": f"multipart/form-data; boundary={boundary}",
         "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
     }
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
@@ -254,20 +255,22 @@ def create_knowledge_base(token, name, description=""):
     return None
 
 
-def wait_for_file_processing(token, file_id, max_wait=60, poll_interval=3):
-    url = f"{OPENWEBUI_URL}/api/v1/files/{file_id}"
+def wait_for_file_processing(token, file_id, max_wait=300, poll_interval=2):
+    status_url = f"{OPENWEBUI_URL}/api/v1/files/{file_id}/process/status"
     waited = 0
     while waited < max_wait:
-        status, body = api_request(url, "GET", token)
+        status, body = api_request(status_url, "GET", token)
         if status != 200:
             time.sleep(poll_interval)
             waited += poll_interval
             continue
-        data = body.get("data") if isinstance(body, dict) else None
-        content = body.get("content") if isinstance(body, dict) else None
-        if data or content:
+        file_status = body.get("status") if isinstance(body, dict) else None
+        if file_status == "completed":
             print(f"    READY  file_id={file_id} after {waited}s")
             return True
+        if file_status == "failed":
+            print(f"    FAIL   file_id={file_id} processing failed: {body}")
+            return False
         time.sleep(poll_interval)
         waited += poll_interval
     print(f"    WARN   file_id={file_id} not processed after {max_wait}s, proceeding anyway")
