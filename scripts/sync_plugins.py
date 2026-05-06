@@ -143,7 +143,8 @@ def upsert_plugin(token, plugin, category):
             detail = body.get("detail", "")
             if isinstance(detail, dict):
                 detail = str(detail)
-        if "id_taken" in str(detail).lower() or "already exists" in str(detail).lower():
+        detail_lower = str(detail).lower()
+        if "already registered" in detail_lower or "id_taken" in detail_lower or "already exists" in detail_lower:
             update_url = f"{OPENWEBUI_URL}/api/v1/{endpoint}/id/{plugin_id}/update"
             status2, body2 = api_request(update_url, "POST", token, payload)
             if 200 <= status2 < 300:
@@ -247,10 +248,16 @@ def create_knowledge_base(token, name, description=""):
     return None
 
 
-def add_file_to_knowledge(token, knowledge_id, file_id):
+def add_file_to_knowledge(token, knowledge_id, file_id, max_retries=3, delay=5):
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/file/add"
-    status, body = api_request(url, "POST", token, {"file_id": file_id})
-    return 200 <= status < 300
+    for attempt in range(1, max_retries + 1):
+        status, body = api_request(url, "POST", token, {"file_id": file_id})
+        if 200 <= status < 300:
+            return True
+        print(f"    RETRY  add file to knowledge (attempt {attempt}/{max_retries}): {status} {body}")
+        if attempt < max_retries:
+            time.sleep(delay)
+    return False
 
 
 def get_knowledge_files(token, knowledge_id):
