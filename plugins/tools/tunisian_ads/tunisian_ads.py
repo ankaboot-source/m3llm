@@ -55,7 +55,8 @@ CATEGORIES = {
     "loisirs": {
         "tayara": "loisirs-et-divertissement",
         "affare": "loisir",
-        "forsa": "loisirs"
+        "forsa": "loisirs",
+        "tunisie_annonce": "loisirs"
     },
     "autres": {
         "tayara": "autres",
@@ -166,9 +167,10 @@ class Tools:
 
         return header + separator + "\n".join(rows)
 
-    def _search_tayara(self, category: str, target_date: Optional[str] = None) -> List[Dict]:
+    def _search_tayara(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> List[Dict]:
         results = []
         cat_slug = CATEGORIES.get(category, {}).get("tayara", "autres")
+        search_term = f"{keyword} " if keyword else ""
         url = SITES["tayara"]["search_url"].format(category=cat_slug)
 
         try:
@@ -190,7 +192,7 @@ class Tools:
                     date_text = date_elem.text.strip() if date_elem else ""
                     link = SITES["tayara"]["base_url"] + link_elem.get("href", "") if link_elem else ""
 
-                    if link and self._filter_by_date(date_text, target_date):
+                    if link and self._filter_by_date(date_text, target_date) and self._filter_by_keyword(title, keyword):
                         results.append({
                             "site": "Tayara",
                             "title": title,
@@ -206,7 +208,7 @@ class Tools:
 
         return results
 
-    def _search_affare(self, category: str, target_date: Optional[str] = None) -> List[Dict]:
+    def _search_affare(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> List[Dict]:
         results = []
         cat_slug = CATEGORIES.get(category, {}).get("affare", "autres")
         url = SITES["affare"]["search_url"].format(category=cat_slug)
@@ -233,7 +235,7 @@ class Tools:
                     date_text = date_elem.text.strip() if date_elem else ""
                     link = SITES["affare"]["base_url"] + parent.get("href", "") if parent.get("href") else ""
 
-                    if link and self._filter_by_date(date_text, target_date):
+                    if link and self._filter_by_date(date_text, target_date) and self._filter_by_keyword(title, keyword):
                         results.append({
                             "site": "Affare",
                             "title": title[:60],
@@ -249,7 +251,7 @@ class Tools:
 
         return results
 
-    def _search_forsa(self, category: str, target_date: Optional[str] = None) -> List[Dict]:
+    def _search_forsa(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> List[Dict]:
         results = []
         cat_slug = CATEGORIES.get(category, {}).get("forsa", "autres")
         url = SITES["forsa"]["search_url"].format(category=cat_slug)
@@ -276,7 +278,7 @@ class Tools:
                     if link and not link.startswith("http"):
                         link = SITES["forsa"]["base_url"] + link_elem.get("href", "")
 
-                    if link and self._filter_by_date(date_text, target_date):
+                    if link and self._filter_by_date(date_text, target_date) and self._filter_by_keyword(title, keyword):
                         results.append({
                             "site": "Forsa",
                             "title": title[:60],
@@ -292,7 +294,7 @@ class Tools:
 
         return results
 
-    def _search_tunisie_annonce(self, category: str, target_date: Optional[str] = None) -> List[Dict]:
+    def _search_tunisie_annonce(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> List[Dict]:
         results = []
         cat_slug = CATEGORIES.get(category, {}).get("tunisie_annonce", "autres")
         url = SITES["tunisie_annonce"]["search_url"].format(category=cat_slug)
@@ -319,7 +321,7 @@ class Tools:
                     if link and not link.startswith("http"):
                         link = SITES["tunisie_annonce"]["base_url"] + link
 
-                    if link and self._filter_by_date(date_text, target_date):
+                    if link and self._filter_by_date(date_text, target_date) and self._filter_by_keyword(title, keyword):
                         results.append({
                             "site": "Tunisie Annonce",
                             "title": title[:60],
@@ -335,26 +337,34 @@ class Tools:
 
         return results
 
+    def _filter_by_keyword(self, title: str, keyword: Optional[str]) -> bool:
+        if not keyword:
+            return True
+        title_lower = title.lower()
+        keyword_lower = keyword.lower()
+        return keyword_lower in title_lower
+
     async def search_ads(
         self,
         category: str = "immobilier",
         date: Optional[str] = None,
-        sites: Optional[List[str]] = None
+        sites: Optional[List[str]] = None,
+        keyword: Optional[str] = None
     ) -> str:
         enabled = sites or self.valves.enabled_sites
         all_results = []
 
         if "tayara" in enabled:
-            all_results.extend(self._search_tayara(category, date))
+            all_results.extend(self._search_tayara(category, date, keyword))
 
         if "affare" in enabled:
-            all_results.extend(self._search_affare(category, date))
+            all_results.extend(self._search_affare(category, date, keyword))
 
         if "forsa" in enabled:
-            all_results.extend(self._search_forsa(category, date))
+            all_results.extend(self._search_forsa(category, date, keyword))
 
         if "tunisie_annonce" in enabled:
-            all_results.extend(self._search_tunisie_annonce(category, date))
+            all_results.extend(self._search_tunisie_annonce(category, date, keyword))
 
         table = self._build_markdown_table(all_results)
 
@@ -362,6 +372,7 @@ class Tools:
             "query": {
                 "category": category,
                 "date": date,
+                "keyword": keyword,
                 "sites": enabled
             },
             "total_results": len(all_results),
