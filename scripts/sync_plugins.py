@@ -192,9 +192,8 @@ def sync_system_prompt(token):
 
 
 def upload_file(token, file_path):
-    url = f"{OPENWEBUI_URL}/api/v1/files/"
-    boundary = "----FormBoundary7MA4YWxkTrZu0gW"
     filename = Path(file_path).name
+    boundary = "----FormBoundary7MA4YWxkTrZu0gW"
     with open(file_path, "rb") as f:
         file_data = f.read()
     parts = []
@@ -203,12 +202,9 @@ def upload_file(token, file_path):
     parts.append(b"Content-Type: application/octet-stream")
     parts.append(b"")
     parts.append(file_data)
-    parts.append(f"--{boundary}".encode())
-    parts.append(f'Content-Disposition: form-data; name="process"'.encode())
-    parts.append(b"")
-    parts.append(b"true")
     parts.append(f"--{boundary}--".encode())
     body = b"\r\n".join(parts)
+    url = f"{OPENWEBUI_URL}/api/v1/files/?process=true"
     headers = {
         "Content-Type": f"multipart/form-data; boundary={boundary}",
         "Authorization": f"Bearer {token}",
@@ -217,10 +213,15 @@ def upload_file(token, file_path):
     try:
         resp = urllib.request.urlopen(req, timeout=120)
         result = json.loads(resp.read().decode("utf-8"))
-        return result.get("id")
+        file_id = result.get("id")
+        print(f"    UPLOAD {filename} -> file_id={file_id}")
+        return file_id
     except urllib.error.HTTPError as e:
         err = e.read().decode()
-        print(f"[ERROR] File upload failed for {filename}: {e.code} {err}")
+        print(f"    ERROR  upload failed for {filename}: {e.code} {err}")
+        return None
+    except Exception as e:
+        print(f"    ERROR  upload exception for {filename}: {e}")
         return None
 
 
@@ -254,9 +255,10 @@ def add_file_to_knowledge(token, knowledge_id, file_id, max_retries=3, delay=5):
         status, body = api_request(url, "POST", token, {"file_id": file_id})
         if 200 <= status < 300:
             return True
-        print(f"    RETRY  add file to knowledge (attempt {attempt}/{max_retries}): {status} {body}")
+        print(f"    RETRY  add file_id={file_id} to kb={knowledge_id} (attempt {attempt}/{max_retries}): {status} {body}")
         if attempt < max_retries:
             time.sleep(delay)
+    print(f"    FAIL   add file_id={file_id} to kb={knowledge_id} after {max_retries} attempts")
     return False
 
 
