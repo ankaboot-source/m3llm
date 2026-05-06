@@ -48,13 +48,13 @@ model_list:
 
 budget_list:
   - budget_id: "free"
-    max_budget: 0.20            # ~200k tokens daily trial
+    max_budget: 20            # ~200k tokens daily trial
     budget_duration: "1d"       # Resets daily
     rpm_limit: 20
     tpm_limit: 100000
 
   - budget_id: "Prestige"
-    max_budget: 5.50            # 17 TND value (~5.5M tokens)
+    max_budget: 50            # 17 TND value (~5.5M tokens)
     budget_duration: "30d"      # Resets monthly
     rpm_limit: 60
     tpm_limit: 150000
