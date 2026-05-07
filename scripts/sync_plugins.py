@@ -157,6 +157,8 @@ def upsert_plugin(token, plugin, category):
         "content": plugin["content"],
         "meta": plugin["meta"],
     }
+    if category == "tools":
+        payload["access_control"] = None
     endpoint = "functions" if category == "functions" else "tools"
     create_url = f"{OPENWEBUI_URL}/api/v1/{endpoint}/create"
     status, body = api_request(create_url, "POST", token, payload)
@@ -740,6 +742,33 @@ def sync_workspace_prompts(token):
     return errors == 0
 
 
+def ensure_tool_access(token, plugin_id, category):
+    if category != "tools":
+        return True
+    get_url = f"{OPENWEBUI_URL}/api/v1/tools/id/{plugin_id}"
+    status, body = api_request(get_url, "GET", token)
+    if status != 200:
+        print(f"  WARN    {category}/{plugin_id}: could not fetch state ({status})")
+        return False
+    if body.get("access_control") is None:
+        print(f"  OK      {category}/{plugin_id} already public")
+        return True
+    update_url = f"{OPENWEBUI_URL}/api/v1/tools/id/{plugin_id}/update"
+    payload = {
+        "id": plugin_id,
+        "name": body.get("name", plugin_id),
+        "content": body.get("content", ""),
+        "meta": body.get("meta", {}),
+        "access_control": None,
+    }
+    status2, body2 = api_request(update_url, "POST", token, payload)
+    if 200 <= status2 < 300:
+        print(f"  PUBLIC   {category}/{plugin_id}")
+        return True
+    print(f"  ERROR   {category}/{plugin_id}: set public failed ({status2}) {body2}")
+    return False
+
+
 def ensure_function_active_and_global(token, plugin_id, category):
     if category != "functions":
         return True
@@ -805,6 +834,8 @@ def main():
             errors += 1
             continue
         if not ensure_function_active_and_global(token, plugin["id"], plugin["category"]):
+            errors += 1
+        if not ensure_tool_access(token, plugin["id"], plugin["category"]):
             errors += 1
     log("\n--- System Prompt ---")
     if not sync_system_prompt(token):
