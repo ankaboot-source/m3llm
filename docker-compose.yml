@@ -110,6 +110,7 @@ services:
       IMAGES_OPENAI_API_KEY: ${IMAGES_OPENAI_API_KEY}
       # RAG Embedding via LiteLLM
       RAG_OPENAI_EMBEDDING_API_KEY: ${LITELLM_MASTER_KEY}
+      STORE_MODEL_IN_DB: ${STORE_MODEL_IN_DB:-True}
     env_file:
       - .env
     extra_hosts:
@@ -133,6 +134,7 @@ services:
       - OPENWEBUI_URL=http://open-webui:8080
       - WEBUI_ADMIN_EMAIL=${WEBUI_ADMIN_EMAIL}
       - WEBUI_ADMIN_PASSWORD=${WEBUI_ADMIN_PASSWORD}
+      - ADMIN_EMAIL=${ADMIN_EMAIL}
       - PYTHONUNBUFFERED=1
     depends_on:
       open-webui:

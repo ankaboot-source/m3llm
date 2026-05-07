@@ -18,6 +18,7 @@ CONFIG_DIR = os.environ.get("CONFIG_DIR", "/config")
 KNOWLEDGE_DIR = os.environ.get("KNOWLEDGE_DIR", "/knowledge")
 MAX_RETRIES = int(os.environ.get("MAX_RETRIES", "30"))
 RETRY_DELAY = int(os.environ.get("RETRY_DELAY", "5"))
+PROMPTS_DIR = os.environ.get("PROMPTS_DIR", "/config/prompts")
 
 
 def wait_for_openwebui():
@@ -387,8 +388,267 @@ def sync_knowledge(token):
     return errors
 
 
+RESTRICTED_GROUP_PERMISSIONS = {
+    "chat": {
+        "controls": False,
+        "system_prompt": False,
+        "params": False,
+        "valves": False,
+        "multiple_models": False,
+        "temporary": False,
+        "call": True,
+    },
+    "sharing": {
+        "notes": True,
+        "public_notes": True,
+    },
+}
+
+
+def list_groups(token):
+    url = f"{OPENWEBUI_URL}/api/v1/groups/"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        print(f"  ERROR listing groups: {status} {body}")
+        return None
+    groups = body if isinstance(body, list) else []
+    return {g.get("name", ""): g for g in groups}
+
+
+def create_group(token, name, description="", permissions=None):
+    url = f"{OPENWEBUI_URL}/api/v1/groups/create"
+    payload = {"name": name, "description": description}
+    if permissions:
+        payload["permissions"] = permissions
+    status, body = api_request(url, "POST", token, payload)
+    if 200 <= status < 300:
+        group_id = body.get("id", "")
+        print(f"  CREATED group: {name} (id={group_id})")
+        return group_id
+    print(f"  ERROR creating group {name}: {status} {body}")
+    return None
+
+
+def update_group(token, group_id, name, permissions):
+    url = f"{OPENWEBUI_URL}/api/v1/groups/id/{group_id}/update"
+    payload = {
+        "name": name,
+        "description": f"Auto-synced group: {name}",
+        "permissions": permissions,
+    }
+    status, body = api_request(url, "POST", token, payload)
+    if 200 <= status < 300:
+        print(f"  UPDATED group: {name} permissions")
+        return True
+    print(f"  ERROR updating group {name}: {status} {body}")
+    return False
+
+
+def ensure_group(token, name, existing_groups, permissions):
+    if name in existing_groups:
+        group = existing_groups[name]
+        group_id = group.get("id", "")
+        current_perms = group.get("permissions") or {}
+        needs_update = False
+        for section, keys in permissions.items():
+            if section not in current_perms:
+                needs_update = True
+                break
+            for k, v in keys.items():
+                if current_perms.get(section, {}).get(k) != v:
+                    needs_update = True
+                    break
+            if needs_update:
+                break
+        if needs_update:
+            update_group(token, group_id, name, permissions)
+        else:
+            print(f"  OK      group: {name} permissions up to date")
+        return group_id
+    return create_group(
+        token, name, description=f"Auto-synced group: {name}", permissions=permissions
+    )
+
+
+def set_config_if_unset(token, key, value):
+    url = f"{OPENWEBUI_URL}/api/v1/configs"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        print(f"  ERROR reading config for {key}: {status}")
+        return False
+    current = body.get(key)
+    if current is not None and str(current) not in ("", "None"):
+        print(f"  SKIP    config {key} already set ({current})")
+        return True
+    status2, body2 = api_request(url, "POST", token, {key: value})
+    if 200 <= status2 < 300:
+        print(f"  SET     config {key} = {value}")
+        return True
+    print(f"  ERROR setting config {key}: {status2} {body2}")
+    return False
+
+
+def set_admin_config_if_unset(token, updates):
+    url = f"{OPENWEBUI_URL}/api/v1/auths/admin/config"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        print(f"  ERROR reading admin config: {status}")
+        return {}
+    results = {}
+    needs_update = False
+    for key, value in updates.items():
+        current = body.get(key)
+        if current is not None and str(current) not in ("", "None"):
+            print(f"  SKIP    admin config {key} already set ({current})")
+            results[key] = False
+        else:
+            needs_update = True
+            results[key] = True
+    if not needs_update:
+        return results
+    payload = dict(body)
+    for key, value in updates.items():
+        if results.get(key, False):
+            payload[key] = value
+    status2, body2 = api_request(url, "POST", token, payload)
+    if 200 <= status2 < 300:
+        for key in updates:
+            if results.get(key, False):
+                print(f"  SET     admin config {key} = {updates[key]}")
+        return results
+    for key in updates:
+        if results.get(key, False):
+            print(f"  ERROR setting admin config {key}: {status2} {body2}")
+    return results
+
+
+def sync_groups_and_config(token):
+    log("\n--- Groups & Config ---")
+    errors = 0
+
+    existing_groups = list_groups(token)
+    if existing_groups is None:
+        log("[ERROR] Could not list groups")
+        return False
+
+    free_id = ensure_group(token, "free", existing_groups, RESTRICTED_GROUP_PERMISSIONS)
+    if not free_id:
+        errors += 1
+
+    prestige_id = ensure_group(
+        token, "Prestige", existing_groups, RESTRICTED_GROUP_PERMISSIONS
+    )
+    if not prestige_id:
+        errors += 1
+
+    admin_updates = {}
+    if free_id:
+        admin_updates["DEFAULT_GROUP_ID"] = free_id
+
+    admin_email = os.environ.get("ADMIN_EMAIL", "")
+    if admin_email:
+        admin_updates["ADMIN_EMAIL"] = admin_email
+
+    if admin_updates:
+        set_admin_config_if_unset(token, admin_updates)
+
+    return errors == 0
+
+
 def log(msg):
     print(msg, flush=True)
+
+
+def sync_prompt_suggestions(token):
+    suggestions_path = Path(CONFIG_DIR) / "prompt-suggestions.json"
+    if not suggestions_path.is_file():
+        log("[SKIP] No prompt-suggestions.json found in config dir")
+        return True
+    try:
+        suggestions = json.loads(suggestions_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as e:
+        log(f"[ERROR] Failed to read prompt-suggestions.json: {e}")
+        return False
+    if not isinstance(suggestions, list):
+        log("[ERROR] prompt-suggestions.json must be a JSON array")
+        return False
+    url = f"{OPENWEBUI_URL}/api/v1/configs/suggestions"
+    payload = {"suggestions": suggestions}
+    status, body = api_request(url, "POST", token, payload)
+    if 200 <= status < 300:
+        log(f"[OK] Synced {len(suggestions)} prompt suggestions")
+        return True
+    log(f"[ERROR] Failed to sync prompt suggestions: {status} {body}")
+    return False
+
+
+def sync_workspace_prompts(token):
+    prompts_path = Path(PROMPTS_DIR)
+    if not prompts_path.is_dir():
+        log("[SKIP] No prompts directory found")
+        return True
+    prompt_files = sorted(
+        f for f in prompts_path.iterdir()
+        if f.is_file() and f.suffix.lower() == ".json"
+    )
+    if not prompt_files:
+        log("[SKIP] No prompt JSON files found in prompts directory")
+        return True
+    errors = 0
+    for pf in prompt_files:
+        try:
+            data = json.loads(pf.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError) as e:
+            log(f"  ERROR   {pf.name}: {e}")
+            errors += 1
+            continue
+        command = data.get("command", "")
+        if not command:
+            log(f"  ERROR   {pf.name}: missing 'command' field")
+            errors += 1
+            continue
+        payload = {
+            "command": command,
+            "title": data.get("title", command),
+            "content": data.get("content", ""),
+            "description": data.get("description", ""),
+        }
+        if data.get("access_control") is not None:
+            payload["access_control"] = data["access_control"]
+        create_url = f"{OPENWEBUI_URL}/api/v1/prompts/create"
+        status, body = api_request(create_url, "POST", token, payload)
+        if 200 <= status < 300:
+            log(f"  CREATED prompt /{command}")
+            continue
+        if status == 400:
+            detail = ""
+            if isinstance(body, dict):
+                detail = str(body.get("detail", ""))
+            if "already" in detail.lower() or "id_taken" in detail.lower() or "command_taken" in detail.lower():
+                prompt_id = ""
+                if isinstance(body, dict):
+                    prompt_id = str(body.get("id", ""))
+                if not prompt_id:
+                    list_url = f"{OPENWEBUI_URL}/api/v1/prompts/?"
+                    ls, lb = api_request(list_url, "GET", token)
+                    if ls == 200 and isinstance(lb, list):
+                        for p in lb:
+                            if p.get("command", "").lstrip("/") == command.lstrip("/"):
+                                prompt_id = p.get("id", "")
+                                break
+                if prompt_id:
+                    update_url = f"{OPENWEBUI_URL}/api/v1/prompts/id/{prompt_id}/update"
+                    status2, body2 = api_request(update_url, "POST", token, payload)
+                    if 200 <= status2 < 300:
+                        log(f"  UPDATED prompt /{command}")
+                        continue
+                    log(f"  ERROR   {pf.name}: update failed ({status2}) {body2}")
+                    errors += 1
+                    continue
+        log(f"  ERROR   {pf.name}: create failed ({status}) {body}")
+        errors += 1
+    log(f"[OK] Synced {len(prompt_files) - errors}/{len(prompt_files)} workspace prompts")
+    return errors == 0
 
 
 def main():
@@ -410,10 +670,12 @@ def main():
         log("ERROR: No token received")
         sys.exit(1)
     log("Authenticated successfully")
+    errors = 0
+    if not sync_groups_and_config(token):
+        errors += 1
     log(f"Discovering plugins in {PLUGINS_DIR} ...")
     plugins = discover_plugins(PLUGINS_DIR)
     log(f"Found {len(plugins)} plugins")
-    errors = 0
     for plugin in plugins:
         if not upsert_plugin(token, plugin, plugin["category"]):
             errors += 1
@@ -424,10 +686,16 @@ def main():
     knowledge_errors = sync_knowledge(token)
     if knowledge_errors:
         log(f"\n[WARN] Knowledge sync had {knowledge_errors} error(s) — files may still be processing on server side")
+    log("\n--- Prompt Suggestions ---")
+    if not sync_prompt_suggestions(token):
+        errors += 1
+    log("\n--- Workspace Prompts ---")
+    if not sync_workspace_prompts(token):
+        errors += 1
     if errors:
         log(f"\nDone with {errors} error(s)")
         sys.exit(1)
-    log("\nAll synced successfully (plugins + system prompt + knowledge)")
+    log("\nAll synced successfully (plugins + system prompt + knowledge + prompts)")
     sys.exit(0)
 
 

@@ -1,0 +1,7 @@
+{
+  "command": "scisearch",
+  "title": "🎓 Recherche scientifique",
+  "description": "Recherche d'articles scientifiques via OpenAlex, arXiv et téléchargement PDF via Sci-Hub",
+  "content": "Recherche des articles scientifiques pour moi.\n\n**Sujet de recherche :** {{topic | text:placeholder=\"Ex: Tunisie, deep learning, médecine traditionnelle...\":required}}\n**Nombre de résultats :** {{max_results | number:min=1:max=20:default=5}}\n**Format de sortie :** {{format | select:options=[\"Résumé détaillé\",\"Tableau comparatif\",\"Bibliographie structurée\"]:default=\"Résumé détaillé\"}}\n\nUtilise l'outil scisearch (search_papers) avec la query \"{{topic}}\" et max_results={{max_results}}. Présente les résultats de manière claire et organisée en dialecte tunisien. Pour chaque article, donne le titre, les auteurs, l'année, le DOI et un résumé.",
+  "access_control": null
+}
