@@ -35,6 +35,34 @@ model_list:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
 
+  # Cloudflare Workers AI fallbacks (when OpenRouter is slow)
+  - model_name: m3llm
+    litellm_params:
+      model: openai/@cf/moonshotai/kimi-k2.6
+      api_base: os.environ/CLOUDFLARE_API_BASE
+      api_key: os.environ/CLOUDFLARE_AUTH_TOKEN
+    model_info:
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
+  - model_name: m3llm
+    litellm_params:
+      model: openai/@cf/nvidia/nemotron-3-120b-a12b
+      api_base: os.environ/CLOUDFLARE_API_BASE
+      api_key: os.environ/CLOUDFLARE_AUTH_TOKEN
+    model_info:
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
+  # Mistral AI fallback (when OpenRouter is slow)
+  - model_name: m3llm
+    litellm_params:
+      model: mistral/mistral-large-latest
+      api_key: os.environ/MISTRAL_API_KEY
+    model_info:
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
   - model_name: kharbech
     litellm_params:
       model: openrouter/black-forest-labs/flux.2-klein-4b
