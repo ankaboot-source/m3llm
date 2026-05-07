@@ -4,15 +4,15 @@
     "content": "Donne-moi des conseils de jardinage adaptés à ma localisation et à la météo du jour"
   },
   {
-    "title": ["🎓 Sciences", "بعث علمي"],
+    "title": ["🎓 Sciences", "بحث علمي"],
     "content": "Recherche les articles scientifiques les plus récents publiés sur la Tunisie"
   },
   {
-    "title": ["📿 Islam", "أوقات اصلات، قران وسنة"],
+    "title": ["📿 Islam", "أوقات الصلاة، قران وسنة"],
     "content": "Donne-moi les horaires de prières, un verset du Coran et un Hadith pour ma ville"
   },
   {
-    "title": ["⚽ Football", "معلق رياضي"],
+    "title": ["⚽ Football", "المعلق الرياضي"],
     "content": "Commente la dernière journée du championnat tunisien et fais des pronostics pour la prochaine"
   },
   {
