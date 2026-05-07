@@ -62,6 +62,7 @@ services:
     volumes:
       - ./litellm/config-litellm.yaml:/app/config.yaml
       - ./litellm/sensitive_keywords.yaml:/app/sensitive_keywords.yaml
+      - ./litellm/custom_callbacks.py:/app/custom_callbacks.py:ro
     environment:
       UI_USERNAME: ${UI_USERNAME}
       UI_PASSWORD: ${UI_PASSWORD}

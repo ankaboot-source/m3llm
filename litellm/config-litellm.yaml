@@ -139,20 +139,21 @@ model_list:
 
 budget_list:
   - budget_id: "free"
-    max_budget: 20            # ~200k tokens daily trial
-    budget_duration: "1d"       # Resets daily
+    max_budget: 20
+    budget_duration: "1d"
     rpm_limit: 20
-    tpm_limit: 100000
+    tpm_limit: 500000
 
   - budget_id: "Prestige"
-    max_budget: 50            # 17 TND value (~5.5M tokens)
-    budget_duration: "30d"      # Resets monthly
+    max_budget: 50
+    budget_duration: "30d"
     rpm_limit: 60
-    tpm_limit: 150000
+    tpm_limit: 1000000
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
   database_url: os.environ/LITELLM_DATABASE_URL
+  custom_callback_path: /app/custom_callbacks.py
 
 router_settings:
   routing_strategy: latency-based-routing

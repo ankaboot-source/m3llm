@@ -24,6 +24,8 @@ RATE_LIMIT_PATTERNS = [
     r"ExceededBudget:"
 ]
 
+RESET_TIME_PATTERN = r"Limit resets at:\s*([\d\- :]+UTC)"
+
 PROVIDER_UNAVAILABLE_PATTERNS = [
     r"MidStreamFallbackError",
     r"provider_unavailable",
@@ -93,7 +95,12 @@ class Pipe:
     def _format_error_message(self, error_text: str) -> str:
         """Formate le message d'erreur approprié"""
         if self._is_rate_limit_error(error_text):
-            return self.valves.rate_limit_message
+            msg = self.valves.rate_limit_message
+            reset_match = re.search(RESET_TIME_PATTERN, error_text, re.IGNORECASE)
+            if reset_match:
+                reset_time = reset_match.group(1).strip()
+                msg = f"{msg}\n\n⏰ Disponible à {reset_time} / Available at {reset_time}"
+            return msg
         if self._is_provider_unavailable_error(error_text):
             return self.valves.provider_unavailable_message
         return self.valves.generic_error_message
@@ -174,6 +181,18 @@ class Inlet:
                 return True
         return False
 
+    def _format_error_message(self, error_text: str) -> str:
+        if self._is_rate_limit_error(error_text):
+            msg = self.valves.rate_limit_message
+            reset_match = re.search(RESET_TIME_PATTERN, error_text, re.IGNORECASE)
+            if reset_match:
+                reset_time = reset_match.group(1).strip()
+                msg = f"{msg}\n\n⏰ Disponible à {reset_time} / Available at {reset_time}"
+            return msg
+        if self._is_provider_unavailable_error(error_text):
+            return self.valves.provider_unavailable_message
+        return self.valves.generic_error_message
+
     def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:
         """Inlet - transforme les messages avant l'envoi au modèle"""
         return body
@@ -196,18 +215,20 @@ class Inlet:
             response_text = str(__response__.get("content", ""))
 
         if response_text:
-            if self._is_rate_limit_error(response_text):
-                if __event_emitter__:
-                    __event_emitter__(
-                        {
-                            "type": "message",
-                            "data": {"content": self.valves.rate_limit_message}
-                        }
-                    )
-                return {"content": self.valves.rate_limit_message}
-            elif self._is_provider_unavailable_error(response_text):
-                return {"content": self.valves.provider_unavailable_message}
-            elif self._is_error_response(response_text):
-                return {"content": self.valves.generic_error_message}
+            formatted = self._format_error_message(response_text)
+            if formatted != self.valves.generic_error_message or self._is_error_response(response_text):
+                if self._is_rate_limit_error(response_text):
+                    if __event_emitter__:
+                        __event_emitter__(
+                            {
+                                "type": "message",
+                                "data": {"content": formatted}
+                            }
+                        )
+                    return {"content": formatted}
+                elif self._is_provider_unavailable_error(response_text):
+                    return {"content": formatted}
+                elif self._is_error_response(response_text):
+                    return {"content": formatted}
 
         return body
