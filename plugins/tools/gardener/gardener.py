@@ -33,6 +33,8 @@ from typing import Any
 
 import requests
 
+import httpx
+
 
 # =============================================================================
 # TUNISIA GOVERNORATES - For weather lookup
