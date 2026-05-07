@@ -58,8 +58,7 @@ class Tools:
         simple_query = re.sub(r'\s+', ' ', simple_query).strip()  # Normalize spaces
         
         url = f"{OPENALEX_API}/works"
-        params = {"search": simple_query, "per_page": max_results,
-                  "select": "id,title,doi,authorships,publication_year,open_access,host_venue,abstract"}
+        params = {"search": simple_query, "per_page": max_results}
         if self.valves.openalex_api_key:
             self.session.headers["Authorization"] = f"Bearer {self.valves.openalex_api_key}"
         try:
@@ -94,24 +93,37 @@ class Tools:
         except Exception as e:
             return []
 
+    @staticmethod
+    def _reconstruct_abstract(work: dict) -> str:
+        aii = work.get("abstract_inverted_index")
+        if not aii:
+            return ""
+        words = {}
+        for word, positions in aii.items():
+            for pos in positions:
+                words[pos] = word
+        return " ".join(words[k] for k in sorted(words.keys()))[:500]
+
+    @staticmethod
+    def _get_host_name(work: dict) -> str:
+        pl = work.get("primary_location") or {}
+        source = pl.get("source") or {}
+        return source.get("display_name", "")
+
     def _format_paper(self, work: dict) -> dict:
         oa_url = work.get("open_access", {}).get("oa_url", "")
         doi = work.get("doi", "")
-        
-        # Always try to provide a sci-hub URL if no OA URL
+
         if not oa_url and doi:
             oa_url = f"{self.valves.scihub_mirror}/{doi}"
-        elif not oa_url and doi:
-            # Last resort: generic sci-hub URL
-            oa_url = f"{self.valves.scihub_mirror}/{doi}"
-            
+
         return {
             "id": doi, "doi": doi, "title": work.get("title", ""),
             "authors": [a["author"]["display_name"] for a in work.get("authorships", [])[:5]],
             "year": work.get("publication_year", ""), "open_access": work.get("open_access", {}).get("is_oa", False),
             "oa_url": oa_url,
-            "host": work.get("host_venue", {}).get("display_name", ""),
-            "abstract": work.get("abstract", "")[:500] if work.get("abstract") else ""
+            "host": self._get_host_name(work),
+            "abstract": self._reconstruct_abstract(work)
         }
 
     async def search_papers(self, query: str, max_results: Optional[int] = None, 

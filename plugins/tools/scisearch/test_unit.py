@@ -39,7 +39,7 @@ class TestSearchOpenAlex:
         from scisearch import Tools
         self.tools = Tools()
 
-    @patch('scisearch.requests.Session.get')
+    @patch('plugins.tools.scisearch.scisearch.requests.Session.get')
     def test_search_openalex(self, mock_get):
         mock_resp = Mock()
         mock_resp.json.return_value = {
@@ -50,8 +50,8 @@ class TestSearchOpenAlex:
                     "authorships": [{"author": {"display_name": "John Doe"}}],
                     "publication_year": 2023,
                     "open_access": {"is_oa": True, "oa_url": "https://example.com"},
-                    "host_venue": {"display_name": "Nature"},
-                    "abstract": "Test abstract"
+                    "primary_location": {"source": {"display_name": "Nature"}},
+                    "abstract_inverted_index": {"Test": [0], "abstract": [1]}
                 }
             ]
         }
@@ -62,6 +62,8 @@ class TestSearchOpenAlex:
         assert len(result) == 1
         assert result[0]["title"] == "Test Paper"
         assert result[0]["authors"][0] == "John Doe"
+        assert result[0]["host"] == "Nature"
+        assert result[0]["abstract"] == "Test abstract"
 
 
 class TestSearchArxiv:
