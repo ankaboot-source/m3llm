@@ -256,6 +256,31 @@ class TestGetUpcomingMatches:
         assert "Ligue des Champions" in result
         assert "Coupe de Tunisie" in result
 
+    @pytest.mark.asyncio
+    async def test_upcoming_fallback_has_matches(self):
+        tool = Tools()
+        result = tool._get_upcoming_fallback()
+
+        assert "vs" in result
+        assert "Club Africain" in result
+        assert "CA Bizertin" in result
+        assert "JS Kairouanaise" in result
+
+    @pytest.mark.asyncio
+    async def test_upcoming_fallback_has_all_8_matches(self):
+        tool = Tools()
+        result = tool._get_upcoming_fallback()
+
+        matches = [line for line in result.split("\n") if "vs" in line]
+        assert len(matches) == 8
+
+    @pytest.mark.asyncio
+    async def test_upcoming_fallback_no_unknown_opponents(self):
+        tool = Tools()
+        result = tool._get_upcoming_fallback()
+
+        assert "vs ?" not in result
+
 
 class TestGetCupResults:
     """Tests for get_cup_results function."""
