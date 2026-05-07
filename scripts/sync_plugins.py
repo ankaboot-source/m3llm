@@ -18,6 +18,8 @@ CONFIG_DIR = os.environ.get("CONFIG_DIR", "/config")
 KNOWLEDGE_DIR = os.environ.get("KNOWLEDGE_DIR", "/knowledge")
 MAX_RETRIES = int(os.environ.get("MAX_RETRIES", "30"))
 RETRY_DELAY = int(os.environ.get("RETRY_DELAY", "5"))
+API_RETRY_ATTEMPTS = int(os.environ.get("API_RETRY_ATTEMPTS", "3"))
+API_RETRY_DELAY = int(os.environ.get("API_RETRY_DELAY", "5"))
 PROMPTS_DIR = os.environ.get("PROMPTS_DIR", "/config/prompts")
 
 
@@ -26,11 +28,15 @@ def wait_for_openwebui():
         try:
             req = urllib.request.Request(f"{OPENWEBUI_URL}/api/v1/auths/signin", method="GET")
             urllib.request.urlopen(req, timeout=5)
+            log(f"OpenWebUI is reachable (attempt {attempt})")
+            time.sleep(5)
+            return True
+        except urllib.error.HTTPError:
+            log(f"OpenWebUI is reachable (attempt {attempt})")
+            time.sleep(5)
             return True
         except urllib.error.URLError:
             pass
-        except urllib.error.HTTPError:
-            return True
         except Exception:
             pass
         if attempt < MAX_RETRIES:
@@ -39,16 +45,24 @@ def wait_for_openwebui():
 
 
 def authenticate():
-    data = json.dumps({"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}).encode("utf-8")
-    req = urllib.request.Request(
-        f"{OPENWEBUI_URL}/api/v1/auths/signin",
-        data=data,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    resp = urllib.request.urlopen(req, timeout=10)
-    body = json.loads(resp.read().decode("utf-8"))
-    return body.get("token", "")
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            data = json.dumps({"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}).encode("utf-8")
+            req = urllib.request.Request(
+                f"{OPENWEBUI_URL}/api/v1/auths/signin",
+                data=data,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            resp = urllib.request.urlopen(req, timeout=10)
+            body = json.loads(resp.read().decode("utf-8"))
+            return body.get("token", "")
+        except (urllib.error.URLError, ConnectionResetError, OSError) as e:
+            log(f"  Auth network error ({e}), retrying in {RETRY_DELAY}s (attempt {attempt}/{MAX_RETRIES})...")
+            if attempt < MAX_RETRIES:
+                time.sleep(RETRY_DELAY)
+            else:
+                raise
 
 
 def discover_plugins(plugins_dir):
@@ -111,7 +125,9 @@ def parse_frontmatter(content):
     return title, description
 
 
-def api_request(url, method, token, data=None, timeout=30):
+def api_request(url, method, token, data=None, timeout=30, _retries=None):
+    if _retries is None:
+        _retries = API_RETRY_ATTEMPTS
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -126,6 +142,10 @@ def api_request(url, method, token, data=None, timeout=30):
         except Exception:
             return e.code, {"detail": str(e)}
     except (urllib.error.URLError, ConnectionResetError, OSError) as e:
+        if _retries > 0:
+            log(f"  Network error ({e}), retrying in {API_RETRY_DELAY}s ({_retries} left)...")
+            time.sleep(API_RETRY_DELAY)
+            return api_request(url, method, token, data, timeout, _retries - 1)
         return 0, {"detail": f"Network error: {e}"}
 
 
