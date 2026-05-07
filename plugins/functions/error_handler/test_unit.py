@@ -66,16 +66,16 @@ class TestPipeMessages:
         text = "Rate limit exceeded for end_user: 123"
         result = self.pipe._format_error_message(text)
         assert "Désolé" in result
-        assert "عذراً" in result
+        assert "سَمْحْنِي" in result
         assert "journée" in result
-        assert "اليوم" in result
+        assert "يَوْم" in result
 
     def test_generic_message_content(self):
         """Generic message should contain both languages"""
         text = "Connection refused"
         result = self.pipe._format_error_message(text)
         assert "Désolé" in result
-        assert "عذراً" in result
+        assert "سَمْحْنِي" in result
 
     def test_rate_limit_message_contains_privilege(self):
         """Rate limit message should mention Privilège offer"""

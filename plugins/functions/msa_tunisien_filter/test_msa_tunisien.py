@@ -109,3 +109,70 @@ class TestFullParagraph:
         result = replace_exact_words(text)
         assert "وتنجم" in result
         assert "صبيطار" in result
+
+
+class TestOutletIntegration:
+    """Test the Filter.outlet method with Open WebUI body formats"""
+
+    def setup_method(self):
+        from msa_tunisien_filter import Filter
+        self.f = Filter()
+
+    @pytest.mark.asyncio
+    async def test_outlet_with_messages_format(self):
+        body = {
+            "model": "test",
+            "messages": [
+                {"role": "user", "content": "أين المستشفى؟"},
+                {"role": "assistant", "content": "نقدر نذهب للمستشفى"},
+            ]
+        }
+        result = await self.f.outlet(body)
+        last = result["messages"][-1]
+        assert last["role"] == "assistant"
+        assert "نجم" in last["content"]
+        assert "صبيطار" in last["content"]
+
+    @pytest.mark.asyncio
+    async def test_outlet_with_top_level_content(self):
+        body = {"content": "نقدر نذهب للمستشفى"}
+        result = await self.f.outlet(body)
+        assert "نجم" in result["content"]
+        assert "صبيطار" in result["content"]
+
+    @pytest.mark.asyncio
+    async def test_outlet_disabled(self):
+        self.f.valves.enabled = False
+        body = {
+            "messages": [
+                {"role": "assistant", "content": "نقدر"}
+            ]
+        }
+        result = await self.f.outlet(body)
+        assert result["messages"][-1]["content"] == "نقدر"
+
+    @pytest.mark.asyncio
+    async def test_outlet_empty_messages(self):
+        body = {"messages": []}
+        result = await self.f.outlet(body)
+        assert result == body
+
+    @pytest.mark.asyncio
+    async def test_outlet_non_assistant_last_message(self):
+        body = {
+            "messages": [
+                {"role": "user", "content": "نقدر"}
+            ]
+        }
+        result = await self.f.outlet(body)
+        assert result["messages"][-1]["content"] == "نقدر"
+
+    @pytest.mark.asyncio
+    async def test_outlet_naqdir_replaced(self):
+        body = {
+            "messages": [
+                {"role": "assistant", "content": "نقدر نذهب الآن"}
+            ]
+        }
+        result = await self.f.outlet(body)
+        assert "نجم" in result["messages"][-1]["content"]

@@ -217,7 +217,7 @@ class TestArabicContent:
             __response__="Rate limit exceeded for end_user: 123"
         )
 
-        assert "عذراً" in result["content"] or "اليوم" in result["content"]
+        assert "سَمْحْنِي" in result["content"] or "اليوم" in result["content"]
 
     def test_generic_contains_arabic(self):
         """Generic message should contain Arabic"""
@@ -227,7 +227,7 @@ class TestArabicContent:
             __response__="Internal error"
         )
 
-        assert "عذراً" in result.get("content", "")
+        assert "سَمْحْنِي" in result.get("content", "")
 
 
 if __name__ == "__main__":

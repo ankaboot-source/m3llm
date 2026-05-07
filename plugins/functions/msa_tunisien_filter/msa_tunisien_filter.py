@@ -359,13 +359,22 @@ class Filter:
     async def outlet(self, body: dict) -> dict:
         if not self.valves.enabled:
             return body
-        
-        text = body.get("content", "")
-        if not text:
+
+        messages = body.get("messages", [])
+        if not messages:
+            text = body.get("content", "")
+            if not text:
+                return body
+            body["content"] = replace_exact_words(text)
             return body
-        
-        # Replace exact words only
-        text = replace_exact_words(text)
-        
-        body["content"] = text
+
+        last_msg = messages[-1]
+        if last_msg.get("role") != "assistant":
+            return body
+
+        content = last_msg.get("content", "")
+        if not content:
+            return body
+
+        last_msg["content"] = replace_exact_words(content)
         return body
