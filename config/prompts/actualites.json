@@ -1,0 +1,7 @@
+{
+  "command": "actualites",
+  "title": "📰 Actualités Tunisie & Monde",
+  "description": "Actualités tunisiennes et internationales avec filtrage par catégorie et date",
+  "content": "Donne-moi les actualités récentes.\n\n**Périmètre :** {{scope | select:options=[\"Tunisie uniquement\",\"International uniquement\",\"Tunisie + International\"]:default=\"Tunisie + International\":required}}\n**Catégories :** {{categories | select:options=[\"Toutes\",\"Politique\",\"Économie\",\"Sport\",\"Culture\",\"Société\",\"Technologie\",\"International\"]:default=\"Toutes\"}}\n**Depuis quand :** {{older_than | select:options=[\"Aujourd'hui\",\"Hier\",\"Cette semaine\",\"Ce mois\"]:default=\"Cette semaine\"}}\n**Nombre max d'articles :** {{max_articles | number:min=3:max=20:default=10}}\n\nUtilise l'outil news (search_news ou get_news) avec les filtres choisis. Adapte les paramètres scope, include_categories, older_than et max_articles. Résume chaque article en 2-3 phrases percutantes. Réponds en dialecte tunisien.",
+  "access_control": null
+}

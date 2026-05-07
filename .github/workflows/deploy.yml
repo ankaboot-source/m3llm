@@ -55,7 +55,7 @@ jobs:
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           command_timeout: 30m
-          envs: LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN
+          envs: NIM_API_KEY,NIM_API_BASE,CLOUDFLARE_AUTH_TOKEN,CLOUDFLARE_API_BASE,LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN
           script: |
             set -e
             
@@ -100,6 +100,11 @@ jobs:
             UI_PASSWORD='${LITELLM_UI_PASSWORD}'
             IMAGES_OPENAI_API_BASE_URL='${OPENROUTER_API_BASE}'
             IMAGES_OPENAI_API_KEY='${LITELLM_MASTER_KEY}'
+            RAG_OPENAI_EMBEDDING_API_KEY='${LITELLM_MASTER_KEY}'
+            CLOUDFLARE_API_BASE='${CLOUDFLARE_API_BASE}'
+            CLOUDFLARE_AUTH_TOKEN='${CLOUDFLARE_AUTH_TOKEN}'
+            NIM_API_BASE='${NIM_API_BASE}'
+            NIM_API_KEY='${NIM_API_KEY}'
 
             EOF
 
@@ -107,9 +112,9 @@ jobs:
             docker compose down
             docker compose up -d --build
 
-            # Sync plugins to OpenWebUI (profile-controlled, no duplicate)
-            echo "Syncing plugins to OpenWebUI..."
-            docker compose --profile sync run --rm plugin-sync
+            # Sync plugins to OpenWebUI (profile-controlled, runs in background)
+            echo "Starting plugin sync in background..."
+            docker compose --profile sync run -d --rm plugin-sync
 
             # Sync Budgets
             echo "Syncing LiteLLM budgets..."
@@ -143,4 +148,8 @@ jobs:
           LITELLM_UI_PASSWORD: ${{ secrets.LITELLM_UI_PASSWORD }}
           INTERNAL_AUTH_TOKEN: ${{ secrets.INTERNAL_AUTH_TOKEN }}
           WEBUI_ADMIN_EMAIL: ${{ vars.WEBUI_ADMIN_EMAIL }}
+          CLOUDFLARE_API_BASE: ${{ vars.CLOUDFLARE_API_BASE }}
+          CLOUDFLARE_AUTH_TOKEN: ${{ secrets.CLOUDFLARE_AUTH_TOKEN }}
+          NIM_API_BASE: ${{ vars.NIM_API_BASE }}
+          NIM_API_KEY: ${{ secrets.NIM_API_KEY }}
 

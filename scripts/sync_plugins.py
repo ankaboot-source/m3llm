@@ -18,6 +18,7 @@ CONFIG_DIR = os.environ.get("CONFIG_DIR", "/config")
 KNOWLEDGE_DIR = os.environ.get("KNOWLEDGE_DIR", "/knowledge")
 MAX_RETRIES = int(os.environ.get("MAX_RETRIES", "30"))
 RETRY_DELAY = int(os.environ.get("RETRY_DELAY", "5"))
+PROMPTS_DIR = os.environ.get("PROMPTS_DIR", "/config/prompts")
 
 
 def wait_for_openwebui():
@@ -110,17 +111,22 @@ def parse_frontmatter(content):
     return title, description
 
 
-def api_request(url, method, token, data=None):
+def api_request(url, method, token, data=None, timeout=30):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     body = json.dumps(data).encode("utf-8") if data else None
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        resp = urllib.request.urlopen(req, timeout=30)
+        resp = urllib.request.urlopen(req, timeout=timeout)
         return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode("utf-8"))
+        try:
+            return e.code, json.loads(e.read().decode("utf-8"))
+        except Exception:
+            return e.code, {"detail": str(e)}
+    except (urllib.error.URLError, ConnectionResetError, OSError) as e:
+        return 0, {"detail": f"Network error: {e}"}
 
 
 def upsert_plugin(token, plugin, category):
@@ -208,6 +214,7 @@ def upload_file(token, file_path):
     headers = {
         "Content-Type": f"multipart/form-data; boundary={boundary}",
         "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
     }
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
@@ -249,16 +256,54 @@ def create_knowledge_base(token, name, description=""):
     return None
 
 
-def add_file_to_knowledge(token, knowledge_id, file_id, max_retries=3, delay=5):
+def wait_for_file_processing(token, file_id, max_wait=60, poll_interval=2):
+    status_url = f"{OPENWEBUI_URL}/api/v1/files/{file_id}/process/status"
+    waited = 0
+    while waited < max_wait:
+        status, body = api_request(status_url, "GET", token)
+        if status == 404:
+            print(f"    READY  file_id={file_id} (no process/status endpoint, assuming done)")
+            return True
+        if status != 200:
+            time.sleep(poll_interval)
+            waited += poll_interval
+            continue
+        file_status = body.get("status") if isinstance(body, dict) else None
+        if file_status == "completed":
+            print(f"    READY  file_id={file_id} after {waited}s")
+            return True
+        if file_status == "failed":
+            print(f"    FAIL   file_id={file_id} processing failed: {body}")
+            return False
+        time.sleep(poll_interval)
+        waited += poll_interval
+    print(f"    WARN   file_id={file_id} not processed after {max_wait}s, proceeding anyway")
+    return True
+
+
+def add_file_to_knowledge(token, knowledge_id, file_id, max_retries=3, delay=10):
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/file/add"
     for attempt in range(1, max_retries + 1):
-        status, body = api_request(url, "POST", token, {"file_id": file_id})
+        status, body = api_request(url, "POST", token, {"file_id": file_id}, timeout=120)
         if 200 <= status < 300:
             return True
-        print(f"    RETRY  add file_id={file_id} to kb={knowledge_id} (attempt {attempt}/{max_retries}): {status} {body}")
-        if attempt < max_retries:
-            time.sleep(delay)
-    print(f"    FAIL   add file_id={file_id} to kb={knowledge_id} after {max_retries} attempts")
+        if status == 400:
+            detail = ""
+            if isinstance(body, dict):
+                detail = str(body.get("detail", ""))
+            if "duplicate content" in detail.lower():
+                print(f"    SKIP   file_id={file_id} already in kb={knowledge_id} (duplicate content)")
+                return True
+            print(f"    ERROR  add file_id={file_id} to kb={knowledge_id}: {status} {body}")
+            return False
+        if status == 0:
+            print(f"    RETRY  add file_id={file_id} to kb={knowledge_id} (network error, attempt {attempt}/{max_retries}): {body}")
+            if attempt < max_retries:
+                time.sleep(delay)
+            continue
+        print(f"    ERROR  add file_id={file_id} to kb={knowledge_id}: {status} {body}")
+        return False
+    print(f"    FAIL   add file_id={file_id} to kb={knowledge_id} after {max_retries} network retries")
     return False
 
 
@@ -266,9 +311,46 @@ def get_knowledge_files(token, knowledge_id):
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}"
     status, body = api_request(url, "GET", token)
     if status != 200:
-        return set()
+        return {}
     files = body.get("files") or []
-    return {f.get("filename", f.get("meta", {}).get("name", "")) for f in files}
+    return {f.get("filename", f.get("meta", {}).get("name", "")): f.get("id", "") for f in files}
+
+
+def remove_file_from_knowledge(token, knowledge_id, file_id):
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/file/remove"
+    status, body = api_request(url, "POST", token, {"file_id": file_id}, timeout=30)
+    if 200 <= status < 300:
+        print(f"    REMOVED old file_id={file_id} from kb={knowledge_id}")
+        return True
+    print(f"    WARN   remove file_id={file_id} from kb={knowledge_id}: {status} {body}")
+    return False
+
+
+def sync_file_to_knowledge(token, entry, kb_name, kb_id):
+    filename = entry.name
+    file_id = None
+    processed = False
+    for attempt in range(1, 4):
+        if not file_id:
+            file_id = upload_file(token, str(entry))
+            if not file_id:
+                print(f"    RETRY  {filename} upload failed (network, attempt {attempt}/3)")
+                time.sleep(3)
+                continue
+        if not processed:
+            processed = wait_for_file_processing(token, file_id)
+            if not processed:
+                print(f"    RETRY  {filename} processing failed (attempt {attempt}/3)")
+                file_id = None
+                time.sleep(3)
+                continue
+        if add_file_to_knowledge(token, kb_id, file_id):
+            print(f"    ADDED  {filename} -> knowledge/{kb_name}")
+            return True
+        print(f"    FAIL   {filename} -> knowledge/{kb_name}")
+        return False
+    print(f"    FAIL   {filename} -> knowledge/{kb_name} after 3 attempts")
+    return False
 
 
 def sync_knowledge(token):
@@ -298,56 +380,429 @@ def sync_knowledge(token):
                 continue
         existing_files = get_knowledge_files(token, kb_id)
         if entry.name in existing_files:
-            print(f"    SKIP   file already in knowledge: {entry.name}")
-            continue
-        file_id = upload_file(token, str(entry))
-        if not file_id:
+            old_file_id = existing_files[entry.name]
+            print(f"    UPDATE {entry.name} (removing old version)")
+            remove_file_from_knowledge(token, kb_id, old_file_id)
+        if not sync_file_to_knowledge(token, entry, kb_name, kb_id):
             errors += 1
-            continue
-        if add_file_to_knowledge(token, kb_id, file_id):
-            print(f"    ADDED  {entry.name} -> knowledge/{kb_name}")
+    return errors
+
+
+RESTRICTED_GROUP_PERMISSIONS = {
+    "chat": {
+        "controls": False,
+        "system_prompt": False,
+        "params": False,
+        "valves": False,
+        "multiple_models": False,
+        "temporary": False,
+        "call": True,
+    },
+    "sharing": {
+        "notes": True,
+        "public_notes": True,
+    },
+}
+
+
+def list_groups(token):
+    url = f"{OPENWEBUI_URL}/api/v1/groups/"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        print(f"  ERROR listing groups: {status} {body}")
+        return None
+    groups = body if isinstance(body, list) else []
+    return {g.get("name", ""): g for g in groups}
+
+
+def create_group(token, name, description="", permissions=None):
+    url = f"{OPENWEBUI_URL}/api/v1/groups/create"
+    payload = {"name": name, "description": description}
+    if permissions:
+        payload["permissions"] = permissions
+    status, body = api_request(url, "POST", token, payload)
+    if 200 <= status < 300:
+        group_id = body.get("id", "")
+        print(f"  CREATED group: {name} (id={group_id})")
+        return group_id
+    print(f"  ERROR creating group {name}: {status} {body}")
+    return None
+
+
+def update_group(token, group_id, name, permissions):
+    url = f"{OPENWEBUI_URL}/api/v1/groups/id/{group_id}/update"
+    payload = {
+        "name": name,
+        "description": f"Auto-synced group: {name}",
+        "permissions": permissions,
+    }
+    status, body = api_request(url, "POST", token, payload)
+    if 200 <= status < 300:
+        print(f"  UPDATED group: {name} permissions")
+        return True
+    print(f"  ERROR updating group {name}: {status} {body}")
+    return False
+
+
+def ensure_group(token, name, existing_groups, permissions):
+    if name in existing_groups:
+        group = existing_groups[name]
+        group_id = group.get("id", "")
+        current_perms = group.get("permissions") or {}
+        needs_update = False
+        for section, keys in permissions.items():
+            if section not in current_perms:
+                needs_update = True
+                break
+            for k, v in keys.items():
+                if current_perms.get(section, {}).get(k) != v:
+                    needs_update = True
+                    break
+            if needs_update:
+                break
+        if needs_update:
+            update_group(token, group_id, name, permissions)
         else:
-            print(f"    ERROR  adding {entry.name} to knowledge/{kb_name}")
-            errors += 1
+            print(f"  OK      group: {name} permissions up to date")
+        return group_id
+    return create_group(
+        token, name, description=f"Auto-synced group: {name}", permissions=permissions
+    )
+
+
+def set_config_if_unset(token, key, value):
+    url = f"{OPENWEBUI_URL}/api/v1/configs"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        print(f"  ERROR reading config for {key}: {status}")
+        return False
+    current = body.get(key)
+    if current is not None and str(current) not in ("", "None"):
+        print(f"  SKIP    config {key} already set ({current})")
+        return True
+    status2, body2 = api_request(url, "POST", token, {key: value})
+    if 200 <= status2 < 300:
+        print(f"  SET     config {key} = {value}")
+        return True
+    print(f"  ERROR setting config {key}: {status2} {body2}")
+    return False
+
+
+def set_admin_config_if_unset(token, updates):
+    url = f"{OPENWEBUI_URL}/api/v1/auths/admin/config"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        print(f"  ERROR reading admin config: {status}")
+        return {}
+    results = {}
+    needs_update = False
+    for key, value in updates.items():
+        current = body.get(key)
+        if current is not None and str(current) not in ("", "None"):
+            print(f"  SKIP    admin config {key} already set ({current})")
+            results[key] = False
+        else:
+            needs_update = True
+            results[key] = True
+    if not needs_update:
+        return results
+    payload = dict(body)
+    for key, value in updates.items():
+        if results.get(key, False):
+            payload[key] = value
+    status2, body2 = api_request(url, "POST", token, payload)
+    if 200 <= status2 < 300:
+        for key in updates:
+            if results.get(key, False):
+                print(f"  SET     admin config {key} = {updates[key]}")
+        return results
+    for key in updates:
+        if results.get(key, False):
+            print(f"  ERROR setting admin config {key}: {status2} {body2}")
+    return results
+
+
+def sync_groups_and_config(token):
+    log("\n--- Groups & Config ---")
+    errors = 0
+
+    existing_groups = list_groups(token)
+    if existing_groups is None:
+        log("[ERROR] Could not list groups")
+        return False
+
+    free_id = ensure_group(token, "free", existing_groups, RESTRICTED_GROUP_PERMISSIONS)
+    if not free_id:
+        errors += 1
+
+    prestige_id = ensure_group(
+        token, "Prestige", existing_groups, RESTRICTED_GROUP_PERMISSIONS
+    )
+    if not prestige_id:
+        errors += 1
+
+    admin_updates = {}
+    if free_id:
+        admin_updates["DEFAULT_GROUP_ID"] = free_id
+
+    admin_email = os.environ.get("ADMIN_EMAIL", "")
+    if admin_email:
+        admin_updates["ADMIN_EMAIL"] = admin_email
+
+    if admin_updates:
+        set_admin_config_if_unset(token, admin_updates)
+
     return errors == 0
+
+
+M3LLM_ICON_PATH = "/static/assets/m3llm-chechia.png"
+
+M3LLM_REQUIRED_CAPABILITIES = {
+    "vision": True,
+    "image_generation": True,
+    "web_search": True,
+}
+
+M3LLM_REQUIRED_DEFAULT_FEATURES = ["web_search", "image_generation"]
+
+
+def sync_model_config(token):
+    target_model_id = "m3llm"
+    url = f"{OPENWEBUI_URL}/api/v1/models/"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        log(f"[ERROR] Failed to list models: {status} {body}")
+        return False
+    models = body if isinstance(body, list) else []
+    target = None
+    for m in models:
+        model_id = m.get("id", "")
+        if model_id == target_model_id or model_id.startswith(target_model_id):
+            target = m
+            break
+    if not target:
+        log(f"[WARN] Model '{target_model_id}' not found — skipping config sync")
+        return True
+    is_public = target.get("access_control") is None
+    meta = target.get("meta") or {}
+    has_icon = meta.get("profile_image_url") == M3LLM_ICON_PATH
+    capabilities = meta.get("capabilities") or {}
+    needs_capability_fix = any(
+        capabilities.get(k) != v for k, v in M3LLM_REQUIRED_CAPABILITIES.items()
+    )
+    current_default_features = meta.get("defaultFeatureIds") or []
+    needs_feature_fix = sorted(current_default_features) != sorted(
+        M3LLM_REQUIRED_DEFAULT_FEATURES
+    )
+    if is_public and has_icon and not needs_capability_fix and not needs_feature_fix:
+        log(f"[OK] Model '{target_model_id}' config already up-to-date")
+        return True
+    payload = {}
+    if not is_public:
+        payload["access_control"] = None
+    if not has_icon or needs_capability_fix or needs_feature_fix:
+        meta["profile_image_url"] = M3LLM_ICON_PATH
+        meta["capabilities"] = {**capabilities, **M3LLM_REQUIRED_CAPABILITIES}
+        meta["defaultFeatureIds"] = M3LLM_REQUIRED_DEFAULT_FEATURES
+        payload["meta"] = meta
+    update_url = f"{OPENWEBUI_URL}/api/v1/models/id/{target['id']}/update"
+    status2, body2 = api_request(update_url, "POST", token, payload)
+    if 200 <= status2 < 300:
+        changes = []
+        if not is_public:
+            changes.append("public")
+        if not has_icon:
+            changes.append("icon")
+        if needs_capability_fix:
+            changes.append("capabilities")
+        if needs_feature_fix:
+            changes.append("defaultFeatures")
+        log(f"[OK] Model '{target_model_id}' updated: {', '.join(changes)}")
+        return True
+    log(f"[ERROR] Failed to update model '{target_model_id}': {status2} {body2}")
+    return False
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def sync_prompt_suggestions(token):
+    suggestions_path = Path(CONFIG_DIR) / "prompt-suggestions.json"
+    if not suggestions_path.is_file():
+        log("[SKIP] No prompt-suggestions.json found in config dir")
+        return True
+    try:
+        suggestions = json.loads(suggestions_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as e:
+        log(f"[ERROR] Failed to read prompt-suggestions.json: {e}")
+        return False
+    if not isinstance(suggestions, list):
+        log("[ERROR] prompt-suggestions.json must be a JSON array")
+        return False
+    url = f"{OPENWEBUI_URL}/api/v1/configs/suggestions"
+    payload = {"suggestions": suggestions}
+    status, body = api_request(url, "POST", token, payload)
+    if 200 <= status < 300:
+        log(f"[OK] Synced {len(suggestions)} prompt suggestions")
+        return True
+    log(f"[ERROR] Failed to sync prompt suggestions: {status} {body}")
+    return False
+
+
+def sync_workspace_prompts(token):
+    prompts_path = Path(PROMPTS_DIR)
+    if not prompts_path.is_dir():
+        log("[SKIP] No prompts directory found")
+        return True
+    prompt_files = sorted(
+        f for f in prompts_path.iterdir()
+        if f.is_file() and f.suffix.lower() == ".json"
+    )
+    if not prompt_files:
+        log("[SKIP] No prompt JSON files found in prompts directory")
+        return True
+    errors = 0
+    for pf in prompt_files:
+        try:
+            data = json.loads(pf.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError) as e:
+            log(f"  ERROR   {pf.name}: {e}")
+            errors += 1
+            continue
+        command = data.get("command", "")
+        if not command:
+            log(f"  ERROR   {pf.name}: missing 'command' field")
+            errors += 1
+            continue
+        payload = {
+            "name": command,
+            "command": command,
+            "title": data.get("title", command),
+            "content": data.get("content", ""),
+            "description": data.get("description", ""),
+        }
+        if data.get("access_control") is not None:
+            payload["access_control"] = data["access_control"]
+        create_url = f"{OPENWEBUI_URL}/api/v1/prompts/create"
+        status, body = api_request(create_url, "POST", token, payload)
+        if 200 <= status < 300:
+            log(f"  CREATED prompt /{command}")
+            continue
+        if status == 400:
+            detail = ""
+            if isinstance(body, dict):
+                detail = str(body.get("detail", ""))
+            if "already" in detail.lower() or "id_taken" in detail.lower() or "command_taken" in detail.lower():
+                prompt_id = ""
+                if isinstance(body, dict):
+                    prompt_id = str(body.get("id", ""))
+                if not prompt_id:
+                    list_url = f"{OPENWEBUI_URL}/api/v1/prompts/?"
+                    ls, lb = api_request(list_url, "GET", token)
+                    if ls == 200 and isinstance(lb, list):
+                        for p in lb:
+                            if p.get("command", "").lstrip("/") == command.lstrip("/"):
+                                prompt_id = p.get("id", "")
+                                break
+                if prompt_id:
+                    update_url = f"{OPENWEBUI_URL}/api/v1/prompts/id/{prompt_id}/update"
+                    status2, body2 = api_request(update_url, "POST", token, payload)
+                    if 200 <= status2 < 300:
+                        log(f"  UPDATED prompt /{command}")
+                        continue
+                    log(f"  ERROR   {pf.name}: update failed ({status2}) {body2}")
+                    errors += 1
+                    continue
+        log(f"  ERROR   {pf.name}: create failed ({status}) {body}")
+        errors += 1
+    log(f"[OK] Synced {len(prompt_files) - errors}/{len(prompt_files)} workspace prompts")
+    return errors == 0
+
+
+def ensure_function_active_and_global(token, plugin_id, category):
+    if category != "functions":
+        return True
+    get_url = f"{OPENWEBUI_URL}/api/v1/functions/id/{plugin_id}"
+    status, body = api_request(get_url, "GET", token)
+    if status != 200:
+        print(f"  WARN    {category}/{plugin_id}: could not fetch state ({status})")
+        return False
+    is_active = body.get("is_active", False)
+    is_global = body.get("is_global", False)
+    ok = True
+    if not is_active:
+        toggle_url = f"{OPENWEBUI_URL}/api/v1/functions/id/{plugin_id}/toggle"
+        s, b = api_request(toggle_url, "POST", token)
+        if 200 <= s < 300:
+            print(f"  ACTIVATED {category}/{plugin_id}")
+        else:
+            print(f"  ERROR   {category}/{plugin_id}: activate failed ({s}) {b}")
+            ok = False
+    if not is_global:
+        global_url = f"{OPENWEBUI_URL}/api/v1/functions/id/{plugin_id}/toggle/global"
+        s, b = api_request(global_url, "POST", token)
+        if 200 <= s < 300:
+            print(f"  GLOBAL   {category}/{plugin_id}")
+        else:
+            print(f"  ERROR   {category}/{plugin_id}: set global failed ({s}) {b}")
+            ok = False
+    if is_active and is_global:
+        print(f"  OK      {category}/{plugin_id} already active+global")
+    return ok
 
 
 def main():
     if not ADMIN_EMAIL or not ADMIN_PASSWORD:
-        print("ERROR: WEBUI_ADMIN_EMAIL and WEBUI_ADMIN_PASSWORD must be set")
+        log("ERROR: WEBUI_ADMIN_EMAIL and WEBUI_ADMIN_PASSWORD must be set")
         sys.exit(1)
-    print(f"Waiting for OpenWebUI at {OPENWEBUI_URL} ...")
+    log(f"Waiting for OpenWebUI at {OPENWEBUI_URL} ...")
     if not wait_for_openwebui():
-        print("ERROR: OpenWebUI not reachable after retries")
+        log("ERROR: OpenWebUI not reachable after retries")
         sys.exit(1)
-    print("OpenWebUI is reachable")
-    print("Authenticating ...")
+    log("OpenWebUI is reachable")
+    log("Authenticating ...")
     try:
         token = authenticate()
     except Exception as e:
-        print(f"ERROR: Authentication failed: {e}")
+        log(f"ERROR: Authentication failed: {e}")
         sys.exit(1)
     if not token:
-        print("ERROR: No token received")
+        log("ERROR: No token received")
         sys.exit(1)
-    print("Authenticated successfully")
-    print(f"Discovering plugins in {PLUGINS_DIR} ...")
-    plugins = discover_plugins(PLUGINS_DIR)
-    print(f"Found {len(plugins)} plugins")
+    log("Authenticated successfully")
     errors = 0
+    if not sync_groups_and_config(token):
+        errors += 1
+    log("\n--- Model Config ---")
+    if not sync_model_config(token):
+        errors += 1
+    log(f"Discovering plugins in {PLUGINS_DIR} ...")
+    plugins = discover_plugins(PLUGINS_DIR)
+    log(f"Found {len(plugins)} plugins")
     for plugin in plugins:
         if not upsert_plugin(token, plugin, plugin["category"]):
             errors += 1
-    print(f"\n--- System Prompt ---")
+            continue
+        if not ensure_function_active_and_global(token, plugin["id"], plugin["category"]):
+            errors += 1
+    log("\n--- System Prompt ---")
     if not sync_system_prompt(token):
         errors += 1
-    print(f"\n--- Knowledge ---")
-    if not sync_knowledge(token):
+    log("\n--- Knowledge ---")
+    knowledge_errors = sync_knowledge(token)
+    if knowledge_errors:
+        log(f"\n[WARN] Knowledge sync had {knowledge_errors} error(s) — files may still be processing on server side")
+    log("\n--- Prompt Suggestions ---")
+    if not sync_prompt_suggestions(token):
+        errors += 1
+    log("\n--- Workspace Prompts ---")
+    if not sync_workspace_prompts(token):
         errors += 1
     if errors:
-        print(f"\nDone with {errors} error(s)")
+        log(f"\nDone with {errors} error(s)")
         sys.exit(1)
-    print("\nAll synced successfully (plugins + system prompt + knowledge)")
+    log("\nAll synced successfully (plugins + system prompt + knowledge + prompts)")
     sys.exit(0)
 
 

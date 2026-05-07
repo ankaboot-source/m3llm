@@ -1,5 +1,6 @@
 """
-Maghreb Gardener - Gardening assistant for Tunisia and Maghreb
+title: Gardener
+description: Gardening assistant for Tunisia and Maghreb
 Version: 1.0.0
 Description: Provides gardening and farming advice tailored to Tunisia climate and seasons, with weather integration
 
@@ -1197,9 +1198,13 @@ class Valves:
         self.openweather_api_key: str = ""
         self.use_open_meteo: bool = True
         self.cache_ttl_minutes: int = 10
+        self.default_location: str = ""
 
     def load_from_env(self):
-        pass
+        import os
+        env_loc = os.environ.get("DEFAULT_LOCATION", "").strip()
+        if env_loc:
+            self.default_location = env_loc
 
 
 # =============================================================================
@@ -1242,7 +1247,6 @@ class Tools:
         
         # Try Nominatim API for unknown cities
         return self._geocode_nominatim(location)
-        return self._geocode_nominatim(location)
 
     def _geocode_nominatim(self, location: str) -> dict:
         """Use Nominatim API to find location in Tunisia"""
@@ -1281,20 +1285,55 @@ class Tools:
             "lon": 10.1815,
         }
 
-    def get_weather(self, location: str) -> dict:
+    def _detect_location(self) -> dict:
+        """
+        Auto-detect user location via IP geolocation (ip-api.com, free, no key).
+        Resolves IP coordinates to nearest known Tunisian city.
+        Falls back to default_location valve or Tunis.
+        """
+        if self.valves.default_location:
+            return self._normalize_location(self.valves.default_location)
+
+        try:
+            resp = requests.get("http://ip-api.com/json/?fields=status,lat,lon,city,country", timeout=3)
+            if resp.status_code == 200:
+                data = resp.json()
+                if data.get("status") == "success" and data.get("country") == "Tunisia":
+                    ip_lat = float(data.get("lat", 0))
+                    ip_lon = float(data.get("lon", 0))
+                    nearest = min(
+                        TUNISIA_GOVERNORATES.items(),
+                        key=lambda item: (item[1]["lat"] - ip_lat) ** 2 + (item[1]["lon"] - ip_lon) ** 2,
+                    )
+                    city_name, city_data = nearest
+                    return {
+                        "name": city_name.title(),
+                        "region": city_data.get("governorate", city_name.title()),
+                        "lat": city_data.get("lat"),
+                        "lon": city_data.get("lon"),
+                    }
+        except Exception:
+            pass
+
+        return self._normalize_location("tunis")
+
+    def get_weather(self, location: str = "") -> dict:
         """
         Get current weather and forecast for a Tunisia city/location.
         Uses Open-Meteo by default (free, no API key needed).
         Optionally uses OpenWeatherMap if API key provided.
 
         Args:
-            location: City name in Tunisia (e.g., "Tunis", "Sfax", "Nabeul", "تونس")
+            location: City name in Tunisia (e.g., "Tunis", "Sfax", "Nabeul", "تونس").
+                      If empty, auto-detects location via IP geolocation.
 
         Returns:
             dict: Weather data with temperature, humidity, conditions, forecast
         """
-        # Normalize location
-        location = self._normalize_location(location)
+        # Auto-detect location if not provided
+        if not location or not location.strip():
+            loc_data = self._detect_location()
+            location = loc_data.get("name", "Tunis")
         
         location_lower = location.lower().strip()
 
@@ -1679,7 +1718,7 @@ class Tools:
 
     def get_gardening_advice(
         self,
-        location: str,
+        location: str = "",
         goal: str = "harvest",
     ) -> dict:
         """
@@ -1696,12 +1735,18 @@ class Tools:
         4. Respond in the same language the user used
         
         Args:
-            location: Tunisia city/governorate (e.g., "Haouaria", "Nabeul", "كلبية")
+            location: Tunisia city/governorate (e.g., "Haouaria", "Nabeul", "كلبية").
+                      If empty, auto-detects location via IP geolocation.
             goal: "harvest" (vegetables), "aromatic" (herbs), "both"
 
         Returns:
             dict: Personalized gardening advice with climate and soil data
         """
+        # Auto-detect location if not provided
+        if not location or not location.strip():
+            loc_data = self._detect_location()
+            location = loc_data.get("name", "Tunis")
+            
         # Normalize location to get coordinates and governorate
         location_normalized = self._normalize_location(location)
         loc_data = location_normalized if isinstance(location_normalized, dict) else {"name": location, "governorate": location.title(), "lat": 36.8, "lon": 10.1}

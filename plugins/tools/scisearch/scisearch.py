@@ -1,5 +1,5 @@
 """
-title: SciSearch - Scientific Paper Search & PDF Download
+title: SciSearch
 author: Badreddine
 description: Search scientific papers via OpenAlex, arXiv and download PDFs via Sci-Hub mirror (sci-hub.africa)
 requirements: requests
@@ -58,8 +58,7 @@ class Tools:
         simple_query = re.sub(r'\s+', ' ', simple_query).strip()  # Normalize spaces
         
         url = f"{OPENALEX_API}/works"
-        params = {"search": simple_query, "per_page": max_results,
-                  "select": "id,title,doi,authorships,publication_year,open_access,host_venue,abstract"}
+        params = {"search": simple_query, "per_page": max_results}
         if self.valves.openalex_api_key:
             self.session.headers["Authorization"] = f"Bearer {self.valves.openalex_api_key}"
         try:
@@ -94,29 +93,59 @@ class Tools:
         except Exception as e:
             return []
 
+    @staticmethod
+    def _reconstruct_abstract(work: dict) -> str:
+        aii = work.get("abstract_inverted_index")
+        if not aii:
+            return ""
+        words = {}
+        for word, positions in aii.items():
+            for pos in positions:
+                words[pos] = word
+        return " ".join(words[k] for k in sorted(words.keys()))[:500]
+
+    @staticmethod
+    def _get_host_name(work: dict) -> str:
+        pl = work.get("primary_location") or {}
+        source = pl.get("source") or {}
+        return source.get("display_name", "")
+
     def _format_paper(self, work: dict) -> dict:
         oa_url = work.get("open_access", {}).get("oa_url", "")
         doi = work.get("doi", "")
-        
-        # Always try to provide a sci-hub URL if no OA URL
+
         if not oa_url and doi:
             oa_url = f"{self.valves.scihub_mirror}/{doi}"
-        elif not oa_url and doi:
-            # Last resort: generic sci-hub URL
-            oa_url = f"{self.valves.scihub_mirror}/{doi}"
-            
+
         return {
             "id": doi, "doi": doi, "title": work.get("title", ""),
             "authors": [a["author"]["display_name"] for a in work.get("authorships", [])[:5]],
             "year": work.get("publication_year", ""), "open_access": work.get("open_access", {}).get("is_oa", False),
             "oa_url": oa_url,
-            "host": work.get("host_venue", {}).get("display_name", ""),
-            "abstract": work.get("abstract", "")[:500] if work.get("abstract") else ""
+            "host": self._get_host_name(work),
+            "abstract": self._reconstruct_abstract(work)
         }
 
     async def search_papers(self, query: str, max_results: Optional[int] = None, 
                            providers: Optional[str] = None, output_format: str = "json") -> str:
-        """Search papers. Tries scimesh first, falls back to direct API."""
+        """Search for scientific and academic papers in OpenAlex and arXiv.
+        
+        MANDATORY for any scientific article search — NEVER use search_web or web_search 
+        for scientific papers. Always use this tool instead.
+        
+        The query should be KEYWORDS, not a full sentence.
+        Good: "Tunisia", "renewable energy", "deep learning medical imaging"
+        Bad: "articles scientifiques récents sur la Tunisie" → Better: "Tunisia"
+        
+        Args:
+            query: Search keywords (e.g., "Tunisia", "climate change North Africa", "machine learning")
+            max_results: Max results to return (default: 10)
+            providers: Comma-separated providers (default: "openalex,arxiv")
+            output_format: "json" or "bibtex"
+        
+        Returns:
+            JSON list of articles with title, authors, DOI, year, open access status, abstract
+        """
         max_results = max_results or self.valves.max_results
         providers = providers or self.valves.default_providers
         
@@ -151,7 +180,15 @@ class Tools:
         return json.dumps(filtered[:max_results], indent=2, ensure_ascii=False)
 
     async def get_paper(self, doi: str, output_format: str = "json") -> str:
-        """Get paper by DOI."""
+        """Get a specific scientific paper by its DOI.
+        
+        Args:
+            doi: DOI identifier (e.g., "10.1038/nature12373")
+            output_format: "json" or "bibtex"
+        
+        Returns:
+            Paper details: title, authors, DOI, year, abstract, open access status
+        """
         if self.valves.use_scimesh and SCIMESH_AVAILABLE:
             result = self._run_scimesh(["get", doi, "-f", output_format])
             if "error" not in result:
@@ -173,7 +210,16 @@ class Tools:
         return json.dumps({"error": "Paper not found", "doi": doi})
 
     async def get_citations(self, doi: str, direction: str = "in", max_results: Optional[int] = None) -> str:
-        """Get citation graph."""
+        """Get citation graph for a paper — papers that cite it or that it cites.
+        
+        Args:
+            doi: DOI of the source paper
+            direction: "in" (papers citing this paper) or "out" (papers cited by this paper)
+            max_results: Max results to return (default: 10)
+        
+        Returns:
+            JSON list of related papers via citations
+        """
         max_results = max_results or self.valves.max_results
         if self.valves.use_scimesh and SCIMESH_AVAILABLE:
             result = self._run_scimesh(["citations", doi, "--direction", direction, "-n", str(max_results)])
@@ -182,7 +228,15 @@ class Tools:
         return json.dumps([{"error": "Use scimesh for citations or implement via OpenAlex API"}])
 
     async def download_pdf(self, doi: str, use_scihub: bool = True) -> str:
-        """Download PDF."""
+        """Download PDF of a paper via Sci-Hub.
+        
+        Args:
+            doi: DOI of the paper
+            use_scihub: Use Sci-Hub as source (default: True)
+        
+        Returns:
+            Download URL or error message
+        """
         if self.valves.use_scimesh and SCIMESH_AVAILABLE:
             cmd = ["download", doi]
             if use_scihub:
@@ -193,11 +247,25 @@ class Tools:
         return json.dumps({"error": "PDF download requires scimesh", "doi": doi})
 
     async def get_bibtex(self, doi: str) -> str:
-        """Get BibTeX."""
+        """Get BibTeX reference for a paper by DOI.
+        
+        Args:
+            doi: DOI of the paper
+        
+        Returns:
+            BibTeX formatted reference
+        """
         return await self.get_paper(doi, output_format="bibtex")
 
     async def get_scihub_url(self, doi: str) -> str:
-        """Get Sci-Hub URL."""
+        """Get Sci-Hub URL for a paper by DOI.
+        
+        Args:
+            doi: DOI of the paper
+        
+        Returns:
+            JSON with Sci-Hub URL and availability status
+        """
         mirror = self.valves.scihub_mirror
         url = f"{mirror}/{doi}"
         try:
@@ -208,7 +276,19 @@ class Tools:
         return json.dumps({"doi": doi, "scihub_url": url, "available": available, "mirror": mirror}, indent=2)
 
     async def search_and_download(self, query: str, max_results: Optional[int] = None, download_first: bool = True) -> str:
-        """Search and optionally download first result."""
+        """Search for scientific papers and optionally download the first result.
+        
+        NEVER use search_web for scientific papers — always use this method or search_papers.
+        The query should be KEYWORDS, not a full sentence.
+        
+        Args:
+            query: Search keywords (e.g., "Tunisia", "machine learning")
+            max_results: Max results to return (default: 5)
+            download_first: Download PDF of first result (default: True)
+        
+        Returns:
+            Search result with DOI and Sci-Hub URL if available
+        """
         result = await self.search_papers(query, max_results=max_results or 5)
         try:
             papers = json.loads(result)

@@ -45,7 +45,7 @@ class TestTunisianNews:
         assert "count" in data
         assert "scope" in data
         assert data["scope"] == "both"
-        assert "filters" in data
+        assert "query" in data
 
     def test_get_news_by_source_valid_source(self):
         import asyncio

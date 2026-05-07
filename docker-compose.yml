@@ -24,6 +24,11 @@ services:
       POSTGRES_USER: ${LITELLM_DB_USER:-llmproxy}
       POSTGRES_PASSWORD: ${LITELLM_DB_PASSWORD}
       POSTGRES_DB: ${LITELLM_DB_NAME:-litellm}
+    command: >
+      postgres
+      -c shared_buffers=128MB
+      -c work_mem=4MB
+      -c max_connections=50
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -31,6 +36,21 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      - m3llm-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: m3llm-redis
+    restart: unless-stopped
+    command: redis-server --timeout 1800 --maxclients 10000
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
     networks:
       - m3llm-net
 
@@ -42,6 +62,7 @@ services:
     volumes:
       - ./litellm/config-litellm.yaml:/app/config.yaml
       - ./litellm/sensitive_keywords.yaml:/app/sensitive_keywords.yaml
+      - ./litellm/custom_callbacks.py:/app/custom_callbacks.py:ro
     environment:
       UI_USERNAME: ${UI_USERNAME}
       UI_PASSWORD: ${UI_PASSWORD}
@@ -49,6 +70,11 @@ services:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
       OPENROUTER_UPSTREAM_URL: ${OPENROUTER_UPSTREAM_URL}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      CLOUDFLARE_API_BASE: ${CLOUDFLARE_API_BASE}
+      CLOUDFLARE_AUTH_TOKEN: ${CLOUDFLARE_AUTH_TOKEN}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY}
+      NIM_API_BASE: ${NIM_API_BASE}
+      NIM_API_KEY: ${NIM_API_KEY}
     depends_on:
       db:
         condition: service_healthy
@@ -88,13 +114,19 @@ services:
       IMAGE_SIZE: ${IMAGE_SIZE}
       IMAGES_OPENAI_API_BASE_URL: ${IMAGES_OPENAI_API_BASE_URL}
       IMAGES_OPENAI_API_KEY: ${IMAGES_OPENAI_API_KEY}
+      # RAG Embedding via LiteLLM
+      RAG_OPENAI_EMBEDDING_API_KEY: ${LITELLM_MASTER_KEY}
+      STORE_MODEL_IN_DB: ${STORE_MODEL_IN_DB:-True}
     env_file:
       - .env
     extra_hosts:
       - host.docker.internal:host-gateway
     restart: unless-stopped
     depends_on:
-      - litellm
+      redis:
+        condition: service_healthy
+      litellm:
+        condition: service_started
     networks:
       - m3llm-net
 
@@ -111,6 +143,8 @@ services:
       - OPENWEBUI_URL=http://open-webui:8080
       - WEBUI_ADMIN_EMAIL=${WEBUI_ADMIN_EMAIL}
       - WEBUI_ADMIN_PASSWORD=${WEBUI_ADMIN_PASSWORD}
+      - ADMIN_EMAIL=${ADMIN_EMAIL}
+      - PYTHONUNBUFFERED=1
     depends_on:
       open-webui:
         condition: service_started
@@ -125,6 +159,7 @@ volumes:
   open-webui-data:
   caddy_data:
   caddy_config:
+  redis_data:
 
 networks:
   m3llm-net:

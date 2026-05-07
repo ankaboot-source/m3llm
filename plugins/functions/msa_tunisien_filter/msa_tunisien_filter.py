@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-MSA vers Tunisien Filter  
-Transforme l'arabe MSA (Standard) en dialecte tunisien
-Version: 7.0.0 - Pure exact word match only
+title: MSA-to-Tunisian
+description: Transforme l'arabe MSA (Standard) en dialecte tunisien
+Version: 8.0.0 - Exact word match + Arabic prefix stripping
 """
 
 import re
@@ -110,6 +110,10 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
     "ثلاثة": "تلاتة",
     "جاء": "اجى",
     "جداً": "برشا",
+    "جيد": "مليح",
+    "جيدة": "مليحة",
+    "الجيد": "المليح",
+    "الجيدة": "المليحة",
     "جلس": "اقعد",
     "جميل": "تحفونة",
     "حار": "سخونة",
@@ -232,12 +236,10 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
     "نام": "نرقد",
     "نحن": "احنا",
     "نذهب": "نروح",
-    "نظيف": "تحفونة",
-    "نعم": "اه",
     "نقدر": "نجم",
     "نمر": "نعدي",
     "ننزل": "نهبطو",
-    "هاتف": "موبايل",
+    "هاتف": "تليفون",
     "هذا": "هاذا",
     "هذه": "هذي",
     "هلق": "هلق",
@@ -256,13 +258,31 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
     "يمسح": "ينحي",
     "ينظر": "يُغزُر",
     "يوم": "نهار",
-    "��شيل": "ينحي"
+    "شيل": "ينحي",
+    "دي": "هذي",
+    "فندم": "سيدي",
+    "شحال": "شنوا",
+    "شحال": "كيفها"
 
 }
 
 
 _PUNCT = '،؟؛ـ.,!?;:—–()[]{}"\'/@#$%^&*+=<>~`|'
 _PUNCT_PATTERN = re.compile(f'([\\s{re.escape(_PUNCT)}]+)')
+
+_ARABIC_PREFIXES = [
+    "ال",
+    "و", "ب", "ف", "ل", "ك",
+]
+
+_COMPOUND_PREFIXES = [
+    "ولل", "بلل", "فلل", "كلل",
+    "لل",
+]
+
+_MULTI_WORD_ENTRIES = {
+    k: v for k, v in MSA_TO_TUNISIAN.items() if " " in k
+}
 
 
 def _is_punct_or_space(token: str) -> bool:
@@ -273,11 +293,45 @@ def _is_punct_or_space(token: str) -> bool:
     return bool(_PUNCT_PATTERN.fullmatch(token))
 
 
+def _lookup_with_prefix(token: str) -> str | None:
+    if token in MSA_TO_TUNISIAN:
+        return MSA_TO_TUNISIAN[token]
+
+    for prefix in _ARABIC_PREFIXES:
+        if token.startswith(prefix) and len(token) > len(prefix):
+            stem = token[len(prefix):]
+            if stem in MSA_TO_TUNISIAN:
+                return prefix + MSA_TO_TUNISIAN[stem]
+
+    for compound in _COMPOUND_PREFIXES:
+        if token.startswith(compound) and len(token) > len(compound):
+            stem = token[len(compound):]
+            if stem in MSA_TO_TUNISIAN:
+                return "ل" + MSA_TO_TUNISIAN[stem]
+            reconstructed = "ال" + stem
+            if reconstructed in MSA_TO_TUNISIAN:
+                return "لل" + MSA_TO_TUNISIAN[reconstructed][2:] if MSA_TO_TUNISIAN[reconstructed].startswith("ال") else "ل" + MSA_TO_TUNISIAN[reconstructed]
+
+    for prefix in _ARABIC_PREFIXES:
+        if token.startswith(prefix) and len(token) > len(prefix):
+            inner = token[len(prefix):]
+            if inner.startswith("ال") and inner[2:] in MSA_TO_TUNISIAN:
+                return prefix + "ال" + MSA_TO_TUNISIAN[inner[2:]]
+
+    return None
+
+
 def replace_exact_words(text: str) -> str:
     """
-    Replace only exact word matches (token = full word with no partial).
-    Split by whitespace and punctuation, preserving punctuation in place.
+    Replace exact word matches and prefixed words using Arabic prefix stripping.
+    Handles:
+    - Multi-word phrases (e.g. "لا تقدر" → "ماتنجمش")
+    - Compound prefixes (e.g. "للمستشفى" → "للصبيطار")
+    - Single prefixes (و، ب، ف، ل، ك، ال)
     """
+    for phrase, replacement in sorted(_MULTI_WORD_ENTRIES.items(), key=lambda x: -len(x[0])):
+        text = text.replace(phrase, replacement)
+
     tokens = _PUNCT_PATTERN.split(text)
 
     result = []
@@ -286,9 +340,9 @@ def replace_exact_words(text: str) -> str:
             result.append(token)
             continue
 
-        # Check for exact match in dictionary
-        if token in MSA_TO_TUNISIAN:
-            result.append(MSA_TO_TUNISIAN[token])
+        replacement = _lookup_with_prefix(token)
+        if replacement is not None:
+            result.append(replacement)
         else:
             result.append(token)
 
@@ -304,16 +358,51 @@ class Filter:
         self.valves = Valves()
         self.toggle = True
 
-    async def outlet(self, body: dict) -> dict:
+    def inlet(self, body: dict, __user__: dict = None) -> dict:
         if not self.valves.enabled:
             return body
-        
-        text = body.get("content", "")
-        if not text:
+
+        messages = body.get("messages", [])
+        if messages:
+            system_instruction = (
+                "أنت تتحدث باللهجة التونسية. استبدل الكلمات العربية الفصحى "
+                "بالمقابلات التونسية كلما أمكن. مثلاً: كثير→برشا، جيد→مليح، "
+                "نعم→إيه، لا→لاء، أين→وين، متى→وقتاش، لماذا→علاش. "
+                "Vous parlez en dialecte tunisien. Remplacez les mots MSA par "
+                "leurs équivalents tunisiens quand c'est possible."
+            )
+            has_system = any(m.get("role") == "system" for m in messages)
+            if has_system:
+                for m in messages:
+                    if m.get("role") == "system":
+                        original = m.get("content", "")
+                        if "تونسي" not in original and "tunisien" not in original.lower():
+                            m["content"] = f"{original}\n\n{system_instruction}"
+                        break
+            else:
+                messages.insert(0, {"role": "system", "content": system_instruction})
+
+        return body
+
+    async def outlet(self, body: dict, __user__: dict = None) -> dict:
+        if not self.valves.enabled:
             return body
-        
-        # Replace exact words only
-        text = replace_exact_words(text)
-        
-        body["content"] = text
+
+        messages = body.get("messages", [])
+        if not messages:
+            text = body.get("content", "")
+            if not text:
+                return body
+            body["content"] = replace_exact_words(text)
+            return body
+
+        last_msg = messages[-1]
+        if last_msg.get("role") != "assistant":
+            return body
+
+        content = last_msg.get("content", "")
+        if not content:
+            return body
+
+        last_msg["content"] = replace_exact_words(content)
         return body

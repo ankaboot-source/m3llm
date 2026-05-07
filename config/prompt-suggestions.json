@@ -1,0 +1,34 @@
+[
+  {
+    "title": ["🌱 Jardinage", "طبيعة وفلاحة"],
+    "content": "Donne-moi des conseils de jardinage adaptés à ma localisation et à la météo du jour"
+  },
+  {
+    "title": ["🎓 Sciences", "بحث علمي"],
+    "content": "Recherche les articles scientifiques les plus récents publiés sur la Tunisie"
+  },
+  {
+    "title": ["📿 Islam", "أوقات الصلاة، قران وسنة"],
+    "content": "Donne-moi les horaires de prières, un verset du Coran et un Hadith pour ma ville"
+  },
+  {
+    "title": ["⚽ Football", "المعلق الرياضي"],
+    "content": "Commente la dernière journée du championnat tunisien et fais des pronostics pour la prochaine"
+  },
+  {
+    "title": ["📰 Actualités", "أخبار تونس ودولي"],
+    "content": "Donne-moi les actualités des 3 derniers jours de Tunisie et du Monde"
+  },
+  {
+    "title": ["🫀 Santé", "طب طبيعي"],
+    "content": "Conseils de prévention santé adaptés à ma situation, avec remèdes naturels si possible"
+  },
+  {
+    "title": ["🌚 Raconte-moi une histoire", "قصة الليل"],
+    "content": "Raconte une histoire empreinte de sagesse tunisienne pour un enfant avant le coucher"
+  },
+  {
+    "title": ["🍽️ Cuisine", "طبخ تونسي"],
+    "content": "Propose-moi une recette de cuisine tunisienne diététique et simple, adaptée à la saison et au moment de la journée, pour une famille de 5 personnes"
+  }
+]

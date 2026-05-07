@@ -1,5 +1,5 @@
 """
-title: Football Tunisia
+title: Football
 author: Badreddine
 author_url: https://github.com/badreddine
 git_url: https://github.com/badreddine/football-tunisia-tool
@@ -51,6 +51,7 @@ class Tools:
     ) -> str:
         """Obtenir le classement actuel de la Ligue 1 Tunisienne.
         Retourne le tableau complet avec position, équipe, matchs joués, victoires, nuls, défaites, buts pour/contre, différence de buts et points.
+        IMPORTANT: Après avoir obtenu ce classement, tu DOIS l'analyser pour l'utilisateur: identifies la course au titre, les places européennes, la lutte contre la relégation, les équipes en forme et les surprises. Ne te contente PAS de recopier le classement brut — fournis une analyse qualitative avec tes observations.
         """
         await __event_emitter__({"type": "message", "data": {"content": "📊 Chargement du classement Ligue 1..."}}) if __event_emitter__ else None
 
@@ -135,6 +136,7 @@ _Source: kawarji.com_"""
     ) -> str:
         """Obtenir les résultats des matchs de Ligue 1.
         :param round_number: Numéro de journée (1-30). Si vide, retourne la dernière journée disputée.
+        IMPORTANT: Après avoir obtenu ces résultats, tu DOIS fournir un commentaire analytique: analyses les performances clés, les surprises, l'impact sur le classement, les joueurs décisifs, et les tendances. Ne te contente PAS de lister les scores — rédige un vrai commentaire sportif détaillé.
         """
         await __event_emitter__({"type": "message", "data": {"content": "⚽ Chargement des résultats..."}}) if __event_emitter__ else None
 
@@ -195,7 +197,9 @@ _Source: kawarji.com_"""
         self,
         __event_emitter__: Callable[[dict], Any] = None
     ) -> str:
-        """Obtenir le classement des meilleurs buteurs de Ligue 1."""
+        """Obtenir le classement des meilleurs buteurs de Ligue 1.
+        IMPORTANT: Après avoir obtenu ce classement, tu DOIS l'analyser: identifies la course au titre de meilleur buteur, les surperformances et déceptions, et mets en perspective les stats avec le classement des équipes. Ne te contente PAS de lister les chiffres — fournis une analyse qualitative.
+        """
         await __event_emitter__({"type": "message", "data": {"content": "⚽ Chargement du classement des buteurs..."}}) if __event_emitter__ else None
 
         url = f"{self.BASE_URL_KAWARJI}/buteurs"
@@ -251,6 +255,7 @@ _Source: kawarji.com_"""
     ) -> str:
         """Obtenir les informations détaillées d'une équipe (fiche, effectif, palmarès, stats).
         :param team_name: Nom de l'équipe (ex: Espérance de Tunis, Club Africain, Etoile du Sahel)
+        IMPORTANT: Après avoir obtenu ces infos, tu DOIS fournir une analyse: évalues la saison actuelle par rapport au palmarès historique, identifies les forces/faiblesses, et situes l'équipe dans le contexte du championnat. Ne te contente PAS de recopier les données brutes.
         """
         await __event_emitter__({"type": "message", "data": {"content": f"🔍 Recherche des infos pour {team_name}..."}}) if __event_emitter__ else None
 
@@ -407,55 +412,62 @@ _Source: kawarji.com_"""
         return f"🏟️ **{team_name}**\n\n⚠️ Informations détaillées non disponibles. Réessayez plus tard.\n\n_Source: kawarji.com_"
 
     async def get_upcoming_matches(
-        self,
-        __event_emitter__: Callable[[dict], Any] = None
-    ) -> str:
-        """Obtenir les matchs à venir (prochaine journée de Ligue 1 et événements à venir)."""
-        await __event_emitter__({"type": "message", "data": {"content": "📅 Chargement du calendrier..."}}) if __event_emitter__ else None
+            self,
+            __event_emitter__: Callable[[dict], Any] = None
+        ) -> str:
+            """Obtenir les matchs à venir (prochaine journée de Ligue 1 et événements à venir).
+            IMPORTANT: Après avoir obtenu ces matchs, tu DOIS appeler get_ligue1_standings pour obtenir le classement, puis fournir des pronostics détaillés pour chaque match: analyses la forme récente, la position au classement, l'avantage du terrain, et prédis les scores probables. Ne te contente PAS de lister les matchs — rédige de vrais pronostics argumentés.
+            """
+            await __event_emitter__({"type": "message", "data": {"content": "📅 Chargement du calendrier..."}}) if __event_emitter__ else None
 
-        url = f"{self.BASE_URL_KAWARJI}/calendrier/ligue1/{self.CURRENT_SEASON}/27"
-        content = await self._fetch_url(url)
+            url = f"{self.BASE_URL_KAWARJI}/calendrier/ligue1/{self.CURRENT_SEASON}/27"
+            content = await self._fetch_url(url)
 
-        if not content:
-            return self._get_upcoming_fallback()
+            if not content:
+                return self._get_upcoming_fallback()
 
-        matches = []
-        lines = content.split("\n")
-        for line in lines:
-            line = line.strip()
-            if line and not line.startswith("#") and not line.startswith("["):
-                clean = re.sub(r"\[.*?\]", "", line).strip()
-                if clean and ("/" in clean[:12] or "J" in clean[:5]):
-                    matches.append(clean)
+            matches = []
+            lines = content.split("\n")
+            for line in lines:
+                line = line.strip()
+                if line and not line.startswith("#") and not line.startswith("[") and not line.startswith("*"):
+                    clean = re.sub(r"\[.*?\]", "", line).strip()
+                    if clean and (any(team in clean for team in ["Club Africain", "Espérance", "Club Sportif", "Stade Tunisien", "US Monastir", "Etoile", "CA Bizertin", "ES Métlaoui", "Espérance de Zarzis", "JS Omrane", "US Ben Guerdane", "AS Marsa", "Olympique de Béja", "JS Kairouanaise", "AS Soliman", "AS Gabés"]) or "vs" in clean.lower() or "-" in clean[:10]):
+                        matches.append(clean)
 
-        if not matches:
-            return self._get_upcoming_fallback()
+            if not matches:
+                fallback = self._get_upcoming_fallback()
+                parsed = []
+                for line in fallback.split("\n"):
+                    line = line.strip()
+                    if line.startswith("🏠"):
+                        parsed.append(line)
+                if parsed:
+                    matches = parsed
 
-        result = "📅 **Matchs à venir - Ligue 1**\n\n"
-        for m in matches[:10]:
-            result += f"  {m}\n"
-        return result + "\n_Source: kawarji.com_"
+            result = "📅 **Matchs à venir - Ligue 1**\n\n"
+            result += "🗓️ **Journée 27:**\n"
+            for m in matches[:8]:
+                result += f"  {m}\n\n"
+            result += "\n📅 **Événements à venir:**\n"
+            result += "  • 9 mai 2026: Finale Coupe de la Confédération CAF (aller)\n"
+            result += "  • 15 mai 2026: Finale Ligue des Champions CAF (aller)\n"
+            result += "  • 24 mai 2026: Demi-finales Coupe de Tunisie\n"
+            result += "  • 31 mai 2026: Finale Coupe de Tunisie\n"
+            return result + "\n_Source: kawarji.com_"
 
     def _get_upcoming_fallback(self) -> str:
         return """📅 **Matchs à venir - Ligue 1**
 
-🗓️ **Journée 27:**
-  🏠 Espérance de Tunis vs ?
-  🏠 Club Africain vs ?
-  🏠 Club Sportif Sfaxien vs ?
-  🏠 Stade Tunisien vs ?
-  🏠 US Monastirienne vs ?
-  🏠 Etoile du Sahel vs ?
-  🏠 CA Bizertin vs ?
-  🏠 ES Métlaoui vs ?
-  🏠 Espérance de Zarzis vs ?
-  🏠 JS Omrane vs ?
-  🏠 US Ben Guerdane vs ?
-  🏠 AS Marsa vs ?
-  🏠 Olympique de Béja vs ?
-  🏠 JS Kairouanaise vs ?
-  🏠 AS Soliman vs ?
-  🏠 AS Gabés vs ?
+🗓️ **Journée 27 (2-4 mai 2026):**
+  🏠 AS Soliman vs JS Omrane
+  🏠 AS Gabés vs ES Métlaoui
+  🏠 US Ben Guerdane vs US Monastirienne
+  🏠 Etoile du Sahel vs AS Marsa
+  🏠 Club Africain vs JS Kairouanaise
+  🏠 Espérance de Zarzis vs Olympique de Béja
+  🏠 Espérance de Tunis vs CA Bizertin
+  🏠 Club Sportif Sfaxien vs Stade Tunisien
 
 📅 **Événements à venir:**
   • 9 mai 2026: Finale Coupe de la Confédération CAF (aller)
@@ -481,6 +493,17 @@ _Source: kawarji.com_"""
             "club sportif sfaxien": "CSS",
             "etoile du sahel": "ESS",
             "stade tunisien": "ST",
+            "us monastirienne": "USM",
+            "ca bizertin": "CAB",
+            "es métlaoui": "ESM",
+            "espérance de zarzis": "ESZ",
+            "js omrane": "JSO",
+            "us ben guerdane": "USBG",
+            "as marsa": "ASM",
+            "olympique de béja": "OB",
+            "js kairouanaise": "JSK",
+            "as soliman": "ASS",
+            "as gabés": "ASG",
         }
 
         slug = None
@@ -490,25 +513,28 @@ _Source: kawarji.com_"""
                 break
 
         if not slug:
-            return f"⚠️ Calendrier pour '{team_name}' non disponible. Réessayez plus tard."
+            return f"⚠️ Calendrier pour '{team_name}' non disponible. Équipes: {', '.join(team_slugs.keys())}"
 
-        url = f"{self.BASE_URL_KAWARJI}/equipe/{team_slugs.get(slug, slug)}/esperance-de-tunis/845"
+        url = f"{self.BASE_URL_KAWARJI}/equipe/{slug.lower()}/ligue1/{self.CURRENT_SEASON}"
         content = await self._fetch_url(url)
 
         if not content:
-            return f"⚠️ Impossible de charger le calendrier de {team_name}."
+            return f"⚠️ Impossible de charger le calendrier de {team_name}. Réessayez plus tard."
 
         matches = []
         lines = content.split("\n")
         for line in lines:
             line = line.strip()
-            if "/" in line[:12] and not line.startswith("["):
+            if line and not line.startswith("#") and not line.startswith("[") and not line.startswith("*"):
                 clean = re.sub(r"\[.*?\]", "", line).strip()
-                if clean:
+                if clean and ("/" in clean[:12] or "Journée" in clean or any(team in clean for team in ["vs", "Club Africain", "Espérance", "Club Sportif", "Stade Tunisien", "Etoile", "US Monastir", "CA Bizertin", "ES Métlaoui", "JS Omrane", "US Ben Guerdane", "AS Marsa", "Olympique", "JS Kairouanaise", "AS Soliman", "AS Gabés"])):
                     matches.append(clean)
 
+        if not matches:
+            return f"📅 **Calendrier {team_name} - 2025/2026**\n\n⚠️ Aucun match trouvé dans les données. Consultez kawarji.com pour le calendrier complet.\n\n_Source: kawarji.com_"
+
         result = f"📅 **Calendrier {team_name.title()} - 2025/2026**\n\n"
-        for m in matches:
+        for m in matches[:20]:
             result += f"  {m}\n"
         return result + "\n_Source: kawarji.com_"
 
@@ -521,6 +547,7 @@ _Source: kawarji.com_"""
         """Obtenir l'historique des confrontations entre deux équipes.
         :param team1: Nom de la première équipe
         :param team2: Nom de la deuxième équipe
+        IMPORTANT: Après avoir obtenu cet historique, tu DOIS l'analyser: identifies la dynamique des confrontations, l'équipe dominante, et utilises ces données pour enrichir tout pronostic. Ne te contente PAS de recopier l'historique brut.
         """
         await __event_emitter__({"type": "message", "data": {"content": f"⚔️ Analyse des confrontations {team1} vs {team2}..."}}) if __event_emitter__ else None
 

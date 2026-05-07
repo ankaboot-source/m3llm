@@ -35,6 +35,38 @@ model_list:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
 
+  
+
+  # Cloudflare Workers AI fallbacks (when OpenRouter is slow)
+  - model_name: m3llm
+    litellm_params:
+      model: openai/@cf/nvidia/nemotron-3-120b-a12b
+      api_base: os.environ/CLOUDFLARE_API_BASE
+      api_key: os.environ/CLOUDFLARE_AUTH_TOKEN
+    model_info:
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
+  # Mistral AI fallback (when OpenRouter is slow)
+  - model_name: m3llm
+    litellm_params:
+      model: mistral/mistral-large-latest
+      api_key: os.environ/MISTRAL_API_KEY
+    model_info:
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
+  # NVIDIA NIM fallbacks (when OpenRouter is slow)
+  - model_name: m3llm
+    litellm_params:
+      model: openai/mistralai/mistral-large-3-675b-instruct-2512
+      api_base: os.environ/NIM_API_BASE
+      api_key: os.environ/NIM_API_KEY
+      drop_params: true
+    model_info:
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
   - model_name: kharbech
     litellm_params:
       model: openrouter/black-forest-labs/flux.2-klein-4b
@@ -46,29 +78,96 @@ model_list:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
 
+  # ===== NAMOOS: Task model (fast, non-US, non-Google, non-OpenAI) =====
+  - model_name: namoos
+    litellm_params:
+      model: openrouter/poolside/laguna-xs.2:free
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+    model_info:
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
+  - model_name: namoos
+    litellm_params:
+      model: openrouter/nvidia/nemotron-3-nano-30b-a3b:free
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+    model_info:
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
+  - model_name: namoos
+    litellm_params:
+      model: openrouter/minimax/minimax-m2.5:free
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+    model_info:
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
+  - model_name: namoos
+    litellm_params:
+      model: openrouter/liquid/lfm-2.5-1.2b-instruct:free
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+    model_info:
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
+  # ===== M3LLM-EMBED: Embedding model via LiteLLM =====
+  - model_name: m3llm-embed
+    litellm_params:
+      model: openrouter/nvidia/llama-nemotron-embed-vl-1b-v2:free
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+    model_info:
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
+  # Fallback embeddings (commented for testing phase):
+  # - model_name: m3llm-embed
+  #   litellm_params:
+  #     model: perplexity/pplx-embed-v1-4b
+  #     api_base: os.environ/OPENROUTER_UPSTREAM_URL
+  #     api_key: os.environ/OPENROUTER_API_KEY
+  # - model_name: m3llm-embed
+  #   litellm_params:
+  #     model: intfloat/multilingual-e5-large
+  #     api_base: os.environ/OPENROUTER_UPSTREAM_URL
+  #     api_key: os.environ/OPENROUTER_API_KEY
+
 budget_list:
   - budget_id: "free"
-    max_budget: 0.20            # ~200k tokens daily trial
-    budget_duration: "1d"       # Resets daily
+    max_budget: 20
+    budget_duration: "1d"
     rpm_limit: 20
-    tpm_limit: 100000
+    tpm_limit: 500000
 
   - budget_id: "Prestige"
-    max_budget: 5.50            # 17 TND value (~5.5M tokens)
-    budget_duration: "30d"      # Resets monthly
+    max_budget: 50
+    budget_duration: "30d"
     rpm_limit: 60
-    tpm_limit: 150000
+    tpm_limit: 1000000
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
   database_url: os.environ/LITELLM_DATABASE_URL
+  custom_callback_path: /app/custom_callbacks.py
 
 router_settings:
-  routing_strategy: latency-based-routing # Literal["simple-shuffle", "least-busy", "usage-based-routing","latency-based-routing"], default="simple-shuffle"
-  num_retries: 5
-  timeout: 30
+  routing_strategy: latency-based-routing
+  num_retries: 3
+  timeout: 20
+  retry_after: 1
+  cooldown_time: 60
+  allowed_fails: 3
+  fallbacks:
+    - m3llm: ["namoos"]
+    - namoos: ["m3llm"]
 
 litellm_settings:
+  drop_params: true
   max_end_user_budget_id: free
   callbacks:
     - prometheus
