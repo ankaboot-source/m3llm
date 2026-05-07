@@ -596,7 +596,7 @@ PLANT_NAMES = {
     "garlic": {"ar": "ثوم", "arabizi": "thoum, soum, stoum, t8om", "fr": "Ail", "en": "Garlic", "category": "vegetable"},
     "carrot": {"ar": "سفنارية", "arabizi": "sfennarya, sfenerya, sfenarya, sfnarya", "fr": "Carotte", "en": "Carrot", "category": "vegetable"},
     "lettuce": {"ar": "خس", "arabizi": "5ass, khas, ks, 5s", "fr": "Laitue", "en": "Lettuce", "category": "vegetable"},
-    "cabbage": {"ar": "ملفوف", "arabizi": "mouflou, mlifou, melfou, miflou", "fr": "Chou", "en": "Cabbage", "category": "vegetable"},
+    "cabbage": {"ar": "كرنب", "arabizi": "karnoub, krneb, krnib", "fr": "Chou", "en": "Cabbage", "category": "vegetable"},
     "broccoli": {"ar": "بروكلي", "arabizi": "broukli, broucoli, broukly", "fr": "Brocoli", "en": "Broccoli", "category": "vegetable"},
     "spinach": {"ar": "سبانخ", "arabizi": "sebnèkh, sbanèkh, sbnèkh, sfenakh", "fr": "Epinard", "en": "Spinach", "category": "vegetable"},
     "celery": {"ar": "كرفس", "arabizi": "kraffas, karaffas, kraffes, krafes", "fr": "Céleri", "en": "Celery", "category": "vegetable"},
@@ -623,7 +623,7 @@ PLANT_NAMES = {
     # =============================================================================
     "bean": {"ar": "لوبياء", "arabizi": "loubia, loubiya, loubye, lubia, loubya", "fr": "Haricot", "en": "Bean", "category": "legume"},
     "green bean": {"ar": "لوبياء خضراء", "arabizi": "loubia kdhra, lubia akhdhar", "fr": "Haricot vert", "en": "Green bean", "category": "legume"},
-    "pea": {"ar": "جلابية", "arabizi": "jelbena, jilbina, jlban", "fr": "Pois", "en": "Pea", "category": "legume"},
+    "pea": {"ar": "جلبانة", "arabizi": "jlubana, jlubna, jlban", "fr": "Pois", "en": "Pea", "category": "legume"},
     "fava bean": {"ar": "فول", "arabizi": "foul, fool, faloul", "fr": "Fève", "en": "Fava bean", "category": "legume"},
     "chickpea": {"ar": "حمص", "arabizi": "homs, homsi, hms, homs", "fr": "Pois chiche", "en": "Chickpea", "category": "legume"},
     "lentil": {"ar": "عدس", "arabizi": "adas, adès, adis, 3adas", "fr": "Lentille", "en": "Lentil", "category": "legume"},
@@ -643,7 +643,7 @@ PLANT_NAMES = {
     "date": {"ar": "تم", "arabizi": "tam, tim, tame", "fr": "Datte", "en": "Date", "category": "fruit"},
     "almond": {"ar": "لوز", "arabizi": "louz, luz, louze", "fr": "Amande", "en": "Almond", "category": "fruit"},
     "apricot": {"ar": "مشمشة", "arabizi": "meshmsha, mèshmèsha, mishmish", "fr": "Abricot", "en": "Apricot", "category": "fruit"},
-    "watermelon": {"ar": "دلاعة", "arabizi": "della3a, dla3a, dal3a", "fr": "Pastèque", "en": "Watermelon", "category": "fruit"},
+    "watermelon": {"ar": "دلاع", "arabizi": "della3, dla3, dla", "fr": "Pastèque", "en": "Watermelon", "category": "fruit"},
     "melon": {"ar": "بطيخ", "arabizi": "batti5, batikh, bati5", "fr": "Melon", "en": "Melon", "category": "fruit"},
     "prickly pear": {"ar": "صبار", "arabizi": "sabar, sabour, sbar", "fr": "Figue de barbarie", "en": "Prickly pear", "category": "fruit"},
     "citrus": {"ar": "حمضية", "arabizi": "7amchia, hamchia, hmyia", "fr": "Agrume", "en": "Citrus", "category": "fruit"},
@@ -697,8 +697,8 @@ PLANT_NAMES = {
     # =============================================================================
     "wheat": {"ar": "قمح", "arabizi": "9am7, qam7, qam", "fr": "Blé", "en": "Wheat", "category": "cereal"},
     "barley": {"ar": "شعير", "arabizi": "shair, shér, she3r", "fr": "Orge", "en": "Barley", "category": "cereal"},
-    "corn": {"ar": "ذرة", "arabizi": "9tanya, 9taniya, dora", "fr": "Maïs", "en": "Corn", "category": "cereal"},
-    "oats": {"ar": "ذور", "arabizi": "dro3, drou, droi", "fr": "Avoine", "en": "Oats", "category": "cereal"},
+    "corn": {"ar": "قطانية", "arabizi": "9tanya, 9taniya, qatanya", "fr": "Maïs", "en": "Corn", "category": "cereal"},
+    "oats": {"ar": "درع", "arabizi": "dor3, dra3, drou3", "fr": "Avoine", "en": "Oats", "category": "cereal"},
     "rice": {"ar": "رز", "arabizi": "rouz, riz, rez", "fr": "Riz", "en": "Rice", "category": "cereal"},
     "millet": {"ar": "دخن", "arabizi": "dkhen, dekhin, dkh", "fr": "Millet", "en": "Millet", "category": "cereal"},
     
@@ -787,7 +787,7 @@ PLANTING_CALENDAR = [
     },
     {
         "plant": "pea",
-        "arabic": "بسله",
+        "arabic": "جلبانة",
         "months": [10, 11, 12, 1, 2, 3],
         "region": "all",
         "water": "medium",
@@ -853,7 +853,7 @@ PLANTING_CALENDAR = [
     },
     {
         "plant": "cabbage",
-        "arabic": "ملفوف",
+        "arabic": "كرنب",
         "months": [9, 10, 11, 12, 1, 2],
         "region": "all",
         "water": "high",
@@ -953,7 +953,7 @@ PLANTING_CALENDAR = [
     },
     {
         "plant": "watermelon",
-        "arabic": "بطيخ",
+        "arabic": "دلاع",
         "months": [4, 5, 6, 7],
         "region": "all",
         "water": "high",
@@ -997,7 +997,7 @@ PLANTING_CALENDAR = [
     },
     {
         "plant": "corn",
-        "arabic": "ذرة",
+        "arabic": "قطانية",
         "months": [4, 5, 6, 7],
         "region": "all",
         "water": "high",
