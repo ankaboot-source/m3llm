@@ -608,6 +608,7 @@ def sync_workspace_prompts(token):
             errors += 1
             continue
         payload = {
+            "name": command,
             "command": command,
             "title": data.get("title", command),
             "content": data.get("content", ""),
