@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import unicodedata
+import asyncio
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Tuple
 from collections import defaultdict
@@ -254,29 +255,25 @@ TUNISIA_SOURCES = {
             "link": "h3 a, h2 a"
         }
     },
-    "shemsfm": {
-        "name": "Shems FM",
-        "name_ar": "شمس أف أم",
-        "url": "https://www.shemsfm.net/",
-        "method": "scraper",
-        "selectors": {
-            "articles": "div.article, article.post",
-            "title": "h2 a, h3 a",
-            "link": "h2 a, h3 a"
-        }
+    "mosaiquefm": {
+        "name": "Mosaique FM",
+        "name_ar": "موزاييك أف أم",
+        "url": "https://www.mosaiquefm.net/",
+        "rss": "https://www.mosaiquefm.net/fr/rss",
+        "method": "rss"
     },
     "kapitalis": {
         "name": "Kapitalis",
         "name_ar": "كابيتاليس",
         "url": "https://kapitalis.com/",
-        "rss": "https://kapitalis.com/feed/",
+        "rss": "https://kapitalis.com/tunisie/feed/",
         "method": "rss"
     },
     "businessnews": {
         "name": "Business News",
         "name_ar": "بيزنيس نيوز",
-        "url": "https://www.businessnews.com.tn/",
-        "rss": "https://www.businessnews.com.tn/rss.xml",
+        "url": "https://businessnews.com.tn/",
+        "rss": "https://businessnews.com.tn/feed/",
         "method": "rss"
     },
     "webdo": {
@@ -294,12 +291,8 @@ TUNISIA_SOURCES = {
         "name": "Tunisie Numerique",
         "name_ar": "تونس الرقمية",
         "url": "https://www.tunisienumerique.com/",
-        "method": "scraper",
-        "selectors": {
-            "articles": "div.post, article",
-            "title": "h2 a, h3 a",
-            "link": "h2 a, h3 a"
-        }
+        "rss": "https://www.tunisienumerique.com/feed/",
+        "method": "rss"
     },
     "rachma": {
         "name": "Rachma",
@@ -325,11 +318,11 @@ INTERNATIONAL_SOURCES = {
         "rss": "https://www.middleeasteye.net/rss.xml",
         "method": "rss"
     },
-    "courrieratlas": {
-        "name": "Courrier de l'Atlas",
-        "name_ar": "كورييي镜子",
-        "url": "https://www.lecourrierdelatlas.com/",
-        "rss": "https://www.lecourrierdelatlas.com/feed/",
+    "bbcworld": {
+        "name": "BBC World",
+        "name_ar": "بي بي سي العالمية",
+        "url": "https://www.bbc.com/news/world",
+        "rss": "https://feeds.bbci.co.uk/news/world/rss.xml",
         "method": "rss"
     },
     "jeuneafrique": {
@@ -353,25 +346,41 @@ INTERNATIONAL_SOURCES = {
         "rss": "https://mondoweiss.net/feed/",
         "method": "rss"
     },
-    "almanar": {
-        "name": "Al-Manar",
-        "name_ar": "المنار",
-        "url": "https://almanar.com.lb/",
-        "rss": "https://almanar.com.lb/feed/",
+    "lemonde": {
+        "name": "Le Monde",
+        "name_ar": "لوموند",
+        "url": "https://www.lemonde.fr/",
+        "rss": "https://www.lemonde.fr/rss/une.xml",
         "method": "rss"
     },
     "lorientlejour": {
         "name": "L'Orient-Le Jour",
         "name_ar": "لوريان لي جور",
         "url": "https://www.lorientlejour.com/",
-        "rss": "https://www.lorientlejour.com/rss",
+        "method": "scraper",
+        "selectors": {
+            "articles": "div.main-item",
+            "title": "a",
+            "link": "a",
+            "headers": {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7"
+            }
+        }
+    },
+    "almasryalyoum": {
+        "name": "Al Masry Al Youm",
+        "name_ar": "المصري اليوم",
+        "url": "https://www.almasryalyoum.com/",
+        "rss": "https://www.almasryalyoum.com/rss/rss",
         "method": "rss"
     },
-    "kawarji_int": {
-        "name": "Kawarji International",
-        "name_ar": "كوارجي الدولي",
-        "url": "https://www.kawarji.com/",
-        "rss": "https://www.kawarji.com/rss",
+    "bbcafrica": {
+        "name": "BBC Africa",
+        "name_ar": "بي بي سي أفريقيا",
+        "url": "https://www.bbc.com/news/world/africa",
+        "rss": "https://feeds.bbci.co.uk/news/world/africa/rss.xml",
         "method": "rss"
     }
 }
@@ -387,7 +396,7 @@ class Tools:
 
     class Valves(BaseModel):
         max_articles_per_source: int = Field(default=10, description="Max articles per source")
-        timeout_seconds: int = Field(default=15, description="Request timeout")
+        timeout_seconds: int = Field(default=8, description="Request timeout")
         prefer_rss: bool = Field(default=True, description="Prefer RSS when available")
         default_categories: List[str] = Field(
             default=["politique", "economie", "sport", "culture", "societe"],
@@ -593,32 +602,61 @@ class Tools:
             resp.raise_for_status()
             soup = BeautifulSoup(resp.content, "xml")
             articles = []
-            for item in soup.find_all("item")[:self.valves.max_articles_per_source]:
-                title = item.find("title")
-                link = item.find("link")
-                desc = item.find("description")
-                pub_date = item.find("pubDate")
-                category = item.find("category")
-                
-                title_text = title.text.strip() if title else ""
-                summary = desc.text if desc else ""
-                summary = re.sub(r'<[^>]+>', '', summary)
-                summary = clean_html_entities(summary)
-                
-                source_cat = category.text.strip() if category else None
-                
-                published = ""
-                if pub_date:
-                    date_obj = self._parse_date(pub_date.text)
-                    if date_obj:
-                        published = date_obj.strftime("%Y-%m-%d")
+            
+            is_atom = bool(soup.find("feed"))
+            items = soup.find_all("entry") if is_atom else soup.find_all("item")
+            
+            for item in items[:self.valves.max_articles_per_source]:
+                if is_atom:
+                    title = item.find("title")
+                    link = item.find("link")
+                    desc = item.find("summary") or item.find("content") or item.find("subtitle")
+                    pub_date = item.find("updated") or item.find("published")
+                    category = item.find("category")
+                    
+                    title_text = title.text.strip() if title else ""
+                    summary = desc.text if desc else ""
+                    summary = re.sub(r'<[^>]+>', '', summary)
+                    summary = clean_html_entities(summary)
+                    
+                    link_text = ""
+                    if link:
+                        link_text = link.get("href", "") or link.text.strip()
+                    
+                    source_cat = category.get("term", "").strip() if category and category.get("term") else None
+                    
+                    published = ""
+                    if pub_date:
+                        date_obj = self._parse_date(pub_date.text)
+                        if date_obj:
+                            published = date_obj.strftime("%Y-%m-%d")
+                else:
+                    title = item.find("title")
+                    link = item.find("link")
+                    desc = item.find("description")
+                    pub_date = item.find("pubDate")
+                    category = item.find("category")
+                    
+                    title_text = title.text.strip() if title else ""
+                    summary = desc.text if desc else ""
+                    summary = re.sub(r'<[^>]+>', '', summary)
+                    summary = clean_html_entities(summary)
+                    
+                    link_text = link.text.strip() if link else ""
+                    source_cat = category.text.strip() if category else None
+                    
+                    published = ""
+                    if pub_date:
+                        date_obj = self._parse_date(pub_date.text)
+                        if date_obj:
+                            published = date_obj.strftime("%Y-%m-%d")
                 
                 cat = self._categorize(title_text, summary, source_cat)
                 
                 articles.append({
                     "title": title_text,
                     "summary": summary.strip(),
-                    "url": link.text.strip() if link else "",
+                    "url": link_text,
                     "source": source_name,
                     "published": published,
                     "published_raw": pub_date.text if pub_date else "",
@@ -632,7 +670,9 @@ class Tools:
 
     def _parse_scraper(self, url: str, source_name: str, selectors: Dict, scope: str = "tunisie") -> List[Dict]:
         try:
-            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            headers = selectors.get("headers", {})
+            req_headers = {**self.session.headers, **headers} if headers else None
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds, headers=req_headers)
             resp.raise_for_status()
             soup = BeautifulSoup(resp.content, "html.parser")
             
@@ -778,9 +818,21 @@ class Tools:
         sources = self._get_sources_for_scope(scope)
         
         results = []
+        loop = asyncio.get_event_loop()
+        fetch_tasks = []
         for source_key, source_config in sources.items():
-            articles = self._fetch_source(source_key, source_config)
-            results.extend(articles)
+            fetch_tasks.append(loop.run_in_executor(None, self._fetch_source, source_key, source_config))
+        
+        try:
+            fetch_results = await asyncio.gather(*fetch_tasks, return_exceptions=True)
+            for result in fetch_results:
+                if isinstance(result, Exception):
+                    logger.warning("Source fetch failed: %s", result)
+                    continue
+                if isinstance(result, list):
+                    results.extend(result)
+        except Exception as e:
+            logger.error("Concurrent fetch error: %s", e)
         
         if include_categories or exclude_categories:
             results = self._filter_by_categories(

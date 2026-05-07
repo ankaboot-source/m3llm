@@ -13,7 +13,7 @@ class TestTunisianNews:
 
     def test_valves_default_values(self):
         assert self.tools.valves.max_articles_per_source == 10
-        assert self.tools.valves.timeout_seconds == 15
+        assert self.tools.valves.timeout_seconds == 8
         assert self.tools.valves.prefer_rss is True
 
     def test_get_tunisia_news_returns_json(self):
