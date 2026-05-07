@@ -361,6 +361,20 @@ def replace_exact_words(text: str) -> str:
     return ''.join(result)
 
 
+def clean_foreign_scripts(text: str) -> str:
+    """
+    Remove foreign characters (Chinese, Korean, etc.) while keeping
+    Arabic, Latin, and common punctuation.
+    """
+    # Keep: Arabic, Basic Latin, Digits, Common Punctuation, French accents
+    # Remove: Chinese, Korean, Japanese, Cyrillic, etc.
+    pattern = re.compile(r'[\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff\uac00-\ud7af\u0400-\u04FF\u0500-\u052F]+')
+    cleaned = pattern.sub('', text)
+    # Also remove some special characters that might leak from data
+    cleaned = re.sub(r'[▀▄■◆●★♡♪♫✓✗✘→←↑↓↔©®™°±²µ]', '', cleaned)
+    return cleaned.strip()
+
+
 class Valves(BaseModel):
     enabled: bool = Field(default=True, description="Activer la transformation MSA vers Tunisien")
 
@@ -414,7 +428,7 @@ class Filter:
             text = body.get("content", "")
             if not text:
                 return body
-            body["content"] = replace_exact_words(text)
+            body["content"] = clean_foreign_scripts(replace_exact_words(text))
             return body
 
         last_msg = messages[-1]
@@ -425,5 +439,5 @@ class Filter:
         if not content:
             return body
 
-        last_msg["content"] = replace_exact_words(content)
+        last_msg["content"] = clean_foreign_scripts(replace_exact_words(content))
         return body
