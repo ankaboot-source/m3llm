@@ -117,7 +117,10 @@ services:
       - host.docker.internal:host-gateway
     restart: unless-stopped
     depends_on:
-      - litellm
+      redis:
+        condition: service_healthy
+      litellm:
+        condition: service_started
     networks:
       - m3llm-net
 
