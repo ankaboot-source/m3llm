@@ -33,6 +33,7 @@ PROVIDER_UNAVAILABLE_PATTERNS = [
     r"ConnectionError",
     r"Connection timed out",
     r"Service Unavailable",
+    r"Server Connection Error",
     r"503",
     r"context.window",
     r"max.*tokens.*exceeded",
@@ -43,7 +44,7 @@ RATE_LIMIT_MESSAGE = "Désolé, ma journée de travail avec vous est terminée p
 
 GENERIC_ERROR_MESSAGE = "Désolé, je ne vais pas pouvoir continuer cette conversation.\n\nسَمْحْنِي، مَا نِجْمِش نْكَمْل مَعَاك فِي هَادِي الْمُحَادَثَة."
 
-PROVIDER_UNAVAILABLE_MESSAGE = "Désolé, je rencontre un problème technique. Je réessaie avec un autre modèle, merci de patienter...\n\nسَمْحْنِي، عِنْدِي مُشْكِلَة تِقْنِيَّة. بَاش نْجَرِّب مُودِيل آخَر، مَعْلَك شْوِيَّة..."
+PROVIDER_UNAVAILABLE_MESSAGE = "Désolé, la machine à café est en panne. Laissez-moi essayer une autre machine...\n\nسَمْحْنِي، الْمَاكِينَة مَاخْدَمْتِش خَلِّينِي نْجَرِّب مَاكِينَة أُخْرَى..."
 
 class Pipe:
     class Valves(BaseModel):
