@@ -72,6 +72,8 @@ services:
       CLOUDFLARE_API_BASE: ${CLOUDFLARE_API_BASE}
       CLOUDFLARE_AUTH_TOKEN: ${CLOUDFLARE_AUTH_TOKEN}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY}
+      NIM_API_BASE: ${NIM_API_BASE}
+      NIM_API_KEY: ${NIM_API_KEY}
     depends_on:
       db:
         condition: service_healthy
