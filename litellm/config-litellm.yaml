@@ -182,6 +182,7 @@ router_settings:
     - namoos: ["m3llm"]
 
 litellm_settings:
+  drop_params: true
   max_end_user_budget_id: free
   callbacks:
     - prometheus
