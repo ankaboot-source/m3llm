@@ -349,14 +349,36 @@ def replace_exact_words(text: str) -> str:
     return ''.join(result)
 
 
-class Valves(BaseModel):
-    enabled: bool = Field(default=True, description="Activer la transformation MSA vers Tunisien")
-
-
 class Filter:
+    class Valves(BaseModel):
+        enabled: bool = Field(default=True, description="Activer la transformation MSA vers Tunisien")
+
     def __init__(self):
-        self.valves = Valves()
+        self.valves = self.Valves()
         self.toggle = True
+
+    def _extract_content(self, message: dict) -> str:
+        content = message.get("content", "")
+        if isinstance(content, list):
+            parts = []
+            for part in content:
+                if isinstance(part, dict) and part.get("type") == "text":
+                    parts.append(part.get("text", ""))
+                elif isinstance(part, str):
+                    parts.append(part)
+            return "\n".join(parts)
+        return content
+
+    def _set_content(self, message: dict, text: str) -> None:
+        content = message.get("content", "")
+        if isinstance(content, list):
+            for part in content:
+                if isinstance(part, dict) and part.get("type") == "text":
+                    part["text"] = text
+                    return
+            content.append({"type": "text", "text": text})
+        else:
+            message["content"] = text
 
     async def outlet(self, body: dict, __user__: dict = None) -> dict:
         if not self.valves.enabled:
@@ -374,9 +396,9 @@ class Filter:
         if last_msg.get("role") != "assistant":
             return body
 
-        content = last_msg.get("content", "")
+        content = self._extract_content(last_msg)
         if not content:
             return body
 
-        last_msg["content"] = replace_exact_words(content)
+        self._set_content(last_msg, replace_exact_words(content))
         return body
