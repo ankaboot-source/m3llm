@@ -111,6 +111,67 @@ class TestFullParagraph:
         assert "صبيطار" in result
 
 
+class TestInletIntegration:
+    """Test the Filter.inlet method with Open WebUI body formats"""
+
+    def setup_method(self):
+        from msa_tunisien_filter import Filter
+        self.f = Filter()
+
+    def test_inlet_injects_system_prompt_when_missing(self):
+        body = {
+            "model": "test",
+            "messages": [
+                {"role": "user", "content": "أين المستشفى؟"},
+            ]
+        }
+        result = self.f.inlet(body)
+        system_msgs = [m for m in result["messages"] if m["role"] == "system"]
+        assert len(system_msgs) == 1
+        assert "تونسي" in system_msgs[0]["content"]
+
+    def test_inlet_appends_to_existing_system_prompt(self):
+        body = {
+            "model": "test",
+            "messages": [
+                {"role": "system", "content": "أنت مساعد مفيد."},
+                {"role": "user", "content": "أين المستشفى؟"},
+            ]
+        }
+        result = self.f.inlet(body)
+        system_msg = [m for m in result["messages"] if m["role"] == "system"][0]
+        assert "تونسي" in system_msg["content"]
+        assert "مساعد مفيد" in system_msg["content"]
+
+    def test_inlet_does_not_duplicate_system_prompt(self):
+        body = {
+            "model": "test",
+            "messages": [
+                {"role": "system", "content": "تحدث باللهجة التونسية دائماً."},
+                {"role": "user", "content": "أين المستشفى؟"},
+            ]
+        }
+        result = self.f.inlet(body)
+        system_msg = [m for m in result["messages"] if m["role"] == "system"][0]
+        assert result["messages"][0]["content"] == "تحدث باللهجة التونسية دائماً."
+
+    def test_inlet_disabled(self):
+        self.f.valves.enabled = False
+        body = {
+            "messages": [
+                {"role": "user", "content": "مرحبا"}
+            ]
+        }
+        result = self.f.inlet(body)
+        system_msgs = [m for m in result["messages"] if m["role"] == "system"]
+        assert len(system_msgs) == 0
+
+    def test_inlet_empty_messages(self):
+        body = {"messages": []}
+        result = self.f.inlet(body)
+        assert result == body
+
+
 class TestOutletIntegration:
     """Test the Filter.outlet method with Open WebUI body formats"""
 

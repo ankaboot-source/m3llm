@@ -236,12 +236,10 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
     "نام": "نرقد",
     "نحن": "احنا",
     "نذهب": "نروح",
-    "نظيف": "تحفونة",
-    "نعم": "اه",
     "نقدر": "نجم",
     "نمر": "نعدي",
     "ننزل": "نهبطو",
-    "هاتف": "موبايل",
+    "هاتف": "تليفون",
     "هذا": "هاذا",
     "هذه": "هذي",
     "هلق": "هلق",
@@ -261,7 +259,10 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
     "ينظر": "يُغزُر",
     "يوم": "نهار",
     "شيل": "ينحي",
-    "دي": "هذي"
+    "دي": "هذي",
+    "فندم": "سيدي",
+    "شحال": "شنوا",
+    "شحال": "كيفها"
 
 }
 
@@ -357,7 +358,33 @@ class Filter:
         self.valves = Valves()
         self.toggle = True
 
-    async def outlet(self, body: dict) -> dict:
+    def inlet(self, body: dict, __user__: dict = None) -> dict:
+        if not self.valves.enabled:
+            return body
+
+        messages = body.get("messages", [])
+        if messages:
+            system_instruction = (
+                "أنت تتحدث باللهجة التونسية. استبدل الكلمات العربية الفصحى "
+                "بالمقابلات التونسية كلما أمكن. مثلاً: كثير→برشا، جيد→مليح، "
+                "نعم→إيه، لا→لاء، أين→وين، متى→وقتاش، لماذا→علاش. "
+                "Vous parlez en dialecte tunisien. Remplacez les mots MSA par "
+                "leurs équivalents tunisiens quand c'est possible."
+            )
+            has_system = any(m.get("role") == "system" for m in messages)
+            if has_system:
+                for m in messages:
+                    if m.get("role") == "system":
+                        original = m.get("content", "")
+                        if "تونسي" not in original and "tunisien" not in original.lower():
+                            m["content"] = f"{original}\n\n{system_instruction}"
+                        break
+            else:
+                messages.insert(0, {"role": "system", "content": system_instruction})
+
+        return body
+
+    async def outlet(self, body: dict, __user__: dict = None) -> dict:
         if not self.valves.enabled:
             return body
 
