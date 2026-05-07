@@ -1,0 +1,7 @@
+{
+  "command": "cuisine",
+  "title": "🍽️ Recette de cuisine tunisienne",
+  "description": "Propose une recette tunisienne adaptée à la saison, au type de repas et aux objectifs nutritionnels",
+  "content": "Propose-moi une recette de cuisine tunisienne, en tenant compte des critères ci-dessous.\n\n**Objectif kcal par personne :** {{kcal_par_personne | number:placeholder=\"Ex: 500\":default=600}}\n**Nombre de personnes :** {{nb_personnes | number:placeholder=\"Ex: 5\":default=5}}\n**Diététique :** {{dietetique | select:options=[\"Oui — recette légère et équilibrée\",\"Non — recette traditionnelle sans contrainte\"]:default=\"Oui — recette légère et équilibrée\"}}\n**Saison :** {{saison | select:options=[\"Automatique — selon la date du jour\",\"Printemps\",\"Été\",\"Automne\",\"Hiver\"]:default=\"Automatique — selon la date du jour\"}}\n**Type de repas :** {{type_repas | select:options=[\"Petit-déjeuner\",\"Déjeuner\",\"Dîner\",\"Iftar\"]:default=\"Déjeuner\"}}\n\nDate du jour : {{CURRENT_DATE}}\n\nUtilise les bases de connaissances disponibles (recettes tunisiennes, plantes et épices locales) pour proposer une recette authentique et adaptée. Inclue : le nom du plat en tunisien et en français, les ingrédients avec quantités pour {{nb_personnes}} personnes, les étapes de préparation, la valeur nutritionnelle estimée par personne, et des conseils de variation saisonnière. Si diététique est demandé, privilégie les recettes légères avec des alternatives saines. Réponds en dialecte tunisien.",
+  "access_control": null
+}

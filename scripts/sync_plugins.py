@@ -555,6 +555,52 @@ def sync_groups_and_config(token):
     return errors == 0
 
 
+M3LLM_ICON_PATH = "/static/assets/m3llm-chechia.png"
+
+
+def sync_model_visibility(token):
+    target_model_id = "m3llm"
+    url = f"{OPENWEBUI_URL}/api/v1/models/"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        log(f"[ERROR] Failed to list models: {status} {body}")
+        return False
+    models = body if isinstance(body, list) else []
+    target = None
+    for m in models:
+        model_id = m.get("id", "")
+        if model_id == target_model_id or model_id.startswith(target_model_id):
+            target = m
+            break
+    if not target:
+        log(f"[WARN] Model '{target_model_id}' not found — skipping visibility sync")
+        return True
+    is_public = target.get("access_control") is None
+    meta = target.get("meta") or {}
+    has_icon = meta.get("profile_image_url") == M3LLM_ICON_PATH
+    if is_public and has_icon:
+        log(f"[OK] Model '{target_model_id}' already public with icon")
+        return True
+    payload = {}
+    if not is_public:
+        payload["access_control"] = None
+    if not has_icon:
+        meta["profile_image_url"] = M3LLM_ICON_PATH
+        payload["meta"] = meta
+    update_url = f"{OPENWEBUI_URL}/api/v1/models/id/{target['id']}/update"
+    status2, body2 = api_request(update_url, "POST", token, payload)
+    if 200 <= status2 < 300:
+        changes = []
+        if not is_public:
+            changes.append("public")
+        if not has_icon:
+            changes.append("icon")
+        log(f"[OK] Model '{target_model_id}' updated: {', '.join(changes)}")
+        return True
+    log(f"[ERROR] Failed to update model '{target_model_id}': {status2} {body2}")
+    return False
+
+
 def log(msg):
     print(msg, flush=True)
 
@@ -673,6 +719,9 @@ def main():
     log("Authenticated successfully")
     errors = 0
     if not sync_groups_and_config(token):
+        errors += 1
+    log("\n--- Model Visibility ---")
+    if not sync_model_visibility(token):
         errors += 1
     log(f"Discovering plugins in {PLUGINS_DIR} ...")
     plugins = discover_plugins(PLUGINS_DIR)

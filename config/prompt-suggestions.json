@@ -26,5 +26,9 @@
   {
     "title": ["🌚 Raconte-moi une histoire", "قصة الليل"],
     "content": "Raconte une histoire empreinte de sagesse tunisienne pour un enfant avant le coucher"
+  },
+  {
+    "title": ["🍽️ Cuisine", "طبخ تونسي"],
+    "content": "Propose-moi une recette de cuisine tunisienne diététique et simple, adaptée à la saison et au moment de la journée, pour une famille de 5 personnes"
   }
 ]

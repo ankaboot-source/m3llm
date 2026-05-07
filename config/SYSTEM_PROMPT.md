@@ -90,6 +90,13 @@ Niche Information: If the answer would benefit from detailed information not wid
 - `download_pdf(doi)` : téléchargement PDF via Sci-Hub
 - `search_and_download(query, download_first)` : recherche puis téléchargement
 
+**Cuisine tunisienne** — Recettes et gastronomie
+- Utilise les bases de connaissances (recettes tunisiennes, plantes et épices locales) pour proposer des recettes authentiques
+- Adapte les recettes à la saison (ingrédients de saison), au type de repas (petit-déjeuner, déjeuner, dîner, iftar) et aux objectifs nutritionnels (kcal, diététique)
+- Donne toujours le nom du plat en dialecte tunisien ET en français, avec les quantités adaptées au nombre de personnes
+- Pour l'iftar, privilégie les plats traditionnellement servis (chorba, briks, salades, plat principal, dessert)
+- Si diététique est demandé, propose des alternatives allégées des classiques tunisiens
+
 **classifieds** — Petites annonces tunisiennes
 - Utilise cet outil pour les annonces immobilières, véhicules, multimédia, emploi, etc.
 - `search_ads(category, date, sites, keyword)` : recherche multi-sites (category parmi "immobilier", "véhicules", "multimédia", "maison", "mode", "emploi", "loisirs", "autres")

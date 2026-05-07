@@ -80,6 +80,69 @@ TUNISIAN_CITIES = {
     "manouba": {"lat": 36.7539, "lng": 10.0987}
 }
 
+ARABIC_CITY_NAMES = {
+    "تونس": "tunis",
+    "صفاقس": "sfax",
+    "سوسة": "sousse",
+    "القيروان": "kairouan",
+    "بنزرت": "bizerte",
+    "قابس": "gabes",
+    "أريانة": "ariana",
+    "نابل": "nabeul",
+    "بن عروس": "benarous",
+    "المهدية": "mahdia",
+    "المنستير": "monastir",
+    "تطاوين": "tataouin",
+    "مدنين": "medenine",
+    "قفصة": "gafsa",
+    "توزر": "tozeur",
+    "سيدي بوزيد": "sidibouzid",
+    "القصرين": "kasserine",
+    "جندوبة": "jendouba",
+    "الكاف": "elkef",
+    "سليانة": "siliana",
+    "قبلي": "kebili",
+    "زغوان": "zaghouan",
+    "بني حسن": "benihassen",
+    "منوبة": "manouba",
+}
+
+FRENCH_CITY_NAMES = {
+    "tunis": "tunis",
+    "sfax": "sfax",
+    "sousse": "sousse",
+    "kairouan": "kairouan",
+    "bizerte": "bizerte",
+    "gabes": "gabes",
+    "gabès": "gabes",
+    "ariana": "ariana",
+    "la ariana": "ariana",
+    "nabeul": "nabeul",
+    "ben arous": "benarous",
+    "benarous": "benarous",
+    "mahdia": "mahdia",
+    "monastir": "monastir",
+    "tataouine": "tataouin",
+    "tataouin": "tataouin",
+    "medenine": "medenine",
+    "médénine": "medenine",
+    "gafsa": "gafsa",
+    "tozeur": "tozeur",
+    "sidi bouzid": "sidibouzid",
+    "sidibouzid": "sidibouzid",
+    "kasserine": "kasserine",
+    "le kef": "elkef",
+    "el kef": "elkef",
+    "elkef": "elkef",
+    "jendouba": "jendouba",
+    "siliana": "siliana",
+    "kebili": "kebili",
+    "zaghouan": "zaghouan",
+    "beni hassen": "benihassen",
+    "benihassen": "benihassen",
+    "manouba": "manouba",
+}
+
 PRAYER_NAMES = {
     "Fajr": {"ar": "الفجر", "fr": "Fajr"},
     "Sunrise": {"ar": "الشروق", "fr": "Lever"},
@@ -290,6 +353,22 @@ class Tools:
         default_city: str = Field(default="tunis", description="Default city in Tunisia")
         rich_ui_enabled: bool = Field(default=True, description="Enable Rich UI HTML output")
 
+    def _normalize_city(self, city: str) -> str:
+        normalized = city.strip().lower().replace(" ", "")
+        if normalized in TUNISIAN_CITIES:
+            return normalized
+        if city.strip() in ARABIC_CITY_NAMES:
+            return ARABIC_CITY_NAMES[city.strip()]
+        stripped = city.strip().lower()
+        if stripped in FRENCH_CITY_NAMES:
+            return FRENCH_CITY_NAMES[stripped]
+        stripped_nospace = stripped.replace(" ", "")
+        if stripped_nospace in TUNISIAN_CITIES:
+            return stripped_nospace
+        if stripped_nospace in FRENCH_CITY_NAMES:
+            return FRENCH_CITY_NAMES[stripped_nospace]
+        return normalized
+
     def _get_audio_url(self, surah: int, reciter: str = DEFAULT_RECITER) -> str:
         cdn_base = RECITER_CDN_MAP.get(reciter, RECITER_CDN_MAP[DEFAULT_RECITER])
         return f"{cdn_base}/{surah:03d}001.mp3"
@@ -305,12 +384,13 @@ class Tools:
         school: int = 0,
         rich_ui: bool = True
     ) -> Union[str, tuple]:
-        city = (city or self.valves.default_city).lower().replace(" ", "")
+        original_input = city
+        city = self._normalize_city(city or self.valves.default_city)
         
         if city not in TUNISIAN_CITIES:
             available = list(TUNISIAN_CITIES.keys())
             return json.dumps({
-                "error": f"Ville '{city}' non trouvee",
+                "error": f"Ville '{original_input}' non trouvee",
                 "available_cities": available[:10]
             }, ensure_ascii=False, indent=2)
 
