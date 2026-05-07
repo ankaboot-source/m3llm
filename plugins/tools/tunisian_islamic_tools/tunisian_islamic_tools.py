@@ -8,7 +8,7 @@ version: 1.1.0
 
 import json
 from datetime import datetime
-from typing import Optional, Union
+from typing import Optional, Union, Callable, Any
 import requests
 from pydantic import BaseModel, Field
 
@@ -303,8 +303,9 @@ class Tools:
         country: str = "Tunisia",
         date: Optional[str] = None,
         school: int = 0,
-        rich_ui: bool = True
-    ) -> Union[str, tuple]:
+        rich_ui: bool = True,
+        __event_emitter__: Callable[[dict], Any] = None
+    ) -> str:
         city = (city or self.valves.default_city).lower().replace(" ", "")
         
         if city not in TUNISIAN_CITIES:
@@ -350,7 +351,7 @@ class Tools:
                     "ar": PRAYER_NAMES.get(key, {}).get("ar", "")
                 }
 
-            if rich_ui and self.valves.rich_ui_enabled:
+            if rich_ui and self.valves.rich_ui_enabled and __event_emitter__:
                 rows = []
                 for prayer, times in result["timings"].items():
                     rows.append(f"""
@@ -366,18 +367,10 @@ class Tools:
                 
                 html = create_rich_html(result, "".join(rows))
                 
-                context = {
-                    "status": "success",
-                    "city": result["city"],
-                    "date": result["date"],
-                    "hijri": result["hijri"],
-                    "fajr": result["timings"]["Fajr"]["fr"],
-                    "dhuhr": result["timings"]["Dhuhr"]["fr"],
-                    "asr": result["timings"]["Asr"]["fr"],
-                    "maghrib": result["timings"]["Maghrib"]["fr"],
-                    "isha": result["timings"]["Isha"]["fr"]
-                }
-                return (html, {"Content-Disposition": "inline", "Content-Type": "text/html"}), context
+                await __event_emitter__({
+                    "type": "message", 
+                    "data": {"content": html}
+                })
             
             return json.dumps(result, ensure_ascii=False, indent=2)
 
