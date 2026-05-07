@@ -132,7 +132,6 @@ router_settings:
   fallbacks:
     - m3llm: ["namoos"]
     - namoos: ["m3llm"]
-    - kharbech: ["m3llm"]
 
 litellm_settings:
   max_end_user_budget_id: free

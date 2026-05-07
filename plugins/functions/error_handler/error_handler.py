@@ -24,16 +24,36 @@ RATE_LIMIT_PATTERNS = [
     r"ExceededBudget:"
 ]
 
+PROVIDER_UNAVAILABLE_PATTERNS = [
+    r"MidStreamFallbackError",
+    r"provider_unavailable",
+    r"Network connection lost",
+    r"APIError",
+    r"OpenrouterException",
+    r"ConnectionError",
+    r"Connection timed out",
+    r"Service Unavailable",
+    r"503",
+    r"context.window",
+    r"max.*tokens.*exceeded",
+]
+
 
 RATE_LIMIT_MESSAGE = "Désolé, ma journée de travail avec vous est terminée pour aujourd'hui. Revenez demain ou souscrivez à l'offre Privilège.\n\nسَمْحْنِي كَمِلْتِ الْخِدْمَة مَعَاكِ لْيَوْم، ارْجَعْ غَدًا واخْتَر فِي عَرْض الْبَرِيلِيج."
 
 GENERIC_ERROR_MESSAGE = "Désolé, je ne vais pas pouvoir continuer cette conversation.\n\nسَمْحْنِي، مَا نِجْمِش نْكَمْل مَعَاك فِي هَادِي الْمُحَادَثَة."
+
+PROVIDER_UNAVAILABLE_MESSAGE = "Désolé, je rencontre un problème technique. Je réessaie avec un autre modèle, merci de patienter...\n\nسَمْحْنِي، عِنْدِي مُشْكِلَة تِقْنِيَّة. بَاش نْجَرِّب مُودِيل آخَر، مَعْلَك شْوِيَّة..."
 
 class Pipe:
     class Valves(BaseModel):
         rate_limit_message: str = Field(
             default=RATE_LIMIT_MESSAGE,
             description="Message à afficher lors d'une erreur de rate limit"
+        )
+        provider_unavailable_message: str = Field(
+            default=PROVIDER_UNAVAILABLE_MESSAGE,
+            description="Message à afficher lors d'une erreur de disponibilité du fournisseur"
         )
         generic_error_message: str = Field(
             default=GENERIC_ERROR_MESSAGE,
@@ -61,10 +81,19 @@ class Pipe:
                 return True
         return False
 
+    def _is_provider_unavailable_error(self, text: str) -> bool:
+        """Détecte si le texte est une erreur de disponibilité du fournisseur"""
+        for pattern in PROVIDER_UNAVAILABLE_PATTERNS:
+            if re.search(pattern, text, re.IGNORECASE):
+                return True
+        return False
+
     def _format_error_message(self, error_text: str) -> str:
         """Formate le message d'erreur approprié"""
         if self._is_rate_limit_error(error_text):
             return self.valves.rate_limit_message
+        if self._is_provider_unavailable_error(error_text):
+            return self.valves.provider_unavailable_message
         return self.valves.generic_error_message
 
     def pipe(
@@ -93,6 +122,10 @@ class Inlet:
             default=RATE_LIMIT_MESSAGE,
             description="Message à afficher lors d'une erreur de rate limit"
         )
+        provider_unavailable_message: str = Field(
+            default=PROVIDER_UNAVAILABLE_MESSAGE,
+            description="Message à afficher lors d'une erreur de disponibilité du fournisseur"
+        )
         generic_error_message: str = Field(
             default=GENERIC_ERROR_MESSAGE,
             description="Message à afficher pour les autres erreurs"
@@ -120,6 +153,12 @@ class Inlet:
     def _is_rate_limit_error(self, text: str) -> bool:
         text_lower = text.lower()
         for pattern in RATE_LIMIT_PATTERNS:
+            if re.search(pattern, text, re.IGNORECASE):
+                return True
+        return False
+
+    def _is_provider_unavailable_error(self, text: str) -> bool:
+        for pattern in PROVIDER_UNAVAILABLE_PATTERNS:
             if re.search(pattern, text, re.IGNORECASE):
                 return True
         return False
@@ -163,6 +202,8 @@ class Inlet:
                         }
                     )
                 return {"content": self.valves.rate_limit_message}
+            elif self._is_provider_unavailable_error(response_text):
+                return {"content": self.valves.provider_unavailable_message}
             elif self._is_error_response(response_text):
                 return {"content": self.valves.generic_error_message}
 
