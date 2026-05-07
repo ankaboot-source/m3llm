@@ -2,7 +2,7 @@
 """
 title: MSA-to-Tunisian
 description: Transforme l'arabe MSA (Standard) en dialecte tunisien
-Version: 8.0.0 - Exact word match + Arabic prefix stripping
+Version: 9.0.0 - Outlet-only filter; inlet prompt injection removed
 """
 
 import re
@@ -357,32 +357,6 @@ class Filter:
     def __init__(self):
         self.valves = Valves()
         self.toggle = True
-
-    def inlet(self, body: dict, __user__: dict = None) -> dict:
-        if not self.valves.enabled:
-            return body
-
-        messages = body.get("messages", [])
-        if messages:
-            system_instruction = (
-                "أنت تتحدث باللهجة التونسية. استبدل الكلمات العربية الفصحى "
-                "بالمقابلات التونسية كلما أمكن. مثلاً: كثير→برشا، جيد→مليح، "
-                "نعم→إيه، لا→لاء، أين→وين، متى→وقتاش، لماذا→علاش. "
-                "Vous parlez en dialecte tunisien. Remplacez les mots MSA par "
-                "leurs équivalents tunisiens quand c'est possible."
-            )
-            has_system = any(m.get("role") == "system" for m in messages)
-            if has_system:
-                for m in messages:
-                    if m.get("role") == "system":
-                        original = m.get("content", "")
-                        if "تونسي" not in original and "tunisien" not in original.lower():
-                            m["content"] = f"{original}\n\n{system_instruction}"
-                        break
-            else:
-                messages.insert(0, {"role": "system", "content": system_instruction})
-
-        return body
 
     async def outlet(self, body: dict, __user__: dict = None) -> dict:
         if not self.valves.enabled:
