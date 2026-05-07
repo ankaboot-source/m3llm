@@ -1,4 +1,5 @@
 https://m3llm.cafe {
+    encode gzip zstd
     reverse_proxy open-webui:8080
 }
 
