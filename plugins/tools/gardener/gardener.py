@@ -698,7 +698,7 @@ PLANT_NAMES = {
     "wheat": {"ar": "قمح", "arabizi": "9am7, qam7, qam", "fr": "Blé", "en": "Wheat", "category": "cereal"},
     "barley": {"ar": "شعير", "arabizi": "shair, shér, she3r", "fr": "Orge", "en": "Barley", "category": "cereal"},
     "corn": {"ar": "قطانية", "arabizi": "9tanya, 9taniya, qatanya", "fr": "Maïs", "en": "Corn", "category": "cereal"},
-    "oats": {"ar": "درع", "arabizi": "dor3, dra3, drou3", "fr": "Avoine", "en": "Oats", "category": "cereal"},
+    "oats": {"ar": "شوفان", "arabizi": "choufan, shoufan, chf", "fr": "Avoine", "en": "Oats", "category": "cereal"},
     "rice": {"ar": "رز", "arabizi": "rouz, riz, rez", "fr": "Riz", "en": "Rice", "category": "cereal"},
     "millet": {"ar": "دخن", "arabizi": "dkhen, dekhin, dkh", "fr": "Millet", "en": "Millet", "category": "cereal"},
     

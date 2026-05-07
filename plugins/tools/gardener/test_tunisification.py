@@ -10,7 +10,7 @@ def test_tunisian_names():
         'pea': 'جلبانة', 
         'cabbage': 'كرنب',
         'corn': 'قطانية',
-        'oats': 'درع',
+        'oats': 'شوفان',
     }
     
     for plant, expected_ar in checks.items():
