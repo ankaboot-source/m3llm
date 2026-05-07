@@ -132,6 +132,7 @@ class Filter:
         )
 
     def __init__(self):
+        self.toggle = True
         self.valves = self.Valves()
         self._session_wisdom_shown = set()
 
@@ -228,6 +229,7 @@ class Tools:
         pass
 
     def __init__(self):
+        self.toggle = True
         self.valves = self.Valves()
 
     def get_wisdom(self, source: Optional[str] = None, topic: Optional[str] = None) -> str:
@@ -285,6 +287,7 @@ class Action:
         pass
 
     def __init__(self):
+        self.toggle = True
         self.valves = self.Valves()
 
     async def action(self, body: dict, __event_emitter__=None, __user__=None) -> Optional[dict]:

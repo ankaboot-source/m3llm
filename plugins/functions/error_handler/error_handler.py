@@ -63,6 +63,7 @@ class Pipe:
 
     def __init__(self):
         self.type = "manifold"
+        self.toggle = True
         self.valves = self.Valves()
 
     def pipes(self) -> List[dict]:
@@ -133,6 +134,7 @@ class Inlet:
         )
 
     def __init__(self):
+        self.toggle = True
         self.valves = self.Valves()
 
     ERROR_PATTERNS = [

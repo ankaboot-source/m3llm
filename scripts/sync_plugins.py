@@ -557,8 +557,16 @@ def sync_groups_and_config(token):
 
 M3LLM_ICON_PATH = "/static/assets/m3llm-chechia.png"
 
+M3LLM_REQUIRED_CAPABILITIES = {
+    "vision": True,
+    "image_generation": True,
+    "web_search": True,
+}
 
-def sync_model_visibility(token):
+M3LLM_REQUIRED_DEFAULT_FEATURES = ["web_search", "image_generation"]
+
+
+def sync_model_config(token):
     target_model_id = "m3llm"
     url = f"{OPENWEBUI_URL}/api/v1/models/"
     status, body = api_request(url, "GET", token)
@@ -573,19 +581,29 @@ def sync_model_visibility(token):
             target = m
             break
     if not target:
-        log(f"[WARN] Model '{target_model_id}' not found — skipping visibility sync")
+        log(f"[WARN] Model '{target_model_id}' not found — skipping config sync")
         return True
     is_public = target.get("access_control") is None
     meta = target.get("meta") or {}
     has_icon = meta.get("profile_image_url") == M3LLM_ICON_PATH
-    if is_public and has_icon:
-        log(f"[OK] Model '{target_model_id}' already public with icon")
+    capabilities = meta.get("capabilities") or {}
+    needs_capability_fix = any(
+        capabilities.get(k) != v for k, v in M3LLM_REQUIRED_CAPABILITIES.items()
+    )
+    current_default_features = meta.get("defaultFeatureIds") or []
+    needs_feature_fix = sorted(current_default_features) != sorted(
+        M3LLM_REQUIRED_DEFAULT_FEATURES
+    )
+    if is_public and has_icon and not needs_capability_fix and not needs_feature_fix:
+        log(f"[OK] Model '{target_model_id}' config already up-to-date")
         return True
     payload = {}
     if not is_public:
         payload["access_control"] = None
-    if not has_icon:
+    if not has_icon or needs_capability_fix or needs_feature_fix:
         meta["profile_image_url"] = M3LLM_ICON_PATH
+        meta["capabilities"] = {**capabilities, **M3LLM_REQUIRED_CAPABILITIES}
+        meta["defaultFeatureIds"] = M3LLM_REQUIRED_DEFAULT_FEATURES
         payload["meta"] = meta
     update_url = f"{OPENWEBUI_URL}/api/v1/models/id/{target['id']}/update"
     status2, body2 = api_request(update_url, "POST", token, payload)
@@ -595,6 +613,10 @@ def sync_model_visibility(token):
             changes.append("public")
         if not has_icon:
             changes.append("icon")
+        if needs_capability_fix:
+            changes.append("capabilities")
+        if needs_feature_fix:
+            changes.append("defaultFeatures")
         log(f"[OK] Model '{target_model_id}' updated: {', '.join(changes)}")
         return True
     log(f"[ERROR] Failed to update model '{target_model_id}': {status2} {body2}")
@@ -698,6 +720,38 @@ def sync_workspace_prompts(token):
     return errors == 0
 
 
+def ensure_function_active_and_global(token, plugin_id, category):
+    if category != "functions":
+        return True
+    get_url = f"{OPENWEBUI_URL}/api/v1/functions/id/{plugin_id}"
+    status, body = api_request(get_url, "GET", token)
+    if status != 200:
+        print(f"  WARN    {category}/{plugin_id}: could not fetch state ({status})")
+        return False
+    is_active = body.get("is_active", False)
+    is_global = body.get("is_global", False)
+    ok = True
+    if not is_active:
+        toggle_url = f"{OPENWEBUI_URL}/api/v1/functions/id/{plugin_id}/toggle"
+        s, b = api_request(toggle_url, "POST", token)
+        if 200 <= s < 300:
+            print(f"  ACTIVATED {category}/{plugin_id}")
+        else:
+            print(f"  ERROR   {category}/{plugin_id}: activate failed ({s}) {b}")
+            ok = False
+    if not is_global:
+        global_url = f"{OPENWEBUI_URL}/api/v1/functions/id/{plugin_id}/toggle/global"
+        s, b = api_request(global_url, "POST", token)
+        if 200 <= s < 300:
+            print(f"  GLOBAL   {category}/{plugin_id}")
+        else:
+            print(f"  ERROR   {category}/{plugin_id}: set global failed ({s}) {b}")
+            ok = False
+    if is_active and is_global:
+        print(f"  OK      {category}/{plugin_id} already active+global")
+    return ok
+
+
 def main():
     if not ADMIN_EMAIL or not ADMIN_PASSWORD:
         log("ERROR: WEBUI_ADMIN_EMAIL and WEBUI_ADMIN_PASSWORD must be set")
@@ -720,14 +774,17 @@ def main():
     errors = 0
     if not sync_groups_and_config(token):
         errors += 1
-    log("\n--- Model Visibility ---")
-    if not sync_model_visibility(token):
+    log("\n--- Model Config ---")
+    if not sync_model_config(token):
         errors += 1
     log(f"Discovering plugins in {PLUGINS_DIR} ...")
     plugins = discover_plugins(PLUGINS_DIR)
     log(f"Found {len(plugins)} plugins")
     for plugin in plugins:
         if not upsert_plugin(token, plugin, plugin["category"]):
+            errors += 1
+            continue
+        if not ensure_function_active_and_global(token, plugin["id"], plugin["category"]):
             errors += 1
     log("\n--- System Prompt ---")
     if not sync_system_prompt(token):

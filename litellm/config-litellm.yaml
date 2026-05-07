@@ -59,15 +59,6 @@ model_list:
   # NVIDIA NIM fallbacks (when OpenRouter is slow)
   - model_name: m3llm
     litellm_params:
-      model: openai/mistralai/mistral-nemotron
-      api_base: os.environ/NIM_API_BASE
-      api_key: os.environ/NIM_API_KEY
-    model_info:
-      input_cost_per_token: 0.0
-      output_cost_per_token: 0.0
-
-  - model_name: m3llm
-    litellm_params:
       model: openai/mistralai/mistral-large-3-675b-instruct-2512
       api_base: os.environ/NIM_API_BASE
       api_key: os.environ/NIM_API_KEY
