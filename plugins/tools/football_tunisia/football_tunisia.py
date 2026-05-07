@@ -1,5 +1,5 @@
 """
-title: Football Tunisia
+title: Football
 author: Badreddine
 author_url: https://github.com/badreddine
 git_url: https://github.com/badreddine/football-tunisia-tool

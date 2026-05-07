@@ -1,5 +1,5 @@
 """
-title: Tunisian Islamic Tools
+title: Islam
 author: Badreddine
 description: Outils islamiques pour Tunisie - horaires prieres, citations Coran et Hadith, audio Coran (Rich UI)
 requirements: requests
@@ -561,7 +561,7 @@ class Tools:
 
 
 class Meta:
-    name = "Tunisian Islamic Tools"
+    name = "Islam"
     description = "Outils islamiques pour Tunisie: horaires prieres (Rich UI), citations Coran, Hadith, audio Coran"
     icon_url = "https://favicon.shopeer.com/https://aladhan.com"
     category = "religion"

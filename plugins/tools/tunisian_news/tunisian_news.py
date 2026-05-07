@@ -1,5 +1,5 @@
 """
-title: Tunisian & International News Aggregator
+title: News
 author: Badreddine
 description: Aggregates news from Tunisian and international sources via RSS and scraping with multi-language categorization and date filtering
 requirements: requests, feedparser, beautifulsoup4
@@ -903,7 +903,7 @@ class Tools:
 
 
 class Meta:
-    name = "Tunisian News Aggregator"
+    name = "News"
     description = "Récupère les actualités tunisiennes et internationales avec catégorisation multi-langue et filtrage par date"
     icon_url = "https://favicon.shopeer.com/https://www.webdo.tn"
     category = "information"

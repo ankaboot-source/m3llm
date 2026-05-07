@@ -1,7 +1,7 @@
 """
 Tunisian Wisdom - OpenWebUI Plugin
 =================================
-title: Tunisian Wisdom حكمة تونسية
+title: Wisdom
 author: Tunisian Developer
 version: 1.2.0
 description: Welcome users with Tunisian wisdom - proverbs, hadith, Quran verses, and cultural quotes

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-Fête Nationale Tunisienne Filter
-Voeux de fête aux utilisateurs lors des jours fériés tunisiens et islamiques
+title: Holidays
+description: Voeux de fête aux utilisateurs lors des jours fériés tunisiens et islamiques
 Version: 2.0.0
 """
 

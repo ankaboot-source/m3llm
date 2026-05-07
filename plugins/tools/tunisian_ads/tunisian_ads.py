@@ -1,5 +1,5 @@
 """
-title: Tunisian Classified Ads Search
+title: Classifieds
 author: Badreddine
 description: Recherche les petites annonces sur les principaux sites tunisiens (Tayara, Affare, Forsa) par catégorie et date avec affichage en tableau Markdown
 requirements: requests, beautifulsoup4
@@ -413,7 +413,7 @@ class Tools:
 
 
 class Meta:
-    name = "Tunisian Classified Ads"
+    name = "Classifieds"
     description = "Recherche les petites annonces sur les principaux sites tunisiens (Tayara, Affare, Forsa) avec résultats en tableau Markdown"
     icon_url = "https://favicon.shopeer.com/https://www.tayara.tn"
     category = "shopping"

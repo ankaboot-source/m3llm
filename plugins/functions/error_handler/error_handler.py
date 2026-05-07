@@ -48,7 +48,7 @@ class Pipe:
         return [
             {
                 "id": "error-handler",
-                "name": "Error Handler",
+                "name": "Error-Handler",
                 "description": "Transforme les erreurs API en messages conviviaux",
             }
         ]
