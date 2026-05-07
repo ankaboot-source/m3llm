@@ -2,11 +2,12 @@
 title: News
 author: Badreddine
 description: Aggregates news from Tunisian and international sources via RSS and scraping with multi-language categorization and date filtering
-requirements: requests, feedparser, beautifulsoup4
+requirements: requests, feedparser, beautifulsoup4, python-dateutil
 version: 1.2.0
 """
 
 import json
+import logging
 import re
 import unicodedata
 from datetime import datetime, timedelta
@@ -17,6 +18,8 @@ import requests
 from bs4 import BeautifulSoup
 from dateutil import parser as date_parser
 from dateutil.relativedelta import relativedelta
+
+logger = logging.getLogger(__name__)
 
 
 def normalize_text(text: str) -> str:
@@ -391,12 +394,15 @@ class Tools:
             description="Default content categories to include"
         )
 
+
+
     def _parse_date(self, date_str: str) -> Optional[datetime]:
         if not date_str:
             return None
         try:
             return date_parser.parse(date_str)
-        except:
+        except (ValueError, OverflowError):
+            logger.debug("Failed to parse date: %s", date_str)
             return None
 
     def _is_recent(self, date_str: str, max_days: Optional[int] = None) -> bool:
@@ -452,16 +458,18 @@ class Tools:
         filtered = []
         for article in articles:
             cat = article.get("category", "autres")
-            
-            # Extract just the category part (after the comma)
             cat_part = cat.split(",")[-1].strip() if "," in cat else cat
-            
+
             if exclude:
+                skip = False
                 for ex in exclude:
                     ex_part = ex.split(",")[-1].strip() if "," in ex else ex
                     if ex_part in cat_part:
-                        continue
-            
+                        skip = True
+                        break
+                if skip:
+                    continue
+
             if include:
                 match = False
                 for inc in include:
@@ -471,7 +479,7 @@ class Tools:
                         break
                 if not match:
                     continue
-            
+
             filtered.append(article)
         return filtered
 
@@ -576,6 +584,7 @@ class Tools:
                 })
             return articles
         except Exception as e:
+            logger.warning("RSS parse failed for %s (%s): %s", url, source_name, e)
             return []
 
     def _parse_rss_manual(self, url: str, source_name: str, scope: str = "tunisie") -> List[Dict]:
@@ -618,6 +627,7 @@ class Tools:
                 })
             return articles
         except Exception as e:
+            logger.warning("RSS manual parse failed for %s (%s): %s", url, source_name, e)
             return []
 
     def _parse_scraper(self, url: str, source_name: str, selectors: Dict, scope: str = "tunisie") -> List[Dict]:
@@ -669,6 +679,7 @@ class Tools:
                     })
             return articles
         except Exception as e:
+            logger.warning("Scraper failed for %s (%s): %s", url, source_name, e)
             return []
 
     def _parse_instagram(self, url: str, source_name: str, scope: str = "tunisie") -> List[Dict]:
@@ -701,6 +712,7 @@ class Tools:
                     })
             return articles
         except Exception as e:
+            logger.warning("Instagram parse failed for %s (%s): %s", url, source_name, e)
             return []
 
     def _fetch_source(self, source_key: str, source_config: Dict) -> List[Dict]:
@@ -898,15 +910,12 @@ class Tools:
                 "count": len(filtered),
                 "articles": filtered[:20]
             }, indent=2, ensure_ascii=False)
-        except:
+        except Exception:
+            logger.warning("search_news filter failed for query: %s", query)
             return result
 
-
-class Meta:
-    name = "News"
-    description = "Récupère les actualités tunisiennes et internationales avec catégorisation multi-langue et filtrage par date"
-    icon_url = "https://favicon.shopeer.com/https://www.webdo.tn"
-    category = "information"
-
-    class Valves:
-        pass
+    class Meta:
+        name = "News"
+        description = "Récupère les actualités tunisiennes et internationales avec catégorisation multi-langue et filtrage par date"
+        icon_url = "https://favicon.shopeer.com/https://www.webdo.tn"
+        category = "information"

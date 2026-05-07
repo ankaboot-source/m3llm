@@ -35,16 +35,9 @@ model_list:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
 
-  # Cloudflare Workers AI fallbacks (when OpenRouter is slow)
-  - model_name: m3llm
-    litellm_params:
-      model: openai/@cf/moonshotai/kimi-k2.6
-      api_base: os.environ/CLOUDFLARE_API_BASE
-      api_key: os.environ/CLOUDFLARE_AUTH_TOKEN
-    model_info:
-      input_cost_per_token: 0.0
-      output_cost_per_token: 0.0
+  
 
+  # Cloudflare Workers AI fallbacks (when OpenRouter is slow)
   - model_name: m3llm
     litellm_params:
       model: openai/@cf/nvidia/nemotron-3-120b-a12b

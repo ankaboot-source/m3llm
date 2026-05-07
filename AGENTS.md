@@ -2,7 +2,7 @@
 
 ## Setup
 - `cp config/.env.example .env` then set API keys (Litellm, OpenAlex, Trefle, OpenWeatherMap).
-- Install deps: `pip install litellm pydantic aladhan hijridate requests`
+- Install deps: `pip install litellm pydantic aladhan hijridate requests feedparser beautifulsoup4 python-dateutil`
 
 ## Plugin Architecture
 - Plugins in `plugins/functions/` (filters) and `plugins/tools/` (external tools).
@@ -14,6 +14,7 @@
 - **gardener**: Tunisia weather (100+ cities) + plant care. Uses Trefle/Open-Meteo APIs.
 - **error_handler**: Converts API errors to bilingual (Arabic/French) user messages. Use in all error paths.
 - **msa_tunisien_filter**: Translates MSA to Tunisian dialect via exact word matches (no partial regex).
+- **tunisian_news**: Aggregates news from Tunisian + international RSS/scraped sources. Dependencies: `feedparser`, `beautifulsoup4`, `python-dateutil`.
 
 ## Testing
 - Run all tests: `pytest`
