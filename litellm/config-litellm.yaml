@@ -78,6 +78,7 @@ model_list:
       model: openai/mistralai/mistral-large-3-675b-instruct-2512
       api_base: os.environ/NIM_API_BASE
       api_key: os.environ/NIM_API_KEY
+      drop_params: true
     model_info:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
