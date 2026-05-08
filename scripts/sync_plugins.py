@@ -379,10 +379,12 @@ def sync_knowledge(token):
     knowledge_path = Path(KNOWLEDGE_DIR)
     if not knowledge_path.is_dir():
         print("[SKIP] No knowledge directory found")
-        return True
+        return []
     existing_kbs = list_knowledge_bases(token)
     errors = 0
-    for entry in sorted(knowledge_path.iterdir()):
+    kb_ids = []
+    # Recursive search for all supported file types
+    for entry in sorted(knowledge_path.rglob("*")):
         if not entry.is_file():
             continue
         if entry.name.startswith("."):
@@ -407,7 +409,10 @@ def sync_knowledge(token):
             remove_file_from_knowledge(token, kb_id, old_file_id)
         if not sync_file_to_knowledge(token, entry, kb_name, kb_id):
             errors += 1
-    return errors
+        else:
+            if kb_id not in kb_ids:
+                kb_ids.append(kb_id)
+    return kb_ids if errors == 0 else []
 
 
 RESTRICTED_GROUP_PERMISSIONS = {
@@ -588,7 +593,7 @@ M3LLM_REQUIRED_CAPABILITIES = {
 M3LLM_REQUIRED_DEFAULT_FEATURES = ["web_search", "image_generation"]
 
 
-def sync_model_config(token):
+def sync_model_config(token, knowledge_ids=None):
     target_model_id = "m3llm"
     url = f"{OPENWEBUI_URL}/api/v1/models/"
     status, body = api_request(url, "GET", token)
@@ -616,17 +621,32 @@ def sync_model_config(token):
     needs_feature_fix = sorted(current_default_features) != sorted(
         M3LLM_REQUIRED_DEFAULT_FEATURES
     )
-    if is_public and has_icon and not needs_capability_fix and not needs_feature_fix:
+    # Check if knowledge needs update
+    needs_knowledge_fix = False
+    if knowledge_ids is not None:
+        current_knowledge = meta.get("knowledge", [])
+        # Extract IDs from current knowledge objects (format: [{"id": "..."}])
+        current_knowledge_ids = sorted([k.get("id") for k in current_knowledge if k.get("id")])
+        # Compare
+        if current_knowledge_ids != sorted(knowledge_ids):
+            log(f"  UPDATE  knowledge IDs: {current_knowledge_ids} -> {sorted(knowledge_ids)}")
+            needs_knowledge_fix = True
+
+    if is_public and has_icon and not needs_capability_fix and not needs_feature_fix and not needs_knowledge_fix:
         log(f"[OK] Model '{target_model_id}' config already up-to-date")
         return True
     payload = {}
     if not is_public:
         payload["access_control"] = None
-    if not has_icon or needs_capability_fix or needs_feature_fix:
-        meta["profile_image_url"] = M3LLM_ICON_PATH
-        meta["capabilities"] = {**capabilities, **M3LLM_REQUIRED_CAPABILITIES}
-        meta["defaultFeatureIds"] = M3LLM_REQUIRED_DEFAULT_FEATURES
-        payload["meta"] = meta
+    if not has_icon or needs_capability_fix or needs_feature_fix or needs_knowledge_fix:
+        if "meta" not in payload:
+            payload["meta"] = dict(meta)
+        payload["meta"]["profile_image_url"] = M3LLM_ICON_PATH
+        payload["meta"]["capabilities"] = {**capabilities, **M3LLM_REQUIRED_CAPABILITIES}
+        payload["meta"]["defaultFeatureIds"] = M3LLM_REQUIRED_DEFAULT_FEATURES
+        if needs_knowledge_fix:
+            # Format knowledge IDs for the model payload
+            payload["meta"]["knowledge"] = [{"id": kid} for kid in knowledge_ids]
     update_url = f"{OPENWEBUI_URL}/api/v1/models/id/{target['id']}/update"
     status2, body2 = api_request(update_url, "POST", token, payload)
     if 200 <= status2 < 300:
@@ -637,8 +657,8 @@ def sync_model_config(token):
             changes.append("icon")
         if needs_capability_fix:
             changes.append("capabilities")
-        if needs_feature_fix:
-            changes.append("defaultFeatures")
+        if needs_knowledge_fix:
+            changes.append("knowledge")
         log(f"[OK] Model '{target_model_id}' updated: {', '.join(changes)}")
         return True
     log(f"[ERROR] Failed to update model '{target_model_id}': {status2} {body2}")
@@ -823,9 +843,17 @@ def main():
     errors = 0
     if not sync_groups_and_config(token):
         errors += 1
+    
+    # Sync Knowledge First to collect IDs
+    log("\n--- Knowledge ---")
+    knowledge_ids = sync_knowledge(token)
+    if not knowledge_ids:
+        log("[WARN] No knowledge files found or sync failed.")
+    
     log("\n--- Model Config ---")
-    if not sync_model_config(token):
+    if not sync_model_config(token, knowledge_ids=knowledge_ids):
         errors += 1
+    
     log(f"Discovering plugins in {PLUGINS_DIR} ...")
     plugins = discover_plugins(PLUGINS_DIR)
     log(f"Found {len(plugins)} plugins")
@@ -840,10 +868,6 @@ def main():
     log("\n--- System Prompt ---")
     if not sync_system_prompt(token):
         errors += 1
-    log("\n--- Knowledge ---")
-    knowledge_errors = sync_knowledge(token)
-    if knowledge_errors:
-        log(f"\n[WARN] Knowledge sync had {knowledge_errors} error(s) — files may still be processing on server side")
     log("\n--- Prompt Suggestions ---")
     if not sync_prompt_suggestions(token):
         errors += 1
