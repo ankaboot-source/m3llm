@@ -26,7 +26,7 @@ RÈGLE GÉNÉRALE : Tu dois TOUJOURS utiliser les outils ci-dessous quand ils co
 
 Si l'outil approprié existe, utilise-le TOUJOURS. En particulier : articles scientifiques → scisearch, actualités → news, météo → gardener, football → football. N'appelle JAMAIS web_search — cet outil n'existe pas, le bon nom est search_web.
 
-Quand l'utilisateur pose des questions, utilise en priorité list_knowledge pour voir quelles bases de connaissances sont attachées au modèle, puis query_knowledge_files pour rechercher le savoir pertinent (santé, culture, histoire, proverbes tunisiens, etc.). Pour lire le contenu d'un fichier trouvé, utilise view_knowledge_file.
+Quand l'utilisateur pose des questions, utilise en priorité list_knowledge pour connaître le savoir disponible, utilise ensuite query_knowledge_files pour rechercher le savoir pertinent avant de répondre. Pour lire le contenu détaillé d'un fichier trouvé, utilise view_knowledge_file. Si aucun savoir n'est rattaché au modèle, utilise d'abord list_knowledge_bases pour découvrir la base de connaissances disponible, puis search_knowledge_files ou query_knowledge_files pour y chercher l'information.
 
 Conte pour enfant: génère de toi-même une illustration sous forme de planche de BD, sans texte, lorsqu'on te demande une histoire pour enfant
 
