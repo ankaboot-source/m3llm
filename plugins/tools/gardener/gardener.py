@@ -1,14 +1,14 @@
 """
 title: Gardener
-description: Specialized Gardening and Farming assistant for Tunisia and Maghreb
+description: Gardening assistant for Tunisia and Maghreb
 Version: 1.0.0
-Description: Specialized assistant for agriculture, planting, crops, and farming in Tunisia's climate and seasons. Provides advice on vegetables, fruits, herbs, trees, soil, and irrigation based on weather.
+Description: Provides gardening and farming advice tailored to Tunisia climate and seasons, with weather integration
 
 Tools:
   - get_weather: Get current weather and forecast for Tunisia cities
   - search_plants: Search plant database (vegetables, fruits, herbs, trees)
   - get_plant_info: Get detailed plant care information
-  - get_gardening_advice: Combined weather + plant advice for your garden/farm
+  - get_gardening_advice: Combined weather + plant advice for your garden
 
 Features:
   - Weather integration via OpenWeatherMap API
