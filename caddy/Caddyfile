@@ -1,4 +1,12 @@
 https://m3llm.cafe {
+    log {
+        output file /var/log/caddy/openwebui.log {
+            roll_size 50MiB
+            roll_keep 10
+            roll_keep_for 720h
+        }
+    }
+
     encode gzip zstd
     reverse_proxy open-webui:8080
 }
