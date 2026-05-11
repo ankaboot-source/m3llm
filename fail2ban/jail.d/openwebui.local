@@ -1,0 +1,8 @@
+[openwebui-signin]
+enabled   = true
+filter    = openwebui
+logpath   = /var/log/caddy/openwebui.log
+maxretry  = 5
+bantime   = 1440m                 
+findtime  = 600
+action    = iptables[name=OpenWebUI, port=http, protocol=tcp]

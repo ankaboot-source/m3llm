@@ -1,4 +1,26 @@
 services:
+
+  fail2ban:
+    image: crazymax/fail2ban:latest
+  container_name: fail2ban
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - /var/log/caddy:/var/log/caddy:ro
+      - ./fail2ban:/data:ro
+    environment:
+      - TZ=Europe/Paris
+      - PUID=1000
+      - PGID=1000
+      - F2B_LOG_TARGET=STDOUT
+      - F2B_LOG_LEVEL=INFO
+      - F2B_DB_PURGE_AGE=28d
+    depends_on:
+      - caddy
+    network_mode: "host"
+
   caddy:
     image: caddy:2-alpine
     container_name: caddy-proxy
@@ -12,6 +34,7 @@ services:
       - ./caddy/allowed-ips:/etc/caddy/allowed-ips:ro
       - caddy_data:/data
       - caddy_config:/config
+      - /var/log/caddy:/var/log/caddy
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
