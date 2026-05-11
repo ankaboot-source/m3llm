@@ -8,8 +8,8 @@ services:
       - NET_ADMIN
       - NET_RAW
     volumes:
-      - /var/log/caddy:/var/log/caddy:ro
-      - ./fail2ban:/data:ro
+      - /var/log/caddy:/var/log/caddy
+      - ./fail2ban:/data
     environment:
       - TZ=Europe/Paris
       - PUID=1000
