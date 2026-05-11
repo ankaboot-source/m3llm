@@ -98,6 +98,7 @@ services:
       MISTRAL_API_KEY: ${MISTRAL_API_KEY}
       NIM_API_BASE: ${NIM_API_BASE}
       NIM_API_KEY: ${NIM_API_KEY}
+      LITELLM_LOG: "INFO"
     depends_on:
       db:
         condition: service_healthy
