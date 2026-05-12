@@ -35,3 +35,23 @@ https://litellm.m3llm.cafe {
 https://openchamber.m3llm.cafe {
     reverse_proxy host.docker.internal:8080
 }
+
+https://db.m3llm.cafe {
+        reverse_proxy /rest/v1/* host.docker.internal:8000
+        reverse_proxy /auth/v1/* host.docker.internal:8000
+        reverse_proxy /realtime/v1/* host.docker.internal:8000
+        reverse_proxy /storage/v1/* host.docker.internal:8000
+        reverse_proxy /functions/v1/* host.docker.internal:8000
+
+        reverse_proxy /upload/* host.docker.internal:8000
+
+        import allowed-ips
+        handle @allowedIPs {
+            reverse_proxy host.docker.internal:3001
+        }
+
+        handle {
+            respond "Forbidden" 403
+        }
+
+}
