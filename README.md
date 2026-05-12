@@ -115,8 +115,9 @@ The recommended deployment uses GitHub Actions for automatic deployment via SSH.
    - `LITELLM_SALT_KEY` — LiteLLM JWT salt
    - `LITELLM_DB_PASSWORD` — PostgreSQL password for LiteLLM
    - `INTERNAL_AUTH_TOKEN` — Internal auth token for Caddy
+   - `SUPABASE_SERVICE_ROLE_KEY` — Supabase service role key (required for SQL trigger vault sync)
 
-3. **Configure GitHub Variables:**
+  3. **Configure GitHub Variables:**
    - `SSH_IP_M3LLM` — Server IP address
    - `SSH_USERNAME_M3LLM` — SSH username
    - `WEBUI_ADMIN_EMAIL` — Admin email (already a secret for some uses)
