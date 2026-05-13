@@ -61,31 +61,33 @@ class TestTrefleAPI:
 
 
 class TestWeatherAPI:
-    """Test OpenWeatherMap API integration"""
+    """Test weather API integration (Open-Meteo primary, OpenWeatherMap fallback)"""
 
     def setup_method(self):
         self.tools = Tools()
-        if not self.tools.valves.openweather_api_key:
-            pytest.skip("No OpenWeatherMap API key")
 
     def test_get_weather_tunis(self):
         """Get weather for Tunis"""
         result = self.tools.get_weather("Tunis")
-        assert "error" not in result or result.get("error") == "OpenWeatherMap API key not configured"
+        assert result.get("source") in ("open-meteo", "seasonal_defaults")
 
     def test_get_weather_sfax(self):
         """Get weather for Sfax"""
         result = self.tools.get_weather("Sfax")
-        assert "error" not in result or result.get("error") == "OpenWeatherMap API key not configured"
+        assert result.get("source") in ("open-meteo", "seasonal_defaults")
 
     def test_get_weather_arabic(self):
         """Get weather for Arabic location name"""
         result = self.tools.get_weather("تونس")
         # Should work with Arabic script via TUNISIA_GOVERNORATES mapping
+        assert result.get("source") in ("open-meteo", "seasonal_defaults")
 
 
 class TestGardeningAdvice:
     """Test full gardening advice workflow"""
+
+    def setup_method(self):
+        self.tools = Tools()
 
     def test_advice_harvest_tunis(self):
         """Get harvest advice for Tunis"""
@@ -117,6 +119,9 @@ class TestGardeningAdvice:
 class TestFullWorkflow:
     """Test complete user workflows"""
 
+    def setup_method(self):
+        self.tools = Tools()
+
     def test_user_question_tomato_harvest(self):
         """User: What can I plant for harvest?"""
         result = self.tools.get_gardening_advice("Tunis", "harvest")
@@ -129,7 +134,7 @@ class TestFullWorkflow:
         """User: Olive tree problems (Arabic)"""
         result = self.tools.get_plant_info(plant_name="olive")
         assert "tips" in result
-        assert "water" in result
+        assert "watering" in result
         assert result["name"] == "olive"
 
     def test_user_question_arabizi(self):
@@ -140,6 +145,9 @@ class TestFullWorkflow:
 
 class TestPlantInfo:
     """Test plant info retrieval"""
+
+    def setup_method(self):
+        self.tools = Tools()
 
     def test_get_plant_info_olive(self):
         """Get info for olive"""

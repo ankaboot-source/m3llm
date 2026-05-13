@@ -7,6 +7,7 @@ import pytest
 from gardener import (
     PLANT_NAMES,
     TUNISIA_GOVERNORATES,
+    TUNISIA_LOCATIONS,
     PLANTING_CALENDAR,
     Tools,
     WeatherCache,
@@ -51,7 +52,8 @@ class TestGovernorates:
 
     def test_governorate_count(self):
         """Should have 24 governorates"""
-        assert len(TUNISIA_GOVERNORATES) == 24
+        unique_govs = set(v["governorate"] for v in TUNISIA_LOCATIONS.values())
+        assert len(unique_govs) == 24
 
     def test_governorate_structure(self):
         """Each governorate should have lat/lon"""
@@ -99,16 +101,20 @@ class TestWeatherCache:
 
     def test_cache_get_empty(self):
         """Get from empty cache should return None"""
-        cache = WeatherCache()
-        result = cache.get("test_key")
-        assert result is None
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache = WeatherCache(cache_dir=tmpdir)
+            result = cache.get("test_key")
+            assert result is None
 
     def test_cache_set_get(self):
         """Set and get should work"""
-        cache = WeatherCache()
-        cache.set("test_key", {"temp": 20})
-        result = cache.get("test_key")
-        assert result == {"temp": 20}
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache = WeatherCache(cache_dir=tmpdir)
+            cache.set("test_key", {"temp": 20})
+            result = cache.get("test_key")
+            assert result == {"temp": 20}
 
 
 class TestToolsNormalization:
@@ -156,6 +162,46 @@ class TestToolsNormalization:
         """Unknown should return original"""
         result = self.tools._normalize_arabizi("unknown_plant")
         assert result == "unknown_plant"
+
+
+class TestValves:
+    """Test Valves configuration"""
+
+    def test_trefle_key_from_env(self, monkeypatch):
+        """Should read TREFLE_API_KEY from environment"""
+        monkeypatch.setenv("TREFLE_API_KEY", "env-trefle-key")
+        from gardener import Valves
+        valves = Valves()
+        assert valves.trefle_api_key == "env-trefle-key"
+
+    def test_trefle_key_fallback(self, monkeypatch):
+        """Should use fallback when TREFLE_API_KEY env var is empty"""
+        monkeypatch.setenv("TREFLE_API_KEY", "")
+        from gardener import Valves
+        valves = Valves()
+        assert valves.trefle_api_key == "usr-BO-wfVoP4YmUBZPr1sJXrY4Dhc3aarUQzu9YrrwiPxo"
+
+    def test_openweather_key_from_env(self, monkeypatch):
+        """Should read OPENWEATHER_API_KEY from environment"""
+        monkeypatch.setenv("OPENWEATHER_API_KEY", "env-weather-key")
+        from gardener import Valves
+        valves = Valves()
+        assert valves.openweather_api_key == "env-weather-key"
+
+    def test_openweather_key_default_empty(self, monkeypatch):
+        """Should default to empty string when OPENWEATHER_API_KEY not set"""
+        monkeypatch.delenv("OPENWEATHER_API_KEY", raising=False)
+        from gardener import Valves
+        valves = Valves()
+        assert valves.openweather_api_key == ""
+
+    def test_load_from_env_default_location(self, monkeypatch):
+        """load_from_env should load DEFAULT_LOCATION"""
+        monkeypatch.setenv("DEFAULT_LOCATION", "Sfax")
+        from gardener import Valves
+        valves = Valves()
+        valves.load_from_env()
+        assert valves.default_location == "Sfax"
 
 
 class TestToolsOfflineSearch:
