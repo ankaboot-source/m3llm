@@ -1378,9 +1378,9 @@ class Tools:
             "season": self._get_season(),
             "temperature": 20,
             "humidity": 50,
-            "description": "Weather data unavailable",
+            "description": "Données météo temporairement indisponibles / البيانات الجوية مش متوفرة حاليا",
             "source": "seasonal_defaults",
-            "note": "Configure API key for live weather data",
+            "note": "Service météo temporairement indisponible. Veuillez réessayer plus tard. / خدمة الطقس مش شغالة حاليا، عاود جرب بعدين",
         }
 
     def _get_weather_open_meteo(self, location: str, coords: dict) -> dict | None:
