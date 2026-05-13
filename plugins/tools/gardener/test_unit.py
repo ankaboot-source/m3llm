@@ -158,6 +158,46 @@ class TestToolsNormalization:
         assert result == "unknown_plant"
 
 
+class TestValves:
+    """Test Valves configuration"""
+
+    def test_trefle_key_from_env(self, monkeypatch):
+        """Should read TREFLE_API_KEY from environment"""
+        monkeypatch.setenv("TREFLE_API_KEY", "env-trefle-key")
+        from gardener import Valves
+        valves = Valves()
+        assert valves.trefle_api_key == "env-trefle-key"
+
+    def test_trefle_key_fallback(self, monkeypatch):
+        """Should use fallback when TREFLE_API_KEY env var is empty"""
+        monkeypatch.setenv("TREFLE_API_KEY", "")
+        from gardener import Valves
+        valves = Valves()
+        assert valves.trefle_api_key == "usr-BO-wfVoP4YmUBZPr1sJXrY4Dhc3aarUQzu9YrrwiPxo"
+
+    def test_openweather_key_from_env(self, monkeypatch):
+        """Should read OPENWEATHER_API_KEY from environment"""
+        monkeypatch.setenv("OPENWEATHER_API_KEY", "env-weather-key")
+        from gardener import Valves
+        valves = Valves()
+        assert valves.openweather_api_key == "env-weather-key"
+
+    def test_openweather_key_default_empty(self, monkeypatch):
+        """Should default to empty string when OPENWEATHER_API_KEY not set"""
+        monkeypatch.delenv("OPENWEATHER_API_KEY", raising=False)
+        from gardener import Valves
+        valves = Valves()
+        assert valves.openweather_api_key == ""
+
+    def test_load_from_env_default_location(self, monkeypatch):
+        """load_from_env should load DEFAULT_LOCATION"""
+        monkeypatch.setenv("DEFAULT_LOCATION", "Sfax")
+        from gardener import Valves
+        valves = Valves()
+        valves.load_from_env()
+        assert valves.default_location == "Sfax"
+
+
 class TestToolsOfflineSearch:
     """Test offline search functionality"""
 

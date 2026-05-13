@@ -1194,14 +1194,13 @@ weather_cache = WeatherCache()
 # =============================================================================
 class Valves:
     def __init__(self):
-        self.trefle_api_key: str = "usr-BO-wfVoP4YmUBZPr1sJXrY4Dhc3aarUQzu9YrrwiPxo"
-        self.openweather_api_key: str = ""
+        self.trefle_api_key: str = os.environ.get("TREFLE_API_KEY", "") or "usr-BO-wfVoP4YmUBZPr1sJXrY4Dhc3aarUQzu9YrrwiPxo"
+        self.openweather_api_key: str = os.environ.get("OPENWEATHER_API_KEY", "")
         self.use_open_meteo: bool = True
         self.cache_ttl_minutes: int = 10
         self.default_location: str = ""
 
     def load_from_env(self):
-        import os
         env_loc = os.environ.get("DEFAULT_LOCATION", "").strip()
         if env_loc:
             self.default_location = env_loc
