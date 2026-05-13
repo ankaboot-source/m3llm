@@ -101,16 +101,20 @@ class TestWeatherCache:
 
     def test_cache_get_empty(self):
         """Get from empty cache should return None"""
-        cache = WeatherCache()
-        result = cache.get("test_key")
-        assert result is None
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache = WeatherCache(cache_dir=tmpdir)
+            result = cache.get("test_key")
+            assert result is None
 
     def test_cache_set_get(self):
         """Set and get should work"""
-        cache = WeatherCache()
-        cache.set("test_key", {"temp": 20})
-        result = cache.get("test_key")
-        assert result == {"temp": 20}
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache = WeatherCache(cache_dir=tmpdir)
+            cache.set("test_key", {"temp": 20})
+            result = cache.get("test_key")
+            assert result == {"temp": 20}
 
 
 class TestToolsNormalization:
