@@ -77,7 +77,7 @@ jobs:
 
           script: |
             supabase_functions_path="$HOME/supabase/docker/volumes/functions/"
-            m3llm_functions_path="$HOME/m3llm-prod/supabase/functions/*"
+            m3llm_path="$HOME/m3llm-prod"
             supabase_compose_file="$HOME/supabase/docker/docker-compose-supabase.yml"
   
             set -e
@@ -99,7 +99,7 @@ jobs:
   
             # Deploy Functions
             # To add functions secrets refer to https://github.com/ankaboot-source/ansible-supabase/blob/main/.github/workflows/deploy-m3llm-supabase.yml 
-            cp -r "$m3llm_functions_path" "$supabase_functions_path"
+            cp -r "$m3llm_path"/supabase/functions/* "$supabase_functions_path"
   
             # Restart supabase
             docker compose -f "$supabase_compose_file" down
