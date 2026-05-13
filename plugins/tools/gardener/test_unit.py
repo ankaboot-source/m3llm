@@ -7,6 +7,7 @@ import pytest
 from gardener import (
     PLANT_NAMES,
     TUNISIA_GOVERNORATES,
+    TUNISIA_LOCATIONS,
     PLANTING_CALENDAR,
     Tools,
     WeatherCache,
@@ -51,7 +52,8 @@ class TestGovernorates:
 
     def test_governorate_count(self):
         """Should have 24 governorates"""
-        assert len(TUNISIA_GOVERNORATES) == 24
+        unique_govs = set(v["governorate"] for v in TUNISIA_LOCATIONS.values())
+        assert len(unique_govs) == 24
 
     def test_governorate_structure(self):
         """Each governorate should have lat/lon"""
