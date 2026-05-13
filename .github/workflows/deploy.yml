@@ -102,8 +102,8 @@ jobs:
             cp -r "$m3llm_path"/supabase/functions/* "$functions_path"
   
             # Restart supabase
-            docker compose -f "$supabase_compose_file"/docker-compose.yml down
-            docker compose -f "$supabase_compose_file"/docker-compose.yml up -d --force-recreate
+            docker compose -f "$supabase_compose_file" down
+            docker compose -f "$supabase_compose_file" up -d --force-recreate
 
   deploy:
     runs-on: ubuntu-latest
