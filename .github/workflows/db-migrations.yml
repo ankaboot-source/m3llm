@@ -61,4 +61,4 @@ jobs:
             git reset --hard origin/main
 
             # Run Migrations
-            supabase db push --include-all --db-url $SH_SUPABASE_LOCAL_DB_URL --debug
+            supabase db push --include-all --db-url "$SH_SUPABASE_LOCAL_DB_URL" --debug
