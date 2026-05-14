@@ -43,7 +43,7 @@ jobs:
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           command_timeout: 30m
-          envs:
+          envs: SH_SUPABASE_LOCAL_DB_URL
           script: |
 
             mkdir -p ~/m3llm-prod
