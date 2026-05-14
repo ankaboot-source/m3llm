@@ -67,7 +67,6 @@ jobs:
 
   self-hosted-supabase-functions:
     runs-on: ubuntu-latest
-
     steps:
       - name: Deploy Supabase functions
         uses: appleboy/ssh-action@master
@@ -101,7 +100,6 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
 
-
             # Deploy Functions
             # To add functions secrets refer to https://github.com/ankaboot-source/ansible-supabase/blob/main/.github/workflows/deploy-m3llm-supabase.yml 
             cp -r "$m3llm_path"/supabase/functions/* "$supabase_functions_path"
@@ -126,7 +124,6 @@ jobs:
                 PERFORM vault.create_secret('$SH_SUPABASE_SERVICE_ROLE_KEY', 'service_role_key');
               END IF;
             END \$\$;"
-
 
             # Restart supabase
             docker compose -f "$supabase_compose_file" down
