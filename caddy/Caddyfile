@@ -36,7 +36,7 @@ https://openchamber.m3llm.cafe {
     reverse_proxy host.docker.internal:8080
 }
 
-db.m3llm.cafe {
+https://db.m3llm.cafe {
 
     # Public Supabase APIs
     handle /rest/v1/* {
