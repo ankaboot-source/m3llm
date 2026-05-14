@@ -28,3 +28,37 @@ jobs:
         run: |
           supabase link --project-ref $SUPABASE_PROJECT_ID --password $SUPABASE_DB_PASSWORD
           supabase db push --include-all
+
+
+  self-hosted-supabase-migration:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Self-Hosted Supabase migration
+        uses: appleboy/ssh-action@master
+        env:
+          SH_SUPABASE_LOCAL_DB_URL: ${{ secrets.SH_SUPABASE_LOCAL_DB_URL }}
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          command_timeout: 30m
+          envs:
+          script: |
+
+            mkdir -p ~/m3llm-prod
+            cd ~/m3llm-prod
+
+            # Initialize or update the repository using SSH
+            # Backup existing dir if it's not a git repo, then clone fresh
+            if [ ! -d ".git" ]; then
+              if [ "$(ls -A)" ]; then
+                mv ~/m3llm-prod ~/m3llm-prod.old.$(date +%s)
+              fi
+              git clone git@github.com:ankaboot-source/m3llm.git ~/m3llm-prod
+            fi
+            git fetch origin main
+            git reset --hard origin/main
+
+            # Run Migrations
+            supabase db push --include-all --db-url $SH_SUPABASE_LOCAL_DB_URL --debug
