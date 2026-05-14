@@ -29,6 +29,8 @@ services:
       - "443:443"
     environment:
       - INTERNAL_AUTH_TOKEN=${INTERNAL_AUTH_TOKEN}
+      - SH_SUPABASE_STUDIO_BASICAUTH_USER=${SH_SUPABASE_STUDIO_BASICAUTH_USER}
+      - SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD=${SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy/allowed-ips:/etc/caddy/allowed-ips:ro
