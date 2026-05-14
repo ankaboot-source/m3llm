@@ -37,42 +37,38 @@ https://openchamber.m3llm.cafe {
 }
 
 https://db.m3llm.cafe {
-    # Handle API paths (no IP restriction)
+
+    # Public Supabase APIs
     handle /rest/v1/* {
         reverse_proxy host.docker.internal:8000
     }
+
     handle /auth/v1/* {
         reverse_proxy host.docker.internal:8000
     }
+
     handle /realtime/v1/* {
         reverse_proxy host.docker.internal:8000
     }
+
     handle /storage/v1/* {
         reverse_proxy host.docker.internal:8000
     }
+
     handle /functions/v1/* {
         reverse_proxy host.docker.internal:8000
     }
+
     handle /upload/* {
         reverse_proxy host.docker.internal:8000
     }
-    
-    # Studio with IP whitelist
-    @studio {
-        path /project/default*
-    }
-    import allowed-ips
-    
-    handle @allowedIPs {
-        reverse_proxy host.docker.internal:3001
-    }
-    
-    handle @studio {
-        respond "Forbidden" 403
-    }
-    
-    # Everything else
+
+    # Protect ALL studio/frontend assets
     handle {
-        respond "Supabase API" 200
+        basicauth {
+            ${SH_SUPABASE_STUDIO_BASICAUTH_USER} ${SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD}
+        }
+
+        reverse_proxy host.docker.internal:3001
     }
 }
