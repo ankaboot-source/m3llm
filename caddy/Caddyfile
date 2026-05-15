@@ -82,5 +82,3 @@ https://monitor.m3llm.cafe {
         reverse_proxy grafana:3000
     }
 }
-
-}
