@@ -110,19 +110,6 @@ services:
     networks:
       - m3llm-net
 
-  prometheus:
-    image: prom/prometheus
-    container_name: prometheus
-    volumes:
-      - ./litellm/prometheus.yml:/etc/prometheus/prometheus.yml
-      - prometheus_data:/prometheus
-    ports:
-      - "127.0.0.1:9090:9090"
-    depends_on:
-      - litellm
-    networks:
-      - m3llm-net
-
   open-webui:
     build:
       context: https://github.com/ankaboot-source/open-webui.git#main

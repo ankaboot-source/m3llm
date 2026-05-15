@@ -79,25 +79,7 @@ model_list:
 
   - model_name: namoos
     litellm_params:
-      model: openrouter/nvidia/nemotron-3-nano-30b-a3b:free
-      api_base: os.environ/OPENROUTER_UPSTREAM_URL
-      api_key: os.environ/OPENROUTER_API_KEY
-    model_info:
-      input_cost_per_token: 0.0
-      output_cost_per_token: 0.0
-
-  - model_name: namoos
-    litellm_params:
       model: openrouter/minimax/minimax-m2.5:free
-      api_base: os.environ/OPENROUTER_UPSTREAM_URL
-      api_key: os.environ/OPENROUTER_API_KEY
-    model_info:
-      input_cost_per_token: 0.0
-      output_cost_per_token: 0.0
-
-  - model_name: namoos
-    litellm_params:
-      model: openrouter/liquid/lfm-2.5-1.2b-instruct:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
     model_info:
@@ -158,8 +140,6 @@ router_settings:
 litellm_settings:
   drop_params: true
   max_end_user_budget_id: free
-  callbacks:
-    - prometheus
 
 guardrails:
   - guardrail_name: "Slurs filter"
