@@ -220,7 +220,8 @@ jobs:
             docker compose cp scripts/sync_budgets.py litellm:/app/sync_budgets.py
             docker compose exec -T -e LITELLM_CONFIG_PATH=/app/config.yaml litellm python3 /app/sync_budgets.py
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+#          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.SH_SUPABASE_DOCKER_NETWORK_DB_URL }}
           WEBUI_SECRET_KEY: ${{ secrets.WEBUI_SECRET_KEY }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
