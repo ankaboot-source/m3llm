@@ -69,6 +69,18 @@ https://db.m3llm.cafe {
             {$SH_SUPABASE_STUDIO_BASICAUTH_USER} {$SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD}
         }
 
-        reverse_proxy host.docker.internal:3001
+        reverse_proxy supabase-studio:3000
     }
+}
+
+https://monitor.m3llm.cafe {
+
+    handle {
+        basicauth {
+            {$SH_SUPABASE_STUDIO_BASICAUTH_USER} {$SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD}
+        }
+        reverse_proxy grafana:3000
+    }
+}
+
 }
