@@ -51,7 +51,28 @@ HADITH_COLLECTIONS = {
     "nawawi": {"ar": "ara-nawawi", "fr": "fra-nawawi"}
 }
 
-PRAYER_METHOD = 12
+COUNTRY_PRAYER_METHODS = {
+    "Aunisia": 18,
+    "Algeria": 19,
+    "Morocco": 21,
+    "France": 12,
+    "Turkey": 13,
+    "Egypt": 5,
+    "Makkah": 4,
+    "Saudi arabia": 4,
+    "Dubai": 16,
+    "UAE": 16,
+    "Kuwait": 9,
+    "Qatar": 10,
+    "singapore": 11,
+    "Russia": 14,
+    "Indonesia": 20,
+    "Portugal": 22,
+    "Jordan": 23,
+    "USA": 2,
+    "Canada": 2,
+    "Iran": 7
+}
 
 TUNISIAN_CITIES = {
     "tunis": {"lat": 36.8065, "lng": 10.1815},
@@ -382,6 +403,7 @@ class Tools:
         country: str = "Tunisia",
         date: Optional[str] = None,
         school: int = 0,
+        method: Optional[int] = None,
         rich_ui: bool = True,
         __event_emitter__: Callable[[dict], Any] = None
     ) -> str:
@@ -396,7 +418,10 @@ class Tools:
 
         if not date:
             date = datetime.now().strftime("%Y-%m-%d")
-
+        if method is not None:
+            PRAYER_METHOD = method
+        else:
+            PRAYER_METHOD = COUNTRY_PRAYER_METHODS.get(country)
         params = {
             "city": city.capitalize(),
             "country": country,
