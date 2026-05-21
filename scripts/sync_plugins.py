@@ -593,12 +593,12 @@ M3LLM_REQUIRED_DEFAULT_FEATURES = ["web_search", "image_generation"]
 
 def sync_model_config(token):
     target_model_id = "m3llm"
-    url = f"{OPENWEBUI_URL}/api/v1/models/"
+    url = f"{OPENWEBUI_URL}/api/v1/models"
     status, body = api_request(url, "GET", token)
     if status != 200:
         log(f"[ERROR] Failed to list models: {status} {body}")
         return False
-    models = body if isinstance(body, list) else []
+    models = body.get("data", []) if isinstance(body, dict) else (body if isinstance(body, list) else [])
     target = None
     for m in models:
         model_id = m.get("id", "")
@@ -643,6 +643,9 @@ def sync_model_config(token):
         if needs_feature_fix:
             changes.append("defaultFeatures")
         log(f"[OK] Model '{target_model_id}' updated: {', '.join(changes)}")
+        return True
+    if status2 == 405:
+        log(f"[WARN] Model update endpoint not available (405) — skipping config update for '{target_model_id}'")
         return True
     log(f"[ERROR] Failed to update model '{target_model_id}': {status2} {body2}")
     return False
