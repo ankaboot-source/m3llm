@@ -644,6 +644,9 @@ def sync_model_config(token):
             changes.append("defaultFeatures")
         log(f"[OK] Model '{target_model_id}' updated: {', '.join(changes)}")
         return True
+    if status2 == 405:
+        log(f"[WARN] Model update endpoint not available (405) — skipping config update for '{target_model_id}'")
+        return True
     log(f"[ERROR] Failed to update model '{target_model_id}': {status2} {body2}")
     return False
 
