@@ -135,7 +135,10 @@ def api_request(url, method, token, data=None, timeout=30, _retries=None):
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
         resp = urllib.request.urlopen(req, timeout=timeout)
-        return resp.status, json.loads(resp.read().decode("utf-8"))
+        raw = resp.read().decode("utf-8")
+        if not raw.strip():
+            return resp.status, {}
+        return resp.status, json.loads(raw)
     except urllib.error.HTTPError as e:
         try:
             return e.code, json.loads(e.read().decode("utf-8"))
