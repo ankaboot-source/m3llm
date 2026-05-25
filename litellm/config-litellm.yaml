@@ -35,7 +35,15 @@ model_list:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
 
-  
+  - model_name: m3llm
+    litellm_params:
+      model: openrouter/inclusionai/ring-2.6-1t
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+    model_info:
+      input_cost_per_token: 0.000001
+      output_cost_per_token: 0.000001
+
 
   # Cloudflare Workers AI fallbacks (when OpenRouter is slow)
   - model_name: m3llm
