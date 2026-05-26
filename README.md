@@ -41,7 +41,8 @@ User ──HTTPS──► Caddy ──► Open WebUI ──► LiteLLM ──►
                               │               └── Prometheus   └── Budget Router
                               │
                               ├── Redis (WebSocket + Config Sync)
-                              └── Supabase (pgvector / Auth)
+                              ├── Supabase (pgvector / Auth)
+                              └── Fail2ban (Brute-force protection)
 ```
 
 ### Services
@@ -55,6 +56,7 @@ User ──HTTPS──► Caddy ──► Open WebUI ──► LiteLLM ──►
 | **redis** | redis:7-alpine | WebSocket manager + config sync |
 | **prometheus** | prom/prometheus | LiteLLM metrics |
 | **plugin-sync** | python:3.11-alpine | Plugin synchronization to OpenWebUI |
+| **fail2ban** | crazymax/fail2ban:latest | Brute-force login protection (iptables DOCKER-USER chain) |
 
 ---
 
@@ -117,14 +119,14 @@ The recommended deployment uses GitHub Actions for automatic deployment via SSH.
    - `INTERNAL_AUTH_TOKEN` — Internal auth token for Caddy
    - `SUPABASE_SERVICE_ROLE_KEY` — Supabase service role key (required for SQL trigger vault sync)
 
-  3. **Configure GitHub Variables:**
+   3. **Configure GitHub Variables:**
    - `SSH_IP_M3LLM` — Server IP address
    - `SSH_USERNAME_M3LLM` — SSH username
    - `WEBUI_ADMIN_EMAIL` — Admin email (already a secret for some uses)
 
 4. **Deploy:**
    ```bash
-   git push origin main
+   docker compose up -d
    ```
 
    The GitHub Actions workflow will:
@@ -155,6 +157,10 @@ EOF
 Variables prefixed with `YOUR_` in `.env.example` are placeholders that get replaced by GitHub secrets. Non-secret variables (feature flags, performance tuning, internal URLs) are kept as-is from `.env.example`.
 
 Some variables use Docker Compose substitution in `docker-compose.yml` (like `RAG_OPENAI_EMBEDDING_API_KEY: ${LITELLM_MASTER_KEY}`) and are resolved at runtime.
+
+#### Self-hosted Supabase & Monitoring
+
+Self-hosted Supabase (Docker compose, .env...) and full monitoring (Grafana/Prometheus/Loki) are deployed and managed from a dedicated repo: [ankaboot-source/ansible-supabase](https://github.com/ankaboot-source/ansible-supabase). Edge function secrets (LiteLLM keys, internal auth tokens, etc.) must be added in that repo's workflows and Supabase Docker compose templates to be available at runtime.
 
 ### Local Development
 
@@ -217,6 +223,12 @@ command: >
   -c work_mem=4MB
   -c max_connections=50
 ```
+
+#### Fail2ban
+
+Protects the Open WebUI login endpoint from brute-force attacks. Monitors Caddy's access logs for failed sign-in attempts (`POST /api/v1/auths/signin` → HTTP 400). After 5 failures within 10 minutes, the offending IP is banned for 24 hours via iptables rules injected into Docker's `DOCKER-USER` chain (port 443/tcp).
+
+Configuration files: `fail2ban/filter.d/openwebui.conf`, `fail2ban/jail.d/openwebui.local`, `fail2ban/action.d/iptables-docker.conf`.
 
 ---
 
