@@ -55,6 +55,7 @@ User ──HTTPS──► Caddy ──► Open WebUI ──► LiteLLM ──►
 | **redis** | redis:7-alpine | WebSocket manager + config sync |
 | **prometheus** | prom/prometheus | LiteLLM metrics |
 | **plugin-sync** | python:3.11-alpine | Plugin synchronization to OpenWebUI |
+| **fail2ban** | crazymax/fail2ban:latest | Brute-force login protection (iptables DOCKER-USER chain) |
 
 ---
 
@@ -217,6 +218,12 @@ command: >
   -c work_mem=4MB
   -c max_connections=50
 ```
+
+#### Fail2ban
+
+Protects the Open WebUI login endpoint from brute-force attacks. Monitors Caddy's access logs for failed sign-in attempts (`POST /api/v1/auths/signin` → HTTP 400). After 5 failures within 10 minutes, the offending IP is banned for 24 hours via iptables rules injected into Docker's `DOCKER-USER` chain (port 443/tcp).
+
+Configuration files: `fail2ban/filter.d/openwebui.conf`, `fail2ban/jail.d/openwebui.local`, `fail2ban/action.d/iptables-docker.conf`.
 
 ---
 
