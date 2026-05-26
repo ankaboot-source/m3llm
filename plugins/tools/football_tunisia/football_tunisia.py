@@ -46,7 +46,7 @@ class Tools:
                 pass
         return ""
 
-    async def _get_current_round(self) -> int:
+    async def _get_current_round(self) -> Optional[int]:
         if self._current_round is not None:
             return self._current_round
 
@@ -65,8 +65,7 @@ class Tools:
                             self._current_round = int(parts[i])
                             return self._current_round
 
-        self._current_round = 26
-        return self._current_round
+        return None
 
     async def get_ligue1_standings(
         self,
@@ -109,7 +108,7 @@ class Tools:
         header += "├────┼─────────────────────────┼────┼────┼────┼────┼────┼────┼────┼────┤\n"
 
         table_rows = ""
-        current_round = self._current_round or 26
+        current_round = self._current_round
         for i, line in enumerate(result_lines[:16]):
             parts = line.split()
             if len(parts) >= 10:
@@ -128,7 +127,8 @@ class Tools:
 
         footer = "└────┴─────────────────────────┴────┴────┴────┴────┴────┴────┴────┴────┘"
 
-        return header + table_rows + "\n\n" + footer + f"\n\n_Last update: Journée {current_round} | Source: kawarji.com_"
+        round_label = f"Journée {current_round}" if current_round else "Dernière mise à jour"
+        return header + table_rows + "\n\n" + footer + f"\n\n_Last update: {round_label} | Source: kawarji.com_"
 
     def _get_standings_fallback(self) -> str:
         return """🏆 **Classement Ligue 1 - 2025/2026**
@@ -150,6 +150,8 @@ _Source: kawarji.com_"""
 
         if round_number is None:
             round_number = await self._get_current_round()
+            if round_number is None:
+                return "⚠️ Impossible de déterminer la journée actuelle. Veuillez spécifier un numéro de journée (round_number)."
 
         url = f"{self.BASE_URL_KAWARJI}/resultats/ligue1/{self.CURRENT_SEASON}/{round_number}"
         content = await self._fetch_url(url)
@@ -324,7 +326,7 @@ _Source: kawarji.com_"""
         return result + "\n_Source: kawarji.com_"
 
     def _get_team_info_fallback(self, team_name: str) -> str:
-        round_num = self._current_round or 26
+        round_num = self._current_round
         teams_templates = {
             "espérance de tunis": """🏟️ **Espérance de Tunis**
 
@@ -402,7 +404,7 @@ _Source: kawarji.com_"""
 
         for key, template in teams_templates.items():
             if key in team_name.lower():
-                return template.format(round_num=round_num)
+                return template.format(round_num=round_num or "?")
 
         return f"🏟️ **{team_name}**\n\n⚠️ Informations détaillées non disponibles. Réessayez plus tard.\n\n_Source: kawarji.com_"
 
@@ -415,7 +417,10 @@ _Source: kawarji.com_"""
             """
             await __event_emitter__({"type": "message", "data": {"content": "📅 Chargement du calendrier..."}}) if __event_emitter__ else None
 
-            next_round = (await self._get_current_round()) + 1
+            current_round = await self._get_current_round()
+            if current_round is None:
+                return "⚠️ Impossible de déterminer la journée actuelle. Veuillez réessayer plus tard."
+            next_round = current_round + 1
             url = f"{self.BASE_URL_KAWARJI}/calendrier/ligue1/{self.CURRENT_SEASON}/{next_round}"
             content = await self._fetch_url(url)
 
