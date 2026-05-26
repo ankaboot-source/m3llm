@@ -52,7 +52,7 @@ HADITH_COLLECTIONS = {
 }
 
 COUNTRY_PRAYER_METHODS = {
-    "Aunisia": 18,
+    "Tunisia": 18,
     "Algeria": 19,
     "Morocco": 21,
     "France": 12,
@@ -407,12 +407,13 @@ class Tools:
         rich_ui: bool = True,
         __event_emitter__: Callable[[dict], Any] = None
     ) -> str:
-        city = (city or self.valves.default_city).lower().replace(" ", "")
+        original_city = city or self.valves.default_city
+        city = original_city.lower().replace(" ", "")
         
         if city not in TUNISIAN_CITIES:
             available = list(TUNISIAN_CITIES.keys())
             return json.dumps({
-                "error": f"Ville '{original_input}' non trouvee",
+                "error": f"Ville '{original_city}' non trouvee",
                 "available_cities": available[:10]
             }, ensure_ascii=False, indent=2)
 
@@ -620,34 +621,36 @@ class Tools:
     ) -> str:
         language = language or "fr"
         results = []
-        lang = "fr" if language.lower().startswith("fr") else "ara"
+        lang = "fr" if language.lower().startswith("fr") else "ar"
 
         collections_to_search = [collection] if collection and collection.lower() in HADITH_COLLECTIONS else list(HADITH_COLLECTIONS.keys())
 
         for coll in collections_to_search:
+            if lang not in HADITH_COLLECTIONS[coll]:
+                continue
             edition = HADITH_COLLECTIONS[coll][lang]
             try:
-                url = f"{HADITH_API_BASE}@{API_VERSION}/editions/{edition}.json"
-                resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+                url = f"{HADITH_API_BASE}@{API_VERSION}/editions/{edition}.min.json"
+                resp = self.session.get(url, timeout=max(30, self.valves.timeout_seconds))
                 if resp.status_code != 200:
                     continue
                 data = resp.json()
 
-                for hadith_num, hadith_data in data.items():
-                    text = hadith_data.get("text", "")
+                for hadith in data.get("hadiths", []):
+                    text = hadith.get("text", "")
                     if query.lower() in text.lower():
                         results.append({
                             "collection": coll,
-                            "hadith_number": int(hadith_num),
+                            "hadith_number": int(hadith.get("hadithnumber", 0)),
                             "text": text[:200] + "..." if len(text) > 200 else text,
-                            "grade": hadith_data.get("grades", "")
+                            "grade": hadith.get("grades", "")
                         })
                         if len(results) >= 20:
                             break
                 if len(results) >= 20:
                     break
 
-            except:
+            except (requests.RequestException, json.JSONDecodeError):
                 continue
 
         return json.dumps({
