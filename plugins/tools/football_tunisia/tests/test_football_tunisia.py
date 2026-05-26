@@ -77,40 +77,13 @@ class TestGetLigue1Standings:
     """Tests for get_ligue1_standings function."""
 
     @pytest.mark.asyncio
-    async def test_standings_fallback_returns_table(self):
+    async def test_standings_fallback_generic(self):
         tool = Tools()
         result = tool._get_standings_fallback()
 
         assert "Classement Ligue 1" in result
         assert "2025/2026" in result
-        assert "Club Africain" in result
-        assert "Espérance de Tunis" in result
-        assert "58" in result
-        assert "56" in result
-
-    @pytest.mark.asyncio
-    async def test_standings_has_all_16_teams(self):
-        tool = Tools()
-        result = tool._get_standings_fallback()
-
-        teams = [
-            "Club Africain", "Espérance de Tunis", "Club Sportif Sfaxien",
-            "Stade Tunisien", "US Monastirienne", "Etoile du Sahel",
-            "CA Bizertin", "ES Métlaoui", "Espérance de Zarzis",
-            "JS Omrane", "US Ben Guerdane", "AS Marsa",
-            "Olympique de Béja", "JS Kairouanaise", "AS Soliman", "AS Gabés"
-        ]
-
-        for team in teams:
-            assert team in result, f"Missing team: {team}"
-
-    @pytest.mark.asyncio
-    async def test_standings_has_leader_points(self):
-        tool = Tools()
-        result = tool._get_standings_fallback()
-
-        assert "58" in result
-        assert "+30" in result
+        assert "non disponibles" in result
 
     @pytest.mark.asyncio
     async def test_standings_emits_event(self):
@@ -129,8 +102,8 @@ class TestGetLigue1Results:
         tool = Tools()
         result = tool._get_results_fallback(26)
 
-        assert "Journée 26" in result
-        assert "25" in result or "avril" in result
+        assert "26" in result
+        assert "non disponibles" in result
 
     @pytest.mark.asyncio
     async def test_results_fallback_unknown_journee(self):
@@ -241,45 +214,26 @@ class TestGetUpcomingMatches:
     @pytest.mark.asyncio
     async def test_upcoming_fallback_has_journees(self):
         tool = Tools()
-        result = tool._get_upcoming_fallback()
+        result = tool._get_upcoming_fallback(27)
 
         assert "Matchs à venir" in result
         assert "Journée 27" in result
-        assert "Espérance de Tunis" in result
 
     @pytest.mark.asyncio
     async def test_upcoming_has_events(self):
         tool = Tools()
-        result = tool._get_upcoming_fallback()
+        result = tool._get_upcoming_fallback(27)
 
         assert "Coupe de la Confédération" in result
         assert "Ligue des Champions" in result
         assert "Coupe de Tunisie" in result
 
     @pytest.mark.asyncio
-    async def test_upcoming_fallback_has_matches(self):
+    async def test_upcoming_fallback_no_hardcoded_matches(self):
         tool = Tools()
-        result = tool._get_upcoming_fallback()
+        result = tool._get_upcoming_fallback(27)
 
-        assert "vs" in result
-        assert "Club Africain" in result
-        assert "CA Bizertin" in result
-        assert "JS Kairouanaise" in result
-
-    @pytest.mark.asyncio
-    async def test_upcoming_fallback_has_all_8_matches(self):
-        tool = Tools()
-        result = tool._get_upcoming_fallback()
-
-        matches = [line for line in result.split("\n") if "vs" in line]
-        assert len(matches) == 8
-
-    @pytest.mark.asyncio
-    async def test_upcoming_fallback_no_unknown_opponents(self):
-        tool = Tools()
-        result = tool._get_upcoming_fallback()
-
-        assert "vs ?" not in result
+        assert "non disponible" in result
 
 
 class TestGetCupResults:
@@ -411,10 +365,7 @@ class TestIntegration:
         tool = Tools()
         result = tool._get_standings_fallback()
 
-        lines = result.split('\n')
-        table_lines = [l for l in lines if '│' in l and not l.startswith('├') and not l.startswith('└')]
-
-        assert len(table_lines) == 17
+        assert "Classement Ligue 1" in result
 
     @pytest.mark.asyncio
     async def test_top_scorer_leads(self):
