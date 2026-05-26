@@ -7,6 +7,7 @@ version: 1.1.0
 """
 
 import json
+import re
 from datetime import datetime
 from typing import Optional, Union, Callable, Any
 import requests
@@ -17,6 +18,13 @@ API_VERSION = "1"
 QURAN_API_BASE = "https://api.alquran.cloud/v1"
 HADITH_API_BASE = "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api"
 PRAYER_API_BASE = "https://api.aladhan.com/v1"
+
+TASHKEEL_PATTERN = re.compile(r'[\u064B-\u0652\u0670]')
+
+
+def strip_tashkeel(text: str) -> str:
+    return TASHKEEL_PATTERN.sub('', text)
+
 
 DEFAULT_RECITER = "Husary_Mujawwad"
 RECITER_FALLBACKS = [
@@ -636,9 +644,10 @@ class Tools:
                     continue
                 data = resp.json()
 
+                normalized_query = strip_tashkeel(query.lower())
                 for hadith in data.get("hadiths", []):
                     text = hadith.get("text", "")
-                    if query.lower() in text.lower():
+                    if normalized_query in strip_tashkeel(text.lower()):
                         results.append({
                             "collection": coll,
                             "hadith_number": int(hadith.get("hadithnumber", 0)),
