@@ -32,7 +32,11 @@ import time
 from datetime import datetime
 from typing import Any
 
+import re
+
 import requests
+
+from pydantic import BaseModel, Field
 
 import httpx
 
@@ -418,6 +422,7 @@ CLIMATE_ZONES = {
     # Coastal zones (Mediterranean - moderate humidity, salt air, wind)
     "coastal": {
         "description": "Zone côtière - humidité modérée, air salé, vent",
+        "description_ar": "منطقة ساحلية - رطوبة متوسطة، هواء مالح، رياح",
         "characteristics": [
             "Humidité élevée",
             "Salpêtre (dépôt blanc sur feuilles)",
@@ -426,16 +431,31 @@ CLIMATE_ZONES = {
             "Hivers doux (8-15°C)",
             "Etés chaude avec brise marine",
         ],
+        "characteristics_ar": [
+            "رطوبة عالية",
+            "ملوحة بحرية (ترسبات بيضاء على الورق)",
+            "رياح قوية خاصة في الشتاء",
+            "تربة رملية في الغالب",
+            "شتاء معتدل (8-15°)",
+            "صيف حار مع نسمة بحرية",
+        ],
         "advice": [
             "Protéger contre le sel marin",
             "Fréquence d'arrosage plus élevée",
             "Privilégier les plantes tolérantes au sel",
             "Eviter les plantes nécessitant ombrage",
         ],
+        "advice_ar": [
+            "احمي النباتات من الملوحة البحرية",
+            "زيد في عدد مرات السقي",
+            "اختار النباتات اللي تتحمل الملح",
+            "تجنب النباتات اللي تحب الظل",
+        ],
     },
     # Interior zones (continental - bigger temperature swings)
     "interior": {
         "description": "Zone intérieure - amplitudes thermiques élevées",
+        "description_ar": "منطقة داخلية - فروقات كبيرة في الحرارة",
         "characteristics": [
             "Humidité plus basse",
             "Pas de salpêtre",
@@ -444,16 +464,31 @@ CLIMATE_ZONES = {
             "Hivers plus froids (3-10°C)",
             "Etés chaude et sèche",
         ],
+        "characteristics_ar": [
+            "رطوبة أقل",
+            "ما فيش ملوحة بحرية",
+            "فروقات كبيرة في الحرارة",
+            "تربة طينية أو طميّة",
+            "شتاء أبرد (3-10°)",
+            "صيف حار وجاف",
+        ],
         "advice": [
             "Protection antigel importante",
             "Arrosage moins fréquent",
             "Privilégier les plantes résistantes à la sécheresse",
             "Mulching recommandé",
         ],
+        "advice_ar": [
+            "احمي من الصقيع ضروري",
+            "قلل في السقي",
+            "اختار النباتات اللي تتحمل الجفاف",
+            "غطي التربة (mulching) أحسن",
+        ],
     },
     # Desert zones (Saharan - extreme heat and drought)
     "desert": {
         "description": "Zone désertique - chaleur et aridité extrêmes",
+        "description_ar": "منطقة صحراوية - حر وجفاف شديدين",
         "characteristics": [
             "Aridité très élevée",
             "Pas de salpêtre",
@@ -462,11 +497,25 @@ CLIMATE_ZONES = {
             "Hivers doux mais nuits froides",
             "Etés extrêmement chaude",
         ],
+        "characteristics_ar": [
+            "جفاف شديد",
+            "ما فيش ملوحة بحرية",
+            "مطر نادر جداً",
+            "تربة رملية أو حجرية",
+            "شتاء معتدل ولكن الليالي باردة",
+            "صيف حار جداً",
+        ],
         "advice": [
             "Irrigation abondante indispensable",
             "Système drip recommandé",
-            "Onlyultures résistantes adaptées",
+            "Cultures résistantes adaptées",
             "Ombrage indispensable",
+        ],
+        "advice_ar": [
+            "السقي بكثرة ضروري",
+            "استعمل نظام التنقيط أحسن",
+            "اختار الزراعات اللي تتحمل الجفاف",
+            "الظل ضروري جداً",
         ],
     },
 }
@@ -499,6 +548,7 @@ def get_climate_zone(location_data: dict) -> str:
 SOIL_TYPES = {
     "sandy": {
         "description": "Sableux - légère, drainante, peu fertile",
+        "description_ar": "رملية - خفيفة، تصريف ماء سريع، قليلة الغذاء",
         "french": "sableux",
         "arabizi": "ramli, rimal",
         "characteristics": [
@@ -508,10 +558,18 @@ SOIL_TYPES = {
             "Fertilisation régulière indispensable",
             "Bon pour plantes résistantes",
         ],
+        "characteristics_ar": [
+            "تصريف ماء سريع",
+            "ما تحبش الماء بزاف",
+            "السقي متكرر لازم",
+            "التسميد دوري ضروري",
+            "مناسبة للنباتات المقاومة",
+        ],
     },
     "clay": {
         "description": "Argileux - lourde, retenue d'eau, fertile",
-        "french": "argilo-calcaire",
+        "description_ar": "طينية - تقيلة، تحبس الماء، مخصبة",
+        "french": "argileux",
         "arabizi": "tbibi, tiksabi",
         "characteristics": [
             "Drainage lent",
@@ -520,9 +578,17 @@ SOIL_TYPES = {
             "Drainage à améliorer",
             "Bon pour légumes",
         ],
+        "characteristics_ar": [
+            "تصريف ماء بطيء",
+            "تحبس الماء مليح",
+            "مخصبة",
+            "لازم تحسن التصريف",
+            "مناسبة للخضرة",
+        ],
     },
     "loam": {
         "description": "Limoneux - idéal, équilibrée",
+        "description_ar": "طميّة - مثالية، متوازنة",
         "french": "limoneux",
         "arabizi": "touri, twil",
         "characteristics": [
@@ -532,9 +598,17 @@ SOIL_TYPES = {
             "Pas d'amélioration nécessaire",
             "Excellent pour presque tout",
         ],
+        "characteristics_ar": [
+            "تصريف ماء متوازن",
+            "تحبس الماء مليح",
+            "مخصبة بزاف",
+            "ما تحتاجش تحسين",
+            "مناسبة للكل تقريباً",
+        ],
     },
     "coastal_sandy": {
         "description": "Sableux côtier - salé, drainante, pauvre",
+        "description_ar": "رملية ساحلية - مالحة، تصريف سريع، فقيرة",
         "french": "sablo-limoneux côtier",
         "arabizi": "ramli bahri",
         "characteristics": [
@@ -543,6 +617,13 @@ SOIL_TYPES = {
             "Fertilisation importante",
             "Variétés tolérantes au sel",
             "Fréquence d'arrosage importante",
+        ],
+        "characteristics_ar": [
+            "تحتوي على ملح",
+            "تصريف ماء سريع جداً",
+            "تسميد مكثف لازم",
+            "الأصناف اللي تتحمل الملح",
+            "السقي متكرر ضروري",
         ],
     },
 }
@@ -1192,18 +1273,21 @@ weather_cache = WeatherCache()
 # =============================================================================
 # VALVES - Configuration
 # =============================================================================
-class Valves:
-    def __init__(self):
-        self.trefle_api_key: str = os.environ.get("TREFLE_API_KEY", "") or "usr-BO-wfVoP4YmUBZPr1sJXrY4Dhc3aarUQzu9YrrwiPxo"
-        self.openweather_api_key: str = os.environ.get("OPENWEATHER_API_KEY", "")
-        self.use_open_meteo: bool = True
-        self.cache_ttl_minutes: int = 10
-        self.default_location: str = ""
+class Valves(BaseModel):
+    trefle_api_key: str = Field(default="", description="Trefle plant API key (get from trefle.io)")
+    openweather_api_key: str = Field(default="", description="OpenWeatherMap API key (optional)")
+    use_open_meteo: bool = Field(default=True, description="Use Open-Meteo instead of OpenWeatherMap")
+    cache_ttl_minutes: int = Field(default=10, description="Weather cache TTL (minutes)")
+    default_location: str = Field(default="", description="Default location for weather queries")
+    locale: str = Field(default="tun_ar", description="Response locale: tun_ar (Tunisian Arabic), fr (French), en (English)")
 
     def load_from_env(self):
         env_loc = os.environ.get("DEFAULT_LOCATION", "").strip()
         if env_loc:
             self.default_location = env_loc
+        env_key = os.environ.get("TREFLE_API_KEY", "").strip()
+        if env_key:
+            self.trefle_api_key = env_key
 
 
 # =============================================================================
@@ -1407,7 +1491,8 @@ class Tools:
 
                 # Map weather code to description
                 weather_code = current.get("weather_code", 0)
-                description = self._weather_code_to_desc(weather_code)
+                locale = getattr(self.valves, 'locale', 'tun_ar')
+                description = self._weather_code_to_desc(weather_code, locale)
 
                 forecast_data = []
                 for i, code in enumerate(daily.get("weather_code", [])[:3]):
@@ -1416,7 +1501,7 @@ class Tools:
                         "temp_max": daily.get("temperature_2m_max", [None])[i],
                         "temp_min": daily.get("temperature_2m_min", [None])[i],
                         "weather_code": code,
-                        "description": self._weather_code_to_desc(code),
+                        "description": self._weather_code_to_desc(code, locale),
                     })
 
                 return {
@@ -1434,9 +1519,9 @@ class Tools:
         except Exception:
             return None
 
-    def _weather_code_to_desc(self, code: int) -> str:
-        """Convert Open-Meteo weather code to description"""
-        codes = {
+    def _weather_code_to_desc(self, code: int, locale: str = "tun_ar") -> str:
+        """Convert Open-Meteo weather code to description (locale: tun_ar, fr, en)"""
+        codes_fr = {
             0: "Ciel dégagé",
             1: "Majoritairement dégagé",
             2: "Partiellement nuageux",
@@ -1454,7 +1539,7 @@ class Tools:
             66: "Pluie verglaçante légère",
             67: "Pluie verglaçante forte",
             71: "Chute de neige légère",
-            73: "Chute de nieve modérée",
+            73: "Chute de neige modérée",
             75: "Chute de neige forte",
             77: "Grains de neige",
             80: "Averses de pluie légères",
@@ -1466,7 +1551,39 @@ class Tools:
             96: "Orage avec grêle légère",
             99: "Orage avec grêle forte",
         }
-        return codes.get(code, f"Weather code: {code}")
+        codes_tun = {
+            0: "السماء صافية",
+            1: "السماء صافية شوية",
+            2: "شوية سحاب",
+            3: "السماء مغيمة",
+            45: "ضباب",
+            48: "ضباب كثيف",
+            51: "رذاذ خفيف",
+            53: "رذاذ متوسط",
+            55: "رذاذ كثيف",
+            56: "رذاذ متجمد خفيف",
+            57: "رذاذ متجمد كثيف",
+            61: "مطر خفيف",
+            63: "مطر متوسط",
+            65: "مطر كثيف",
+            66: "مطر متجمد خفيف",
+            67: "مطر متجمد كثيف",
+            71: "ثلج خفيف",
+            73: "ثلج متوسط",
+            75: "ثلج كثيف",
+            77: "حبات ثلج",
+            80: "زخات مطر خفيفة",
+            81: "زخات مطر متوسطة",
+            82: "زخات مطر كثيفة",
+            85: "زخات ثلج خفيفة",
+            86: "زخات ثلج كثيفة",
+            95: "رعد",
+            96: "رعد مع برد خفيف",
+            99: "رعد مع برد كثيف",
+        }
+        if locale == "fr":
+            return codes_fr.get(code, f"Code météo: {code}")
+        return codes_tun.get(code, f"Weather code: {code}")
 
     def _get_season(self) -> str:
         """Get current season for Tunisia"""
@@ -1483,7 +1600,7 @@ class Tools:
             "lon": coords["lon"],
             "appid": api_key,
             "units": "metric",
-            "lang": "fr",
+            "lang": self.valves.locale[:2] if hasattr(self, 'valves') else "fr",
         }
 
         try:
@@ -1539,27 +1656,34 @@ class Tools:
 
     def _normalize_arabizi(self, query: str) -> str:
         """
-        Normalize Arabic/Arabizi input to proper English plant name using PLANT_NAMES database.
-        Uses the existing PLANT_NAMES dict which already has Arabizi variants.
+        Normalize Arabic/Arabizi/French input to proper English plant name using PLANT_NAMES database.
         
         Returns:
             str: Proper English plant name or original query if not found
         """
         query_lower = query.lower().strip()
+        if not query_lower:
+            return query_lower
         
-        # First check direct key match in PLANT_NAMES
+        if len(query_lower) <= 2:
+            return query_lower
+        
         if query_lower in PLANT_NAMES:
             return query_lower
         
-        # Search through all plants for Arabizi match in 'arizi' field
         for plant_key, plant_data in PLANT_NAMES.items():
-            arizi_variants = plant_data.get("arabizi", "")
-            if query_lower in arizi_variants.lower():
+            arizi_variants = plant_data.get("arabizi", "").lower()
+            if re.search(rf'\b{re.escape(query_lower)}\b', arizi_variants):
                 return plant_key
         
-        # Also check Arabic script match
         for plant_key, plant_data in PLANT_NAMES.items():
-            if query_lower == plant_data.get("ar", "").lower():
+            arabic_name = plant_data.get("ar", "").lower()
+            if query_lower in arabic_name:
+                return plant_key
+        
+        for plant_key, plant_data in PLANT_NAMES.items():
+            french_name = plant_data.get("fr", "").lower()
+            if query_lower == french_name or query_lower in french_name.split(","):
                 return plant_key
         
         return query_lower
@@ -1770,7 +1894,7 @@ class Tools:
         # Determine season
         if current_month in [4, 5, 6, 7, 8, 9]:
             season = "warm"
-            suitable = [p for p in PLANTING_CALENDAR if current_month in p["months"] and p.get("water", "medium") != "high" or current_month in p["months"]]
+            suitable = [p for p in PLANTING_CALENDAR if current_month in p["months"]]
         else:
             season = "cool"
             suitable = [p for p in PLANTING_CALENDAR if current_month in p["months"]]
@@ -1804,15 +1928,21 @@ class Tools:
             "governorate": loc_data.get("governorate", location.title()),
             "climate_zone": climate_zone,
             "climate_description": climate_info.get("description"),
+            "climate_description_ar": climate_info.get("description_ar", climate_info.get("description")),
             "climate_characteristics": climate_info.get("characteristics", []),
+            "climate_characteristics_ar": climate_info.get("characteristics_ar", []),
             "climate_advice": climate_info.get("advice", []),
+            "climate_advice_ar": climate_info.get("advice_ar", []),
             "soil_type": soil_key,
             "soil_description": soil_info.get("description"),
+            "soil_description_ar": soil_info.get("description_ar", soil_info.get("description")),
             "soil_characteristics": soil_info.get("characteristics", []),
+            "soil_characteristics_ar": soil_info.get("characteristics_ar", []),
             "season": season,
             "temperature": temp,
             "current_month": current_month,
             "goal": goal,
+            "locale": getattr(self.valves, 'locale', 'tun_ar'),
             "recommended_plants": results,
             "weather_source": "cached" if weather.get("from_cache") else "live",
         }
