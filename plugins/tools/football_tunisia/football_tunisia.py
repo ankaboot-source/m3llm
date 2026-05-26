@@ -11,6 +11,7 @@ license: MIT
 """
 
 import re
+import time
 from typing import Any, Callable, Optional
 
 import httpx
@@ -29,6 +30,7 @@ class Tools:
     def __init__(self):
         self.valves = self.Valves()
         self._current_round: Optional[int] = None
+        self._last_round_fetch: float = 0
 
     async def _fetch_url(self, url: str) -> str:
         api_url = f"https://r.jina.ai/{url}"
@@ -49,7 +51,8 @@ class Tools:
         return ""
 
     async def _get_current_round(self) -> Optional[int]:
-        if self._current_round is not None:
+        now = time.time()
+        if self._current_round is not None and (now - self._last_round_fetch) < 1800:
             return self._current_round
 
         url = f"{self.BASE_URL_KAWARJI}/classement/ligue1/{self.CURRENT_SEASON}"
@@ -65,6 +68,7 @@ class Tools:
                     j_val = parts[len(parts) - 8]
                     if j_val.isdigit() and 1 <= int(j_val) <= 34:
                         self._current_round = int(j_val)
+                        self._last_round_fetch = now
                         return self._current_round
 
         return None
