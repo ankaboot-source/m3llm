@@ -41,7 +41,8 @@ User ──HTTPS──► Caddy ──► Open WebUI ──► LiteLLM ──►
                               │               └── Prometheus   └── Budget Router
                               │
                               ├── Redis (WebSocket + Config Sync)
-                              └── Supabase (pgvector / Auth)
+                              ├── Supabase (pgvector / Auth)
+                              └── Fail2ban (Brute-force protection)
 ```
 
 ### Services
@@ -118,14 +119,14 @@ The recommended deployment uses GitHub Actions for automatic deployment via SSH.
    - `INTERNAL_AUTH_TOKEN` — Internal auth token for Caddy
    - `SUPABASE_SERVICE_ROLE_KEY` — Supabase service role key (required for SQL trigger vault sync)
 
-  3. **Configure GitHub Variables:**
+   3. **Configure GitHub Variables:**
    - `SSH_IP_M3LLM` — Server IP address
    - `SSH_USERNAME_M3LLM` — SSH username
    - `WEBUI_ADMIN_EMAIL` — Admin email (already a secret for some uses)
 
 4. **Deploy:**
    ```bash
-   git push origin main
+   docker compose up -d
    ```
 
    The GitHub Actions workflow will:
@@ -156,6 +157,10 @@ EOF
 Variables prefixed with `YOUR_` in `.env.example` are placeholders that get replaced by GitHub secrets. Non-secret variables (feature flags, performance tuning, internal URLs) are kept as-is from `.env.example`.
 
 Some variables use Docker Compose substitution in `docker-compose.yml` (like `RAG_OPENAI_EMBEDDING_API_KEY: ${LITELLM_MASTER_KEY}`) and are resolved at runtime.
+
+#### Self-hosted Supabase & Monitoring
+
+Self-hosted Supabase (Docker compose, .env...) and full monitoring (Grafana/Prometheus/Loki) are deployed and managed from a dedicated repo: [ankaboot-source/ansible-supabase](https://github.com/ankaboot-source/ansible-supabase). Edge function secrets (LiteLLM keys, internal auth tokens, etc.) must be added in that repo's workflows and Supabase Docker compose templates to be available at runtime.
 
 ### Local Development
 
