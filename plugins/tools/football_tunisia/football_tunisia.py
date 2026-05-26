@@ -28,6 +28,7 @@ class Tools:
 
     def __init__(self):
         self.valves = self.Valves()
+        self._current_round: Optional[int] = None
 
     async def _fetch_url(self, url: str) -> str:
         api_url = f"https://r.jina.ai/url/{url}"
@@ -44,6 +45,28 @@ class Tools:
             except Exception:
                 pass
         return ""
+
+    async def _get_current_round(self) -> int:
+        if self._current_round is not None:
+            return self._current_round
+
+        url = f"{self.BASE_URL_KAWARJI}/classement/ligue1/{self.CURRENT_SEASON}"
+        content = await self._fetch_url(url)
+
+        if content:
+            for line in content.split("\n"):
+                line = line.strip()
+                if not line or line.startswith("#") or line.startswith("["):
+                    continue
+                parts = line.split()
+                if len(parts) >= 10:
+                    for i in range(1, len(parts)):
+                        if parts[i].isdigit() and 1 <= int(parts[i]) <= 34:
+                            self._current_round = int(parts[i])
+                            return self._current_round
+
+        self._current_round = 26
+        return self._current_round
 
     async def get_ligue1_standings(
         self,
@@ -86,6 +109,7 @@ class Tools:
         header += "├────┼─────────────────────────┼────┼────┼────┼────┼────┼────┼────┼────┤\n"
 
         table_rows = ""
+        current_round = self._current_round or 26
         for i, line in enumerate(result_lines[:16]):
             parts = line.split()
             if len(parts) >= 10:
@@ -94,6 +118,9 @@ class Tools:
                 rest = parts[len(team.split()):] if len(" ".join(parts[:4])) < 20 else parts[len(" ".join(parts[:4])):]
                 if len(rest) >= 7:
                     j, v, n, d, bp, bc, pts = rest[0], rest[1], rest[2], rest[3], rest[4], rest[5], rest[7] if len(rest) > 7 else rest[6]
+                    if i == 0:
+                        current_round = int(j)
+                        self._current_round = current_round
                     diff = int(bp) - int(bc)
                     sign = "+" if diff > 0 else ""
                     team_short = team[:23].ljust(23)
@@ -101,31 +128,12 @@ class Tools:
 
         footer = "└────┴─────────────────────────┴────┴────┴────┴────┴────┴────┴────┴────┘"
 
-        return header + table_rows + "\n\n" + footer + "\n\n_Last update: Journée 26 | Source: kawarji.com_"
+        return header + table_rows + "\n\n" + footer + f"\n\n_Last update: Journée {current_round} | Source: kawarji.com_"
 
     def _get_standings_fallback(self) -> str:
-        return """🏆 **Classement Ligue 1 - 2025/2026** (Journée 26)
+        return """🏆 **Classement Ligue 1 - 2025/2026**
 
-┌────┬─────────────────────────┬────┬────┬────┬────┬────┬────┬────┬────┐
-│ #  │ Équipe                 │ J  │ V  │ N  │ D  │ BP │ BC │ +/-│ Pts│
-├────┼─────────────────────────┼────┼────┼────┼────┼────┼────┼────┼────┤
-│ 1  │ Club Africain          │ 26 │ 17 │ 7  │ 2  │ 38 │  8 │+30 │ 58 │
-│ 2  │ Espérance de Tunis    │ 26 │ 16 │ 8  │ 2  │ 43 │ 10 │+33 │ 56 │
-│ 3  │ Club Sportif Sfaxien  │ 26 │ 15 │ 7  │ 4  │ 36 │ 12 │+24 │ 52 │
-│ 4  │ Stade Tunisien        │ 26 │ 11 │ 11 │ 4  │ 26 │ 10 │+16 │ 44 │
-│ 5  │ US Monastirienne      │ 26 │  9 │ 12 │ 5  │ 22 │ 17 │ +5 │ 39 │
-│ 6  │ Etoile du Sahel       │ 26 │ 10 │  8 │ 8  │ 25 │ 22 │ +3 │ 38 │
-│ 7  │ CA Bizertin           │ 26 │  8 │  9 │ 9  │ 17 │ 23 │ -6 │ 33 │
-│ 8  │ ES Métlaoui           │ 26 │  7 │ 12 │ 7  │ 16 │ 24 │ -8 │ 33 │
-│ 9  │ Espérance de Zarzis   │ 26 │  8 │  8 │10  │ 24 │ 25 │ -1 │ 32 │
-│ 10 │ JS Omrane             │ 26 │  9 │  5 │12  │ 19 │ 27 │ -8 │ 32 │
-│ 11 │ US Ben Guerdane       │ 26 │  7 │ 10 │ 9  │ 17 │ 20 │ -3 │ 31 │
-│ 12 │ AS Marsa              │ 26 │  9 │  1 │16  │ 21 │ 27 │ -6 │ 28 │
-│ 13 │ Olympique de Béja      │ 26 │  7 │  4 │15  │ 14 │ 35 │-21 │ 25 │
-│ 14 │ JS Kairouanaise       │ 26 │  7 │  3 │16  │ 17 │ 40 │-23 │ 24 │
-│ 15 │ AS Soliman            │ 26 │  4 │  8 │14  │ 12 │ 27 │-15 │ 20 │
-│ 16 │ AS Gabés              │ 26 │  3 │  9 │14  │ 11 │ 31 │-20 │ 18 │
-└────┴─────────────────────────┴────┴────┴────┴────┴────┴────┴────┴────┘
+⚠️ Données en direct non disponibles. Veuillez réessayer plus tard.
 
 _Source: kawarji.com_"""
 
@@ -141,7 +149,7 @@ _Source: kawarji.com_"""
         await __event_emitter__({"type": "message", "data": {"content": "⚽ Chargement des résultats..."}}) if __event_emitter__ else None
 
         if round_number is None:
-            round_number = 26
+            round_number = await self._get_current_round()
 
         url = f"{self.BASE_URL_KAWARJI}/resultats/ligue1/{self.CURRENT_SEASON}/{round_number}"
         content = await self._fetch_url(url)
@@ -177,21 +185,7 @@ _Source: kawarji.com_"""
         return result
 
     def _get_results_fallback(self, round_num: int) -> str:
-        fallbacks = {
-            26: """⚽ **Résultats Journée 26 (25-26 avril 2026)**
-
-  🏠 JS Omrane **0-0** AS Soliman
-  🏠 AS Gabés **1-1** ES Métlaoui
-  🏠 US Ben Guerdane **2-0** US Monastirienne
-  🏠 Etoile du Sahel **1-0** AS Marsa
-  🏠 Club Africain **2-0** JS Kairouanaise
-  🏠 Espérance de Zarzis **2-0** Olympique de Béja
-  🏠 CA Bizertin **1-1** Espérance de Tunis
-  🏠 Club Sportif Sfaxien **1-0** Stade Tunisien
-
-_Source: kawarji.com_"""
-        }
-        return fallbacks.get(round_num, f"⚠️ Résultats pour la journée {round_num} non disponibles.")
+        return f"⚠️ Résultats pour la journée {round_num} non disponibles."
 
     async def get_top_scorers(
         self,
@@ -330,7 +324,8 @@ _Source: kawarji.com_"""
         return result + "\n_Source: kawarji.com_"
 
     def _get_team_info_fallback(self, team_name: str) -> str:
-        teams_data = {
+        round_num = self._current_round or 26
+        teams_templates = {
             "espérance de tunis": """🏟️ **Espérance de Tunis**
 
 📋 **Fiche:**
@@ -349,7 +344,7 @@ _Source: kawarji.com_"""
   • 1x Coupe d'Afrique des Vainqueurs de Coupe (1998)
   • 1x Coupe de la Confédération (1997)
 
-📊 **Stats 2025/2026:** 26 matchs | 16V | 8N | 2D | 43BP | 10BC | +33
+📊 **Stats 2025/2026:** {round_num} matchs | 16V | 8N | 2D | 43BP | 10BC | +33
 
 _Source: kawarji.com_""",
             "club africain": """🏟️ **Club Africain**
@@ -366,7 +361,7 @@ _Source: kawarji.com_""",
   • 1x Supercoupe de Tunisie
   • 1x Coupe Arabique des clubs champions
 
-📊 **Stats 2025/2026:** 26 matchs | 17V | 7N | 2D | 38BP | 8BC | +30
+📊 **Stats 2025/2026:** {round_num} matchs | 17V | 7N | 2D | 38BP | 8BC | +30
 
 _Source: kawarji.com_""",
             "etoile du sahel": """🏟️ **Etoile du Sahel**
@@ -383,7 +378,7 @@ _Source: kawarji.com_""",
   • 1x Ligue des Champions CAF (2007)
   • 1x Supercoupe d'Afrique (2008)
 
-📊 **Stats 2025/2026:** 26 matchs | 10V | 8N | 8D | 25BP | 22BC | +3
+📊 **Stats 2025/2026:** {round_num} matchs | 10V | 8N | 8D | 25BP | 22BC | +3
 
 _Source: kawarji.com_""",
             "club sportif sfaxien": """🏟️ **Club Sportif Sfaxien**
@@ -400,14 +395,14 @@ _Source: kawarji.com_""",
   • 1x Ligue des Champions CAF (2008)
   • 1x Coupe de la Confédération (2007)
 
-📊 **Stats 2025/2026:** 26 matchs | 15V | 7N | 4D | 36BP | 12BC | +24
+📊 **Stats 2025/2026:** {round_num} matchs | 15V | 7N | 4D | 36BP | 12BC | +24
 
 _Source: kawarji.com_"""
         }
 
-        for key, data in teams_data.items():
+        for key, template in teams_templates.items():
             if key in team_name.lower():
-                return data
+                return template.format(round_num=round_num)
 
         return f"🏟️ **{team_name}**\n\n⚠️ Informations détaillées non disponibles. Réessayez plus tard.\n\n_Source: kawarji.com_"
 
@@ -420,11 +415,12 @@ _Source: kawarji.com_"""
             """
             await __event_emitter__({"type": "message", "data": {"content": "📅 Chargement du calendrier..."}}) if __event_emitter__ else None
 
-            url = f"{self.BASE_URL_KAWARJI}/calendrier/ligue1/{self.CURRENT_SEASON}/27"
+            next_round = (await self._get_current_round()) + 1
+            url = f"{self.BASE_URL_KAWARJI}/calendrier/ligue1/{self.CURRENT_SEASON}/{next_round}"
             content = await self._fetch_url(url)
 
             if not content:
-                return self._get_upcoming_fallback()
+                return self._get_upcoming_fallback(next_round)
 
             matches = []
             lines = content.split("\n")
@@ -436,7 +432,7 @@ _Source: kawarji.com_"""
                         matches.append(clean)
 
             if not matches:
-                fallback = self._get_upcoming_fallback()
+                fallback = self._get_upcoming_fallback(next_round)
                 parsed = []
                 for line in fallback.split("\n"):
                     line = line.strip()
@@ -446,34 +442,27 @@ _Source: kawarji.com_"""
                     matches = parsed
 
             result = "📅 **Matchs à venir - Ligue 1**\n\n"
-            result += "🗓️ **Journée 27:**\n"
+            result += f"🗓️ **Journée {next_round}:**\n"
             for m in matches[:8]:
                 result += f"  {m}\n\n"
             result += "\n📅 **Événements à venir:**\n"
-            result += "  • 9 mai 2026: Finale Coupe de la Confédération CAF (aller)\n"
-            result += "  • 15 mai 2026: Finale Ligue des Champions CAF (aller)\n"
-            result += "  • 24 mai 2026: Demi-finales Coupe de Tunisie\n"
-            result += "  • 31 mai 2026: Finale Coupe de Tunisie\n"
+            result += "  • Finale Coupe de la Confédération CAF (aller) - à confirmer\n"
+            result += "  • Finale Ligue des Champions CAF (aller) - à confirmer\n"
+            result += "  • Demi-finales Coupe de Tunisie - à confirmer\n"
+            result += "  • Finale Coupe de Tunisie - à confirmer\n"
             return result + "\n_Source: kawarji.com_"
 
-    def _get_upcoming_fallback(self) -> str:
-        return """📅 **Matchs à venir - Ligue 1**
+    def _get_upcoming_fallback(self, next_round: int) -> str:
+        return f"""📅 **Matchs à venir - Ligue 1**
 
-🗓️ **Journée 27 (2-4 mai 2026):**
-  🏠 AS Soliman vs JS Omrane
-  🏠 AS Gabés vs ES Métlaoui
-  🏠 US Ben Guerdane vs US Monastirienne
-  🏠 Etoile du Sahel vs AS Marsa
-  🏠 Club Africain vs JS Kairouanaise
-  🏠 Espérance de Zarzis vs Olympique de Béja
-  🏠 Espérance de Tunis vs CA Bizertin
-  🏠 Club Sportif Sfaxien vs Stade Tunisien
+🗓️ **Journée {next_round}:**
+  ⚠️ Calendrier non disponible. Consultez kawarji.com pour les matchs à venir.
 
 📅 **Événements à venir:**
-  • 9 mai 2026: Finale Coupe de la Confédération CAF (aller)
-  • 15 mai 2026: Finale Ligue des Champions CAF (aller)
-  • 24 mai 2026: Demi-finales Coupe de Tunisie
-  • 31 mai 2026: Finale Coupe de Tunisie
+  • Finale Coupe de la Confédération CAF (aller) - à confirmer
+  • Finale Ligue des Champions CAF (aller) - à confirmer
+  • Demi-finales Coupe de Tunisie - à confirmer
+  • Finale Coupe de Tunisie - à confirmer
 
 _Source: kawarji.com_"""
 
