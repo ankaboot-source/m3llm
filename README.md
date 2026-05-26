@@ -226,7 +226,6 @@ command: >
 |-------|--------|---------|----------|
 | **m3llm** | poolside/laguna-m.1:free, nvidia/nemotron-3-super-120b:free, minimax/minimax-m2.5:free, z-ai/glm-4.5-air:free | Main chat | latency-based, timeout 12s, 2 retries |
 | **namoos** | poolside/laguna-xs.2:free, nvidia/nemotron-3-nano-30b:free, minimax/minimax-m2.5:free, liquid/lfm-2.5-1.2b-instruct:free | Background tasks (titles, tags, autocomplete) | latency-based |
-| **m3llm-embed** | nvidia/llama-nemotron-embed-vl-1b-v2:free | RAG embeddings | single |
 | **kharbech** | black-forest-labs/flux.2-klein-4b | Image generation | single, drop_params |
 
 ### Routing Strategy
