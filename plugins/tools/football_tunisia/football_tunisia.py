@@ -31,11 +31,13 @@ class Tools:
         self._current_round: Optional[int] = None
 
     async def _fetch_url(self, url: str) -> str:
-        api_url = f"https://r.jina.ai/url/{url}"
-        headers = {}
+        api_url = f"https://r.jina.ai/{url}"
+        headers = {
+            "Accept": "text/plain",
+            "User-Agent": "Mozilla/5.0 (compatible; OpenWebUI)",
+        }
         if self.valves.jina_api_key:
             headers["Authorization"] = f"Bearer {self.valves.jina_api_key}"
-        headers["Accept"] = "text/plain"
 
         async with httpx.AsyncClient(timeout=self.valves.timeout) as client:
             try:
@@ -60,10 +62,10 @@ class Tools:
                     continue
                 parts = line.split()
                 if len(parts) >= 10:
-                    for i in range(1, len(parts)):
-                        if parts[i].isdigit() and 1 <= int(parts[i]) <= 34:
-                            self._current_round = int(parts[i])
-                            return self._current_round
+                    j_val = parts[len(parts) - 8]
+                    if j_val.isdigit() and 1 <= int(j_val) <= 34:
+                        self._current_round = int(j_val)
+                        return self._current_round
 
         return None
 
@@ -111,19 +113,21 @@ class Tools:
         current_round = self._current_round
         for i, line in enumerate(result_lines[:16]):
             parts = line.split()
-            if len(parts) >= 10:
+            if parts and parts[0] == '*':
+                parts = parts[1:]
+            if parts and parts[0].isdigit():
+                parts = parts[1:]
+            if len(parts) >= 9:
                 pos = i + 1
-                team = " ".join(parts[:3]) if len(" ".join(parts[:4])) < 20 else " ".join(parts[:4])
-                rest = parts[len(team.split()):] if len(" ".join(parts[:4])) < 20 else parts[len(" ".join(parts[:4])):]
-                if len(rest) >= 7:
-                    j, v, n, d, bp, bc, pts = rest[0], rest[1], rest[2], rest[3], rest[4], rest[5], rest[7] if len(rest) > 7 else rest[6]
-                    if i == 0:
-                        current_round = int(j)
-                        self._current_round = current_round
-                    diff = int(bp) - int(bc)
-                    sign = "+" if diff > 0 else ""
-                    team_short = team[:23].ljust(23)
-                    table_rows += f"│ {pos:<3}│ {team_short} │ {j:<3} │ {v:<3} │ {n:<3} │ {d:<3} │ {bp:<3} │ {bc:<3} │ {sign}{diff:<3} │ {pts:<3} │\n"
+                team = " ".join(parts[:-8])
+                j, v, n, d, bp, bc, pts = parts[-8], parts[-7], parts[-6], parts[-5], parts[-4], parts[-3], parts[-1]
+                if i == 0:
+                    current_round = int(j)
+                    self._current_round = current_round
+                diff = int(bp) - int(bc)
+                sign = "+" if diff > 0 else ""
+                team_short = team[:23].ljust(23)
+                table_rows += f"│ {pos:<3}│ {team_short} │ {j:<3} │ {v:<3} │ {n:<3} │ {d:<3} │ {bp:<3} │ {bc:<3} │ {sign}{diff:<3} │ {pts:<3} │\n"
 
         footer = "└────┴─────────────────────────┴────┴────┴────┴────┴────┴────┴────┴────┘"
 
