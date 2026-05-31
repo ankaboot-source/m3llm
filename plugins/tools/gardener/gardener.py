@@ -40,6 +40,12 @@ from pydantic import BaseModel, Field
 
 import httpx
 
+try:
+    from plugins.functions.msa_tunisien_filter.msa_tunisien_filter import replace_exact_words
+except ImportError:
+    def replace_exact_words(text: str) -> str:
+        return text
+
 
 # =============================================================================
 # TUNISIA GOVERNORATES - For weather lookup
@@ -1728,7 +1734,7 @@ class Tools:
                         "cycle": item.get("cycle"),
                         "watering": item.get("watering"),
                         "sunlight": item.get("sunlight"),
-                        "arabic": local_names.get("ar", "ـ"),
+                        "arabic": replace_exact_words(local_names.get("ar", "ـ")),
                         "french": local_names.get("fr", item.get("common_name")),
                         "category": local_names.get("category", "unknown"),
                     })
@@ -1747,7 +1753,7 @@ class Tools:
             if query_lower in plant_key or query_lower in plant_data.get("ar", "").lower() or query_lower in plant_data.get("fr", "").lower():
                 results.append({
                     "common_name": plant_key,
-                    "arabic": plant_data.get("ar"),
+                    "arabic": replace_exact_words(plant_data.get("ar") or "ـ"),
                     "french": plant_data.get("fr"),
                     "category": plant_data.get("category"),
                     "source": "offline",
@@ -1758,7 +1764,7 @@ class Tools:
             if query_lower in plant["plant"].lower():
                 results.append({
                     "common_name": plant["plant"],
-                    "arabic": plant["arabic"],
+                    "arabic": replace_exact_words(plant["arabic"]),
                     "french": PLANT_NAMES.get(plant["plant"], {}).get("fr", plant["plant"]),
                     "category": PLANT_NAMES.get(plant["plant"], {}).get("category", "vegetable"),
                     "source": "offline",
@@ -1817,7 +1823,7 @@ class Tools:
             return {
                 "name": name,
                 "scientific_name": plant.get("scientific_name"),
-                "arabic": local.get("ar", "ـ"),
+                "arabic": replace_exact_words(local.get("ar", "ـ")),
                 "french": local.get("fr", name),
                 "cycle": plant.get("cycle"),
                 "watering": plant.get("watering"),
@@ -1829,7 +1835,7 @@ class Tools:
         else:
             return {
                 "name": plant.get("plant"),
-                "arabic": plant.get("arabic"),
+                "arabic": replace_exact_words(plant.get("arabic") or "ـ"),
                 "french": PLANT_NAMES.get(plant["plant"], {}).get("fr", plant["plant"]),
                 "watering": plant.get("water"),
                 "sunlight": plant.get("sun"),
@@ -1913,7 +1919,7 @@ class Tools:
             name_data = PLANT_NAMES.get(plant["plant"], {})
             results.append({
                 "name": plant["plant"],
-                "arabic": plant["arabic"],
+                "arabic": replace_exact_words(plant["arabic"] or "ـ"),
                 "french": name_data.get("fr", plant["plant"]),
                 "category": name_data.get("category", "vegetable"),
                 "water": plant.get("water"),

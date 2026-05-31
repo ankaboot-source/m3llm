@@ -176,3 +176,157 @@ class TestOutletIntegration:
         }
         result = await self.f.outlet(body)
         assert "نجم" in result["messages"][-1]["content"]
+
+
+class TestGardenerPlants:
+    """Test that gardener plant names are correctly tunisified"""
+
+    def test_orange(self):
+        assert replace_exact_words("برتقال") == "بوردڨاً"
+
+    def test_watermelon_tunisian_key(self):
+        assert replace_exact_words("دلاعة") == "دلاع"
+
+    def test_watermelon_msa_key(self):
+        assert replace_exact_words("بطيخ") == "دلاع"
+
+    def test_tomato(self):
+        assert replace_exact_words("طماطم") == "طماطم"
+
+    def test_cucumber(self):
+        assert replace_exact_words("خيار") == "فقوس"
+
+    def test_onion(self):
+        assert replace_exact_words("بصل") == "بصلة"
+
+    def test_pepper(self):
+        assert replace_exact_words("فلف") == "فلفلة"
+
+    def test_pepper_female_form(self):
+        assert replace_exact_words("فلفة") == "فلفلة"
+
+    def test_hot_pepper(self):
+        assert replace_exact_words("فلف حار") == "فلفلة حارة"
+
+    def test_sweet_pepper(self):
+        assert replace_exact_words("فلف حلو") == "فلفلة حلوة"
+
+    def test_zucchini(self):
+        assert replace_exact_words("قرع") == "قرعة"
+
+    def test_eggplant(self):
+        assert replace_exact_words("باذنجان") == "باذنجان"
+
+    def test_lettuce(self):
+        assert replace_exact_words("خس") == "سلاطة"
+
+    def test_cabbage(self):
+        assert replace_exact_words("ملفوف") == "كرنب"
+
+    def test_spinach(self):
+        assert replace_exact_words("سبانخ") == "سبانخ"
+
+    def test_parsley(self):
+        assert replace_exact_words("بقدونس") == "معدنوس"
+
+    def test_coriander(self):
+        assert replace_exact_words("كزبرة") == "قصبر"
+
+    def test_fennel(self):
+        assert replace_exact_words("شمرة") == "بسباس"
+
+    def test_artichoke(self):
+        assert replace_exact_words("غنصرية") == "قنارية"
+
+    def test_beetroot(self):
+        assert replace_exact_words("بنجر") == "باربا"
+
+    def test_apple(self):
+        assert replace_exact_words("تفاحة") == "تفاح"
+
+    def test_peach(self):
+        assert replace_exact_words("خوخة") == "خوخ"
+
+    def test_apricot(self):
+        assert replace_exact_words("مشمشة") == "مشماش"
+
+    def test_strawberry(self):
+        assert replace_exact_words("فراولو") == "فريز"
+
+    def test_strawberry_msa(self):
+        assert replace_exact_words("فراولة") == "فريز"
+
+    def test_banana(self):
+        assert replace_exact_words("موز") == "بنان"
+
+    def test_grape(self):
+        assert replace_exact_words("عنب") == "عنب"
+
+    def test_pomegranate(self):
+        assert replace_exact_words("رمان") == "رمان"
+
+    def test_pear(self):
+        assert replace_exact_words("أنجاص") == "أنجاص"
+
+    def test_prickly_pear(self):
+        assert replace_exact_words("صبار") == "هندي"
+
+    def test_carrot_tunisian(self):
+        assert replace_exact_words("سفنارية") == "سفنارية"
+
+    def test_fig(self):
+        assert replace_exact_words("تين") == "كرموس"
+
+    def test_mint(self):
+        assert replace_exact_words("نعناع") == "نعناع"
+
+    def test_thyme(self):
+        assert replace_exact_words("زعتر") == "زعتر"
+
+    def test_cauliflower(self):
+        assert replace_exact_words("قرنبيط") == "قرنبيط"
+
+    def test_radish(self):
+        assert replace_exact_words("فجل") == "فجل"
+
+    def test_pumpkin(self):
+        assert replace_exact_words("يقطين") == "يقطين"
+
+    def test_garlic(self):
+        assert replace_exact_words("ثوم") == "ثوم"
+
+    def test_pea(self):
+        assert replace_exact_words("جلابية") == "جلبانة"
+
+    def test_bean(self):
+        assert replace_exact_words("لوبياء") == "لوبيا"
+
+    def test_potato(self):
+        assert replace_exact_words("بطاطس") == "بطاطا"
+
+    def test_lemon(self):
+        assert replace_exact_words("ليم") == "ليم"
+
+    def test_grapefruit(self):
+        assert replace_exact_words("زبيلع") == "زبيلع"
+
+    def test_pineapple(self):
+        assert replace_exact_words("أناناس") == "أناناس"
+
+    def test_saffron(self):
+        assert replace_exact_words("زعفران") == "زعفران"
+
+    def test_olive(self):
+        assert replace_exact_words("زيتون") == "زيتون"
+
+    def test_rice(self):
+        assert replace_exact_words("رز") == "روز"
+
+    def test_wheat(self):
+        assert replace_exact_words("قمح") == "قمح"
+
+    def test_corn(self):
+        assert replace_exact_words("ذرة") == "ذرة"
+
+    def test_orange_tree(self):
+        assert replace_exact_words("شجرة البرتقال") == "شجرة بوردڨان"

@@ -2,7 +2,7 @@
 title: SciSearch
 author: Badreddine
 description: Search scientific papers via OpenAlex, arXiv and download PDFs via Sci-Hub mirror (sci-hub.africa)
-requirements: requests
+requirements: requests, scimesh
 version: 1.2.0
 """
 
@@ -244,7 +244,7 @@ class Tools:
             result = self._run_scimesh(cmd)
             if "error" not in result:
                 return result.get("output", "")
-        return json.dumps({"error": "PDF download requires scimesh", "doi": doi})
+        return await self.get_scihub_url(doi)
 
     async def get_bibtex(self, doi: str) -> str:
         """Get BibTeX reference for a paper by DOI.
