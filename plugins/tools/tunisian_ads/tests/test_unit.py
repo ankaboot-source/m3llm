@@ -54,7 +54,7 @@ class TestSites:
     def test_tayara_config(self):
         """Tayara should have correct base URL"""
         assert SITES["tayara"]["base_url"] == "https://www.tayara.tn"
-        assert "ads/c/" in SITES["tayara"]["search_url"]
+        assert "listing/c/" in SITES["tayara"]["search_url"]
 
     def test_affare_config(self):
         """Affare should have correct base URL"""

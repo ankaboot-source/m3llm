@@ -68,10 +68,10 @@ CATEGORIES = {
 
 
 SITES = {
-    "tayara": {
+        "tayara": {
         "name": "Tayara",
         "base_url": "https://www.tayara.tn",
-        "search_url": "https://www.tayara.tn/ads/c/{category}",
+        "search_url": "https://www.tayara.tn/listing/c/{category}/",
         "date_filter": "?page={page}"
     },
     "affare": {
@@ -169,28 +169,49 @@ class Tools:
 
     def _search_tayara(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> List[Dict]:
         results = []
+        errors = []
         cat_slug = CATEGORIES.get(category, {}).get("tayara", "autres")
-        search_term = f"{keyword} " if keyword else ""
         url = SITES["tayara"]["search_url"].format(category=cat_slug)
 
         try:
             resp = self.session.get(url, timeout=self.valves.timeout_seconds)
             resp.raise_for_status()
-            soup = BeautifulSoup(resp.content, "html.parser")
 
-            for item in soup.select("div.listing-item, article.ad-item, div[data-testid='listing-item']")[:self.valves.max_results_per_site]:
+            next_data_match = re.search(
+                r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>',
+                resp.text, re.DOTALL
+            )
+            if not next_data_match:
+                errors.append({"site": "Tayara", "error": "No __NEXT_DATA__ found in response"})
+                return results
+
+            data = json.loads(next_data_match.group(1))
+            listings = (
+                data.get("props", {})
+                .get("pageProps", {})
+                .get("searchedListingsAction", {})
+                .get("newHits", [])
+            )
+
+            for item in listings[:self.valves.max_results_per_site]:
                 try:
-                    title_elem = item.select_one("h3, h2, a.title")
-                    price_elem = item.select_one(".price, [data-testid='price']")
-                    city_elem = item.select_one(".location, .city, [data-testid='location']")
-                    date_elem = item.select_one(".date, time, .posted-date")
-                    link_elem = item.select_one("a[href*='/annonce/'], a[href*='/ads/']")
-
-                    title = title_elem.text.strip() if title_elem else "Sans titre"
-                    price = price_elem.text.strip() if price_elem else "-"
-                    city = city_elem.text.strip() if city_elem else "-"
-                    date_text = date_elem.text.strip() if date_elem else ""
-                    link = SITES["tayara"]["base_url"] + link_elem.get("href", "") if link_elem else ""
+                    title = item.get("title", "Sans titre")
+                    price = item.get("price")
+                    if price is not None:
+                        price = f"{price} DT"
+                    else:
+                        price = "-"
+                    location = item.get("location", {})
+                    city = location.get("governorate", "-")
+                    date_text = item.get("metadata", {}).get("publishedOn", "")
+                    item_id = item.get("id", "")
+                    item_slug = item.get("slug", "")
+                    if item_slug:
+                        link = f"{SITES['tayara']['base_url']}/ad/{item_id}/{item_slug}/"
+                    elif item_id:
+                        link = f"{SITES['tayara']['base_url']}/ad/{item_id}/"
+                    else:
+                        link = ""
 
                     if link and self._filter_by_date(date_text, target_date) and self._filter_by_keyword(title, keyword):
                         results.append({
@@ -201,15 +222,20 @@ class Tools:
                             "date": date_text,
                             "url": link
                         })
-                except:
+                except Exception:
                     continue
+        except requests.RequestException as e:
+            errors.append({"site": "Tayara", "error": str(e)})
+        except json.JSONDecodeError as e:
+            errors.append({"site": "Tayara", "error": f"JSON parse error: {e}"})
         except Exception as e:
-            pass
+            errors.append({"site": "Tayara", "error": str(e)})
 
-        return results
+        return results, errors
 
-    def _search_affare(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> List[Dict]:
+    def _search_affare(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None):
         results = []
+        errors = []
         cat_slug = CATEGORIES.get(category, {}).get("affare", "autres")
         url = SITES["affare"]["search_url"].format(category=cat_slug)
 
@@ -220,10 +246,7 @@ class Tools:
 
             for item in soup.select("div.listing-card, article.ad-card, a[href*='/annonce/']")[:self.valves.max_results_per_site]:
                 try:
-                    if item.name == "a":
-                        parent = item
-                    else:
-                        parent = item.find_parent("a") or item
+                    parent = item if item.name == "a" else (item.find_parent("a") or item)
 
                     title = item.select_one("h3, h4, .title").text.strip() if item.select_one("h3, h4, .title") else "Sans titre"
                     price_elem = item.select_one(".price, .price-tag")
@@ -244,15 +267,18 @@ class Tools:
                             "date": date_text,
                             "url": link
                         })
-                except:
+                except Exception:
                     continue
+        except requests.RequestException as e:
+            errors.append({"site": "Affare", "error": str(e)})
         except Exception as e:
-            pass
+            errors.append({"site": "Affare", "error": str(e)})
 
-        return results
+        return results, errors
 
-    def _search_forsa(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> List[Dict]:
+    def _search_forsa(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None):
         results = []
+        errors = []
         cat_slug = CATEGORIES.get(category, {}).get("forsa", "autres")
         url = SITES["forsa"]["search_url"].format(category=cat_slug)
 
@@ -287,15 +313,18 @@ class Tools:
                             "date": date_text,
                             "url": link
                         })
-                except:
+                except Exception:
                     continue
+        except requests.RequestException as e:
+            errors.append({"site": "Forsa", "error": str(e)})
         except Exception as e:
-            pass
+            errors.append({"site": "Forsa", "error": str(e)})
 
-        return results
+        return results, errors
 
-    def _search_tunisie_annonce(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> List[Dict]:
+    def _search_tunisie_annonce(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None):
         results = []
+        errors = []
         cat_slug = CATEGORIES.get(category, {}).get("tunisie_annonce", "autres")
         url = SITES["tunisie_annonce"]["search_url"].format(category=cat_slug)
 
@@ -330,12 +359,14 @@ class Tools:
                             "date": date_text,
                             "url": link
                         })
-                except:
+                except Exception:
                     continue
+        except requests.RequestException as e:
+            errors.append({"site": "Tunisie Annonce", "error": str(e)})
         except Exception as e:
-            pass
+            errors.append({"site": "Tunisie Annonce", "error": str(e)})
 
-        return results
+        return results, errors
 
     def _filter_by_keyword(self, title: str, keyword: Optional[str]) -> bool:
         if not keyword:
@@ -353,22 +384,31 @@ class Tools:
     ) -> str:
         enabled = sites or self.valves.enabled_sites
         all_results = []
+        all_errors = []
 
         if "tayara" in enabled:
-            all_results.extend(self._search_tayara(category, date, keyword))
+            results, errors = self._search_tayara(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
 
         if "affare" in enabled:
-            all_results.extend(self._search_affare(category, date, keyword))
+            results, errors = self._search_affare(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
 
         if "forsa" in enabled:
-            all_results.extend(self._search_forsa(category, date, keyword))
+            results, errors = self._search_forsa(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
 
         if "tunisie_annonce" in enabled:
-            all_results.extend(self._search_tunisie_annonce(category, date, keyword))
+            results, errors = self._search_tunisie_annonce(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
 
         table = self._build_markdown_table(all_results)
 
-        return json.dumps({
+        response = {
             "query": {
                 "category": category,
                 "date": date,
@@ -378,7 +418,11 @@ class Tools:
             "total_results": len(all_results),
             "results": all_results,
             "markdown_table": table
-        }, indent=2, ensure_ascii=False)
+        }
+        if all_errors:
+            response["errors"] = all_errors
+
+        return json.dumps(response, indent=2, ensure_ascii=False)
 
     async def search_by_category(
         self,
