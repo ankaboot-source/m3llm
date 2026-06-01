@@ -1,42 +1,46 @@
 [
   {
+    "title": ["♟️ Echecs", "نلعبو طرح شطرنج"],
+    "content": "Joue aux échecs contre moi ! Je suis de niveau confirmé. (Niveaux disponibles : débutant=1, confirmé=3, avancé=5, maître=8, maître international=12). Utilise l'outil `start_chess_game` avec la difficulté correspondante pour lancer la partie."
+  },
+  {
     "title": ["🌱 Jardinage", "طبيعة وفلاحة"],
-    "content": "Donne-moi des conseils de jardinage adaptés à ma localisation et à la météo du jour"
+    "content": "Donne-moi des conseils de jardinage précis adaptés à ma localisation actuelle, à la météo du jour et au mois en cours"
   },
   {
     "title": ["🎓 Sciences", "بحث علمي"],
-    "content": "Recherche les articles scientifiques les plus récents publiés sur la Tunisie"
+    "content": "Recherche et résume les articles scientifiques les plus récents publiés par des chercheurs tunisiens ou sur la Tunisie, avec leurs liens d'accès si disponibles"
   },
   {
     "title": ["📿 Islam", "أوقات الصلاة، قران وسنة"],
-    "content": "Donne-moi les horaires de prières, un verset du Coran et un Hadith pour ma ville"
+    "content": "Donne-moi les horaires de prières exacts pour aujourd'hui à ma localisation actuelle, un verset du Coran avec son explication, et un Hadith authentique (sahih) du jour avec sa source. Évite toute pratique superstitieuse ou innovée (bid'a)"
   },
   {
     "title": ["⚽ Football", "المعلق الرياضي"],
-    "content": "Commente la dernière journée du championnat tunisien et fais des pronostics pour la prochaine"
+    "content": "Donne-moi les dernières nouvelles du football tunisien : si le championnat ou la coupe est en cours, commente la dernière journée avec le classement ; sinon, parle-moi du mercato estival, des transferts des clubs tunisiens, ou des résultats des équipes nationales de Tunisie (A ou A')"
   },
   {
     "title": ["📰 Actualités", "أخبار تونس ودولي"],
-    "content": "Donne-moi les actualités des 3 derniers jours de Tunisie et du Monde"
+    "content": "Donne-moi les actualités principales des 3 derniers jours : d'abord celles de ma région en Tunisie, puis les actualités nationales, et enfin les faits marquants internationaux qui concernent la Tunisie ou le monde arabe"
   },
   {
     "title": ["🫀 Santé", "طب طبيعي"],
-    "content": "Conseils de prévention santé adaptés à ma situation, avec remèdes naturels si possible"
+    "content": "Propose-moi un conseil ou un remède préventif simple et naturel adapté à la saison actuelle et au moment de la journée (ex. tisane contre le froid en hiver, hydratation en été, digestion après le dîner, énergie au réveil…). Évite les traitements médicaux graves ; privilégie le bien-être quotidien et la prévention"
   },
   {
     "title": ["🌚 Raconte-moi une histoire", "قصة الليل"],
-    "content": "Raconte une histoire empreinte de sagesse tunisienne pour un enfant avant le coucher"
+    "content": "Raconte une histoire sereine et plausible, avec un arc narratif classique de conte pour enfant, inspirée de la Tunisie, pour aider un enfant à s'endormir. Respecte la plausibilité géographique et culturelle. Privilégie des situations réelles et positives. L'histoire peut être longue et détaillée si besoin. Génère une illustration sous la forme d'une planche de bande dessinée sans aucun texte écrit visible (pas de bulles de dialogue, pas de légendes, pas de texte sur les enseignes, vêtements, panneaux ou éléments de décor)"
   },
   {
     "title": ["🍽️ Cuisine", "طبخ تونسي"],
-    "content": "Propose-moi une recette de cuisine tunisienne diététique et simple, adaptée à la saison et au moment de la journée, pour une famille de 5 personnes"
+    "content": "Propose-moi une recette tunisienne authentique et vérifiée (connue de la tradition tunisienne, sans invention ni altération d'ingrédients), adaptée à la saison actuelle et au moment de la journée, pour une famille de 5 personnes. Ne propose pas de créations personnelles"
   },
   {
     "title": ["🚗 Petites Annonces", "بيع واشري"],
-    "content": "Trouve-moi une bonne affaire près de chez moi en Tunisie"
+    "content": "Trouve-moi une bonne affaire (voiture, téléphone, immobilier, electroménager…) près de ma localisation actuelle en Tunisie, avec des prix réalistes pour le marché local actuel"
   },
   {
     "title": ["💻 Code", "برمج لي بالوشي"],
-    "content": "Aide-moi à développer une application web ou mobile"
+    "content": "Aide-moi à développer une application web ou mobile : indique-moi le projet que tu as en tête, la technologie souhaitée et ton niveau en programmation, pour que je te guide étape par étape de manière personnalisée"
   }
 ]
