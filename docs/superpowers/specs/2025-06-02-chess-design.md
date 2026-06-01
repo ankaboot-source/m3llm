@@ -1,8 +1,8 @@
-# Design : Plugin Chess pour OpenWEBUI (m3llm)
+# Design : Plugin Chess pour OpenWEBUI (m3llm) — Chitranj
 
 **Date** : 2025-06-02
-**Autor** : OpenCode AI Agent
-**Status** : Approuvé par l'utilisateur (Approche 2 "Modulaire Robuste" + outil `get_hint`)
+**Author** : OpenCode AI Agent
+**Status** : Implémenté — 24 tests passants (17 unit + 7 integration)
 
 ## Table des matières
 
@@ -30,14 +30,10 @@ Ajouter un plugin d'échecs interactif au projet m3llm (OpenWEBUI) permettant à
 
 ```
 plugins/tools/chess/
-├── chess.py              # Module principal (4 outils + moteur + rendu)
-├── chess_pieces/         # Sprites PNG des pièces (16 fichiers, ~15 Ko)
-│   ├── w_king.png
-│   ├── w_queen.png
-│   ├── ...
-│   └── b_pawn.png
-├── test_unit.py          # Tests mocks (sans Stockfish)
-├── test_integration.py   # Tests end-to-end (avec Stockfish)
+├── chitranj.py           # Module principal (4 outils + moteur + rendu SVG)
+├── sunfish.py            # Moteur fallback pure-Python (Sunfish)
+├── test_unit.py          # 17 tests mocks (sans Stockfish)
+├── test_integration.py   # 7 tests end-to-end (avec Sunfish/Stockfish)
 ├── pyproject.toml        # Métadonnées plugin
 └── README.md             # Usage et installation
 ```
@@ -58,6 +54,7 @@ Identique aux plugins existants (`gardener`, `scisearch`) :
 
 - **Backend** : `python-chess` (module `chess.engine`) pour la communication UCI avec Stockfish.
 - **Binaire** : Stockfish exécutable, trouvé via `$PATH` ou configuré via `Valves.stockfish_path`.
+- **Fallback** : `Sunfish` (moteur pur Python vendorisé dans `sunfish.py`) si Stockfish n'est pas disponible. Pas de dépendance binaire requise en mode fallback.
 
 ### Adaptabilité du Niveau
 
@@ -84,32 +81,13 @@ Le moteur Stockfish est instancié une seule fois (singleton) pour éviter les d
 
 ### Technologie
 
-- **PNG 480x480** généré avec **Pillow** (PIL).
-- Zéro dépendance externe au-delà de Pillow et des sprites embarqués.
-
-### Palette
-
-- **Cases claires** : `#F0D9B5`
-- **Cases foncées** : `#B58863`
-- **Dernier coup** : `#A6D96A` (vert semi-transparent)
-- **Coordonnées** : `#666666` (gris, 12px font)
-- **Fond de l'image** : `#302E2B` (fond sombre autour du plateau)
-
-### Sprites
-
-16 images PNG 60x60 embarquées dans `chess_pieces/` :
-- `w_king.png`, `w_queen.png`, `w_rook.png`, `w_bishop.png`, `w_knight.png`, `w_pawn.png`
-- `b_king.png`, `b_queen.png`, `b_rook.png`, `b_bishop.png`, `b_knight.png`, `b_pawn.png`
-
-(Fallback : dessin Unicode si les sprites sont absents.)
-
-### Dernier Coup
-
-Les cases `from_square` et `to_square` du dernier coup sont surlignées en vert avec une opacité de 40%.
+- **SVG** généré avec `chess.svg` (module intégré à `python-chess`).
+- Aucune dépendance image supplémentaire (pas de Pillow, pas de sprites PNG).
+- Rendu vectoriel, parfaitement net à toute taille.
 
 ### Sortie
 
-L'image est encodée en **base64** et retournée dans la réponse du tool. OpenWEBUI l'affiche nativement via markdown `![board](data:image/png;base64,...)`. Ajustement via surcharge CSS si besoin, mais le markdown standard fonctionne.
+Le SVG est encodé en **base64** et retourné dans la réponse du tool. OpenWEBUI l'affiche nativement via markdown `![board](data:image/svg+xml;base64,...)`. Ajustement via surcharge CSS si besoin, mais le markdown standard fonctionne.
 
 ---
 
@@ -269,23 +247,26 @@ Toutes les erreurs utilisateur transitent via `error_handler` pour messages bili
 
 ## 8. Tests
 
-### `test_unit.py` (Mocks)
+### `test_unit.py` — 17 tests (Mocks)
 
 - Mock de `chess.engine.SimpleEngine` (pas besoin de binaire Stockfish).
-- Tests de validation de coups (légal, illégal, promotion, roque).
-- Tests de génération d'image avec un board `chess.Board` factice.
-- Tests de mapping `difficulty_to_elo`.
-- Tests de parsing FEN.
+- Validation de coups (légal, illégal).
+- Génération SVG via `chess.svg` avec `lastmove`.
+- Mapping `difficulty_to_elo` (clamping, min, max).
+- Fallback vers Sunfish quand Stockfish est absent.
+- Tests des 4 outils en mode mock (start, move, analyze, hint).
 
-### `test_integration.py` (Stockfish Réel)
+### `test_integration.py` — 7 tests (Moteur Réel)
 
-Nécessite `stockfish` installé sur le système.
+Fonctionne avec **Sunfish** (fallback) ou **Stockfish** si installé.
 
-- Vérifie que `start_chess_game` retourne un FEN valide + image base64 non vide.
-- Joue une mini-partie complète : `1.e4 e5 2.Nf3 Nc6 3.Bb5 a6`.
-- Vérifie que `make_chess_move` retourne le bon statut à chaque étape.
-- Vérifie que `analyze_position` retourne une évaluation cohérente.
-- Vérifie que `get_hint` retourne un coup légal.
+- `start_chess_game` retourne FEN initial + SVG base64.
+- `make_chess_move` joue un coup et reçoit une réponse légale du moteur.
+- Gestion des coups illégaux (retour d'erreur structuré).
+- `analyze_position` retourne une évaluation et un meilleur coup.
+- `get_hint` retourne un coup légal pour la position.
+- Détection d'échec et mat (fool's mate).
+- Détection de pat (stalemate).
 
 ---
 
@@ -293,12 +274,18 @@ Nécessite `stockfish` installé sur le système.
 
 ### Python Packages
 
-Ajouter aux dépendances du projet et à `AGENTS.md` :
 ```bash
-pip install python-chess pillow
+pip install python-chess
 ```
 
-### Binaire Système
+Optionnel pour les tests :
+```bash
+pip install pytest pytest-asyncio
+```
+
+### Binaire Système (Optionnel)
+
+Stockfish n'est **pas requis** — le plugin fonctionne entièrement avec le fallback Sunfish. Pour une force de jeu supérieure :
 
 ```bash
 # Debian/Ubuntu/Arch
@@ -321,7 +308,10 @@ class Valves(BaseModel):
 
 ## Notes d'Implémentation
 
-1. **Performance** : Le rendu Pillow + l'appel Stockfish prennent ~500ms-1s. Acceptable pour un chat interactif.
-2. **Sécurité** : Le path Stockfish est validé (pas d'injection de commande). `subprocess` est utilisé via `python-chess`, pas d'appel `os.system`.
-3. **Internationalisation** : Les messages de succès sont en français (langue principale du projet m3llm). Les erreurs critiques sont bilingues via `error_handler`.
-4. **Logging** : Logging standard Python (`logging.getLogger(__name__)`), pas de print.
+1. **Nom du module** : Le fichier principal s'appelle `chitranj.py` (pas `chess.py`) pour éviter un conflit avec le package `python-chess`.
+2. **Performance** : Le rendu SVG est instantané. L'appel au moteur prend ~100ms (Sunfish) à ~1s (Stockfish). Acceptable pour un chat interactif.
+3. **Fallback Sunfish** : Si Stockfish n'est pas trouvé, le plugin bascule automatiquement sur Sunfish (moteur pur Python, ~430 lignes dans `sunfish.py`). Aucune installation binaire requise.
+4. **Statelessness** : L'état de la partie est entièrement géré par le FEN passé dans le contexte conversationnel du LLM. Pas de stockage côté serveur.
+5. **Sécurité** : Le path Stockfish est validé (pas d'injection de commande). `subprocess` est utilisé via `python-chess`, pas d'appel `os.system`.
+6. **Internationalisation** : Les messages de succès sont en français. Les erreurs critiques sont bilingues FR/AR via `error_handler`.
+7. **Logging** : Logging standard Python (`logging.getLogger(__name__)`), pas de print.
