@@ -378,12 +378,32 @@ def sync_file_to_knowledge(token, entry, kb_name, kb_id):
     return False
 
 
+def update_knowledge_access(token, knowledge_id, group_ids):
+    access_grants = [
+        {"grantee_type": "group", "grantee_id": gid, "permission": "read"}
+        for gid in group_ids
+    ]
+    if not access_grants:
+        return True
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/access/update"
+    status, body = api_request(url, "POST", token, {"access_grants": access_grants})
+    if 200 <= status < 300:
+        print(f"    ACCESS  grants set for kb={knowledge_id}")
+        return True
+    print(f"    ERROR   access update for kb={knowledge_id}: {status} {body}")
+    return False
+
+
 def sync_knowledge(token):
     knowledge_path = Path(KNOWLEDGE_DIR)
     if not knowledge_path.is_dir():
         print("[SKIP] No knowledge directory found")
         return True
     existing_kbs = list_knowledge_bases(token)
+    groups = list_groups(token)
+    all_group_ids = [g["id"] for g in (groups or {}).values() if g.get("id")]
+    if not all_group_ids:
+        print("[WARN] No groups found — skipping knowledge access grants")
     errors = 0
     for entry in sorted(knowledge_path.iterdir()):
         if not entry.is_file():
@@ -410,6 +430,9 @@ def sync_knowledge(token):
             remove_file_from_knowledge(token, kb_id, old_file_id)
         if not sync_file_to_knowledge(token, entry, kb_name, kb_id):
             errors += 1
+            continue
+        if all_group_ids:
+            update_knowledge_access(token, kb_id, all_group_ids)
     return errors
 
 
