@@ -182,7 +182,12 @@ class Filter:
                 greeting_parts.append("Bon weekend! 🌴")
 
         if greeting_parts:
-            first_message["content"] += "\n\n" + "\n".join(greeting_parts)
+            greeting_text = "\n".join(greeting_parts)
+            instruction = (
+                f"[INSTRUCTION POUR L'ASSISTANT: Veuillez saluer l'utilisateur "
+                f"en incluant dans votre réponse le message suivant :\n{greeting_text}]"
+            )
+            first_message["content"] += "\n\n" + instruction
             self._mark_greeted(user_id)
 
         return body

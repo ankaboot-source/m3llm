@@ -8,7 +8,6 @@ from gardener import (
     PLANT_NAMES,
     TUNISIA_GOVERNORATES,
     TUNISIA_LOCATIONS,
-    PLANTING_CALENDAR,
     Tools,
     WeatherCache,
 )
@@ -46,6 +45,15 @@ class TestPlantNames:
             assert plant in PLANT_NAMES, f"{plant} not found"
             assert "arabizi" in PLANT_NAMES[plant], f"{plant} missing arabizi"
 
+    def test_calendar_fields(self):
+        """Plants with calendar data should have months"""
+        plants_with_cal = [k for k, v in PLANT_NAMES.items() if "months" in v]
+        assert len(plants_with_cal) >= 30
+        for plant in plants_with_cal:
+            p = PLANT_NAMES[plant]
+            for m in p["months"]:
+                assert 1 <= m <= 12, f"{plant} has invalid month {m}"
+
 
 class TestGovernorates:
     """Test Tunisia governorates"""
@@ -66,29 +74,6 @@ class TestGovernorates:
         tunis = TUNISIA_GOVERNORATES["tunis"]
         assert 36.7 < tunis["lat"] < 36.9
         assert 10.0 < tunis["lon"] < 10.3
-
-
-class TestPlantingCalendar:
-    """Test planting calendar"""
-
-    def test_calendar_count(self):
-        """Should have at least 30 plants"""
-        assert len(PLANTING_CALENDAR) >= 30
-
-    def test_calendar_structure(self):
-        """Each entry should have required fields"""
-        for plant in PLANTING_CALENDAR:
-            assert "plant" in plant, "missing plant name"
-            assert "arabic" in plant, "missing arabic"
-            assert "months" in plant, "missing months"
-            assert "water" in plant, "missing water"
-            assert "sun" in plant, "missing sun"
-
-    def test_months_range(self):
-        """Months should be 1-12"""
-        for plant in PLANTING_CALENDAR:
-            for month in plant["months"]:
-                assert 1 <= month <= 12, f"{plant['plant']} has invalid month {month}"
 
 
 class TestWeatherCache:
@@ -219,6 +204,129 @@ class TestToolsOfflineSearch:
         """Should find olive in offline"""
         result = self.tools._search_offline_plants("olive")
         assert len(result.get("results", [])) > 0
+
+
+class TestDetectLocation:
+    """Test IP-based location detection"""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_default_location_valve_priority(self, monkeypatch):
+        """Should use default_location if valve is set"""
+        self.tools.valves.default_location = "Sfax"
+        result = self.tools._detect_location()
+        assert result is not None
+        assert result["name"] == "Sfax"
+        assert result["lat"] is not None
+
+    def test_ip_city_match_in_governorates(self):
+        """When ip-api city is in TUNISIA_GOVERNORATES, use it directly"""
+        from gardener import TUNISIA_GOVERNORATES
+        assert "ettadhamen" in TUNISIA_GOVERNORATES
+
+    def test_return_none_when_no_api_and_no_default(self, monkeypatch):
+        """Should return None when ip-api fails and no default_location set"""
+        import requests
+        original_get = requests.get
+        def mock_get(*args, **kwargs):
+            raise requests.exceptions.ConnectionError("simulated failure")
+        monkeypatch.setattr(requests, "get", mock_get)
+        self.tools.valves.default_location = ""
+        result = self.tools._detect_location()
+        assert result is None
+
+    def test_return_location_when_ip_api_succeeds(self, monkeypatch):
+        """Should return location when ip-api returns Tunisian data"""
+        import requests
+        class MockResponse:
+            status_code = 200
+            @staticmethod
+            def json():
+                return {
+                    "status": "success",
+                    "country": "Tunisia",
+                    "city": "Tunis",
+                    "regionName": "Tunis",
+                    "lat": 36.8065,
+                    "lon": 10.1815,
+                }
+        monkeypatch.setattr(requests, "get", lambda *args, **kwargs: MockResponse())
+        self.tools.valves.default_location = ""
+        result = self.tools._detect_location()
+        assert result is not None
+        assert result["name"].lower() == "tunis"
+
+    def test_city_not_in_governorates_falls_back_to_nearest(self, monkeypatch):
+        """When ip-api city is unknown, fall back to nearest by coords"""
+        import requests
+        class MockResponse:
+            status_code = 200
+            @staticmethod
+            def json():
+                return {
+                    "status": "success",
+                    "country": "Tunisia",
+                    "city": "UnknownVillage",
+                    "regionName": "UnknownRegion",
+                    "lat": 36.8065,
+                    "lon": 10.1815,
+                }
+        monkeypatch.setattr(requests, "get", lambda *args, **kwargs: MockResponse())
+        self.tools.valves.default_location = ""
+        result = self.tools._detect_location()
+        assert result is not None
+        assert "lat" in result and "lon" in result
+
+
+class TestWeatherEmptyLocation:
+    """Test get_weather with empty/default location"""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_weather_requires_location_when_detection_returns_none(self, monkeypatch):
+        """Should return error when _detect_location returns None"""
+        import requests
+        original_get = requests.get
+        def mock_get(*args, **kwargs):
+            raise requests.exceptions.ConnectionError("simulated failure")
+        monkeypatch.setattr(requests, "get", mock_get)
+        self.tools.valves.default_location = ""
+        result = self.tools.get_weather("")
+        assert "error" in result
+        assert result["error"] == "location_required"
+
+    def test_weather_returns_ok_with_explicit_location(self):
+        """Should work when user provides explicit location"""
+        result = self.tools.get_weather("Tunis")
+        assert "source" in result
+        assert result["source"] in ("open-meteo", "seasonal_defaults")
+
+
+class TestGardeningAdviceEmptyLocation:
+    """Test get_gardening_advice with empty/default location"""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_advice_requires_location_when_detection_returns_none(self, monkeypatch):
+        """Should return error when _detect_location returns None"""
+        import requests
+        original_get = requests.get
+        def mock_get(*args, **kwargs):
+            raise requests.exceptions.ConnectionError("simulated failure")
+        monkeypatch.setattr(requests, "get", mock_get)
+        self.tools.valves.default_location = ""
+        result = self.tools.get_gardening_advice("")
+        assert "error" in result
+        assert result["error"] == "location_required"
+
+    def test_advice_returns_ok_with_explicit_location(self):
+        """Should work when user provides explicit location"""
+        result = self.tools.get_gardening_advice("Tunis", "harvest")
+        assert "recommended_plants" in result
+        assert len(result["recommended_plants"]) > 0
 
 
 if __name__ == "__main__":

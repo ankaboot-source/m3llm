@@ -34,7 +34,7 @@ class TestHijriDateIntegration:
     def test_is_ramadan_month(self):
         filter_instance = Filter()
         hijri_date = filter_instance._get_hijri_date()
-        assert hijri_date[0] == 9 or hijri_date[0] in range(1, 12)
+        assert hijri_date[0] == 9 or hijri_date[0] in range(1, 13)
 
 
 @pytest.mark.skipif(not ALADHAN_AVAILABLE, reason="aladhan-api not installed")

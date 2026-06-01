@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Test MSA vers Tunisien Filter - Unit tests with pytest
-Version: 9.0.0 - Outlet-only filter; inlet prompt injection removed
+Version: 10.0.0 - Full OpenWebUI compatibility: inlet + stream + outlet
 """
 
 import pytest
@@ -134,11 +134,67 @@ class TestOutletIntegration:
         assert "صبيطار" in last["content"]
 
     @pytest.mark.asyncio
+    async def test_outlet_with_messages_and_metadata(self):
+        body = {
+            "model": "test",
+            "messages": [
+                {"role": "user", "content": "أين المستشفى؟"},
+                {"role": "assistant", "content": "نقدر نذهب للمستشفى"},
+            ]
+        }
+        result = await self.f.outlet(body, __metadata__={"chat_id": "abc123"})
+        last = result["messages"][-1]
+        assert "نجم" in last["content"]
+        assert "صبيطار" in last["content"]
+
+    @pytest.mark.asyncio
     async def test_outlet_with_top_level_content(self):
         body = {"content": "نقدر نذهب للمستشفى"}
         result = await self.f.outlet(body)
         assert "نجم" in result["content"]
         assert "صبيطار" in result["content"]
+
+    @pytest.mark.asyncio
+    async def test_outlet_with_choices_format(self):
+        body = {
+            "choices": [
+                {
+                    "message": {"role": "assistant", "content": "نقدر نذهب للمستشفى"}
+                }
+            ]
+        }
+        result = await self.f.outlet(body)
+        msg = result["choices"][0]["message"]
+        assert "نجم" in msg["content"]
+        assert "صبيطار" in msg["content"]
+
+    @pytest.mark.asyncio
+    async def test_outlet_with_choices_delta_format(self):
+        body = {
+            "choices": [
+                {
+                    "delta": {"content": "نقدر"}
+                }
+            ]
+        }
+        result = await self.f.outlet(body)
+        assert "نجم" in result["choices"][0]["delta"]["content"]
+
+    @pytest.mark.asyncio
+    async def test_outlet_transforms_all_assistant_messages(self):
+        body = {
+            "messages": [
+                {"role": "user", "content": "أين"},
+                {"role": "assistant", "content": "جيد"},
+                {"role": "user", "content": "شكراً"},
+                {"role": "assistant", "content": "كثير"},
+            ]
+        }
+        result = await self.f.outlet(body)
+        assert result["messages"][1]["content"] == "مليح"
+        assert result["messages"][3]["content"] == "بَرْشَا"
+        assert result["messages"][0]["content"] == "أين"
+        assert result["messages"][2]["content"] == "شكراً"
 
     @pytest.mark.asyncio
     async def test_outlet_disabled(self):
@@ -178,6 +234,120 @@ class TestOutletIntegration:
         assert "نجم" in result["messages"][-1]["content"]
 
 
+class TestInlet:
+    def setup_method(self):
+        from msa_tunisien_filter import Filter
+        self.f = Filter()
+
+    @pytest.mark.asyncio
+    async def test_inlet_disabled_by_default(self):
+        body = {
+            "messages": [
+                {"role": "user", "content": "نقدر"}
+            ]
+        }
+        result = await self.f.inlet(body)
+        assert result["messages"][0]["content"] == "نقدر"
+
+    @pytest.mark.asyncio
+    async def test_inlet_enabled_transforms_user_input(self):
+        self.f.valves.transform_inlet = True
+        body = {
+            "messages": [
+                {"role": "user", "content": "كثير"}
+            ]
+        }
+        result = await self.f.inlet(body)
+        assert result["messages"][0]["content"] == "بَرْشَا"
+
+    @pytest.mark.asyncio
+    async def test_inlet_empty_messages(self):
+        self.f.valves.transform_inlet = True
+        body = {"messages": []}
+        result = await self.f.inlet(body)
+        assert result == body
+
+    @pytest.mark.asyncio
+    async def test_inlet_disabled_when_filter_disabled(self):
+        self.f.valves.enabled = False
+        self.f.valves.transform_inlet = True
+        body = {
+            "messages": [
+                {"role": "user", "content": "كثير"}
+            ]
+        }
+        result = await self.f.inlet(body)
+        assert result["messages"][0]["content"] == "كثير"
+
+    @pytest.mark.asyncio
+    async def test_inlet_with_metadata(self):
+        self.f.valves.transform_inlet = True
+        body = {
+            "messages": [
+                {"role": "user", "content": "جيد"}
+            ]
+        }
+        result = await self.f.inlet(body, __metadata__={"chat_id": "x"})
+        assert result["messages"][0]["content"] == "مليح"
+
+
+class TestStream:
+    def setup_method(self):
+        from msa_tunisien_filter import Filter
+        self.f = Filter()
+
+    @pytest.mark.asyncio
+    async def test_stream_with_content(self):
+        event = {"content": "نقدر"}
+        result = await self.f.stream(event)
+        assert result["content"] == "نجم"
+
+    @pytest.mark.asyncio
+    async def test_stream_with_choices_delta(self):
+        event = {
+            "choices": [
+                {"delta": {"content": "نقدر"}}
+            ]
+        }
+        result = await self.f.stream(event)
+        assert result["choices"][0]["delta"]["content"] == "نجم"
+
+    @pytest.mark.asyncio
+    async def test_stream_with_choices_message(self):
+        event = {
+            "choices": [
+                {"message": {"content": "كثير"}}
+            ]
+        }
+        result = await self.f.stream(event)
+        assert result["choices"][0]["message"]["content"] == "بَرْشَا"
+
+    @pytest.mark.asyncio
+    async def test_stream_with_metadata(self):
+        event = {"content": "جيد"}
+        result = await self.f.stream(event, __metadata__={"chat_id": "y"})
+        assert result["content"] == "مليح"
+
+    @pytest.mark.asyncio
+    async def test_stream_disabled(self):
+        self.f.valves.enabled = False
+        event = {"content": "نقدر"}
+        result = await self.f.stream(event)
+        assert result["content"] == "نقدر"
+
+    @pytest.mark.asyncio
+    async def test_stream_empty_content(self):
+        event = {"content": ""}
+        result = await self.f.stream(event)
+        assert result["content"] == ""
+
+    @pytest.mark.asyncio
+    async def test_stream_no_content(self):
+        event = {"foo": "bar"}
+        result = await self.f.stream(event)
+        assert result == event
+
+
 class TestGardenerPlants:
     """Test that gardener plant names are correctly tunisified"""
 
@@ -215,7 +385,7 @@ class TestGardenerPlants:
         assert replace_exact_words("قرع") == "قرعة"
 
     def test_eggplant(self):
-        assert replace_exact_words("باذنجان") == "باذنجان"
+        assert replace_exact_words("باذنجان") == "بتنجان"
 
     def test_lettuce(self):
         assert replace_exact_words("خس") == "سلاطة"
@@ -230,7 +400,7 @@ class TestGardenerPlants:
         assert replace_exact_words("بقدونس") == "معدنوس"
 
     def test_coriander(self):
-        assert replace_exact_words("كزبرة") == "قصبر"
+        assert replace_exact_words("كزبرة") == "كسبر"
 
     def test_fennel(self):
         assert replace_exact_words("شمرة") == "بسباس"
@@ -278,7 +448,7 @@ class TestGardenerPlants:
         assert replace_exact_words("تين") == "كرموس"
 
     def test_mint(self):
-        assert replace_exact_words("نعناع") == "نعناع"
+        assert replace_exact_words("نعناع") == "نعنع"
 
     def test_thyme(self):
         assert replace_exact_words("زعتر") == "زعتر"

@@ -242,21 +242,24 @@ class TestInlet:
         with patch("tunisian_holiday_filter.datetime") as mock_datetime:
             mock_now = MagicMock()
             mock_now.hour = 10
-            mock_now.weekday.return_value = 4
             mock_datetime.now.return_value = mock_now
             mock_datetime.strptime = datetime.strptime
 
-            filter_instance = Filter()
-            filter_instance.valves.wish_friday_greeting = True
-            filter_instance.valves.wish_morning_greeting = False
-            filter_instance.valves.wish_islamic_holidays = False
-            filter_instance.valves.wish_weekend_greeting = False
+            with patch("tunisian_holiday_filter.date") as mock_date:
+                mock_date.today.return_value = MagicMock(weekday=lambda: 4)
 
-            body = {"messages": [{"role": "user", "content": "Hello"}]}
-            result = await filter_instance.inlet(body, {"user": {"id": "test_user_10"}})
+                filter_instance = Filter()
+                filter_instance.valves.wish_friday_greeting = True
+                filter_instance.valves.wish_morning_greeting = False
+                filter_instance.valves.wish_islamic_holidays = False
+                filter_instance.valves.wish_weekend_greeting = False
 
-            assert "Joumou3a Moubarak" in result["messages"][0]["content"]
-            assert "جمعة مباركة" in result["messages"][0]["content"]
+                with patch.object(filter_instance, "_get_hijri_date", return_value=(5, 15)):
+                    body = {"messages": [{"role": "user", "content": "Hello"}]}
+                    result = await filter_instance.inlet(body, {"user": {"id": "test_user_10"}})
+
+                    assert "Joumou3a Moubarak" in result["messages"][0]["content"]
+                    assert "جمعة مباركة" in result["messages"][0]["content"]
 
     @pytest.mark.asyncio
     async def test_inlet_friday_no_greeting_when_disabled(self):

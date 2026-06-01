@@ -672,20 +672,20 @@ PLANT_NAMES = {
     # VEGETABLES - 5odhra (خضرة)
     # =============================================================================
     "potato": {"ar": "بطاطا", "arabizi": "batata, batatis, btata, btatis", "fr": "Pomme de terre", "en": "Potato", "category": "vegetable"},
-    "tomato": {"ar": "طماطم", "arabizi": "tmatem, tamtouma, tmoutm", "fr": "Tomate", "en": "Tomato", "category": "vegetable"},
-    "pepper": {"ar": "فلفل", "arabizi": "felfel, felefl, flifl, felef", "fr": "Poivron", "en": "Pepper", "category": "vegetable"},
+    "tomato": {"ar": "طماطم", "arabizi": "tmatem, tamtouma, tmoutm", "fr": "Tomate", "en": "Tomato", "category": "vegetable", "months": [2, 3, 4, 5, 6, 7], "region": 'all', "water": 'high', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 90, "tips": 'Start seedlings early. Needs staking. Protect from birds.'},
+    "pepper": {"ar": "فلفل", "arabizi": "felfel, felefl, flifl, felef", "fr": "Poivron", "en": "Pepper", "category": "vegetable", "months": [3, 4, 5, 6], "region": 'all', "water": 'medium', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 75, "tips": 'Needs warm soil. Hot peppers more tolerant.'},
     "sweet pepper": {"ar": "فلفل حلو", "arabizi": "felfel 7lou, flifl loulou", "fr": "Poivron doux", "en": "Sweet pepper", "category": "vegetable"},
     "hot pepper": {"ar": "فلفل حار", "arabizi": "felfel 7ar, flifl 7ar", "fr": "Piment", "en": "Hot pepper", "category": "vegetable"},
-    "cucumber": {"ar": "فقوس", "arabizi": "fa9ous, faqous, fgous, fa9ous", "fr": "Concombre", "en": "Cucumber", "category": "vegetable"},
-    "zucchini": {"ar": "قرعة", "arabizi": "9ra3a, 9raa, qra3a, qra, 9ra3, fa9ous, faqous", "fr": "Courgette", "en": "Zucchini", "category": "vegetable"},
-    "eggplant": {"ar": "بتنجان", "arabizi": "betnjan, bedhenjen, benjen, bnjin, dnjn", "fr": "Aubergine", "en": "Eggplant", "category": "vegetable"},
-    "onion": {"ar": "بصل", "arabizi": "basl, bsal, bsoul, bsl", "fr": "Oignon", "en": "Onion", "category": "vegetable"},
-    "garlic": {"ar": "ثوم", "arabizi": "thoum, soum, stoum, t8om", "fr": "Ail", "en": "Garlic", "category": "vegetable"},
-    "carrot": {"ar": "سفنارية", "arabizi": "sfennarya, sfenerya, sfenarya, sfnarya", "fr": "Carotte", "en": "Carrot", "category": "vegetable"},
-    "lettuce": {"ar": "خس", "arabizi": "5ass, khas, ks, 5s", "fr": "Laitue", "en": "Lettuce", "category": "vegetable"},
-    "cabbage": {"ar": "كرمب", "arabizi": "kromb, karmb, kramb, karnoub", "fr": "Chou", "en": "Cabbage", "category": "vegetable"},
-    "broccoli": {"ar": "بروكلي", "arabizi": "broukli, broucoli, broukly", "fr": "Brocoli", "en": "Broccoli", "category": "vegetable"},
-    "spinach": {"ar": "سبناخ", "arabizi": "sebnakh, sbenakh, sbnakh, sfenakh", "fr": "Epinard", "en": "Spinach", "category": "vegetable"},
+    "cucumber": {"ar": "فقوس", "arabizi": "fa9ous, faqous, fgous, fa9ous", "fr": "Concombre", "en": "Cucumber", "category": "vegetable", "months": [4, 5, 6, 7, 8], "region": 'all', "water": 'high', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 60, "tips": 'Climbing or ground varieties. Harvest often.'},
+    "zucchini": {"ar": "قرعة", "arabizi": "9ra3a, 9raa, qra3a, qra, 9ra3, fa9ous, faqous", "fr": "Courgette", "en": "Zucchini", "category": "vegetable", "months": [3, 4, 5, 6, 7, 8], "region": 'all', "water": 'high', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 50, "tips": 'Very productive. Harvest young for best taste.'},
+    "eggplant": {"ar": "بتنجان", "arabizi": "betnjan, bedhenjen, benjen, bnjin, dnjn", "fr": "Aubergine", "en": "Eggplant", "category": "vegetable", "months": [3, 4, 5, 6, 7], "region": 'all', "water": 'medium', "sun": 'full_sun', "drought_tolerant": True, "days_to_harvest": 80, "tips": 'Needs warm temperatures. Watch for beetles.'},
+    "onion": {"ar": "بصل", "arabizi": "basl, bsal, bsoul, bsl", "fr": "Oignon", "en": "Onion", "category": "vegetable", "months": [9, 10, 11, 12, 1, 2], "region": 'all', "water": 'medium', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 150, "tips": 'Start from seeds or sets. Long growing season.'},
+    "garlic": {"ar": "ثوم", "arabizi": "thoum, soum, stoum, t8om", "fr": "Ail", "en": "Garlic", "category": "vegetable", "months": [10, 11, 12, 1], "region": 'all', "water": 'low', "sun": 'full_sun', "drought_tolerant": True, "days_to_harvest": 180, "tips": 'Plant cloves in fall. Harvest when leaves yellow.'},
+    "carrot": {"ar": "سفنارية", "arabizi": "sfennarya, sfenerya, sfenarya, sfnarya", "fr": "Carotte", "en": "Carrot", "category": "vegetable", "months": [9, 10, 11, 12, 1, 2, 3], "region": 'all', "water": 'medium', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 90, "tips": 'Loose soil needed. Thin seedlings early.'},
+    "lettuce": {"ar": "خس", "arabizi": "5ass, khas, ks, 5s", "fr": "Laitue", "en": "Lettuce", "category": "vegetable", "months": [9, 10, 11, 12, 1, 2, 3, 4], "region": 'all', "water": 'high', "sun": 'partial_shade', "drought_tolerant": False, "days_to_harvest": 45, "tips": 'Avoid summer heat. Succession plant every 2 weeks.'},
+    "cabbage": {"ar": "كرمب", "arabizi": "kromb, karmb, kramb, karnoub", "fr": "Chou", "en": "Cabbage", "category": "vegetable", "months": [9, 10, 11, 12, 1, 2], "region": 'all', "water": 'high', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 90, "tips": 'Start seedlings in protected area. Watch for caterpillars.'},
+    "broccoli": {"ar": "بروكلي", "arabizi": "broukli, broucoli, broukly", "fr": "Brocoli", "en": "Broccoli", "category": "vegetable", "months": [9, 10, 11, 12, 1, 2], "region": 'north', "water": 'high', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 80, "tips": 'Harvest before flowers open. Side shoots continue.'},
+    "spinach": {"ar": "سبناخ", "arabizi": "sebnakh, sbenakh, sbnakh, sfenakh", "fr": "Epinard", "en": "Spinach", "category": "vegetable", "months": [9, 10, 11, 12, 1, 2, 3], "region": 'north', "water": 'high', "sun": 'partial_shade', "drought_tolerant": False, "days_to_harvest": 45, "tips": 'Cool weather crop. Best in fall and spring.'},
     "celery": {"ar": "كرفس", "arabizi": "kraffas, karaffas, kraffes, krafes", "fr": "Céleri", "en": "Celery", "category": "vegetable"},
     "radish": {"ar": "فجل", "arabizi": "fjal, fijel, fjel, fjal", "fr": "Radis", "en": "Radish", "category": "vegetable"},
     "turnip": {"ar": "شلغم", "arabizi": "chalgham, shalgham, shlghm, silghm", "fr": "Navet", "en": "Turnip", "category": "vegetable"},
@@ -694,7 +694,7 @@ PLANT_NAMES = {
     "cauliflower": {"ar": "بروكلو", "arabizi": "brouklo, broklo, brouklou, qarnabit", "fr": "Chou-fleur", "en": "Cauliflower", "category": "vegetable"},
     "fennel": {"ar": "شمرة", "arabizi": "chamera, shamera, shemra, shamra", "fr": "Fenouil", "en": "Fennel", "category": "vegetable"},
     "pumpkin": {"ar": "يقطين", "arabizi": "yaqtin, iqtin, yqtin, eqtin", "fr": "Potiron", "en": "Pumpkin", "category": "vegetable"},
-    "okra": {"ar": "قناوية", "arabizi": "gnawiya, gnaouya, ganawiya, gnawia, gombo", "fr": "Gombo", "en": "Okra", "category": "vegetable"},
+    "okra": {"ar": "قناوية", "arabizi": "gnawiya, gnaouya, ganawiya, gnawia, gombo", "fr": "Gombo", "en": "Okra", "category": "vegetable", "months": [5, 6, 7, 8], "region": 'all', "water": 'low', "sun": 'full_sun', "drought_tolerant": True, "days_to_harvest": 60, "tips": 'Harvest frequently when pods small. Beautiful flowers.'},
     "leek": {"ar": "كراث", "arabizi": "krat, kirat, krat, kerat", "fr": "Poireau", "en": "Leek", "category": "vegetable"},
     "asparagus": {"ar": "هليون", "arabizi": "helioun, heliyou, hilion", "fr": "Asperge", "en": "Asparagus", "category": "vegetable"},
     "marrow": {"ar": "قرع", "arabizi": "9ra3, qara3, qra", "fr": "Courge", "en": "Marrow", "category": "vegetable"},
@@ -708,10 +708,10 @@ PLANT_NAMES = {
     # =============================================================================
     # LEGUMES - Loubia (لوبياء)
     # =============================================================================
-    "bean": {"ar": "لوبياء", "arabizi": "loubia, loubiya, loubye, lubia, loubya", "fr": "Haricot", "en": "Bean", "category": "legume"},
+    "bean": {"ar": "لوبياء", "arabizi": "loubia, loubiya, loubye, lubia, loubya", "fr": "Haricot", "en": "Bean", "category": "legume", "months": [4, 5, 6, 7, 8], "region": 'all', "water": 'medium', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 55, "tips": 'Direct sow after last frost. Pole or bush varieties.'},
     "green bean": {"ar": "لوبياء خضراء", "arabizi": "loubia kdhra, lubia akhdhar", "fr": "Haricot vert", "en": "Green bean", "category": "legume"},
-    "pea": {"ar": "جلبانة", "arabizi": "jlubana, jlubna, jlban", "fr": "Pois", "en": "Pea", "category": "legume"},
-    "fava bean": {"ar": "فول", "arabizi": "foul, fool, faloul", "fr": "Fève", "en": "Fava bean", "category": "legume"},
+    "pea": {"ar": "جلبانة", "arabizi": "jlubana, jlubna, jlban", "fr": "Pois", "en": "Pea", "category": "legume", "months": [10, 11, 12, 1, 2, 3], "region": 'all', "water": 'medium', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 75, "tips": 'Early planting yields better. Provide support for climbing varieties.'},
+    "fava bean": {"ar": "فول", "arabizi": "foul, fool, faloul", "fr": "Fève", "en": "Fava bean", "category": "legume", "months": [10, 11, 12, 1, 2], "region": 'all', "water": 'medium', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 120, "tips": 'Plant in October-November for spring harvest. Needs regular watering.'},
     "chickpea": {"ar": "حمص", "arabizi": "homs, homsi, hms, homs", "fr": "Pois chiche", "en": "Chickpea", "category": "legume"},
     "lentil": {"ar": "عدس", "arabizi": "adas, adès, adis, 3adas", "fr": "Lentille", "en": "Lentil", "category": "legume"},
     "broad bean": {"ar": "فول مصري", "arabizi": "foul masri, foula masriya", "fr": "Fève égyptienne", "en": "Broad bean", "category": "legume"},
@@ -725,15 +725,15 @@ PLANT_NAMES = {
     "peach": {"ar": "خوخة", "arabizi": "5ou5a, khokha, khokh", "fr": "Pêche", "en": "Peach", "category": "fruit"},
     "apple": {"ar": "تفاحة", "arabizi": "tiffa7a, tafa7a, tfah", "fr": "Pomme", "en": "Apple", "category": "fruit"},
     "pear": {"ar": "أنجاص", "arabizi": "anzass, anzass, anzès", "fr": "Poire", "en": "Pear", "category": "fruit"},
-    "pomegranate": {"ar": "رمان", "arabizi": "romman, romena, rmana", "fr": "Grenade", "en": "Pomegranate", "category": "fruit"},
-    "fig": {"ar": "كرموس", "arabizi": "karmos, karmous, kermous, tin", "fr": "Figue", "en": "Fig", "category": "fruit"},
+    "pomegranate": {"ar": "رمان", "arabizi": "romman, romena, rmana", "fr": "Grenade", "en": "Pomegranate", "category": "fruit", "months": [2, 3, 4], "region": 'all', "water": 'low', "sun": 'full_sun', "drought_tolerant": True, "days_to_harvest": 730, "tips": 'Beautiful tree. Many seeds = many blessings!'},
+    "fig": {"ar": "كرموس", "arabizi": "karmos, karmous, kermous, tin", "fr": "Figue", "en": "Fig", "category": "fruit", "months": [2, 3, 4], "region": 'all', "water": 'low', "sun": 'full_sun', "drought_tolerant": True, "days_to_harvest": 730, "tips": 'Two crops per year in some varieties. Dried or fresh.'},
     "date": {"ar": "تم", "arabizi": "tam, tim, tame", "fr": "Datte", "en": "Date", "category": "fruit"},
-    "almond": {"ar": "لوز", "arabizi": "louz, luz, louze", "fr": "Amande", "en": "Almond", "category": "fruit"},
+    "almond": {"ar": "لوز", "arabizi": "louz, luz, louze", "fr": "Amande", "en": "Almond", "category": "fruit", "months": [10, 11, 12], "region": 'north', "water": 'low', "sun": 'full_sun', "drought_tolerant": True, "days_to_harvest": 1095, "tips": 'Flowers early - protect from frost. Self-fertile varieties.'},
     "apricot": {"ar": "مشماش", "arabizi": "meshmesh, meshmash, mishmish, mèshmèsha", "fr": "Abricot", "en": "Apricot", "category": "fruit"},
-    "watermelon": {"ar": "دلاع", "arabizi": "della3, dla3, dla", "fr": "Pastèque", "en": "Watermelon", "category": "fruit"},
-    "melon": {"ar": "بطيخ", "arabizi": "batti5, batikh, bati5", "fr": "Melon", "en": "Melon", "category": "fruit"},
+    "watermelon": {"ar": "دلاع", "arabizi": "della3, dla3, dla", "fr": "Pastèque", "en": "Watermelon", "category": "fruit", "months": [4, 5, 6, 7], "region": 'all', "water": 'high', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 100, "tips": 'Needs space. Stop watering before harvest for sweeter fruit.'},
+    "melon": {"ar": "بطيخ", "arabizi": "batti5, batikh, bati5", "fr": "Melon", "en": "Melon", "category": "fruit", "months": [4, 5, 6, 7], "region": 'all', "water": 'medium', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 90, "tips": 'Needs warmth. Reduce watering near harvest.'},
     "prickly pear": {"ar": "صبار", "arabizi": "sabar, sabour, sbar", "fr": "Figue de barbarie", "en": "Prickly pear", "category": "fruit"},
-    "citrus": {"ar": "حمضية", "arabizi": "7amchia, hamchia, hmyia", "fr": "Agrume", "en": "Citrus", "category": "fruit"},
+    "citrus": {"ar": "حمضية", "arabizi": "7amchia, hamchia, hmyia", "fr": "Agrume", "en": "Citrus", "category": "fruit", "months": [3, 4, 5], "region": 'coast', "water": 'medium', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 1095, "tips": 'Lemons, oranges, mandarins. Protect from cold.'},
     "grapefruit": {"ar": "زبيلع", "arabizi": "zembè3, zembel3, zbel3", "fr": "Pamplemousse", "en": "Grapefruit", "category": "fruit"},
     "mandarin": {"ar": "مدلينة", "arabizi": "medlina, madanina, mdlina, mandarina", "fr": "Mandarine", "en": "Mandarin", "category": "fruit"},
     "tangerine": {"ar": "تنجير", "arabizi": "tanjrin, tangrin", "fr": "Tangerine", "en": "Tangerine", "category": "fruit"},
@@ -747,14 +747,15 @@ PLANT_NAMES = {
     # =============================================================================
     # AROMATICS/HERBS - Nah3a (نعناع)
     # =============================================================================
-    "mint": {"ar": "نعنع", "arabizi": "na3na3, na3ne3, nanèa3, nana", "fr": "Menthe", "en": "Mint", "category": "aromatic"},
+    "mint": {"ar": "نعنع", "arabizi": "na3na3, na3ne3, nanèa3, nana", "fr": "Menthe", "en": "Mint", "category": "aromatic", "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "region": 'all', "water": 'high', "sun": 'partial_shade', "drought_tolerant": False, "days_to_harvest": 30, "tips": 'Invasive - contain in pots. Great for tea.'},
     "spearmint": {"ar": "نعنع فلفل", "arabizi": "na3na3 felfel, na3ne3 felfel", "fr": "Menthe verte", "en": "Spearmint", "category": "aromatic"},
     "peppermint": {"ar": "نعنع", "arabizi": "na3na3, na3ne3, nana", "fr": "Menthe poivrée", "en": "Peppermint", "category": "aromatic"},
-    "basil": {"ar": "حبق", "arabizi": "7ba9, hba9, 7baq, hbaq, ri7ban", "fr": "Basilic", "en": "Basil", "category": "aromatic"},
-    "rosemary": {"ar": "اكليل", "arabizi": "aklil, klil, iklil, eklil", "fr": "Romarin", "en": "Rosemary", "category": "aromatic"},
-    "thyme": {"ar": "زعتر", "arabizi": "za3tar, zatar, zatra, zatr", "fr": "Thym", "en": "Thyme", "category": "aromatic"},
-    "parsley": {"ar": "معدنوس", "arabizi": "ma3dnous, maadnous, madnouss, baqdounes", "fr": "Persil", "en": "Parsley", "category": "aromatic"},
-    "coriander": {"ar": "قُصبر", "arabizi": "9osbor, qosbor, kosbara, kosbor, kazbra", "fr": "Coriandre", "en": "Coriander", "category": "aromatic"},
+    "basil": {"ar": "حبق", "arabizi": "7ba9, hba9, 7baq, hbaq, ri7ban", "fr": "Basilic", "en": "Basil", "category": "aromatic", "months": [4, 5, 6, 7, 8, 9], "region": 'all', "water": 'medium', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 30, "tips": 'Pinch flowers for more leaves. Essential for tabbouleh.'},
+    "rosemary": {"ar": "اكليل", "arabizi": "aklil, klil, iklil, eklil", "fr": "Romarin", "en": "Rosemary", "category": "aromatic", "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "region": 'all', "water": 'low', "sun": 'full_sun', "drought_tolerant": True, "days_to_harvest": 90, "tips": 'Perennial. Great for olive oil bread.'},
+    "thyme": {"ar": "زعتر", "arabizi": "za3tar, zatar, zatra, zatr", "fr": "Thym", "en": "Thyme", "category": "aromatic", "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "region": 'all', "water": 'low', "sun": 'full_sun', "drought_tolerant": True, "days_to_harvest": 75, "tips": 'Ground cover. Essential for Tunisian cuisine.'},
+    "parsley": {"ar": "معدنوس", "arabizi": "ma3dnous, maadnous, madnouss, baqdounes", "fr": "Persil", "en": "Parsley", "category": "aromatic", "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "region": 'all', "water": 'medium', "sun": 'partial_shade', "drought_tolerant": False, "days_to_harvest": 75, "tips": 'Cut-and-come-again. Slow to germinate.'},
+    "coriander": {"ar": "كسبر", "arabizi": "kosbor, kosbara, 9osbor, qosbor, kazbra", "fr": "Coriandre", "en": "Coriander", "category": "aromatic",
+        "months": [3, 4, 5, 6, 7, 8, 9, 10], "region": "all", "water": "medium", "sun": "partial_shade", "drought_tolerant": False, "days_to_harvest": 45, "tips": "Bolts in heat. Succession plant for continuous harvest."},
     "dill": {"ar": "شبت", "arabizi": "shebt, shibt, shabt, shibt", "fr": "Aneth", "en": "Dill", "category": "aromatic"},
     "oregano": {"ar": "مردقوش", "arabizi": "merdoukich, mardakouche", "fr": "Origan", "en": "Oregano", "category": "aromatic"},
     "sage": {"ar": "شيح", "arabizi": "chi7, shi7, shih, chir", "fr": "Sauge", "en": "Sage", "category": "aromatic"},
@@ -768,9 +769,9 @@ PLANT_NAMES = {
     # =============================================================================
     # TREES - Chadjra (شجرة)
     # =============================================================================
-    "olive": {"ar": "زيتون", "arabizi": "zitoun, zitouna, zitun, zitoun", "fr": "Olivier", "en": "Olive", "category": "tree"},
+    "olive": {"ar": "زيتون", "arabizi": "zitoun, zitouna, zitun, zitoun", "fr": "Olivier", "en": "Olive", "category": "tree", "months": [10, 11, 12, 1, 2, 3], "region": 'all', "water": 'low', "sun": 'full_sun', "drought_tolerant": True, "days_to_harvest": 1095, "tips": 'Prune yearly. Alternate bearing - heavy then light yields.', "notes": 'Most important crop in Tunisia. Trees live 100+ years.'},
     "olive tree": {"ar": "شجرة الزيتون", "arabizi": "chajara zitoun", "fr": "Olivier", "en": "Olive tree", "category": "tree"},
-    "date palm": {"ar": "نخلة", "arabizi": "nkhala, nakhl, nakla", "fr": "Dattier", "en": "Date palm", "category": "tree"},
+    "date palm": {"ar": "نخلة", "arabizi": "nkhala, nakhl, nakla", "fr": "Dattier", "en": "Date palm", "category": "tree", "months": [3, 4, 5], "region": 'south', "water": 'low', "sun": 'full_sun', "drought_tolerant": True, "days_to_harvest": 1825, "tips": 'Needs male/pollinator tree. Date production in oases.', "notes": 'Key to desert agriculture in southern Tunisia.'},
     "carob": {"ar": "خروب", "arabizi": "khroub, khoroub, krub", "fr": "Caroubier", "en": "Carob", "category": "tree"},
     "pistachio": {"ar": "فستق", "arabizi": "fisteq, fistaq, fisti", "fr": "Pistachier", "en": "Pistachio", "category": "tree"},
     "fig tree": {"ar": "شجرة التين", "arabizi": "chajar tein", "fr": "Figuier", "en": "Fig tree", "category": "tree"},
@@ -782,9 +783,9 @@ PLANT_NAMES = {
     # =============================================================================
     # CEREALS - Doura/Zara3 (ذرة/زرع)
     # =============================================================================
-    "wheat": {"ar": "قمح", "arabizi": "9am7, qam7, qam", "fr": "Blé", "en": "Wheat", "category": "cereal"},
-    "barley": {"ar": "شعير", "arabizi": "shair, shér, she3r", "fr": "Orge", "en": "Barley", "category": "cereal"},
-    "corn": {"ar": "قطانية", "arabizi": "9tanya, 9taniya, qatanya", "fr": "Maïs", "en": "Corn", "category": "cereal"},
+    "wheat": {"ar": "قمح", "arabizi": "9am7, qam7, qam", "fr": "Blé", "en": "Wheat", "category": "cereal", "months": [10, 11, 12], "region": 'all', "water": 'low', "sun": 'full_sun', "drought_tolerant": True, "days_to_harvest": 210, "tips": 'Main cereal crop. Plant after first rains.'},
+    "barley": {"ar": "شعير", "arabizi": "shair, shér, she3r", "fr": "Orge", "en": "Barley", "category": "cereal", "months": [10, 11, 12], "region": 'all', "water": 'low', "sun": 'full_sun', "drought_tolerant": True, "days_to_harvest": 180, "tips": 'More drought tolerant than wheat. Animal feed.'},
+    "corn": {"ar": "قطانية", "arabizi": "9tanya, 9taniya, qatanya", "fr": "Maïs", "en": "Corn", "category": "cereal", "months": [4, 5, 6, 7], "region": 'all', "water": 'high', "sun": 'full_sun', "drought_tolerant": False, "days_to_harvest": 90, "tips": 'Plant in blocks for pollination. succession plant.'},
     "oats": {"ar": "شوفان", "arabizi": "choufan, shoufan, chf", "fr": "Avoine", "en": "Oats", "category": "cereal"},
     "rice": {"ar": "رز", "arabizi": "rouz, riz, rez", "fr": "Riz", "en": "Rice", "category": "cereal"},
     "millet": {"ar": "دخن", "arabizi": "dkhen, dekhin, dkh", "fr": "Millet", "en": "Millet", "category": "cereal"},
@@ -856,380 +857,6 @@ PLANT_NAMES = {
 }
 
 
-# =============================================================================
-# TUNISIA PLANTING CALENDAR - Offline Fallback
-# =============================================================================
-PLANTING_CALENDAR = [
-    # Cool Season (October - March)
-    {
-        "plant": "fava bean",
-        "arabic": "فول",
-        "months": [10, 11, 12, 1, 2],
-        "region": "all",
-        "water": "medium",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 120,
-        "tips": "Plant in October-November for spring harvest. Needs regular watering.",
-    },
-    {
-        "plant": "pea",
-        "arabic": "جلبانة",
-        "months": [10, 11, 12, 1, 2, 3],
-        "region": "all",
-        "water": "medium",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 75,
-        "tips": "Early planting yields better. Provide support for climbing varieties.",
-    },
-    {
-        "plant": "lettuce",
-        "arabic": "سلطة",
-        "months": [9, 10, 11, 12, 1, 2, 3, 4],
-        "region": "all",
-        "water": "high",
-        "sun": "partial_shade",
-        "drought_tolerant": False,
-        "days_to_harvest": 45,
-        "tips": "Avoid summer heat. Succession plant every 2 weeks.",
-    },
-    {
-        "plant": "onion",
-        "arabic": "بصل",
-        "months": [9, 10, 11, 12, 1, 2],
-        "region": "all",
-        "water": "medium",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 150,
-        "tips": "Start from seeds or sets. Long growing season.",
-    },
-    {
-        "plant": "garlic",
-        "arabic": "ثوم",
-        "months": [10, 11, 12, 1],
-        "region": "all",
-        "water": "low",
-        "sun": "full_sun",
-        "drought_tolerant": True,
-        "days_to_harvest": 180,
-        "tips": "Plant cloves in fall. Harvest when leaves yellow.",
-    },
-    {
-        "plant": "carrot",
-        "arabic": "جزر",
-        "months": [9, 10, 11, 12, 1, 2, 3],
-        "region": "all",
-        "water": "medium",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 90,
-        "tips": "Loose soil needed. Thin seedlings early.",
-    },
-    {
-        "plant": "spinach",
-        "arabic": "سبانخ",
-        "months": [9, 10, 11, 12, 1, 2, 3],
-        "region": "north",
-        "water": "high",
-        "sun": "partial_shade",
-        "drought_tolerant": False,
-        "days_to_harvest": 45,
-        "tips": "Cool weather crop. Best in fall and spring.",
-    },
-    {
-        "plant": "cabbage",
-        "arabic": "كرنب",
-        "months": [9, 10, 11, 12, 1, 2],
-        "region": "all",
-        "water": "high",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 90,
-        "tips": "Start seedlings in protected area. Watch for caterpillars.",
-    },
-    {
-        "plant": "broccoli",
-        "arabic": "بروكلي",
-        "months": [9, 10, 11, 12, 1, 2],
-        "region": "north",
-        "water": "high",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 80,
-        "tips": "Harvest before flowers open. Side shoots continue.",
-    },
-    {
-        "plant": "wheat",
-        "arabic": "قمح",
-        "months": [10, 11, 12],
-        "region": "all",
-        "water": "low",
-        "sun": "full_sun",
-        "drought_tolerant": True,
-        "days_to_harvest": 210,
-        "tips": "Main cereal crop. Plant after first rains.",
-    },
-    {
-        "plant": "barley",
-        "arabic": "شعير",
-        "months": [10, 11, 12],
-        "region": "all",
-        "water": "low",
-        "sun": "full_sun",
-        "drought_tolerant": True,
-        "days_to_harvest": 180,
-        "tips": "More drought tolerant than wheat. Animal feed.",
-    },
-    # Warm Season (April - September)
-    {
-        "plant": "tomato",
-        "arabic": "طماطم",
-        "months": [2, 3, 4, 5, 6, 7],
-        "region": "all",
-        "water": "high",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 90,
-        "tips": "Start seedlings early. Needs staking. Protect from birds.",
-    },
-    {
-        "plant": "pepper",
-        "arabic": "فلفل",
-        "months": [3, 4, 5, 6],
-        "region": "all",
-        "water": "medium",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 75,
-        "tips": "Needs warm soil. Hot peppers more tolerant.",
-    },
-    {
-        "plant": "cucumber",
-        "arabic": "خيار",
-        "months": [4, 5, 6, 7, 8],
-        "region": "all",
-        "water": "high",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 60,
-        "tips": "Climbing or ground varieties. Harvest often.",
-    },
-    {
-        "plant": "zucchini",
-        "arabic": "فقوس",
-        "months": [3, 4, 5, 6, 7, 8],
-        "region": "all",
-        "water": "high",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 50,
-        "tips": "Very productive. Harvest young for best taste.",
-    },
-    {
-        "plant": "eggplant",
-        "arabic": "باذنجان",
-        "months": [3, 4, 5, 6, 7],
-        "region": "all",
-        "water": "medium",
-        "sun": "full_sun",
-        "drought_tolerant": True,
-        "days_to_harvest": 80,
-        "tips": "Needs warm temperatures. Watch for beetles.",
-    },
-    {
-        "plant": "watermelon",
-        "arabic": "دلاع",
-        "months": [4, 5, 6, 7],
-        "region": "all",
-        "water": "high",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 100,
-        "tips": "Needs space. Stop watering before harvest for sweeter fruit.",
-    },
-    {
-        "plant": "melon",
-        "arabic": "شمام",
-        "months": [4, 5, 6, 7],
-        "region": "all",
-        "water": "medium",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 90,
-        "tips": "Needs warmth. Reduce watering near harvest.",
-    },
-    {
-        "plant": "okra",
-        "arabic": "بقلة",
-        "months": [5, 6, 7, 8],
-        "region": "all",
-        "water": "low",
-        "sun": "full_sun",
-        "drought_tolerant": True,
-        "days_to_harvest": 60,
-        "tips": "Harvest frequently when pods small. Beautiful flowers.",
-    },
-    {
-        "plant": "bean",
-        "arabic": "لوبياء",
-        "months": [4, 5, 6, 7, 8],
-        "region": "all",
-        "water": "medium",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 55,
-        "tips": "Direct sow after last frost. Pole or bush varieties.",
-    },
-    {
-        "plant": "corn",
-        "arabic": "قطانية",
-        "months": [4, 5, 6, 7],
-        "region": "all",
-        "water": "high",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 90,
-        "tips": "Plant in blocks for pollination. succession plant.",
-    },
-    # Year-round / Multiple seasons
-    {
-        "plant": "mint",
-        "arabic": "جنيبة",
-        "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-        "region": "all",
-        "water": "high",
-        "sun": "partial_shade",
-        "drought_tolerant": False,
-        "days_to_harvest": 30,
-        "tips": "Invasive - contain in pots. Great for tea.",
-    },
-    {
-        "plant": "parsley",
-        "arabic": "بقدونس",
-        "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-        "region": "all",
-        "water": "medium",
-        "sun": "partial_shade",
-        "drought_tolerant": False,
-        "days_to_harvest": 75,
-        "tips": "Cut-and-come-again. Slow to germinate.",
-    },
-    {
-        "plant": "coriander",
-        "arabic": "كزبرة",
-        "months": [3, 4, 5, 6, 7, 8, 9, 10],
-        "region": "all",
-        "water": "medium",
-        "sun": "partial_shade",
-        "drought_tolerant": False,
-        "days_to_harvest": 45,
-        "tips": "Bolts in heat. Succession plant for continuous harvest.",
-    },
-    {
-        "plant": "basil",
-        "arabic": "ريحان",
-        "months": [4, 5, 6, 7, 8, 9],
-        "region": "all",
-        "water": "medium",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 30,
-        "tips": "Pinch flowers for more leaves. Essential for tabbouleh.",
-    },
-    {
-        "plant": "rosemary",
-        "arabic": "إكليل الجبل",
-        "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-        "region": "all",
-        "water": "low",
-        "sun": "full_sun",
-        "drought_tolerant": True,
-        "days_to_harvest": 90,
-        "tips": "Perennial. Great for olive oil bread.",
-    },
-    {
-        "plant": "thyme",
-        "arabic": "زعتر",
-        "months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-        "region": "all",
-        "water": "low",
-        "sun": "full_sun",
-        "drought_tolerant": True,
-        "days_to_harvest": 75,
-        "tips": "Ground cover. Essential for Tunisian cuisine.",
-    },
-    # Trees (plant once, harvests for years)
-    {
-        "plant": "olive",
-        "arabic": "زيتون",
-        "months": [10, 11, 12, 1, 2, 3],
-        "region": "all",
-        "water": "low",
-        "sun": "full_sun",
-        "drought_tolerant": True,
-        "days_to_harvest": 1095,
-        "tips": "Prune yearly. Alternate bearing - heavy then light yields.",
-        "notes": "Most important crop in Tunisia. Trees live 100+ years.",
-    },
-    {
-        "plant": "date palm",
-        "arabic": "نخلة",
-        "months": [3, 4, 5],
-        "region": "south",
-        "water": "low",
-        "sun": "full_sun",
-        "drought_tolerant": True,
-        "days_to_harvest": 1825,
-        "tips": "Needs male/pollinator tree. Date production in oases.",
-        "notes": "Key to desert agriculture in southern Tunisia.",
-    },
-    {
-        "plant": "fig",
-        "arabic": "تين",
-        "months": [2, 3, 4],
-        "region": "all",
-        "water": "low",
-        "sun": "full_sun",
-        "drought_tolerant": True,
-        "days_to_harvest": 730,
-        "tips": "Two crops per year in some varieties. Dried or fresh.",
-    },
-    {
-        "plant": "almond",
-        "arabic": "لوز",
-        "months": [10, 11, 12],
-        "region": "north",
-        "water": "low",
-        "sun": "full_sun",
-        "drought_tolerant": True,
-        "days_to_harvest": 1095,
-        "tips": "Flowers early - protect from frost. Self-fertile varieties.",
-    },
-    {
-        "plant": "pomegranate",
-        "arabic": "رمان",
-        "months": [2, 3, 4],
-        "region": "all",
-        "water": "low",
-        "sun": "full_sun",
-        "drought_tolerant": True,
-        "days_to_harvest": 730,
-        "tips": "Beautiful tree. Many seeds = many blessings!",
-    },
-    {
-        "plant": "citrus",
-        "arabic": "حمضية",
-        "months": [3, 4, 5],
-        "region": "coast",
-        "water": "medium",
-        "sun": "full_sun",
-        "drought_tolerant": False,
-        "days_to_harvest": 1095,
-        "tips": "Lemons, oranges, mandarins. Protect from cold.",
-    },
-]
 
 
 # =============================================================================
@@ -1374,22 +1001,57 @@ class Tools:
             "lon": 10.1815,
         }
 
-    def _detect_location(self) -> dict:
+    def _detect_location(self) -> dict | None:
         """
         Auto-detect user location via IP geolocation (ip-api.com, free, no key).
-        Resolves IP coordinates to nearest known Tunisian city.
-        Falls back to default_location valve or Tunis.
+        Priority:
+        1. Use city name from ip-api, match against known Tunisian cities.
+        2. Fallback to regionName (governorate) from ip-api.
+        3. Fallback to nearest known city by Euclidean distance on raw IP coords.
+        4. Returns None on total failure (caller should ask user for location).
         """
         if self.valves.default_location:
             return self._normalize_location(self.valves.default_location)
 
         try:
-            resp = requests.get("http://ip-api.com/json/?fields=status,lat,lon,city,country", timeout=3)
+            resp = requests.get(
+                "http://ip-api.com/json/?fields=status,lat,lon,city,regionName,country",
+                timeout=3,
+            )
             if resp.status_code == 200:
                 data = resp.json()
                 if data.get("status") == "success" and data.get("country") == "Tunisia":
                     ip_lat = float(data.get("lat", 0))
                     ip_lon = float(data.get("lon", 0))
+                    ip_city = (data.get("city") or "").strip()
+                    ip_region = (data.get("regionName") or "").strip()
+
+                    # 1. Try matching ip-api city name against known cities
+                    if ip_city:
+                        normalized = self._normalize_location(ip_city)
+                        city_name = normalized.get("name", "").lower()
+                        if city_name and city_name != ip_city.lower():
+                            return normalized
+                        if ip_city.lower() in TUNISIA_GOVERNORATES:
+                            info = TUNISIA_GOVERNORATES[ip_city.lower()]
+                            return {
+                                "name": ip_city.title(),
+                                "region": info.get("governorate", ip_city.title()),
+                                "lat": info["lat"],
+                                "lon": info["lon"],
+                            }
+
+                    # 2. Try matching ip-api regionName against known cities
+                    if ip_region and ip_region.lower() in TUNISIA_GOVERNORATES:
+                        info = TUNISIA_GOVERNORATES[ip_region.lower()]
+                        return {
+                            "name": ip_region.title(),
+                            "region": info.get("governorate", ip_region.title()),
+                            "lat": info["lat"],
+                            "lon": info["lon"],
+                        }
+
+                    # 3. Last resort: nearest city by raw IP coords (may be imprecise)
                     nearest = min(
                         TUNISIA_GOVERNORATES.items(),
                         key=lambda item: (item[1]["lat"] - ip_lat) ** 2 + (item[1]["lon"] - ip_lon) ** 2,
@@ -1404,7 +1066,7 @@ class Tools:
         except Exception:
             pass
 
-        return self._normalize_location("tunis")
+        return None
 
     def get_weather(self, location: str = "") -> dict:
         """
@@ -1419,19 +1081,27 @@ class Tools:
         Returns:
             dict: Weather data with temperature, humidity, conditions, forecast
         """
+        coords = None
+
         # Auto-detect location if not provided
         if not location or not location.strip():
             loc_data = self._detect_location()
-            location = loc_data.get("name", "Tunis")
-        
+            if loc_data is None:
+                return {
+                    "error": "location_required",
+                    "message": "Impossible de détecter votre localisation. Veuillez préciser votre ville SVP. / ما نجمناش نعرفو وين إنت، قولنا على مدينتك باش نقدر نعطيك الطقس.",
+                }
+            location = loc_data.get("name", "")
+            coords = {"lat": loc_data.get("lat"), "lon": loc_data.get("lon")}
+
         location_lower = location.lower().strip()
 
-        # Get coordinates
-        coords = None
-        for gov_name, gov_data in TUNISIA_GOVERNORATES.items():
-            if gov_name in location_lower or location_lower in gov_name:
-                coords = gov_data
-                break
+        # Get coordinates if not already set by _detect_location
+        if coords is None:
+            for gov_name, gov_data in TUNISIA_GOVERNORATES.items():
+                if gov_name in location_lower or location_lower in gov_name:
+                    coords = gov_data
+                    break
 
         if not coords:
             coords = TUNISIA_GOVERNORATES["tunis"]
@@ -1759,17 +1429,6 @@ class Tools:
                     "source": "offline",
                 })
 
-        # Also search by category
-        for plant in PLANTING_CALENDAR:
-            if query_lower in plant["plant"].lower():
-                results.append({
-                    "common_name": plant["plant"],
-                    "arabic": replace_exact_words(plant["arabic"]),
-                    "french": PLANT_NAMES.get(plant["plant"], {}).get("fr", plant["plant"]),
-                    "category": PLANT_NAMES.get(plant["plant"], {}).get("category", "vegetable"),
-                    "source": "offline",
-                })
-
         # Remove duplicates
         unique = {}
         for r in results:
@@ -1791,9 +1450,9 @@ class Tools:
         """
         # Try offline first
         if plant_name:
-            for plant in PLANTING_CALENDAR:
-                if plant["plant"].lower() == plant_name.lower():
-                    return self._format_plant_info(plant, False)
+            plant_data = PLANT_NAMES.get(plant_name.lower(), {})
+            if "months" in plant_data:
+                return self._format_plant_info(plant_data, False, plant_name)
 
         if plant_id:
             api_key = self.valves.trefle_api_key
@@ -1814,7 +1473,7 @@ class Tools:
 
         return {"error": "No plant specified", "message": "Provide plant_id or plant_name"}
 
-    def _format_plant_info(self, plant: dict, from_api: bool) -> dict:
+    def _format_plant_info(self, plant: dict, from_api: bool, plant_name: str = "") -> dict:
         """Format plant info for response"""
         if from_api:
             name = plant.get("common_name", "")
@@ -1834,9 +1493,9 @@ class Tools:
             }
         else:
             return {
-                "name": plant.get("plant"),
-                "arabic": replace_exact_words(plant.get("arabic") or "ـ"),
-                "french": PLANT_NAMES.get(plant["plant"], {}).get("fr", plant["plant"]),
+                "name": plant_name or plant.get("plant", ""),
+                "arabic": replace_exact_words(plant.get("ar") or "ـ"),
+                "french": plant.get("fr", plant_name),
                 "watering": plant.get("water"),
                 "sunlight": plant.get("sun"),
                 "drought_tolerant": plant.get("drought_tolerant"),
@@ -1874,10 +1533,16 @@ class Tools:
         # Auto-detect location if not provided
         if not location or not location.strip():
             loc_data = self._detect_location()
-            location = loc_data.get("name", "Tunis")
-            
-        # Normalize location to get coordinates and governorate
-        location_normalized = self._normalize_location(location)
+            if loc_data is None:
+                return {
+                    "error": "location_required",
+                    "message": "Impossible de détecter votre localisation. Veuillez préciser votre ville SVP. / ما نجمناش نعرفو وين إنت، قولنا على مدينتك باش نقدر نعطيك النصيحة.",
+                }
+            location = loc_data.get("name", "")
+            location_normalized = loc_data
+        else:
+            location_normalized = self._normalize_location(location)
+
         loc_data = location_normalized if isinstance(location_normalized, dict) else {"name": location, "governorate": location.title(), "lat": 36.8, "lon": 10.1}
         
         # Get climate zone
@@ -1898,35 +1563,35 @@ class Tools:
         temp = weather.get("temperature", 20)
 
         # Determine season
+        plants_with_cal = [(k, v) for k, v in PLANT_NAMES.items() if "months" in v]
         if current_month in [4, 5, 6, 7, 8, 9]:
             season = "warm"
-            suitable = [p for p in PLANTING_CALENDAR if current_month in p["months"]]
+            suitable = [(k, v) for k, v in plants_with_cal if current_month in v["months"]]
         else:
             season = "cool"
-            suitable = [p for p in PLANTING_CALENDAR if current_month in p["months"]]
+            suitable = [(k, v) for k, v in plants_with_cal if current_month in v["months"]]
 
         # Filter by goal
         if goal == "aromatic":
-            suitable = [p for p in suitable if PLANT_NAMES.get(p["plant"], {}).get("category") == "aromatic"]
+            suitable = [(k, v) for k, v in suitable if v.get("category") == "aromatic"]
         elif goal == "harvest":
-            suitable = [p for p in suitable if PLANT_NAMES.get(p["plant"], {}).get("category") in ["vegetable", "legume", "fruit"]]
+            suitable = [(k, v) for k, v in suitable if v.get("category") in ["vegetable", "legume", "fruit"]]
 
         # Sort by days_to_harvest
-        suitable.sort(key=lambda x: x.get("days_to_harvest", 365))
+        suitable.sort(key=lambda x: x[1].get("days_to_harvest", 365))
 
         results = []
-        for plant in suitable[:8]:
-            name_data = PLANT_NAMES.get(plant["plant"], {})
+        for plant_name, plant_data in suitable[:8]:
             results.append({
-                "name": plant["plant"],
-                "arabic": replace_exact_words(plant["arabic"] or "ـ"),
-                "french": name_data.get("fr", plant["plant"]),
-                "category": name_data.get("category", "vegetable"),
-                "water": plant.get("water"),
-                "sun": plant.get("sun"),
-                "drought_tolerant": plant.get("drought_tolerant"),
-                "days_to_harvest": plant.get("days_to_harvest"),
-                "tips": plant.get("tips"),
+                "name": plant_name,
+                "arabic": replace_exact_words(plant_data.get("ar") or "ـ"),
+                "french": plant_data.get("fr", plant_name),
+                "category": plant_data.get("category", "vegetable"),
+                "water": plant_data.get("water"),
+                "sun": plant_data.get("sun"),
+                "drought_tolerant": plant_data.get("drought_tolerant"),
+                "days_to_harvest": plant_data.get("days_to_harvest"),
+                "tips": plant_data.get("tips"),
             })
 
         return {

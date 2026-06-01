@@ -145,16 +145,21 @@ class Tools:
         MANDATORY for any scientific article search — NEVER use search_web or web_search 
         for scientific papers. Always use this tool instead.
         
-        The query should be KEYWORDS, not a full sentence.
+        The query should be KEYWORDS, not a full sentence. NEVER put years or dates in the 
+        query — use year_from/year_to for date filtering instead.
         Good: "Tunisia", "renewable energy", "deep learning medical imaging"
         Bad: "articles scientifiques récents sur la Tunisie" → Better: "Tunisia"
+        Bad: "Tunisia 2023 2024" → NEVER put years in query, use year_from=2023, year_to=2024
         
         Args:
-            query: Search keywords (e.g., "Tunisia", "climate change North Africa", "machine learning")
+            query: Search keywords (e.g., "Tunisia", "climate change North Africa", "machine learning").
+                   Do NOT include years/dates in the query.
             max_results: Max results to return (default: 10)
             providers: Comma-separated providers (default: "openalex,arxiv")
             output_format: "json" or "bibtex"
-            year_from: Filter papers published from this year (e.g., 2020)
+            year_from: Filter papers published from this year. IMPORTANT: When user asks for 
+                       "recent" or "latest" papers, set this to current_year - 1 or current_year.
+                       (e.g., 2024 for recent papers in 2025)
             year_to: Filter papers published up to this year (e.g., 2025)
         
         Returns:

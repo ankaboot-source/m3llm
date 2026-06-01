@@ -2,13 +2,13 @@
 """
 title: MSA-to-Tunisian
 description: Transforme l'arabe MSA (Standard) en dialecte tunisien
-Version: 9.0.0 - Outlet-only filter; inlet prompt injection removed
+Version: 10.0.0 - Full OpenWebUI compatibility: inlet + stream + outlet with __metadata__
 """
 
 import re
 
 from pydantic import BaseModel, Field
-from typing import Dict
+from typing import Dict, Optional, Any
 
 MSA_TO_TUNISIAN: Dict[str, str] = {
     " دائماً": "ديما",
@@ -109,6 +109,7 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
     "تين شوكي": "هندي",
     "ثلاثة": "تلاتة",
     "جاء": "اجى",
+    "جعل": "خلّى",
     "جداً": "برشا",
     "جيد": "مليح",
     "جيدة": "مليحة",
@@ -134,7 +135,9 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
     "دكان": "حانوت",
     "دلوقتي": "توا",
     "دي": "هذي",
+    "ديال": "متع",
     "ديك": "سردوك",
+    "ذهب": "مشّى",
     "ذلك": "هاداك",
     "ربنا": "يعيشك",
     "رجل": "راجل",
@@ -189,6 +192,7 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
     "كم": "قداش",
     "كما": "كيما",
     "كيف": "كيفاش",
+    "كيفك": "لابس",
     "لأن": "باش",
     "لا": "لاء",
     "لا تستطيع": "ماتنجمش",
@@ -393,7 +397,7 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
     "فاصوليا": "لوبيا",
     "ثوم": "ثوم",
     "بقدونس": "معدنوس",
-    "كزبرة": "قصبر",
+    "كزبرة": "كسبر",
     "شمر": "بسباس",
     "خرشوف": "قنارية",
     "شمندر": "باربا",
@@ -649,6 +653,7 @@ def replace_exact_words(text: str) -> str:
 class Filter:
     class Valves(BaseModel):
         enabled: bool = Field(default=True, description="Activer la transformation MSA vers Tunisien")
+        transform_inlet: bool = Field(default=False, description="Transformer l'entrée utilisateur (inlet)")
 
     def __init__(self):
         self.valves = self.Valves()
@@ -677,25 +682,82 @@ class Filter:
         else:
             message["content"] = text
 
-    async def outlet(self, body: dict, __user__: dict = None) -> dict:
-        if not self.valves.enabled:
+    def _transform_all_assistant_messages(self, body: dict) -> dict:
+        messages = body.get("messages", [])
+        if not messages:
+            return body
+
+        for msg in messages:
+            if msg.get("role") != "assistant":
+                continue
+            content = self._extract_content(msg)
+            if content:
+                self._set_content(msg, replace_exact_words(content))
+        return body
+
+    def _transform_choices(self, body: dict) -> dict:
+        choices = body.get("choices", [])
+        if not choices:
+            return body
+
+        for choice in choices:
+            msg = choice.get("message") or choice.get("delta") or {}
+            content = self._extract_content(msg)
+            if content:
+                self._set_content(msg, replace_exact_words(content))
+        return body
+
+    async def inlet(self, body: dict, __user__: Optional[dict] = None,
+                    __metadata__: Optional[dict] = None) -> dict:
+        if not self.valves.enabled or not self.valves.transform_inlet:
             return body
 
         messages = body.get("messages", [])
         if not messages:
-            text = body.get("content", "")
-            if not text:
-                return body
+            return body
+
+        for msg in messages:
+            if msg.get("role") not in ("user",):
+                continue
+            content = self._extract_content(msg)
+            if content:
+                self._set_content(msg, replace_exact_words(content))
+
+        return body
+
+    async def stream(self, event: dict,
+                     __user__: Optional[dict] = None,
+                     __metadata__: Optional[dict] = None) -> dict:
+        if not self.valves.enabled:
+            return event
+
+        content = event.get("content") or ""
+        if content:
+            event["content"] = replace_exact_words(content)
+            return event
+
+        choices = event.get("choices", [])
+        for choice in choices:
+            delta = choice.get("delta") or choice.get("message") or {}
+            c = delta.get("content") or ""
+            if c:
+                delta["content"] = replace_exact_words(c)
+        return event
+
+    async def outlet(self, body: dict, __user__: Optional[dict] = None,
+                     __metadata__: Optional[dict] = None) -> dict:
+        if not self.valves.enabled:
+            return body
+
+        if "choices" in body and body["choices"]:
+            return self._transform_choices(body)
+
+        messages = body.get("messages", [])
+        if messages:
+            return self._transform_all_assistant_messages(body)
+
+        text = body.get("content", "")
+        if text:
             body["content"] = replace_exact_words(text)
-            return body
 
-        last_msg = messages[-1]
-        if last_msg.get("role") != "assistant":
-            return body
-
-        content = self._extract_content(last_msg)
-        if not content:
-            return body
-
-        self._set_content(last_msg, replace_exact_words(content))
         return body
