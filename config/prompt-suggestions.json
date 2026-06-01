@@ -30,5 +30,13 @@
   {
     "title": ["🍽️ Cuisine", "طبخ تونسي"],
     "content": "Propose-moi une recette de cuisine tunisienne diététique et simple, adaptée à la saison et au moment de la journée, pour une famille de 5 personnes"
+  },
+  {
+    "title": ["🚗 Petites Annonces", "بيع واشري"],
+    "content": "Trouve-moi une bonne affaire près de chez moi en Tunisie"
+  },
+  {
+    "title": ["💻 Code", "برمج لي بالوشي"],
+    "content": "Aide-moi à développer une application web ou mobile"
   }
 ]
