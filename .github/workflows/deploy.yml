@@ -162,7 +162,7 @@ jobs:
             
             # ---- Build patched litellm image ----
             set +e
-            LITELLM_TAG="main-v1.83.10-stable"
+            LITELLM_TAG="v1.83.10-stable"
             if [ ! -d /tmp/litellm-src ]; then
               git clone --depth 1 --branch $LITELLM_TAG https://github.com/BerriAI/litellm.git /tmp/litellm-src
             else
