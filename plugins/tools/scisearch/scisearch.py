@@ -51,14 +51,18 @@ class Tools:
         except Exception as e:
             return {"error": str(e)}
 
-    def _search_openalex(self, query: str, max_results: int) -> List[dict]:
-        # Simplify query for OpenAlex: remove complex operators, just keep words
+    def _search_openalex(self, query: str, max_results: int, 
+                         year_from: Optional[int] = None, year_to: Optional[int] = None) -> List[dict]:
         import re
-        simple_query = re.sub(r'[^\w\s]', ' ', query)  # Remove special chars
-        simple_query = re.sub(r'\s+', ' ', simple_query).strip()  # Normalize spaces
+        simple_query = re.sub(r'[^\w\s]', ' ', query)
+        simple_query = re.sub(r'\s+', ' ', simple_query).strip()
         
         url = f"{OPENALEX_API}/works"
         params = {"search": simple_query, "per_page": max_results}
+        if year_from:
+            params["from_publication_date"] = f"{year_from}-01-01"
+        if year_to:
+            params["to_publication_date"] = f"{year_to}-12-31"
         if self.valves.openalex_api_key:
             self.session.headers["Authorization"] = f"Bearer {self.valves.openalex_api_key}"
         try:
@@ -68,7 +72,8 @@ class Tools:
         except Exception as e:
             return []
 
-    def _search_arxiv(self, query: str, max_results: int) -> List[dict]:
+    def _search_arxiv(self, query: str, max_results: int,
+                      year_from: Optional[int] = None, year_to: Optional[int] = None) -> List[dict]:
         params = {"search_query": f"all:{query}", "max_results": max_results, "sortBy": "relevance"}
         try:
             import xml.etree.ElementTree as ET
@@ -77,12 +82,18 @@ class Tools:
             ns = {"atom": "http://www.w3.org/2005/Atom"}
             papers = []
             for entry in root.findall("atom:entry", ns)[:max_results]:
+                pub_elem = entry.find("atom:published", ns)
+                pub_year = pub_elem.text[:4] if pub_elem is not None and pub_elem.text else ""
+                if year_from and pub_year and int(pub_year) < year_from:
+                    continue
+                if year_to and pub_year and int(pub_year) > year_to:
+                    continue
                 arxiv_id = entry.find('atom:id', ns).text.split('/')[-1]
                 paper = {
                     "id": f"arXiv:{arxiv_id}",
                     "doi": "", "title": entry.find("atom:title", ns).text.replace("\n", " ").strip(),
                     "authors": [a.find("atom:name", ns).text for a in entry.findall("atom:author", ns)[:5]],
-                    "year": entry.find("atom:published", ns).text[:4] if entry.find("atom:published", ns) is not None else "",
+                    "year": pub_year,
                     "open_access": True, 
                     "oa_url": f"https://arxiv.org/pdf/{arxiv_id}", 
                     "host": "arXiv",
@@ -127,7 +138,8 @@ class Tools:
         }
 
     async def search_papers(self, query: str, max_results: Optional[int] = None, 
-                           providers: Optional[str] = None, output_format: str = "json") -> str:
+                           providers: Optional[str] = None, output_format: str = "json",
+                           year_from: Optional[int] = None, year_to: Optional[int] = None) -> str:
         """Search for scientific and academic papers in OpenAlex and arXiv.
         
         MANDATORY for any scientific article search — NEVER use search_web or web_search 
@@ -142,6 +154,8 @@ class Tools:
             max_results: Max results to return (default: 10)
             providers: Comma-separated providers (default: "openalex,arxiv")
             output_format: "json" or "bibtex"
+            year_from: Filter papers published from this year (e.g., 2020)
+            year_to: Filter papers published up to this year (e.g., 2025)
         
         Returns:
             JSON list of articles with title, authors, DOI, year, open access status, abstract
@@ -150,7 +164,12 @@ class Tools:
         providers = providers or self.valves.default_providers
         
         if self.valves.use_scimesh and SCIMESH_AVAILABLE:
-            result = self._run_scimesh(["search", query, "-p", providers, "-n", str(max_results), "-f", "json"])
+            scimesh_args = ["search", query, "-p", providers, "-n", str(max_results), "-f", "json"]
+            if year_from:
+                scimesh_args += ["--year-from", str(year_from)]
+            if year_to:
+                scimesh_args += ["--year-to", str(year_to)]
+            result = self._run_scimesh(scimesh_args)
             if "error" not in result:
                 return result.get("output", "")
         
@@ -158,9 +177,9 @@ class Tools:
         for p in providers.split(","):
             p = p.strip()
             if p == "openalex":
-                results.extend(self._search_openalex(query, max_results))
+                results.extend(self._search_openalex(query, max_results, year_from, year_to))
             elif p == "arxiv":
-                results.extend(self._search_arxiv(query, max_results))
+                results.extend(self._search_arxiv(query, max_results, year_from, year_to))
         
         if not results:
             return json.dumps([{"error": "No results", "query": query}])
@@ -275,7 +294,8 @@ class Tools:
             available = False
         return json.dumps({"doi": doi, "scihub_url": url, "available": available, "mirror": mirror}, indent=2)
 
-    async def search_and_download(self, query: str, max_results: Optional[int] = None, download_first: bool = True) -> str:
+    async def search_and_download(self, query: str, max_results: Optional[int] = None, download_first: bool = True,
+                                   year_from: Optional[int] = None, year_to: Optional[int] = None) -> str:
         """Search for scientific papers and optionally download the first result.
         
         NEVER use search_web for scientific papers — always use this method or search_papers.
@@ -285,11 +305,14 @@ class Tools:
             query: Search keywords (e.g., "Tunisia", "machine learning")
             max_results: Max results to return (default: 5)
             download_first: Download PDF of first result (default: True)
+            year_from: Filter papers published from this year (e.g., 2020)
+            year_to: Filter papers published up to this year (e.g., 2025)
         
         Returns:
             Search result with DOI and Sci-Hub URL if available
         """
-        result = await self.search_papers(query, max_results=max_results or 5)
+        result = await self.search_papers(query, max_results=max_results or 5, 
+                                          year_from=year_from, year_to=year_to)
         try:
             papers = json.loads(result)
             if not papers or "error" in papers[0]:

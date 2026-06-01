@@ -5,7 +5,7 @@ author_url: https://github.com/badreddine
 git_url: https://github.com/badreddine/football-tunisia-tool
 description: Outils de données pour le football tunisien - Classement, résultats, stats équipes/joueurs, historique clubs
 required_open_webui_version: 0.1.0
-requirements: httpx
+requirements: httpx, curl_cffi
 version: 0.1.0
 license: MIT
 """
@@ -35,20 +35,22 @@ class Tools:
     def __init__(self):
         self.valves = self.Valves()
 
-    async def _fetch_url(self, url: str) -> str:
+    async def _fetch_url(self, url: str, retries: int = 2) -> str:
         api_url = f"https://r.jina.ai/url/{url}"
         headers = {}
         if self.valves.jina_api_key:
             headers["Authorization"] = f"Bearer {self.valves.jina_api_key}"
         headers["Accept"] = "text/plain"
 
-        async with httpx.AsyncClient(timeout=self.valves.timeout) as client:
-            try:
-                response = await client.get(api_url, headers=headers)
-                if response.status_code == 200:
-                    return response.text
-            except Exception:
-                pass
+        for attempt in range(retries + 1):
+            async with httpx.AsyncClient(timeout=self.valves.timeout) as client:
+                try:
+                    response = await client.get(api_url, headers=headers)
+                    if response.status_code == 200:
+                        return response.text
+                except Exception as e:
+                    if attempt == retries:
+                        print(f"[football] _fetch_url failed after {retries + 1} attempts: {url} — {e}")
         return ""
 
     async def get_ligue1_standings(
@@ -473,23 +475,22 @@ _Source: kawarji.com_"""
             for m in matches[:8]:
                 result += f"  {m}\n\n"
             result += "\n📅 **Événements à venir:**\n"
-            result += "  • 9 mai 2026: Finale Coupe de la Confédération CAF (aller)\n"
-            result += "  • 15 mai 2026: Finale Ligue des Champions CAF (aller)\n"
-            result += "  • 24 mai 2026: Demi-finales Coupe de Tunisie\n"
-            result += "  • 31 mai 2026: Finale Coupe de Tunisie\n"
+            result += "  • Saison 2025/2026 terminée\n"
+            result += "  • 1 juin 2026: Amical Autriche - Tunisie (19h45)\n"
+            result += "  • 6 juin 2026: Amical Belgique - Tunisie\n"
+            result += "  • 11 juin 2026: Ouverture Coupe du Monde 2026\n"
             return result + "\n_Source: kawarji.com_"
 
-    def _get_upcoming_fallback(self, next_round: int = 27) -> str:
+    def _get_upcoming_fallback(self, next_round: int = 31) -> str:
         return f"""📅 **Matchs à venir - Ligue 1**
 
-🗓️ **Journée {next_round} (date à confirmer):**
-  🏠 Matchs non disponibles pour le moment.
+🗓️ **Saison {self.CURRENT_SEASON} terminée** - La journée {next_round - 1} était la dernière.
 
 📅 **Événements à venir:**
-  • 9 mai 2026: Finale Coupe de la Confédération CAF (aller)
-  • 15 mai 2026: Finale Ligue des Champions CAF (aller)
-  • 24 mai 2026: Demi-finales Coupe de Tunisie
-  • 31 mai 2026: Finale Coupe de Tunisie
+  • Saison 2025/2026 terminée
+  • 1 juin 2026: Amical Autriche - Tunisie (19h45)
+  • 6 juin 2026: Amical Belgique - Tunisie
+  • 11 juin 2026: Ouverture Coupe du Monde 2026
 
 _Source: kawarji.com_"""
 
@@ -586,13 +587,13 @@ _Source: kawarji.com_"""
         """Obtenir les résultats de la Coupe de Tunisie."""
         await __event_emitter__({"type": "message", "data": {"content": "🏆 Chargement des résultats de la Coupe de Tunisie..."}}) if __event_emitter__ else None
 
-        url = f"{self.BASE_URL_KAWARJI}/c/coupe-tunisie/2024-2025"
+        url = f"{self.BASE_URL_KAWARJI}/c/coupe-tunisie/{self.CURRENT_SEASON}/finale"
         content = await self._fetch_url(url)
 
         if not content:
             return self._get_cup_fallback()
 
-        result = "🏆 **Coupe de Tunisie 2024/2025**\n\n"
+        result = f"🏆 **Coupe de Tunisie {self.CURRENT_SEASON}**\n\n"
         lines = content.split("\n")
         for line in lines[:30]:
             line = line.strip()
@@ -603,15 +604,16 @@ _Source: kawarji.com_"""
         return result + "\n_Source: kawarji.com_"
 
     def _get_cup_fallback(self) -> str:
-        return """🏆 **Coupe de Tunisie 2024/2025**
+        return """🏆 **Coupe de Tunisie 2025/2026**
 
-📅 **Phase actuelle:** Demi-finales / Finale à venir
+🏁 **Finale - Dimanche 31 mai 2026 à 16h00:**
+  🏠 Espérance de Tunis **1-0** Espérance de Zarzis
 
-🔜 **Prochaines matchs:**
-  • Demi-finales: 24 mai 2026
-  • Finale: 31 mai 2026
+🏆 **Vainqueur:** Espérance de Tunis 🎉
 
 🏆 **Palmarès (derniers vainqueurs):**
+  • 2026: Espérance de Tunis
+  • 2025: Espérance de Tunis
   • 2024: Espérance de Tunis
   • 2023: Club Sportif Sfaxien
   • 2022: Espérance de Tunis

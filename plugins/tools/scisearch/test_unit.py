@@ -65,6 +65,32 @@ class TestSearchOpenAlex:
         assert result[0]["host"] == "Nature"
         assert result[0]["abstract"] == "Test abstract"
 
+    @patch('plugins.tools.scisearch.scisearch.requests.Session.get')
+    def test_search_openalex_with_year_filter(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {"results": []}
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        self.tools._search_openalex("test", 5, year_from=2020, year_to=2024)
+        call_args = mock_get.call_args
+        params = call_args[1]["params"]
+        assert params["from_publication_date"] == "2020-01-01"
+        assert params["to_publication_date"] == "2024-12-31"
+
+    @patch('plugins.tools.scisearch.scisearch.requests.Session.get')
+    def test_search_openalex_year_from_only(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {"results": []}
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        self.tools._search_openalex("test", 5, year_from=2022)
+        call_args = mock_get.call_args
+        params = call_args[1]["params"]
+        assert params["from_publication_date"] == "2022-01-01"
+        assert "to_publication_date" not in params
+
 
 class TestSearchArxiv:
     def setup_method(self):
