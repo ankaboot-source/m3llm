@@ -11,10 +11,13 @@ license: MIT
 """
 
 import re
+import logging
 from typing import Any, Callable, Optional
 
 import httpx
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
 
 
 class Tools:
@@ -36,6 +39,26 @@ class Tools:
         self.valves = self.Valves()
 
     async def _fetch_url(self, url: str, retries: int = 2) -> str:
+        """Fetch a URL using multiple strategies: curl_cffi (Chrome impersonation) → Jina reader proxy."""
+        # Strategy 1: Direct fetch with curl_cffi (Chrome impersonation for anti-bot)
+        try:
+            from curl_cffi import requests as curl_requests
+            for attempt in range(retries + 1):
+                try:
+                    resp = curl_requests.get(
+                        url,
+                        impersonate="chrome",
+                        timeout=self.valves.timeout,
+                    )
+                    if resp.status_code == 200:
+                        return resp.text
+                except Exception as e:
+                    if attempt == retries:
+                        logger.warning(f"[football] curl_cffi failed after {retries + 1} attempts: {url} — {e}")
+        except ImportError:
+            logger.info("[football] curl_cffi not installed, falling back to Jina reader")
+
+        # Strategy 2: Jina reader proxy
         api_url = f"https://r.jina.ai/url/{url}"
         headers = {}
         if self.valves.jina_api_key:
@@ -50,7 +73,7 @@ class Tools:
                         return response.text
                 except Exception as e:
                     if attempt == retries:
-                        print(f"[football] _fetch_url failed after {retries + 1} attempts: {url} — {e}")
+                        logger.warning(f"[football] Jina reader failed after {retries + 1} attempts: {url} — {e}")
         return ""
 
     async def get_ligue1_standings(
@@ -112,28 +135,9 @@ class Tools:
         return header + table_rows + "\n\n" + footer + "\n\n_Last update: Journée 26 | Source: kawarji.com_"
 
     def _get_standings_fallback(self) -> str:
-        return """🏆 **Classement Ligue 1 - 2025/2026** (Journée 26)
+        return """🏆 **Classement Ligue 1 - 2025/2026**
 
-┌────┬─────────────────────────┬────┬────┬────┬────┬────┬────┬────┬────┐
-│ #  │ Équipe                 │ J  │ V  │ N  │ D  │ BP │ BC │ +/-│ Pts│
-├────┼─────────────────────────┼────┼────┼────┼────┼────┼────┼────┼────┤
-│ 1  │ Club Africain          │ 26 │ 17 │ 7  │ 2  │ 38 │  8 │+30 │ 58 │
-│ 2  │ Espérance de Tunis    │ 26 │ 16 │ 8  │ 2  │ 43 │ 10 │+33 │ 56 │
-│ 3  │ Club Sportif Sfaxien  │ 26 │ 15 │ 7  │ 4  │ 36 │ 12 │+24 │ 52 │
-│ 4  │ Stade Tunisien        │ 26 │ 11 │ 11 │ 4  │ 26 │ 10 │+16 │ 44 │
-│ 5  │ US Monastirienne      │ 26 │  9 │ 12 │ 5  │ 22 │ 17 │ +5 │ 39 │
-│ 6  │ Etoile du Sahel       │ 26 │ 10 │  8 │ 8  │ 25 │ 22 │ +3 │ 38 │
-│ 7  │ CA Bizertin           │ 26 │  8 │  9 │ 9  │ 17 │ 23 │ -6 │ 33 │
-│ 8  │ ES Métlaoui           │ 26 │  7 │ 12 │ 7  │ 16 │ 24 │ -8 │ 33 │
-│ 9  │ Espérance de Zarzis   │ 26 │  8 │  8 │10  │ 24 │ 25 │ -1 │ 32 │
-│ 10 │ JS Omrane             │ 26 │  9 │  5 │12  │ 19 │ 27 │ -8 │ 32 │
-│ 11 │ US Ben Guerdane       │ 26 │  7 │ 10 │ 9  │ 17 │ 20 │ -3 │ 31 │
-│ 12 │ AS Marsa              │ 26 │  9 │  1 │16  │ 21 │ 27 │ -6 │ 28 │
-│ 13 │ Olympique de Béja      │ 26 │  7 │  4 │15  │ 14 │ 35 │-21 │ 25 │
-│ 14 │ JS Kairouanaise       │ 26 │  7 │  3 │16  │ 17 │ 40 │-23 │ 24 │
-│ 15 │ AS Soliman            │ 26 │  4 │  8 │14  │ 12 │ 27 │-15 │ 20 │
-│ 16 │ AS Gabés              │ 26 │  3 │  9 │14  │ 11 │ 31 │-20 │ 18 │
-└────┴─────────────────────────┴────┴────┴────┴────┴────┴────┴────┴────┘
+⚠️ Les données du classement ne sont pas disponibles pour le moment. Veuillez réessayer plus tard ou consulter directement kawarji.com.
 
 _Source: kawarji.com_"""
 
@@ -144,10 +148,11 @@ _Source: kawarji.com_"""
             content = await self._fetch_url(url)
             if content:
                 lines = [line.strip() for line in content.split("\n") if line.strip()]
-                for line in lines[:20]:
-                    if ":" in line or any(team in line for team in self.LIGUE1_TEAMS):
+                for line in lines[:30]:
+                    # Look for score patterns like "1-0", "2:1", "0 - 0" etc.
+                    if re.search(r"\d+\s*[-:]\s*\d+", line):
                         return n
-        return 1
+        return 0
 
     async def get_ligue1_results(
         self,
@@ -163,11 +168,14 @@ _Source: kawarji.com_"""
         if round_number is None:
             round_number = await self._detect_latest_round()
 
+        if round_number == 0:
+            return "⚠️ Impossible de détecter la dernière journée. Veuillez réessayer plus tard.\n\n💡 Essayez `get_ligue1_results(30)` pour la journée 30.\n\n_Source: kawarji.com_"
+
         url = f"{self.BASE_URL_KAWARJI}/resultats/ligue1/{self.CURRENT_SEASON}/{round_number}"
         content = await self._fetch_url(url)
 
         if not content:
-            return self._get_results_fallback(round_number)
+            return self._get_results_unavailable(round_number)
 
         matches = []
         lines = content.split("\n")
@@ -179,7 +187,7 @@ _Source: kawarji.com_"""
                     matches.append(clean)
 
         if not matches:
-            return self._get_results_fallback(round_number)
+            return self._get_results_unavailable(round_number)
 
         result = f"⚽ **Résultats Ligue 1 - Journée {round_number} (2025/2026)**\n\n"
         for match in matches[:10]:
@@ -196,24 +204,8 @@ _Source: kawarji.com_"""
         result += f"\n_Source: kawarji.com | Journée {round_number}_"
         return result
 
-    def _get_results_fallback(self, round_num: int) -> str:
-        fallbacks = {
-            26: """⚽ **Résultats Journée 26 (25-26 avril 2026)**
-
-  🏠 JS Omrane **0-0** AS Soliman
-  🏠 AS Gabés **1-1** ES Métlaoui
-  🏠 US Ben Guerdane **2-0** US Monastirienne
-  🏠 Etoile du Sahel **1-0** AS Marsa
-  🏠 Club Africain **2-0** JS Kairouanaise
-  🏠 Espérance de Zarzis **2-0** Olympique de Béja
-  🏠 CA Bizertin **1-1** Espérance de Tunis
-  🏠 Club Sportif Sfaxien **1-0** Stade Tunisien
-
-_Source: kawarji.com_"""
-        }
-        if round_num in fallbacks:
-            return fallbacks[round_num]
-        return f"⚠️ Résultats de la journée {round_num} non disponibles. kawarji.com est peut-être inaccessible ou la journée n'a pas encore été disputée.\n\nEssayez `get_ligue1_results()` sans argument pour obtenir la dernière journée disponible.\n\n_Source: kawarji.com_"
+    def _get_results_unavailable(self, round_num: int) -> str:
+        return f"⚠️ Résultats de la journée {round_num} non disponibles. Veuillez réessayer plus tard ou consulter directement kawarji.com/resultats/ligue1/{self.CURRENT_SEASON}/{round_num}\n\n_Source: kawarji.com_"
 
     async def get_top_scorers(
         self,
@@ -256,17 +248,7 @@ _Source: kawarji.com_"""
     def _get_scorers_fallback(self) -> str:
         return """⚽ **Top Buteurs Ligue 1 - 2025/2026**
 
-  14 ⚽ Firas CHAWAT - Club Africain
-   9 ⚽ Omar BEN ALI - Club Sportif Sfaxien
-   7 ⚽ Ahmed HADHRI - AS Marsa
-   6 ⚽ Innocent NSHUTI - Espérance de Zarzis
-   6 ⚽ Moomen RAHMANI - Espérance de Zarzis
-   6 ⚽ Achraf JABRI - Espérance de Tunis
-   6 ⚽ Iyed BELWAFI - Club Sportif Sfaxien
-   6 ⚽ Ahmed OULD BEHI - ES Métlaoui
-   5 ⚽ Yan SASSE - Espérance de Tunis
-   5 ⚽ Abdoulaye KANOU - JS Kairouanaise
-   5 ⚽ Stanley OGUH - Espérance de Zarzis
+⚠️ Les données des buteurs ne sont pas disponibles pour le moment. Veuillez réessayer plus tard ou consulter kawarji.com.
 
 _Source: kawarji.com_"""
 
@@ -352,86 +334,7 @@ _Source: kawarji.com_"""
         return result + "\n_Source: kawarji.com_"
 
     def _get_team_info_fallback(self, team_name: str) -> str:
-        teams_data = {
-            "espérance de tunis": """🏟️ **Espérance de Tunis**
-
-📋 **Fiche:**
-  • Président: Hamdi Meddeb
-  • Créé le: 15 janvier 1919
-  • Couleurs: Rouge, Jaune & Noir
-  • Stade: Olympique d'El Menzah
-  • Entraîneur: Patrice Beaumelle (France)
-  • Site: est.org.tn
-
-🏆 **Palmarès:**
-  • 34x Champion de Tunisie (record)
-  • 16x Coupe de Tunisie
-  • 8x Supercoupe de Tunisie
-  • 4x Ligue des Champions CAF (1994, 2011, 2018, 2019)
-  • 1x Coupe d'Afrique des Vainqueurs de Coupe (1998)
-  • 1x Coupe de la Confédération (1997)
-
-📊 **Stats 2025/2026:** 26 matchs | 16V | 8N | 2D | 43BP | 10BC | +33
-
-_Source: kawarji.com_""",
-            "club africain": """🏟️ **Club Africain**
-
-📋 **Fiche:**
-  • Créé le: 4 août 1920
-  • Couleurs: Rouge et Blanc
-  • Stade: Stade de Radès
-  • Entraîneur: Faouzi Lekjaa (à vérifier)
-
-🏆 **Palmarès:**
-  • 13x Champion de Tunisie
-  • 8x Coupe de Tunisie
-  • 1x Supercoupe de Tunisie
-  • 1x Coupe Arabique des clubs champions
-
-📊 **Stats 2025/2026:** 26 matchs | 17V | 7N | 2D | 38BP | 8BC | +30
-
-_Source: kawarji.com_""",
-            "etoile du sahel": """🏟️ **Etoile du Sahel**
-
-📋 **Fiche:**
-  • Créé le: 14 avril 1925
-  • Couleurs: Étoile Rouge sur Blanc
-  • Stade: Stade Olympique de Sousse
-  • Entraîneur: (à vérifier)
-
-🏆 **Palmarès:**
-  • 7x Champion de Tunisie
-  • 5x Coupe de Tunisie
-  • 1x Ligue des Champions CAF (2007)
-  • 1x Supercoupe d'Afrique (2008)
-
-📊 **Stats 2025/2026:** 26 matchs | 10V | 8N | 8D | 25BP | 22BC | +3
-
-_Source: kawarji.com_""",
-            "club sportif sfaxien": """🏟️ **Club Sportif Sfaxien**
-
-📋 **Fiche:**
-  • Créé le: 6 août 1926
-  • Couleurs: Blanc et Noir
-  • Stade: Stade Taoufik Hammah
-  • Entraîneur: (à vérifier)
-
-🏆 **Palmarès:**
-  • 8x Champion de Tunisie
-  • 9x Coupe de Tunisie
-  • 1x Ligue des Champions CAF (2008)
-  • 1x Coupe de la Confédération (2007)
-
-📊 **Stats 2025/2026:** 26 matchs | 15V | 7N | 4D | 36BP | 12BC | +24
-
-_Source: kawarji.com_"""
-        }
-
-        for key, data in teams_data.items():
-            if key in team_name.lower():
-                return data
-
-        return f"🏟️ **{team_name}**\n\n⚠️ Informations détaillées non disponibles. Réessayez plus tard.\n\n_Source: kawarji.com_"
+        return f"🏟️ **{team_name}**\n\n⚠️ Informations détaillées non disponibles. Veuillez réessayer plus tard ou consulter directement kawarji.com.\n\n_Source: kawarji.com_"
 
     async def get_upcoming_matches(
             self,
@@ -474,23 +377,19 @@ _Source: kawarji.com_"""
             result += f"🗓️ **Journée {next_round}:**\n"
             for m in matches[:8]:
                 result += f"  {m}\n\n"
-            result += "\n📅 **Événements à venir:**\n"
-            result += "  • Saison 2025/2026 terminée\n"
-            result += "  • 1 juin 2026: Amical Autriche - Tunisie (19h45)\n"
-            result += "  • 6 juin 2026: Amical Belgique - Tunisie\n"
-            result += "  • 11 juin 2026: Ouverture Coupe du Monde 2026\n"
             return result + "\n_Source: kawarji.com_"
 
     def _get_upcoming_fallback(self, next_round: int = 31) -> str:
+        if next_round > 30:
+            return f"""📅 **Matchs à venir - Ligue 1**
+
+🗓️ **La saison {self.CURRENT_SEASON} est terminée** — toutes les journées ont été disputées.
+
+_Source: kawarji.com_"""
+
         return f"""📅 **Matchs à venir - Ligue 1**
 
-🗓️ **Saison {self.CURRENT_SEASON} terminée** - La journée {next_round - 1} était la dernière.
-
-📅 **Événements à venir:**
-  • Saison 2025/2026 terminée
-  • 1 juin 2026: Amical Autriche - Tunisie (19h45)
-  • 6 juin 2026: Amical Belgique - Tunisie
-  • 11 juin 2026: Ouverture Coupe du Monde 2026
+🗓️ **Journée {next_round}** — Consultez kawarji.com/calendrier/ligue1/{self.CURRENT_SEASON}/{next_round} pour le programme complet.
 
 _Source: kawarji.com_"""
 
@@ -604,23 +503,9 @@ _Source: kawarji.com_"""
         return result + "\n_Source: kawarji.com_"
 
     def _get_cup_fallback(self) -> str:
-        return """🏆 **Coupe de Tunisie 2025/2026**
+        return f"""🏆 **Coupe de Tunisie {self.CURRENT_SEASON}**
 
-🏁 **Finale - Dimanche 31 mai 2026 à 16h00:**
-  🏠 Espérance de Tunis **1-0** Espérance de Zarzis
-
-🏆 **Vainqueur:** Espérance de Tunis 🎉
-
-🏆 **Palmarès (derniers vainqueurs):**
-  • 2026: Espérance de Tunis
-  • 2025: Espérance de Tunis
-  • 2024: Espérance de Tunis
-  • 2023: Club Sportif Sfaxien
-  • 2022: Espérance de Tunis
-  • 2021: Club Africain
-  • 2020: Espérance de Tunis
-  • 2019: Espérance de Tunis
-  • 2018: Club Africain
+⚠️ Les résultats de la Coupe de Tunisie ne sont pas disponibles pour le moment. Veuillez réessayer plus tard ou consulter kawarji.com.
 
 _Source: kawarji.com_"""
 
