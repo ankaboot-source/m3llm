@@ -394,29 +394,15 @@ def update_knowledge_access(token, knowledge_id, group_ids):
     return False
 
 
-KNOWLEDGE_DESCRIPTIONS = {
-    "HGT_T1": "Histoire Générale de la Tunisie, Tome I: L'Antiquité — couvre la période antique de la Tunisie (Hédi Slim, Ammar Mahjoubi)",
-    "HGT_T2": "Histoire Générale de la Tunisie, Tome II: Le Moyen-Âge — couvre la période médiévale (H. Djaït, M. Talbi)",
-    "HGT_Tome2": "Histoire Générale de la Tunisie, Tome II: Le Moyen-Âge — couvre la période médiévale (H. Djaït, M. Talbi)",
-    "HGT_Tome3": "Histoire Générale de la Tunisie, Tome III: Les Temps Modernes (1534-1881)",
-    "HGT_TT4": "Histoire Générale de la Tunisie, Tome IV: Période contemporaine (Ahmed Kassab, Ahmed Ounaïes)",
-    "hkayat laroui": "حكايات عبد العزيز العروي — recueil de contes et récits tunisiens en dialecte par Abdelaziz Laroui",
-    "hkayat tourath tounsi": "حكاية أمي سيسي — conte populaire tunisien du patrimoine oral",
-    "joha": "مجموعة قصص جحا الكاملة — recueil d'histoires et anecdotes de Joha avec morales",
-    "mohieddin kherif - al amthal al chaabiya al tounsia": "الأمثال الشعبية التونسية — recueil de proverbes tunisiens par Mohieddin Kherif",
-    "منهاج المسلم - الشيخ أبو بكر الجزائري": "منهاج المسلم — guide complet de l'Islam: croyance, adoration, moeurs (Cheikh Abu Bakr al-Jazairi)",
-    "bidayat al hidaya-abou hamid al ghazali": "بداية الهداية — guide spirituel islamique de l'Imam Abou Hamid Al-Ghazali",
-    "500 وصفة من الطبخ التونسي": "500 وصفة طبخ تونسي — livre de cuisine tunisienne par Mohamed Kesouri",
-    "guide_identification_oiseaux": "Guide d'identification des oiseaux migrateurs d'Afrique du Nord (AAO Tunisie / ONCFS France)",
-    "oiseaux_de_tunisie": "Oiseaux de Tunisie: espèces, observation et protection de l'avifaune (Association Les Amis des Oiseaux)",
-    "phytotherapie": "Phytothérapie tunisienne: guide des plantes médicinales et leurs usages thérapeutiques",
-    "sante": "Santé Tunisie: guide de diagnostic et prévention (HTA, diabète, urgence)",
-    "biodiversite": "التنوع الطبيعي بالبلاد التونسية — patrimoine naturel et biodiversité de la Tunisie (Ministère de l'Environnement)",
-    "unpediatre-blog": "مدونة طبيب أطفال تونسي: نصائح صحية للوالدين بالدارجة التونسية",
-    "MinerU_markdown_CAHIER_OLEICULTEUR": "Guide d'oléiculture tunisienne: principes, taille et production d'excellence durable (AVFA)",
-    "MinerU_markdown_Livre-recettes-FR": "Recettes innovantes de la gastronomie sicilienne et tunisienne (projet ESPAS)",
-    "MinerU_markdown_guide_formateur_pistache_ar_web": "Guide du formateur en pistache — Ministère de l'Agriculture Tunisie (AVFA)",
-}
+def load_knowledge_descriptions():
+    desc_path = Path(KNOWLEDGE_DIR) / "knowledge_descriptions.json"
+    if desc_path.is_file():
+        try:
+            with open(desc_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (json.JSONDecodeError, OSError) as e:
+            print(f"  WARN    could not load {desc_path}: {e}")
+    return {}
 
 
 def update_knowledge_description(token, knowledge_id, description):
@@ -439,17 +425,20 @@ def sync_knowledge(token):
     all_group_ids = [g["id"] for g in (groups or {}).values() if g.get("id")]
     if not all_group_ids:
         print("[WARN] No groups found — skipping knowledge access grants")
+    knowledge_descriptions = load_knowledge_descriptions()
     errors = 0
     for entry in sorted(knowledge_path.iterdir()):
         if not entry.is_file():
             continue
         if entry.name.startswith("."):
             continue
+        if entry.name == "knowledge_descriptions.json":
+            continue
         suffix = entry.suffix.lower()
         if suffix not in (".md", ".txt", ".pdf", ".csv", ".json"):
             continue
         kb_name = entry.stem
-        description = KNOWLEDGE_DESCRIPTIONS.get(kb_name, f"Auto-synced from {entry.name}")
+        description = knowledge_descriptions.get(kb_name, f"Auto-synced from {entry.name}")
         if kb_name in existing_kbs:
             kb_id = existing_kbs[kb_name]
             print(f"  EXISTS  knowledge: {kb_name}")
