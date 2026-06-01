@@ -1,9 +1,10 @@
+# Chitranj Chess Plugin
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "m3llm-chess"
+name = "chitranj"
 dynamic = ["version", "license"]
 description = 'Chess engine plugin for OpenWEBUI - Stockfish + Sunfish fallback with SVG rendering'
 readme = "README.md"
@@ -19,5 +20,14 @@ dependencies = [
     "python-chess>=1.999",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-asyncio>=0.21",
+]
+
 [project.urls]
 Source = "https://github.com/ankaboot-source/m3llm"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

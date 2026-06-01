@@ -1,11 +1,11 @@
-# M3LLM Chess Plugin
+# Chitranj (شطرنج)
 
-Chess engine for OpenWEBUI with Stockfish support and Sunfish pure-Python fallback.
+Chess engine plugin for OpenWEBUI with Stockfish support and Sunfish pure-Python fallback.
 
 ## Tools
 
 - `start_chess_game(difficulty=10)` — Start a new game
-- `make_chess_move(fen, move, difficulty=10)` — Play a move, get Stockfish response
+- `make_chess_move(fen, move, difficulty=10)` — Play a move, get engine response
 - `analyze_position(fen, depth=15)` — Analyze a position
 - `get_hint(fen, difficulty=10)` — Get a hint for the current player
 
