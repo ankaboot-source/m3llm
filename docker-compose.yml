@@ -90,6 +90,8 @@ services:
       - ./litellm/config-litellm.yaml:/app/config.yaml
       - ./litellm/sensitive_keywords.yaml:/app/sensitive_keywords.yaml
       - ./litellm/custom_callbacks.py:/app/custom_callbacks.py:ro
+      - ./litellm/fixes/streaming_handler.py:/app/litellm/litellm_core_utils/streaming_handler.py:ro
+      - ./litellm/fixes/transformation.py:/app/litellm/llms/openrouter/image_generation/transformation.py:ro
     environment:
       UI_USERNAME: ${UI_USERNAME}
       UI_PASSWORD: ${UI_PASSWORD}
