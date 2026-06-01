@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "m3llm-chess"
+dynamic = ["version", "license"]
+description = 'Chess engine plugin for OpenWEBUI - Stockfish + Sunfish fallback with SVG rendering'
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [{ name = "Badreddine", email = "badreddine@ankaboot.fr" }]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "License :: OSI Approved",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3.9",
+]
+dependencies = [
+    "python-chess>=1.999",
+]
+
+[project.urls]
+Source = "https://github.com/ankaboot-source/m3llm"
