@@ -318,7 +318,7 @@ class SunfishAdapter:
             "         \n"  # 10-19
         )
         for sf_row in sf_rows:
-            board_str += " " + sf_row + " \n"
+            board_str += " " + sf_row + "\n"
         board_str += (
             "         \n"  # 100-109
             "         \n"  # 110-119
