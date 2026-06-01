@@ -203,16 +203,17 @@ class OpenRouterImageGenerationConfig(BaseImageGenerationConfig):
         """
         usage_data = response_json.get("usage", {})
         if usage_data:
-            prompt_tokens = int(usage_data.get("prompt_tokens", 0))
-            total_tokens = int(usage_data.get("total_tokens", 0))
+            prompt_tokens = int(usage_data.get("prompt_tokens") or 0)
+            completion_tokens = int(usage_data.get("completion_tokens") or 0)
+            total_tokens = int(usage_data.get("total_tokens") or 0)
 
-            completion_tokens_details = usage_data.get("completion_tokens_details", {})
-            image_tokens = int(completion_tokens_details.get("image_tokens", 0))
+            completion_tokens_details = usage_data.get("completion_tokens_details") or {}
+            image_tokens = int(completion_tokens_details.get("image_tokens") or completion_tokens)
 
             model_response.usage = ImageUsage(
                 input_tokens=prompt_tokens,
                 input_tokens_details=ImageUsageInputTokensDetails(
-                    image_tokens=0,  # Input doesn't contain images for generation
+                    image_tokens=0,
                     text_tokens=prompt_tokens,
                 ),
                 output_tokens=image_tokens,

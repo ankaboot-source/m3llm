@@ -160,6 +160,19 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             
+            # ---- Build patched litellm image ----
+            set +e
+            LITELLM_TAG="main-v1.83.10-stable"
+            if [ ! -d /tmp/litellm-src ]; then
+              git clone --depth 1 --branch $LITELLM_TAG https://github.com/BerriAI/litellm.git /tmp/litellm-src
+            else
+              cd /tmp/litellm-src && git fetch origin tag $LITELLM_TAG --depth 1 && git reset --hard $LITELLM_TAG && cd ~/m3llm-prod
+            fi
+            cp "$(pwd)/litellm/fixes/transformation.py" /tmp/litellm-src/litellm/llms/openrouter/image_generation/transformation.py
+            cp "$(pwd)/litellm/fixes/streaming_handler.py" /tmp/litellm-src/litellm/litellm_core_utils/streaming_handler.py
+            docker build -t litellm:1.83.10-patched /tmp/litellm-src
+            set -e
+            
             # Stop host-level caddy to free up ports 80/443
             sudo systemctl stop caddy || true
             

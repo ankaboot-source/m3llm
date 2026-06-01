@@ -82,7 +82,7 @@ services:
 
 
   litellm:
-    image: ghcr.io/berriai/litellm:main-v1.83.10-stable
+    image: litellm:1.83.10-patched
     container_name: litellm-proxy
     ports:
       - "127.0.0.1:4000:4000"
@@ -90,8 +90,6 @@ services:
       - ./litellm/config-litellm.yaml:/app/config.yaml
       - ./litellm/sensitive_keywords.yaml:/app/sensitive_keywords.yaml
       - ./litellm/custom_callbacks.py:/app/custom_callbacks.py:ro
-      - ./litellm/fixes/streaming_handler.py:/app/litellm/litellm_core_utils/streaming_handler.py:ro
-      - ./litellm/fixes/transformation.py:/app/litellm/llms/openrouter/image_generation/transformation.py:ro
     environment:
       UI_USERNAME: ${UI_USERNAME}
       UI_PASSWORD: ${UI_PASSWORD}
