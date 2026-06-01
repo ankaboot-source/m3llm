@@ -394,6 +394,41 @@ def update_knowledge_access(token, knowledge_id, group_ids):
     return False
 
 
+KNOWLEDGE_DESCRIPTIONS = {
+    "HGT_T1": "Histoire Générale de la Tunisie, Tome I: L'Antiquité — couvre la période antique de la Tunisie (Hédi Slim, Ammar Mahjoubi)",
+    "HGT_T2": "Histoire Générale de la Tunisie, Tome II: Le Moyen-Âge — couvre la période médiévale (H. Djaït, M. Talbi)",
+    "HGT_Tome2": "Histoire Générale de la Tunisie, Tome II: Le Moyen-Âge — couvre la période médiévale (H. Djaït, M. Talbi)",
+    "HGT_Tome3": "Histoire Générale de la Tunisie, Tome III: Les Temps Modernes (1534-1881)",
+    "HGT_TT4": "Histoire Générale de la Tunisie, Tome IV: Période contemporaine (Ahmed Kassab, Ahmed Ounaïes)",
+    "hkayat laroui": "حكايات عبد العزيز العروي — recueil de contes et récits tunisiens en dialecte par Abdelaziz Laroui",
+    "hkayat tourath tounsi": "حكاية أمي سيسي — conte populaire tunisien du patrimoine oral",
+    "joha": "مجموعة قصص جحا الكاملة — recueil d'histoires et anecdotes de Joha avec morales",
+    "mohieddin kherif - al amthal al chaabiya al tounsia": "الأمثال الشعبية التونسية — recueil de proverbes tunisiens par Mohieddin Kherif",
+    "منهاج المسلم - الشيخ أبو بكر الجزائري": "منهاج المسلم — guide complet de l'Islam: croyance, adoration, moeurs (Cheikh Abu Bakr al-Jazairi)",
+    "bidayat al hidaya-abou hamid al ghazali": "بداية الهداية — guide spirituel islamique de l'Imam Abou Hamid Al-Ghazali",
+    "500 وصفة من الطبخ التونسي": "500 وصفة طبخ تونسي — livre de cuisine tunisienne par Mohamed Kesouri",
+    "guide_identification_oiseaux": "Guide d'identification des oiseaux migrateurs d'Afrique du Nord (AAO Tunisie / ONCFS France)",
+    "oiseaux_de_tunisie": "Oiseaux de Tunisie: espèces, observation et protection de l'avifaune (Association Les Amis des Oiseaux)",
+    "phytotherapie": "Phytothérapie tunisienne: guide des plantes médicinales et leurs usages thérapeutiques",
+    "sante": "Santé Tunisie: guide de diagnostic et prévention (HTA, diabète, urgence)",
+    "biodiversite": "التنوع الطبيعي بالبلاد التونسية — patrimoine naturel et biodiversité de la Tunisie (Ministère de l'Environnement)",
+    "unpediatre-blog": "مدونة طبيب أطفال تونسي: نصائح صحية للوالدين بالدارجة التونسية",
+    "MinerU_markdown_CAHIER_OLEICULTEUR": "Guide d'oléiculture tunisienne: principes, taille et production d'excellence durable (AVFA)",
+    "MinerU_markdown_Livre-recettes-FR": "Recettes innovantes de la gastronomie sicilienne et tunisienne (projet ESPAS)",
+    "MinerU_markdown_guide_formateur_pistache_ar_web": "Guide du formateur en pistache — Ministère de l'Agriculture Tunisie (AVFA)",
+}
+
+
+def update_knowledge_description(token, knowledge_id, description):
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/update"
+    status, body = api_request(url, "POST", token, {"description": description})
+    if 200 <= status < 300:
+        print(f"    DESC    updated")
+        return True
+    print(f"    WARN    description update failed: {status} {body}")
+    return False
+
+
 def sync_knowledge(token):
     knowledge_path = Path(KNOWLEDGE_DIR)
     if not knowledge_path.is_dir():
@@ -414,7 +449,7 @@ def sync_knowledge(token):
         if suffix not in (".md", ".txt", ".pdf", ".csv", ".json"):
             continue
         kb_name = entry.stem
-        description = f"Auto-synced from {entry.name}"
+        description = KNOWLEDGE_DESCRIPTIONS.get(kb_name, f"Auto-synced from {entry.name}")
         if kb_name in existing_kbs:
             kb_id = existing_kbs[kb_name]
             print(f"  EXISTS  knowledge: {kb_name}")
@@ -423,6 +458,7 @@ def sync_knowledge(token):
             if not kb_id:
                 errors += 1
                 continue
+        update_knowledge_description(token, kb_id, description)
         existing_files = get_knowledge_files(token, kb_id)
         if entry.name in existing_files:
             old_file_id = existing_files[entry.name]
@@ -830,6 +866,50 @@ def ensure_function_active_and_global(token, plugin_id, category):
     return ok
 
 
+def assign_filters_to_models(token, function_ids):
+    url = f"{OPENWEBUI_URL}/api/v1/models"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        print(f"  ERROR fetching models: {status}")
+        return False
+
+    models = body.get("data", []) if isinstance(body, dict) else (body if isinstance(body, list) else [])
+    if not models:
+        print("  WARN    No models found to assign filters to")
+        return True
+
+    ok = True
+    for model in models:
+        model_id = model.get("id", "")
+        if not model_id:
+            continue
+
+        info = model.get("info") or {}
+        current_filter_ids = info.get("filter_ids") or []
+        missing = [fid for fid in function_ids if fid not in current_filter_ids]
+        if not missing:
+            print(f"  OK      model/{model_id}: all filters already assigned")
+            continue
+
+        new_filter_ids = current_filter_ids + missing
+        payload = {
+            "id": model_id,
+            "name": model.get("name", model_id),
+            "meta": model.get("meta", {}),
+            "params": model.get("params", {}),
+            "info": {**info, "filter_ids": new_filter_ids},
+        }
+        update_url = f"{OPENWEBUI_URL}/api/v1/models/id/{model_id}/update"
+        s, b = api_request(update_url, "POST", token, payload)
+        if 200 <= s < 300:
+            print(f"  ASSIGNED model/{model_id}: filters={missing}")
+        else:
+            print(f"  ERROR   model/{model_id}: filter assignment failed ({s}) {b}")
+            ok = False
+
+    return ok
+
+
 def main():
     if not ADMIN_EMAIL or not ADMIN_PASSWORD:
         log("ERROR: WEBUI_ADMIN_EMAIL and WEBUI_ADMIN_PASSWORD must be set")
@@ -858,6 +938,7 @@ def main():
     log(f"Discovering plugins in {PLUGINS_DIR} ...")
     plugins = discover_plugins(PLUGINS_DIR)
     log(f"Found {len(plugins)} plugins")
+    function_ids = []
     for plugin in plugins:
         if not upsert_plugin(token, plugin, plugin["category"]):
             errors += 1
@@ -866,6 +947,14 @@ def main():
             errors += 1
         if not ensure_tool_access(token, plugin["id"], plugin["category"]):
             errors += 1
+        if plugin["category"] == "functions":
+            function_ids.append(plugin["id"])
+
+    if function_ids:
+        log("\n--- Filter-to-Model Assignment ---")
+        if not assign_filters_to_models(token, function_ids):
+            errors += 1
+
     log("\n--- System Prompt ---")
     if not sync_system_prompt(token):
         errors += 1
