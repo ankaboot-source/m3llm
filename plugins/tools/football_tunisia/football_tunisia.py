@@ -21,6 +21,12 @@ class Tools:
     BASE_URL_KAWARJI = "https://www.kawarji.com"
     BASE_URL_FTF = "https://www.ftf.org.tn"
     CURRENT_SEASON = "2025-2026"
+    LIGUE1_TEAMS = (
+        "Club Africain", "Espérance", "Club Sportif", "Stade Tunisien",
+        "US Monastir", "Etoile", "CA Bizertin", "ES Métlaoui",
+        "Espérance de Zarzis", "JS Omrane", "US Ben Guerdane", "AS Marsa",
+        "Olympique de Béja", "JS Kairouanaise", "AS Soliman", "AS Gabés",
+    )
 
     class Valves(BaseModel):
         jina_api_key: str = Field(default="", description="Clé API Jina Reader (optionnel, gratuite sans clé)")
@@ -70,7 +76,7 @@ class Tools:
             if in_table:
                 line = line.strip()
                 if line and not line.startswith("#") and not line.startswith("[") and "kawarji" not in line and "clubs" not in line.lower():
-                    if any(team in line for team in ["Club Africain", "Espérance", "Club Sportif", "Stade Tunisien", "US Monastir", "Etoile", "CA Bizertin", "ES Métlaoui", "Espérance de Zarzis", "JS Omrane", "US Ben Guerdane", "AS Marsa", "Olympique de Béja", "JS Kairouanaise", "AS Soliman", "AS Gabés", "1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16."]):
+                    if any(team in line for team in self.LIGUE1_TEAMS + ("1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.", "11.", "12.", "13.", "14.", "15.", "16.")):
                         clean = re.sub(r"\[.*?\]", "", line).strip()
                         if clean:
                             result_lines.append(clean)
@@ -129,6 +135,18 @@ class Tools:
 
 _Source: kawarji.com_"""
 
+    async def _detect_latest_round(self) -> int:
+        """Auto-détecte la dernière journée disputée en testant les rounds 30→1."""
+        for n in range(30, 0, -1):
+            url = f"{self.BASE_URL_KAWARJI}/resultats/ligue1/{self.CURRENT_SEASON}/{n}"
+            content = await self._fetch_url(url)
+            if content:
+                lines = [line.strip() for line in content.split("\n") if line.strip()]
+                for line in lines[:20]:
+                    if ":" in line or any(team in line for team in self.LIGUE1_TEAMS):
+                        return n
+        return 1
+
     async def get_ligue1_results(
         self,
         round_number: Optional[int] = None,
@@ -141,20 +159,7 @@ _Source: kawarji.com_"""
         await __event_emitter__({"type": "message", "data": {"content": "⚽ Chargement des résultats..."}}) if __event_emitter__ else None
 
         if round_number is None:
-            # Dynamically find latest completed matchday
-            round_number = 26  # default fallback
-            for n in range(30, 0, -1):
-                url = f"{self.BASE_URL_KAWARJI}/resultats/ligue1/{self.CURRENT_SEASON}/{n}"
-                content = await self._fetch_url(url)
-                if content:
-                    # Check if content contains match-like patterns
-                    lines = [line.strip() for line in content.split("\n") if line.strip()]
-                    for line in lines[:20]:
-                        if ("vs" in line.lower() or ":" in line or any(team in line for team in ["Club Africain", "Espérance", "Club Sportif", "Stade Tunisien", "US Monastir", "Etoile", "CA Bizertin", "ES Métlaoui", "Espérance de Zarzis", "JS Omrane", "US Ben Guerdane", "AS Marsa", "Olympique de Béja", "JS Kairouanaise", "AS Soliman", "AS Gabés"])):
-                            round_number = n
-                            break
-                    if round_number == n:
-                        break
+            round_number = await self._detect_latest_round()
 
         url = f"{self.BASE_URL_KAWARJI}/resultats/ligue1/{self.CURRENT_SEASON}/{round_number}"
         content = await self._fetch_url(url)
@@ -204,7 +209,9 @@ _Source: kawarji.com_"""
 
 _Source: kawarji.com_"""
         }
-        return fallbacks.get(round_num, f"⚠️ Résultats pour la journée {round_num} non disponibles.")
+        if round_num in fallbacks:
+            return fallbacks[round_num]
+        return f"⚠️ Résultats de la journée {round_num} non disponibles. kawarji.com est peut-être inaccessible ou la journée n'a pas encore été disputée.\n\nEssayez `get_ligue1_results()` sans argument pour obtenir la dernière journée disponible.\n\n_Source: kawarji.com_"
 
     async def get_top_scorers(
         self,
@@ -433,11 +440,14 @@ _Source: kawarji.com_"""
             """
             await __event_emitter__({"type": "message", "data": {"content": "📅 Chargement du calendrier..."}}) if __event_emitter__ else None
 
-            url = f"{self.BASE_URL_KAWARJI}/calendrier/ligue1/{self.CURRENT_SEASON}/27"
+            latest_round = await self._detect_latest_round()
+            next_round = min(latest_round + 1, 30)
+
+            url = f"{self.BASE_URL_KAWARJI}/calendrier/ligue1/{self.CURRENT_SEASON}/{next_round}"
             content = await self._fetch_url(url)
 
             if not content:
-                return self._get_upcoming_fallback()
+                return self._get_upcoming_fallback(next_round)
 
             matches = []
             lines = content.split("\n")
@@ -445,11 +455,11 @@ _Source: kawarji.com_"""
                 line = line.strip()
                 if line and not line.startswith("#") and not line.startswith("[") and not line.startswith("*"):
                     clean = re.sub(r"\[.*?\]", "", line).strip()
-                    if clean and (any(team in clean for team in ["Club Africain", "Espérance", "Club Sportif", "Stade Tunisien", "US Monastir", "Etoile", "CA Bizertin", "ES Métlaoui", "Espérance de Zarzis", "JS Omrane", "US Ben Guerdane", "AS Marsa", "Olympique de Béja", "JS Kairouanaise", "AS Soliman", "AS Gabés"]) or "vs" in clean.lower() or "-" in clean[:10]):
+                    if clean and (any(team in clean for team in self.LIGUE1_TEAMS) or "vs" in clean.lower() or "-" in clean[:10]):
                         matches.append(clean)
 
             if not matches:
-                fallback = self._get_upcoming_fallback()
+                fallback = self._get_upcoming_fallback(next_round)
                 parsed = []
                 for line in fallback.split("\n"):
                     line = line.strip()
@@ -459,7 +469,7 @@ _Source: kawarji.com_"""
                     matches = parsed
 
             result = "📅 **Matchs à venir - Ligue 1**\n\n"
-            result += "🗓️ **Journée 27:**\n"
+            result += f"🗓️ **Journée {next_round}:**\n"
             for m in matches[:8]:
                 result += f"  {m}\n\n"
             result += "\n📅 **Événements à venir:**\n"
@@ -469,18 +479,11 @@ _Source: kawarji.com_"""
             result += "  • 31 mai 2026: Finale Coupe de Tunisie\n"
             return result + "\n_Source: kawarji.com_"
 
-    def _get_upcoming_fallback(self) -> str:
-        return """📅 **Matchs à venir - Ligue 1**
+    def _get_upcoming_fallback(self, next_round: int = 27) -> str:
+        return f"""📅 **Matchs à venir - Ligue 1**
 
-🗓️ **Journée 27 (2-4 mai 2026):**
-  🏠 AS Soliman vs JS Omrane
-  🏠 AS Gabés vs ES Métlaoui
-  🏠 US Ben Guerdane vs US Monastirienne
-  🏠 Etoile du Sahel vs AS Marsa
-  🏠 Club Africain vs JS Kairouanaise
-  🏠 Espérance de Zarzis vs Olympique de Béja
-  🏠 Espérance de Tunis vs CA Bizertin
-  🏠 Club Sportif Sfaxien vs Stade Tunisien
+🗓️ **Journée {next_round} (date à confirmer):**
+  🏠 Matchs non disponibles pour le moment.
 
 📅 **Événements à venir:**
   • 9 mai 2026: Finale Coupe de la Confédération CAF (aller)
@@ -540,7 +543,7 @@ _Source: kawarji.com_"""
             line = line.strip()
             if line and not line.startswith("#") and not line.startswith("[") and not line.startswith("*"):
                 clean = re.sub(r"\[.*?\]", "", line).strip()
-                if clean and ("/" in clean[:12] or "Journée" in clean or any(team in clean for team in ["vs", "Club Africain", "Espérance", "Club Sportif", "Stade Tunisien", "Etoile", "US Monastir", "CA Bizertin", "ES Métlaoui", "JS Omrane", "US Ben Guerdane", "AS Marsa", "Olympique", "JS Kairouanaise", "AS Soliman", "AS Gabés"])):
+                if clean and ("/" in clean[:12] or "Journée" in clean or any(team in clean for team in self.LIGUE1_TEAMS) or "vs" in clean.lower()):
                     matches.append(clean)
 
         if not matches:

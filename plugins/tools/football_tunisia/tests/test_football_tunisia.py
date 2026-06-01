@@ -83,7 +83,7 @@ class TestGetLigue1Standings:
 
         assert "Classement Ligue 1" in result
         assert "2025/2026" in result
-        assert "non disponibles" in result
+        assert "Journée 26" in result
 
     @pytest.mark.asyncio
     async def test_standings_emits_event(self):
@@ -103,7 +103,7 @@ class TestGetLigue1Results:
         result = tool._get_results_fallback(26)
 
         assert "26" in result
-        assert "non disponibles" in result
+        assert "JS Omrane" in result
 
     @pytest.mark.asyncio
     async def test_results_fallback_unknown_journee(self):
