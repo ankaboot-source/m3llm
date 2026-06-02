@@ -650,7 +650,8 @@ def sync_model_config(token):
     target = None
     for m in models:
         model_id = m.get("id", "")
-        if model_id == target_model_id or model_id.startswith(target_model_id):
+        # Exact match only — avoid catching "m3llm-embed" etc.
+        if model_id == target_model_id:
             target = m
             break
     if not target:
@@ -671,18 +672,25 @@ def sync_model_config(token):
         log(f"[OK] Model '{target_model_id}' config already up-to-date")
         return True
 
+    # Preserve existing config — only modify fields we manage
+    existing_params = target.get("params", {})
     payload = {
         "id": target["id"],
         "name": target.get("name", target_model_id),
-        "meta": {},
-        "params": {},
+        "meta": meta,
+        "params": existing_params,
     }
     if not is_public:
         payload["access_control"] = None
     if not has_icon or needs_capability_fix or needs_feature_fix:
         meta["profile_image_url"] = M3LLM_ICON_PATH
         meta["capabilities"] = {**capabilities, **M3LLM_REQUIRED_CAPABILITIES}
-        meta["defaultFeatureIds"] = M3LLM_REQUIRED_DEFAULT_FEATURES
+        # Merge instead of overwrite — preserve manually assigned default features
+        if M3LLM_REQUIRED_DEFAULT_FEATURES or current_default_features:
+            merged_features = list(dict.fromkeys(current_default_features + M3LLM_REQUIRED_DEFAULT_FEATURES))
+            meta["defaultFeatureIds"] = merged_features
+        else:
+            meta["defaultFeatureIds"] = current_default_features
         payload["meta"] = meta
     update_url = f"{OPENWEBUI_URL}/api/v1/models/model/update"
     status2, body2 = api_request(update_url, "POST", token, payload)
