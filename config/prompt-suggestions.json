@@ -9,7 +9,7 @@
   },
   {
     "title": ["🎓 Sciences", "بحث علمي"],
-    "content": "Recherche et résume les articles scientifiques les plus récents publiés par des chercheurs tunisiens ou sur la Tunisie, avec leurs liens d'accès si disponibles"
+    "content": "Recherche et résume les articles scientifiques les plus récents publiés par des chercheurs tunisiens ou sur la Tunisie. Utilise EXCLUSIVEMENT l'outil `scisearch`. Règle absolue : ne mets JAMAIS l'année ou le mot 'récent' dans le paramètre `query` — utilise `year_from=2024` pour les articles récents. Fournis uniquement les liens arXiv ou Sci-Hub Africa. JAMAIS ScienceDirect, Springer ou Wiley."
   },
   {
     "title": ["📿 Islam", "أوقات الصلاة، قران وسنة"],
