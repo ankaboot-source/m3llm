@@ -1,11 +1,4 @@
-FROM alpine:3.20 AS builder
-RUN apk add --no-cache git make g++
-RUN git clone --depth 1 --branch sf_16 https://github.com/official-stockfish/Stockfish.git /stockfish
-WORKDIR /stockfish/src
-RUN make -j$(nproc) build ARCH=x86-64-modern
-
-FROM alpine:3.20
-RUN apk add --no-cache socat netcat-openbsd
-COPY --from=builder /stockfish/src/stockfish /usr/local/bin/stockfish
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends stockfish socat netcat-openbsd && rm -rf /var/lib/apt/lists/*
 EXPOSE 4081
-CMD ["socat", "TCP-LISTEN:4081,fork,reuseaddr", "EXEC:/usr/local/bin/stockfish,pty,stderr"]
+CMD ["socat", "TCP-LISTEN:4081,fork,reuseaddr", "EXEC:stockfish,pty,stderr"]
