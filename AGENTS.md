@@ -32,6 +32,23 @@
 - `LITELLM_API_KEY`, `OPENALEX_API_KEY`, `TREFLE_API_KEY`, `OPENWEATHER_API_KEY`
 - Sci-Hub mirror configurable via `scihub_mirror` valve in scisearch.
 
+## Git Ignore Rules
+- `doc/` folder contains implementation plans — never commit or push it. It's gitignored.
+
+## CI/CD
+### deploy.yml — Deploy to Production
+- **Trigger**: push to `main`, `repository_dispatch` (ui-updated), or `workflow_dispatch` (manual).
+- **Jobs**:
+  1. `self-hosted-supabase-functions`: SSH into prod server, clones/pulls the repo, copies Supabase Edge Functions, syncs vault secrets, restarts Supabase containers.
+  2. `deploy`: SSH into prod server, clones/pulls the repo, builds patched LiteLLM Docker image, stops host Caddy, generates `.env` from GitHub secrets, runs `docker compose up -d --build`, syncs OpenWebUI plugins, syncs LiteLLM budgets.
+- **Secrets**: All sensitive values (API keys, DB passwords) injected via GitHub Secrets, never in the repo.
+
+### db-migrations.yml — Run DB Migrations
+- **Trigger**: push to `main` when files under `supabase/migrations/` change, or `workflow_dispatch`.
+- **Jobs**:
+  1. `supabase-migration`: Links to Supabase cloud project and pushes migrations via Supabase CLI.
+  2. `self-hosted-supabase-migration`: SSH into prod server, pulls latest code, runs migrations on the self-hosted Supabase DB.
+
 ## Deployment
 - Docker: `docker-compose up -d` (Caddy reverse proxy in `caddy/`).
 - Manual: `python main.py` (requires .env).
