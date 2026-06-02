@@ -69,14 +69,16 @@ class TestWithSunfishFallback:
     def setup_method(self):
         self.tools = Tools()
 
+    @pytest.mark.asyncio
     async def test_start_game_sunfish(self):
-        result = await self.tools.start_chess_game(difficulty=1)
+        result = self.tools.start_chess_game(difficulty=1)
         assert result["fen"] == chess.STARTING_FEN
         assert result["turn"] == "white"
         assert len(result["image_b64"]) > 100
 
+    @pytest.mark.asyncio
     async def test_play_mini_game_sunfish(self):
-        result = await self.tools.make_chess_move(
+        result = self.tools.make_chess_move(
             fen=chess.STARTING_FEN,
             move="e2e4",
             difficulty=1,
@@ -87,24 +89,27 @@ class TestWithSunfishFallback:
         board = chess.Board(result["fen"])
         assert board.fullmove_number >= 1
 
+    @pytest.mark.asyncio
     async def test_illegal_move(self):
-        result = await self.tools.make_chess_move(
+        result = self.tools.make_chess_move(
             fen=chess.STARTING_FEN,
             move="e2e5",
             difficulty=1,
         )
         assert result.get("error") is True
 
+    @pytest.mark.asyncio
     async def test_analyze_starting_position_sunfish(self):
-        result = await self.tools.analyze_position(
+        result = self.tools.analyze_position(
             fen=chess.STARTING_FEN,
             depth=5,
         )
         assert "evaluation" in result
         assert "best_move_uci" in result
 
+    @pytest.mark.asyncio
     async def test_get_hint_opening_sunfish(self):
-        result = await self.tools.get_hint(
+        result = self.tools.get_hint(
             fen=chess.STARTING_FEN,
             difficulty=1,
         )
