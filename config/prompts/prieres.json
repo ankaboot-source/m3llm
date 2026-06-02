@@ -1,7 +1,0 @@
-{
-  "command": "prieres",
-  "title": "📿 Horaires de prières & Coran",
-  "description": "Horaires de prières, versets du Coran et Hadiths avec récitation audio",
-  "content": "Donne-moi les horaires de prières, un verset du Coran et un Hadith.\n\n**Ma ville :** {{city | text:placeholder=\"Ex: Tunis, Sfax, Kairouan, Sousse...\":required}}\n**Date :** {{CURRENT_DATE}}\n**Collection de Hadith :** {{collection | select:options=[\"Bukhari\",\"Muslim\",\"Abu Dawud\",\"Tirmidhi\",\"Nasai\",\"Ibn Majah\",\"Malik\",\"Nawawi\"]:default=\"Bukhari\"}}\n**Récitateur (audio Coran) :** {{reciter | select:options=[\"Husary (Qaloun)\",\"Minshawi (Nafi3)\",\"Hudhaify\",\"Abdul Basit\"]:default=\"Husary (Qaloun)\"}}\n\nUtilise l'outil islam :\n1. get_prayer_times(city=\"{{city}}\", school=0) pour les horaires (école malikite)\n2. get_quran_verse() pour un verset pertinent du jour\n3. get_hadith(collection=\"{{collection}}\") pour un Hadith\n4. get_quran_audio() pour un extrait audio avec le récitant choisi\n\nRéponds en dialecte tunisien avec les heures exactes et une bénédiction.",
-  "access_control": null
-}

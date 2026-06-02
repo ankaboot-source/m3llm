@@ -1,7 +1,0 @@
-{
-  "command": "histoire",
-  "title": "🌚 Histoire pour enfant",
-  "description": "Histoire de sagesse tunisienne pour enfants avant le coucher",
-  "content": "Raconte-moi une histoire pour enfant avant le coucher.\n\n**Prénom de l'enfant :** {{child_name | text:placeholder=\"Le prénom de l'enfant (optionnel)\"}}\n**Âge de l'enfant :** {{child_age | number:min=2:max=12:default=5}}\n**Thème :** {{theme | select:options=[\"Sagesse tunisienne (proverbes)\",\"Animaux de Tunisie\",\"Aventure dans le Sahara\",\"Voyage à travers la Tunisie\",\"Histoire et patrimoine\",\"Conte mystérieux\"]:default=\"Sagesse tunisienne (proverbes)\"}}\n**Longueur :** {{length | select:options=[\"Courte (2 min)\",\"Moyenne (5 min)\",\"Longue (8 min+)\"]:default=\"Moyenne (5 min)\"}}\n\nRaconte une histoire de longueur {{length}} en dialecte tunisien, adaptée à un enfant de {{child_age}} ans. Si un prénom est donné ({{child_name}}), insère-le comme personnage principal de l'histoire. Utilise le thème \"{{theme}}\" et insère naturellement des proverbes et valeurs tunisiennes. Génère aussi une illustration sous forme de planche de BD sans texte pour accompagner l'histoire. Termine toujours par une petite morale ou un proverbe tunisien.",
-  "access_control": null
-}

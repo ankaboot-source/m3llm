@@ -1,7 +1,0 @@
-{
-  "command": "football",
-  "title": "⚽ Football tunisien",
-  "description": "Résultats, classement et pronostics du championnat tunisien",
-  "content": "Commente le football tunisien pour moi.\n\n**Type d'info :** {{info_type | select:options=[\"Classement Ligue 1\",\"Résultats récents\",\"Matchs à venir\",\"Meilleurs buteurs\",\"Fiche d'une équipe\",\"Confrontations directes\",\"Classement Ligue 2\",\"Actualités FTF\"]:default=\"Classement Ligue 1\":required}}\n**Journée (si résultats) :** {{round | number:min=1:max=30:default=0:placeholder=\"Numéro de journée (0 = dernière)\"}}\n**Équipe (si fiche) :** {{team | text:placeholder=\"Ex: Espérance, Club Africain, Étoile...\"}}\n\nUtilise l'outil football pour obtenir les données demandées. Adapte ta réponse au type d'info choisi. Commente avec passion et sagesse tunisienne — mets du cœur dans l'analyse ! Réponds en dialecte tunisien.",
-  "access_control": null
-}

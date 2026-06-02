@@ -1,3 +1,3 @@
-from .error_handler import Pipe, Inlet
+from .error_handler import Pipe, Inlet, Filter
 
-__all__ = ["Pipe", "Inlet"]
+__all__ = ["Pipe", "Inlet", "Filter"]

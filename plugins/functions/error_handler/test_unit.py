@@ -4,7 +4,7 @@ Tests individual functions and methods
 """
 
 import pytest
-from error_handler import Pipe, Inlet
+from error_handler import Pipe, Inlet, Filter
 import error_handler.error_handler as eh
 
 
@@ -172,6 +172,78 @@ class TestCaseInsensitive:
         """Should detect mixed case"""
         text = "Rate Limit Exceeded for end_user"
         assert self.pipe._is_rate_limit_error(text) is True
+
+
+class TestFilterOutlet:
+    """Test the new Filter class outlet with choices-based body"""
+
+    def setup_method(self):
+        self.filter = Filter()
+
+    def _make_choice_body(self, content):
+        return {
+            "choices": [
+                {"message": {"role": "assistant", "content": content}}
+            ]
+        }
+
+    @pytest.mark.asyncio
+    async def test_rate_limit_in_choices(self):
+        body = self._make_choice_body(
+            "Rate limit exceeded for end_user: 55110a23-f0d7-4a3f-9ea1-c2f25819a388."
+        )
+        result = await self.filter.outlet(body)
+        assert "Désolé" in result["choices"][0]["message"]["content"]
+
+    @pytest.mark.asyncio
+    async def test_generic_error_in_choices(self):
+        body = self._make_choice_body("Something went wrong with the API")
+        result = await self.filter.outlet(body)
+        assert "Désolé" in result["choices"][0]["message"]["content"]
+
+    @pytest.mark.asyncio
+    async def test_provider_unavailable_in_choices(self):
+        body = self._make_choice_body("Service Unavailable (503)")
+        result = await self.filter.outlet(body)
+        assert "machine à café" in result["choices"][0]["message"]["content"]
+
+    @pytest.mark.asyncio
+    async def test_normal_response_preserved(self):
+        body = self._make_choice_body("Voici la réponse à votre question.")
+        result = await self.filter.outlet(body)
+        assert result["choices"][0]["message"]["content"] == "Voici la réponse à votre question."
+
+    @pytest.mark.asyncio
+    async def test_arabic_rate_limit(self):
+        body = self._make_choice_body("Rate limit exceeded for end_user: 123")
+        result = await self.filter.outlet(body)
+        assert "سَمْحْنِي" in result["choices"][0]["message"]["content"]
+
+    @pytest.mark.asyncio
+    async def test_inlet_returns_body(self):
+        body = {"messages": [{"role": "user", "content": "Hello"}]}
+        result = await self.filter.inlet(body)
+        assert result == body
+
+    @pytest.mark.asyncio
+    async def test_stream_returns_event(self):
+        event = {"choices": [{"delta": {"content": "Hello"}}]}
+        result = await self.filter.stream(event)
+        assert result == event
+
+    @pytest.mark.asyncio
+    async def test_no_choices_preserved(self):
+        body = {"messages": [{"role": "assistant", "content": "Bonjour"}]}
+        result = await self.filter.outlet(body)
+        assert result == body
+
+    @pytest.mark.asyncio
+    async def test_custom_rate_limit_valve_filter(self):
+        f = Filter()
+        f.valves.rate_limit_message = "Custom rate filter"
+        body = self._make_choice_body("Rate limit exceeded")
+        result = await f.outlet(body)
+        assert result["choices"][0]["message"]["content"] == "Custom rate filter"
 
 
 if __name__ == "__main__":

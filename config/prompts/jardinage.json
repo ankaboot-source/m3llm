@@ -1,7 +1,0 @@
-{
-  "command": "jardinage",
-  "title": "🌱 Conseils de jardinage",
-  "description": "Conseils de jardinage personnalisés selon votre localisation, la météo du jour et vos objectifs",
-  "content": "Donne-moi des conseils de jardinage personnalisés pour ma localisation.\n\n**Ma ville :** {{location | text:placeholder=\"Ex: Tunis, Sfax, Sousse...\":required}}\n**Mon objectif :** {{goal | select:options=[\"Récolte (légumes, fruits)\",\"Plantes aromatiques\",\"Jardin d'ornement\",\"Les deux - récolte et décoration\"]:default=\"Récolte (légumes, fruits)\"}}\n\nDate du jour : {{CURRENT_DATE}}\n\nUtilise l'outil gardener pour obtenir la météo actuelle de {{location}} et les conseils de plantation adaptés. Adapte tes recommandations à la saison et au climat local. Réponds en dialecte tunisien.",
-  "access_control": null
-}

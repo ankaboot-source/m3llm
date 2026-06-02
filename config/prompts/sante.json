@@ -1,7 +1,0 @@
-{
-  "command": "sante",
-  "title": "🫀 Conseils santé",
-  "description": "Conseils de prévention santé personnalisés avec remèdes naturels tunisiens",
-  "content": "Donne-moi des conseils de prévention santé adaptés à ma situation, en privilégiant les remèdes naturels si possible.\n\n**Âge :** {{USER_AGE}} (calculé automatiquement si votre date de naissance est renseignée)\n**Sexe :** {{USER_GENDER}} (si renseigné)\n**Mon souci de santé :** {{concern | select:options=[\"Bien-être général\",\"Digestion\",\"Sommeil\",\"Stress & anxiété\",\"Immunité\",\"Douleurs articulaires\",\"Peau & cheveux\",\"Rhume & grippe\",\"Conseils nutritionnels\"]:default=\"Bien-être général\":required}}\n**Préférence de traitement :** {{preference | select:options=[\"Remèdes naturels en priorité\",\"Médicaments classiques uniquement\",\"Les deux - naturel + classique\"]:default=\"Remèdes naturels en priorité\"}}\n\n⚠️ Rappelle toujours que tes conseils ne remplacent pas une consultation médicale, et indique les contre-indications éventuelles. Utilise les plantes tunisiennes quand c'est pertinent (romarin, nigelle, huile d'olive, etc.). Réponds en dialecte tunisien.",
-  "access_control": null
-}
