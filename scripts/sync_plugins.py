@@ -924,9 +924,6 @@ def assign_filters_to_models(token, function_ids):
         return False
 
     items = body.get("items", []) if isinstance(body, dict) else []
-    if not items:
-        print("  WARN    No workspace models found to assign filters to (global filters apply to all)")
-        return True
 
     ok = True
     for model in items:
