@@ -210,8 +210,11 @@ jobs:
             MISTRAL_API_KEY='${MISTRAL_API_KEY}'
             EOF
 
+            # Clean up any stale containers from interrupted deployments
+            docker compose down --remove-orphans -v || true
+            docker rm -f m3llm-prod m3llm-stockfish litellm-proxy litellm-db m3llm-redis caddy-proxy plugin-sync 2>/dev/null || true
+
             # Deploy
-            docker compose down
             docker compose up -d --build
 
             # Sync plugins to OpenWebUI (profile-controlled, runs in background)
