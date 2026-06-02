@@ -8,6 +8,8 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock, patch, call
 import chess
 
+from fastapi.responses import HTMLResponse
+
 from chitranj import (
     ChessEngine,
     Tools,
@@ -192,15 +194,15 @@ class TestTools:
     def test_start_chess_game(self):
         tools = Tools()
         result = tools.start_chess_game(difficulty=5)
-        assert result["fen"] == chess.STARTING_FEN
-        assert result["turn"] == "white"
-        assert "image_b64" in result
-        assert isinstance(result["image_b64"], str)
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1]["fen"] == chess.STARTING_FEN
+        assert result[1]["turn"] == "white"
 
     def test_start_chess_game_does_not_init_engine(self):
         tools = Tools()
         result = tools.start_chess_game(difficulty=5)
-        assert result["fen"] == chess.STARTING_FEN
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1]["fen"] == chess.STARTING_FEN
         assert tools._engine is None
 
     @pytest.mark.asyncio
@@ -221,10 +223,10 @@ class TestTools:
             move="e2e4",
             difficulty=10,
         )
-        assert result["user_move_uci"] == "e2e4"
-        assert result["stockfish_move_uci"] == "e7e6"
-        assert result["status"] == "ongoing"
-        assert "image_b64" in result
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1]["user_move_uci"] == "e2e4"
+        assert result[1]["stockfish_move_uci"] == "e7e6"
+        assert result[1]["status"] == "ongoing"
 
     @pytest.mark.asyncio
     async def test_make_illegal_move(self):
@@ -234,8 +236,9 @@ class TestTools:
             move="e2e5",
             difficulty=10,
         )
-        assert result.get("error") is True
-        assert "Coup illégal" in result["message"]
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1].get("error") is True
+        assert "Coup illégal" in result[1]["message"]
 
     @pytest.mark.asyncio
     @patch("asyncio.open_connection")
@@ -254,8 +257,9 @@ class TestTools:
             fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
             depth=10,
         )
-        assert "evaluation" in result
-        assert "best_move_uci" in result
+        assert isinstance(result[0], HTMLResponse)
+        assert "evaluation" in result[1]
+        assert "best_move_uci" in result[1]
 
     @pytest.mark.asyncio
     @patch("asyncio.open_connection")
@@ -271,13 +275,15 @@ class TestTools:
 
         tools = Tools()
         result = await tools._get_hint_async(fen=chess.STARTING_FEN, difficulty=10)
-        assert result["suggested_move_uci"] == "e2e4"
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1]["suggested_move_uci"] == "e2e4"
 
     def test_start_chess_game_sync(self):
         tools = Tools()
         result = tools.start_chess_game(difficulty=5)
-        assert result["fen"] == chess.STARTING_FEN
-        assert result["turn"] == "white"
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1]["fen"] == chess.STARTING_FEN
+        assert result[1]["turn"] == "white"
 
     def test_make_illegal_move_sync(self):
         tools = Tools()
@@ -286,8 +292,9 @@ class TestTools:
             move="e2e5",
             difficulty=10,
         )
-        assert result.get("error") is True
-        assert "Coup illégal" in result["message"]
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1].get("error") is True
+        assert "Coup illégal" in result[1]["message"]
 
     @pytest.mark.asyncio
     @patch("asyncio.open_connection")

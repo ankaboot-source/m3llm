@@ -8,6 +8,7 @@ import pytest
 import chess
 
 from chitranj import ChessEngine, Tools
+from fastapi.responses import HTMLResponse
 
 
 STOCKFISH_HOST = "127.0.0.1"
@@ -72,9 +73,9 @@ class TestWithSunfishFallback:
     @pytest.mark.asyncio
     async def test_start_game_sunfish(self):
         result = self.tools.start_chess_game(difficulty=1)
-        assert result["fen"] == chess.STARTING_FEN
-        assert result["turn"] == "white"
-        assert len(result["image_b64"]) > 100
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1]["fen"] == chess.STARTING_FEN
+        assert result[1]["turn"] == "white"
 
     @pytest.mark.asyncio
     async def test_play_mini_game_sunfish(self):
@@ -83,10 +84,11 @@ class TestWithSunfishFallback:
             move="e2e4",
             difficulty=1,
         )
-        assert result["status"] == "ongoing"
-        assert result["user_move_uci"] == "e2e4"
-        assert "stockfish_move_uci" in result
-        board = chess.Board(result["fen"])
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1]["status"] == "ongoing"
+        assert result[1]["user_move_uci"] == "e2e4"
+        assert "stockfish_move_uci" in result[1]
+        board = chess.Board(result[1]["fen"])
         assert board.fullmove_number >= 1
 
     @pytest.mark.asyncio
@@ -96,7 +98,8 @@ class TestWithSunfishFallback:
             move="e2e5",
             difficulty=1,
         )
-        assert result.get("error") is True
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1].get("error") is True
 
     @pytest.mark.asyncio
     async def test_analyze_starting_position_sunfish(self):
@@ -104,8 +107,9 @@ class TestWithSunfishFallback:
             fen=chess.STARTING_FEN,
             depth=5,
         )
-        assert "evaluation" in result
-        assert "best_move_uci" in result
+        assert isinstance(result[0], HTMLResponse)
+        assert "evaluation" in result[1]
+        assert "best_move_uci" in result[1]
 
     @pytest.mark.asyncio
     async def test_get_hint_opening_sunfish(self):
@@ -113,9 +117,10 @@ class TestWithSunfishFallback:
             fen=chess.STARTING_FEN,
             difficulty=1,
         )
-        assert "suggested_move_uci" in result
+        assert isinstance(result[0], HTMLResponse)
+        assert "suggested_move_uci" in result[1]
         board = chess.Board(chess.STARTING_FEN)
-        uci = result["suggested_move_uci"]
+        uci = result[1]["suggested_move_uci"]
         move = chess.Move.from_uci(uci)
         assert move in board.legal_moves
 

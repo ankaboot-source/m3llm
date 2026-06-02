@@ -17,6 +17,7 @@ from typing import Optional
 import chess
 import chess.engine
 import chess.svg
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,48 @@ def _board_to_svg_base64(board: chess.Board, lastmove: Optional[chess.Move] = No
     svg_data = chess.svg.board(board, size=size, lastmove=lastmove)
     b64 = base64.b64encode(svg_data.encode("utf-8")).decode("utf-8")
     return b64
+
+
+def _board_to_html_response(
+    board: chess.Board,
+    lastmove: Optional[chess.Move] = None,
+    size: int = 480,
+    message: str = "",
+) -> HTMLResponse:
+    """Render a chess board as an HTMLResponse for Rich UI embedding in OpenWebUI."""
+    svg_data = chess.svg.board(board, size=size, lastmove=lastmove)
+    html = (
+        '<!DOCTYPE html>\n'
+        '<html lang="fr">\n'
+        '<head>\n'
+        '<meta charset="UTF-8">\n'
+        '<style>\n'
+        'body{margin:0;padding:0;display:flex;flex-direction:column;align-items:center;'
+        'justify-content:center;font-family:system-ui,-apple-system,BlinkMacSystemFont,'
+        '"Segoe UI",Roboto,sans-serif;background:#f3f4f6;}\n'
+        '.board-wrapper{padding:12px;background:#fff;border-radius:8px;'
+        'box-shadow:0 1px 3px rgba(0,0,0,0.1);}\n'
+        '.board-wrapper svg{display:block;max-width:100%;height:auto;}\n'
+        '.status-text{margin-top:12px;font-size:15px;color:#1f2937;text-align:center;'
+        'max-width:' + str(size) + 'px;line-height:1.4;padding:0 8px;}\n'
+        '</style>\n'
+        '</head>\n'
+        '<body>\n'
+        '<div class="board-wrapper">\n'
+        + svg_data + '\n'
+        '</div>\n'
+        '<div class="status-text">' + message + '</div>\n'
+        '<script>\n'
+        'function reportHeight(){'
+        'const h=document.documentElement.scrollHeight;'
+        'parent.postMessage({type:"iframe:height",height:h},"*");}\n'
+        'window.addEventListener("load",reportHeight);\n'
+        'new ResizeObserver(reportHeight).observe(document.body);\n'
+        '</script>\n'
+        '</body>\n'
+        '</html>'
+    )
+    return HTMLResponse(content=html, headers={"Content-Disposition": "inline"})
 
 
 # ===========================================================================
@@ -491,6 +534,17 @@ class ChessEngine:
         self._lock = asyncio.Lock()
         self._sunfish: Optional[SunfishAdapterWrapper] = None
 
+    def _cleanup_connection(self) -> None:
+        """Close TCP connection and reset state."""
+        if self._writer:
+            try:
+                self._writer.close()
+            except Exception:
+                pass
+        self._reader = None
+        self._writer = None
+        self._use_tcp = False
+
     async def _connect(self) -> bool:
         """Attempt TCP connection to Stockfish and perform UCI handshake."""
         try:
@@ -507,9 +561,7 @@ class ChessEngine:
             return True
         except Exception as e:
             logger.warning(MESSAGES["stockfish_missing"] + " (%s:%d: %s)", self.host, self.port, e)
-            self._reader = None
-            self._writer = None
-            self._use_tcp = False
+            self._cleanup_connection()
             return False
 
     async def _send(self, line: str) -> None:
@@ -519,7 +571,10 @@ class ChessEngine:
     async def _read_until(self, prefix: str) -> list[str]:
         lines: list[str] = []
         while True:
-            line = (await asyncio.wait_for(self._reader.readline(), timeout=self.DEFAULT_MOVE_TIMEOUT)).decode().strip()
+            raw = await asyncio.wait_for(self._reader.readline(), timeout=self.DEFAULT_MOVE_TIMEOUT)
+            if not raw:  # EOF — connexion fermée par Stockfish
+                raise ConnectionResetError("Stockfish fermé la connexion durant le handshake")
+            line = raw.decode().strip()
             if line:
                 lines.append(line)
             if line.startswith(prefix):
@@ -563,7 +618,11 @@ class ChessEngine:
                 await self._send(f"position fen {board.fen()}")
                 await self._send("go movetime 1000")
                 while True:
-                    line = (await asyncio.wait_for(self._reader.readline(), timeout=self.DEFAULT_MOVE_TIMEOUT)).decode().strip()
+                    raw = await asyncio.wait_for(self._reader.readline(), timeout=self.DEFAULT_MOVE_TIMEOUT)
+                    if not raw:  # EOF — Stockfish fermé la connexion
+                        self._cleanup_connection()
+                        raise ConnectionResetError("Stockfish fermé la connexion pendant la recherche")
+                    line = raw.decode().strip()
                     if line.startswith("bestmove"):
                         uci = line.split()[1] if len(line.split()) >= 2 else "(none)"
                         if uci == "(none)":
@@ -581,7 +640,11 @@ class ChessEngine:
                 score_cp = None
                 pv: list[chess.Move] = []
                 while True:
-                    line = (await asyncio.wait_for(self._reader.readline(), timeout=self.DEFAULT_MOVE_TIMEOUT)).decode().strip()
+                    raw = await asyncio.wait_for(self._reader.readline(), timeout=self.DEFAULT_MOVE_TIMEOUT)
+                    if not raw:  # EOF — Stockfish fermé la connexion
+                        self._cleanup_connection()
+                        raise ConnectionResetError("Stockfish fermé la connexion pendant l'analyse")
+                    line = raw.decode().strip()
                     if line.startswith("bestmove"):
                         break
                     if line.startswith("info"):
@@ -662,16 +725,20 @@ class Tools:
 
     # -- Public sync tools (OpenWebUI discovers these) -----------------------
 
-    def start_chess_game(self, difficulty: int = 10) -> dict:
+    def start_chess_game(self, difficulty: int = 10):
         """Start a new chess game against the engine."""
         board = chess.Board()
-        svg_b64 = _board_to_svg_base64(board, size=self.valves.board_size)
-        return {
+        html = _board_to_html_response(
+            board,
+            size=self.valves.board_size,
+            message=MESSAGES["new_game"].format(difficulty=difficulty),
+        )
+        context = {
             "fen": board.fen(),
-            "image_b64": svg_b64,
             "turn": "white",
             "message": MESSAGES["new_game"].format(difficulty=difficulty),
         }
+        return html, context
 
     def make_chess_move(self, fen: str, move: str, difficulty: int = 10) -> dict:
         """Play user's move and respond with engine move."""
@@ -687,16 +754,16 @@ class Tools:
 
     # -- Async implementations -----------------------------------------------
 
-    async def _make_chess_move_async(self, fen: str, move: str, difficulty: int = 10) -> dict:
+    async def _make_chess_move_async(self, fen: str, move: str, difficulty: int = 10):
         board = chess.Board(fen)
         user_move = chess.Move.from_uci(move)
 
         if user_move not in board.legal_moves:
             legal = ", ".join(m.uci() for m in board.legal_moves)
-            return {
-                "error": True,
-                "message": MESSAGES["invalid_move"].format(move=move, legal=legal),
-            }
+            msg = MESSAGES["invalid_move"].format(move=move, legal=legal)
+            html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+            context = {"error": True, "fen": fen, "message": msg}
+            return html, context
 
         user_move_san = board.san(user_move)
         board.push(user_move)
@@ -705,42 +772,54 @@ class Tools:
         status_info = self._game_status(board)
 
         if status_info["status"] != "ongoing":
-            svg_b64 = _board_to_svg_base64(board, lastmove=user_move, size=self.valves.board_size)
             msg_key = status_info["status"]
             msg = MESSAGES.get(msg_key, "Partie terminée.").format(
                 winner=status_info.get("winner", ""),
                 reason=status_info["status"],
             )
-            return {
+            html = _board_to_html_response(board, lastmove=user_move, size=self.valves.board_size, message=msg)
+            context = {
                 "fen": board.fen(),
-                "image_b64": svg_b64,
                 "user_move_uci": move,
                 "user_move_san": user_move_san,
                 "status": status_info["status"],
                 "turn": "white" if board.turn == chess.WHITE else "black",
                 "message": msg,
             }
+            return html, context
 
-        engine_move = await engine.play(board, difficulty=difficulty)
+        try:
+            engine_move = await asyncio.wait_for(engine.play(board, difficulty=difficulty), timeout=15.0)
+        except (asyncio.TimeoutError, ConnectionResetError, RuntimeError) as e:
+            logger.warning("Engine play failed for fen=%s: %s", fen, e)
+            msg = f"Le moteur d'échecs n'a pas répondu à temps ({type(e).__name__}). Veuillez réessayer."
+            html = _board_to_html_response(board, lastmove=user_move, size=self.valves.board_size, message=msg)
+            context = {
+                "error": True,
+                "fen": fen,
+                "message": msg,
+            }
+            return html, context
         stockfish_move_san = board.san(engine_move)
         board.push(engine_move)
 
-        svg_b64 = _board_to_svg_base64(board, lastmove=engine_move, size=self.valves.board_size)
         status_info = self._game_status(board)
+        msg = f"{MESSAGES['your_move'].format(move=move)} {MESSAGES['stockfish_move'].format(move=engine_move.uci())}"
+        html = _board_to_html_response(board, lastmove=engine_move, size=self.valves.board_size, message=msg)
 
-        return {
+        context = {
             "fen": board.fen(),
-            "image_b64": svg_b64,
             "user_move_uci": move,
             "user_move_san": user_move_san,
             "stockfish_move_uci": engine_move.uci(),
             "stockfish_move_san": stockfish_move_san,
             "status": status_info["status"],
             "turn": "white" if board.turn == chess.WHITE else "black",
-            "message": f"{MESSAGES['your_move'].format(move=move)} {MESSAGES['stockfish_move'].format(move=engine_move.uci())}",
+            "message": msg,
         }
+        return html, context
 
-    async def _analyze_position_async(self, fen: str, depth: int = 15) -> dict:
+    async def _analyze_position_async(self, fen: str, depth: int = 15):
         board = chess.Board(fen)
         engine = self._get_engine()
         info = await engine.analyse(board, depth=depth)
@@ -749,17 +828,20 @@ class Tools:
         pv = info.get("pv", [])
         best_move = pv[0].uci() if pv else "N/A"
         eval_str = str(score) if score else "N/A"
+        msg = MESSAGES["analysis"].format(eval=eval_str, move=best_move)
 
-        return {
+        html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+        context = {
             "fen": board.fen(),
             "evaluation": eval_str,
             "best_move_uci": best_move,
             "principal_variation": [m.uci() for m in pv[:4]],
             "depth": depth,
-            "message": MESSAGES["analysis"].format(eval=eval_str, move=best_move),
+            "message": msg,
         }
+        return html, context
 
-    async def _get_hint_async(self, fen: str, difficulty: int = 10) -> dict:
+    async def _get_hint_async(self, fen: str, difficulty: int = 10):
         board = chess.Board(fen)
         engine = self._get_engine()
         hint_move = await engine.get_hint(board, difficulty=difficulty)
@@ -770,9 +852,14 @@ class Tools:
         eval_str = str(score) if score else "N/A"
         board.pop()
 
-        return {
+        hint_move_san = board.san(hint_move)
+        msg = MESSAGES["hint"].format(move=hint_move_san, eval=eval_str)
+        html = _board_to_html_response(board, lastmove=hint_move, size=self.valves.board_size, message=msg)
+
+        context = {
             "fen": board.fen(),
             "suggested_move_uci": hint_move.uci(),
             "evaluation_after": eval_str,
-            "message": MESSAGES["hint"].format(move=hint_move.uci(), eval=eval_str),
+            "message": msg,
         }
+        return html, context
