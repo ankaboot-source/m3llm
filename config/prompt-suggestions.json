@@ -42,5 +42,9 @@
   {
     "title": ["💻 Code", "برمج لي بالوشي"],
     "content": "Aide-moi à développer une application web ou mobile : indique-moi le projet que tu as en tête, la technologie souhaitée et ton niveau en programmation, pour que je te guide étape par étape de manière personnalisée"
+  },
+  {
+    "title": ["💼 Carrière", "خدمات التشغيل"],
+    "content": "Aide-moi à préparer ma candidature : partage d'abord mon CV ou réponds à quelques questions pour construire mon profil, puis copie-colle le texte d'une offre d'emploi. Je générerai un CV et une lettre de motivation sur-mesure en PDF, prêts à télécharger"
   }
 ]
