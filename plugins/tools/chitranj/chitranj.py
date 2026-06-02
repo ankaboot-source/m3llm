@@ -569,8 +569,6 @@ class Tools:
     async def start_chess_game(self, difficulty: int = 10) -> dict:
         """Start a new chess game against the engine."""
         board = chess.Board()
-        engine = self._get_engine()
-        engine.configure_difficulty(difficulty)
         svg_b64 = _board_to_svg_base64(board, size=self.valves.board_size)
         return {
             "fen": board.fen(),

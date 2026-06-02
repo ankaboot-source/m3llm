@@ -116,6 +116,20 @@ class TestTools:
         assert isinstance(result["image_b64"], str)
 
     @patch("chess.engine.SimpleEngine.popen_uci")
+    async def test_start_chess_game_does_not_init_engine(self, mock_popen):
+        tools = Tools()
+        result = await tools.start_chess_game(difficulty=5)
+        assert result["fen"] == chess.STARTING_FEN
+        mock_popen.assert_not_called()
+
+    @patch("chess.engine.SimpleEngine.popen_uci")
+    async def test_start_chess_game_does_not_init_engine(self, mock_popen):
+        tools = Tools()
+        result = await tools.start_chess_game(difficulty=5)
+        assert result["fen"] == chess.STARTING_FEN
+        mock_popen.assert_not_called()
+
+    @patch("chess.engine.SimpleEngine.popen_uci")
     async def test_make_legal_move(self, mock_popen):
         mock_engine = MagicMock()
         mock_result = MagicMock()
