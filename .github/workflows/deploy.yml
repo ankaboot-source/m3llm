@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - main
+    paths:
+      - '.github/workflows/deploy.yml'
+      - 'docker-compose.yml'
+      - 'Dockerfile*'
+      - 'caddy/**'
+      - 'litellm/**'
+      - '.env.example'
+      - 'fail2ban/**'
+      - 'scripts/sync_budgets.py'
   repository_dispatch:
     types: [ui-updated]
   workflow_dispatch: {}
@@ -217,10 +226,6 @@ jobs:
             # Deploy
             docker compose up -d --build
 
-            # Sync plugins to OpenWebUI (profile-controlled, runs in background)
-            echo "Starting plugin sync in background..."
-            docker compose --profile sync run -d --rm plugin-sync
-
             # Sync Budgets
             echo "Syncing LiteLLM budgets..."
             # Wait for LiteLLM to be ready
@@ -261,3 +266,8 @@ jobs:
           SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD: ${{ secrets.SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD }}
           SH_SUPABASE_STUDIO_BASICAUTH_USER: ${{ vars.SH_SUPABASE_STUDIO_BASICAUTH_USER }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY  }}
+
+  sync_plugins:
+    needs: deploy
+    if: always() && needs.deploy.result == 'success'
+    uses: ./.github/workflows/sync_plugins.yml

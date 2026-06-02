@@ -1,0 +1,39 @@
+name: Sync OpenWebUI Plugins & Config
+
+on:
+  workflow_call:
+  push:
+    branches:
+      - main
+    paths:
+      - 'plugins/**'
+      - 'config/**'
+      - 'knowledge/**'
+      - 'scripts/sync_plugins.py'
+      - '.github/workflows/sync_plugins.yml'
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync plugins on remote server
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          command_timeout: 30m
+          script: |
+            set -e
+            cd ~/m3llm-prod
+
+            # Update code (plugins, configs, knowledge, scripts)
+            git fetch origin main
+            git reset --hard origin/main
+
+            # Ensure services are running (no rebuild if already up)
+            docker compose up -d
+
+            # Run plugin sync in foreground to propagate exit code
+            docker compose --profile sync run --rm plugin-sync
