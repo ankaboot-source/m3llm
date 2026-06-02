@@ -263,7 +263,11 @@ def list_knowledge_bases(token):
     if status != 200:
         return {}
     existing = {}
-    items = body if isinstance(body, list) else []
+    items = []
+    if isinstance(body, list):
+        items = body
+    elif isinstance(body, dict):
+        items = body.get("items", body.get("data", []))
     for kb in items:
         existing[kb.get("name", "")] = kb.get("id", "")
     return existing
@@ -561,6 +565,31 @@ def set_config_if_unset(token, key, value):
     return False
 
 
+def _force_admin_config(token, updates):
+    url = f"{OPENWEBUI_URL}/api/v1/auths/admin/config"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        print(f"  ERROR reading admin config: {status}")
+        return
+    payload = dict(body)
+    changes = []
+    for key, value in updates.items():
+        if payload.get(key) != value:
+            payload[key] = value
+            changes.append(key)
+    if not changes:
+        for key in updates:
+            print(f"  OK      admin config {key} already set to {updates[key]}")
+        return
+    status2, body2 = api_request(url, "POST", token, payload)
+    if 200 <= status2 < 300:
+        for key in updates:
+            print(f"  SET     admin config {key} = {updates[key]}")
+    else:
+        for key in updates:
+            print(f"  ERROR setting admin config {key}: {status2} {body2}")
+
+
 def set_admin_config_if_unset(token, updates):
     url = f"{OPENWEBUI_URL}/api/v1/auths/admin/config"
     status, body = api_request(url, "GET", token)
@@ -624,6 +653,9 @@ def sync_groups_and_config(token):
 
     if admin_updates:
         set_admin_config_if_unset(token, admin_updates)
+
+    # Force ENABLE_SIGNUP = True (OpenWebUI v0.9.6 sets it to False after first admin signup)
+    _force_admin_config(token, {"ENABLE_SIGNUP": True})
 
     return errors == 0
 
