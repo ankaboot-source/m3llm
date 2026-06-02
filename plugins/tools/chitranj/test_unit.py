@@ -1,10 +1,11 @@
 """
 Unit tests for Chess plugin (Chitranj)
-Mocks Stockfish; tests move validation, FEN handling, SVG rendering, and engine fallback.
+Mocks TCP connection to Stockfish; tests move validation, FEN handling, SVG rendering, and engine fallback.
 """
 
+import asyncio
 import pytest
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch, call
 import chess
 
 from chitranj import (
@@ -14,6 +15,29 @@ from chitranj import (
     _board_to_svg_base64,
     MESSAGES,
 )
+
+
+def _fake_reader(lines):
+    reader = AsyncMock()
+    responses = list(lines)
+    index = 0
+
+    async def _readline():
+        nonlocal index
+        if index < len(responses):
+            result = responses[index]
+            index += 1
+            return (result + "\n").encode()
+        return b""
+
+    reader.readline = _readline
+    return reader
+
+
+def _make_mock_tcp(uci_lines):
+    reader = _fake_reader(uci_lines)
+    writer = AsyncMock()
+    return reader, writer
 
 
 class TestDifficultyMapping:
@@ -57,57 +81,116 @@ class TestSvgRendering:
         assert len(svg_b64) > 100
 
 
-class TestChessEngineMocked:
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    def test_stockfish_loaded(self, mock_popen):
-        mock_engine = MagicMock()
-        mock_popen.return_value = mock_engine
-        engine = ChessEngine()
-        assert engine.use_stockfish is True
-        assert engine.engine is mock_engine
+class TestChessEngineTcpMocked:
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_connect_success(self, mock_conn):
+        reader = _fake_reader(["uciok", "readyok"])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    def test_stockfish_play(self, mock_popen):
-        mock_engine = MagicMock()
-        mock_result = MagicMock()
-        mock_result.move = chess.Move.from_uci("e7e5")
-        mock_engine.play.return_value = mock_result
-        mock_popen.return_value = mock_engine
+        engine = ChessEngine()
+        connected = await engine._connect()
+        assert connected is True
+        assert engine._use_tcp is True
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_play_via_tcp(self, mock_conn):
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "readyok",
+            "bestmove e7e5 ponder d2d4",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
 
         engine = ChessEngine()
         board = chess.Board()
         board.push_uci("e2e4")
-        move = engine.play(board, difficulty=10)
+        move = await engine.play(board, difficulty=10)
         assert move.uci() == "e7e5"
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    def test_stockfish_analyse(self, mock_popen):
-        mock_engine = MagicMock()
-        mock_info = {
-            "score": chess.engine.PovScore(chess.engine.Cp(30), chess.WHITE),
-            "pv": [chess.Move.from_uci("e7e5")],
-        }
-        mock_engine.analyse.return_value = mock_info
-        mock_popen.return_value = mock_engine
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_analyse_via_tcp(self, mock_conn):
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "info depth 15 score cp 30 pv e7e5 d2d4",
+            "bestmove e7e5",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
 
         engine = ChessEngine()
         board = chess.Board()
         board.push_uci("e2e4")
-        info = engine.analyse(board, depth=15)
+        info = await engine.analyse(board, depth=15)
         assert "score" in info
+        assert "pv" in info
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    def test_fallback_to_sunfish(self, mock_popen):
-        mock_popen.side_effect = FileNotFoundError("stockfish not found")
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_fallback_to_sunfish(self, mock_conn):
+        mock_conn.side_effect = ConnectionRefusedError("connection refused")
+
         engine = ChessEngine()
-        assert engine.use_stockfish is False
-        assert engine.sunfish is not None
+        result = await engine._ensure_engine()
+        assert result is False
+        assert engine._sunfish is not None
+        assert engine._use_tcp is False
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_get_hint_via_tcp(self, mock_conn):
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "readyok",
+            "bestmove e7e5 ponder d2d4",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        engine = ChessEngine()
+        board = chess.Board()
+        board.push_uci("e2e4")
+        hint = await engine.get_hint(board, difficulty=10)
+        assert hint.uci() == "e7e5"
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_configure_difficulty_sends_uci_options(self, mock_conn):
+        reader = _fake_reader(["uciok", "readyok", "readyok"])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        engine = ChessEngine()
+        await engine._connect()
+        await engine.configure_difficulty(15)
+
+        expected_elo = str(difficulty_to_elo(15))
+        written = b"".join(call_args[0][0] for call_args in writer.write.call_args_list)
+        assert b"setoption name UCI_LimitStrength value true" in written
+        assert b"setoption name UCI_Elo value " + expected_elo.encode() in written
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_play_sunfish_fallback(self, mock_conn):
+        mock_conn.side_effect = OSError("network unreachable")
+
+        engine = ChessEngine()
+        board = chess.Board()
+        board.push_uci("e2e4")
+        move = await engine.play(board, difficulty=10)
+        assert move in board.legal_moves
 
 
 class TestTools:
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_start_chess_game(self, mock_popen):
-        mock_popen.return_value = MagicMock()
+    @pytest.mark.asyncio
+    async def test_start_chess_game(self):
         tools = Tools()
         result = await tools.start_chess_game(difficulty=5)
         assert result["fen"] == chess.STARTING_FEN
@@ -115,27 +198,24 @@ class TestTools:
         assert "image_b64" in result
         assert isinstance(result["image_b64"], str)
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_start_chess_game_does_not_init_engine(self, mock_popen):
+    @pytest.mark.asyncio
+    async def test_start_chess_game_does_not_init_engine(self):
         tools = Tools()
         result = await tools.start_chess_game(difficulty=5)
         assert result["fen"] == chess.STARTING_FEN
-        mock_popen.assert_not_called()
+        assert tools._engine is None
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_start_chess_game_does_not_init_engine(self, mock_popen):
-        tools = Tools()
-        result = await tools.start_chess_game(difficulty=5)
-        assert result["fen"] == chess.STARTING_FEN
-        mock_popen.assert_not_called()
-
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_make_legal_move(self, mock_popen):
-        mock_engine = MagicMock()
-        mock_result = MagicMock()
-        mock_result.move = chess.Move.from_uci("e7e6")  # legal reply after 1.e4
-        mock_engine.play.return_value = mock_result
-        mock_popen.return_value = mock_engine
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_make_legal_move(self, mock_conn):
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "readyok",
+            "bestmove e7e6",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
 
         tools = Tools()
         result = await tools.make_chess_move(
@@ -148,27 +228,28 @@ class TestTools:
         assert result["status"] == "ongoing"
         assert "image_b64" in result
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_make_illegal_move(self, mock_popen):
-        mock_popen.return_value = MagicMock()
+    @pytest.mark.asyncio
+    async def test_make_illegal_move(self):
         tools = Tools()
         result = await tools.make_chess_move(
             fen=chess.STARTING_FEN,
-            move="e2e5",  # illegal
+            move="e2e5",
             difficulty=10,
         )
         assert result.get("error") is True
         assert "Coup illégal" in result["message"]
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_analyze_position(self, mock_popen):
-        mock_engine = MagicMock()
-        mock_info = {
-            "score": chess.engine.PovScore(chess.engine.Cp(30), chess.WHITE),
-            "pv": [chess.Move.from_uci("e7e5")],
-        }
-        mock_engine.analyse.return_value = mock_info
-        mock_popen.return_value = mock_engine
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_analyze_position(self, mock_conn):
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "info depth 10 score cp 30 pv e7e5",
+            "bestmove e7e5",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
 
         tools = Tools()
         result = await tools.analyze_position(
@@ -178,14 +259,42 @@ class TestTools:
         assert "evaluation" in result
         assert "best_move_uci" in result
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_get_hint(self, mock_popen):
-        mock_engine = MagicMock()
-        mock_result = MagicMock()
-        mock_result.move = chess.Move.from_uci("e2e4")
-        mock_engine.play.return_value = mock_result
-        mock_popen.return_value = mock_engine
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_get_hint(self, mock_conn):
+        reader = _fake_reader([
+            "uciok", "readyok", "readyok", "bestmove e2e4",
+            "uciok", "readyok",
+            "info depth 10 score cp 30 pv e7e5",
+            "bestmove e7e5",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
 
         tools = Tools()
         result = await tools.get_hint(fen=chess.STARTING_FEN, difficulty=10)
         assert result["suggested_move_uci"] == "e2e4"
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_checkmate_detection_end_game(self, mock_conn):
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "readyok",
+            "bestmove e7e6",
+            "uciok",
+            "readyok",
+            "info depth 10 score cp 30 pv e7e5",
+            "bestmove e7e5",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        tools = Tools()
+        board = chess.Board()
+        for m in ["f2f3", "e7e5", "g2g4", "d8h4"]:
+            board.push_uci(m)
+        status = tools._game_status(board)
+        assert status["status"] == "checkmate"
+        assert status["winner"] == "Noirs"

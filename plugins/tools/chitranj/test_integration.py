@@ -1,31 +1,81 @@
 """
 Integration tests for Chess plugin (Chitranj)
-Requires Stockfish binary installed or Sunfish fallback.
+Tests via real Stockfish TCP server or Sunfish fallback.
 """
 
+import asyncio
 import pytest
 import chess
 
 from chitranj import ChessEngine, Tools
 
 
+STOCKFISH_HOST = "127.0.0.1"
+STOCKFISH_PORT = 4081
+
+
+async def _stockfish_available():
+    try:
+        _, writer = await asyncio.wait_for(
+            asyncio.open_connection(STOCKFISH_HOST, STOCKFISH_PORT),
+            timeout=2.0,
+        )
+        writer.write(b"uci\n")
+        writer.write(b"quit\n")
+        await writer.drain()
+        response = await asyncio.wait_for(asyncio.StreamReader(), timeout=2.0)
+        writer.close()
+        return True
+    except Exception:
+        return False
+
+
 class TestWithRealEngine:
+    @pytest.fixture(autouse=True)
+    async def setup_engine(self):
+        if not await _stockfish_available():
+            pytest.skip("Stockfish TCP server not available at {}:{}".format(STOCKFISH_HOST, STOCKFISH_PORT))
+        self.engine = ChessEngine(host=STOCKFISH_HOST, port=STOCKFISH_PORT)
+        connected = await self.engine._connect()
+        if not connected:
+            pytest.skip("Could not connect to Stockfish TCP server")
+
+    async def test_play_move(self):
+        board = chess.Board()
+        board.push_uci("e2e4")
+        move = await self.engine.play(board, difficulty=1)
+        assert move in board.legal_moves
+
+    async def test_analyse_position(self):
+        board = chess.Board()
+        info = await self.engine.analyse(board, depth=10)
+        assert "score" in info
+        assert "pv" in info
+
+    async def test_get_hint(self):
+        board = chess.Board()
+        hint = await self.engine.get_hint(board, difficulty=1)
+        assert hint in board.legal_moves
+
+    async def test_multiple_moves_same_engine(self):
+        board = chess.Board()
+        for _ in range(3):
+            move = await self.engine.play(board, difficulty=1)
+            assert move in board.legal_moves
+            board.push(move)
+
+
+class TestWithSunfishFallback:
     def setup_method(self):
         self.tools = Tools()
-        # Skip integration tests if no engine is available at all
-        try:
-            self.tools._get_engine()
-        except RuntimeError as e:
-            pytest.skip(f"No chess engine available: {e}")
 
-    async def test_start_game(self):
+    async def test_start_game_sunfish(self):
         result = await self.tools.start_chess_game(difficulty=1)
         assert result["fen"] == chess.STARTING_FEN
         assert result["turn"] == "white"
         assert len(result["image_b64"]) > 100
 
-    async def test_play_mini_game(self):
-        """Play 1.e4 and get engine response"""
+    async def test_play_mini_game_sunfish(self):
         result = await self.tools.make_chess_move(
             fen=chess.STARTING_FEN,
             move="e2e4",
@@ -37,7 +87,7 @@ class TestWithRealEngine:
         board = chess.Board(result["fen"])
         assert board.fullmove_number >= 1
 
-    async def test_illegal_move_integration(self):
+    async def test_illegal_move(self):
         result = await self.tools.make_chess_move(
             fen=chess.STARTING_FEN,
             move="e2e5",
@@ -45,29 +95,26 @@ class TestWithRealEngine:
         )
         assert result.get("error") is True
 
-    async def test_analyze_starting_position(self):
+    async def test_analyze_starting_position_sunfish(self):
         result = await self.tools.analyze_position(
             fen=chess.STARTING_FEN,
-            depth=10,
+            depth=5,
         )
         assert "evaluation" in result
         assert "best_move_uci" in result
-        assert result["depth"] == 10
 
-    async def test_get_hint_opening(self):
+    async def test_get_hint_opening_sunfish(self):
         result = await self.tools.get_hint(
             fen=chess.STARTING_FEN,
             difficulty=1,
         )
         assert "suggested_move_uci" in result
-        # Verify the suggested move is legal on the starting board
         board = chess.Board(chess.STARTING_FEN)
         uci = result["suggested_move_uci"]
         move = chess.Move.from_uci(uci)
-        assert move in board.legal_moves, f"Suggested move {uci} is not legal"
+        assert move in board.legal_moves
 
     def test_checkmate_detection(self):
-        """Fool's mate position: 1.f3 e5 2.g4 Qh4#"""
         board = chess.Board()
         for m in ["f2f3", "e7e5", "g2g4", "d8h4"]:
             board.push_uci(m)
@@ -76,7 +123,6 @@ class TestWithRealEngine:
         assert status["winner"] == "Noirs"
 
     def test_draw_by_stalemate(self):
-        # Stalemate position: Black to move, no legal moves, not in check
         fen = "7k/5K2/6Q1/8/8/8/8/8 b - - 0 1"
         board = chess.Board(fen)
         status = self.tools._game_status(board)

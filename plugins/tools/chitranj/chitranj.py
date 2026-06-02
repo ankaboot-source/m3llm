@@ -3,14 +3,13 @@ title: Chitranj
 author: Badreddine
 description: Play chess against Stockfish (with Sunfish fallback) via OpenWEBUI
 requirements: python-chess
-version: 1.0.0
+version: 2.0.0
 """
 
+import asyncio
 import base64
 import logging
-import math
-import os
-from collections import defaultdict, namedtuple
+from collections import namedtuple
 from itertools import count
 from typing import Optional
 
@@ -477,61 +476,148 @@ class SunfishAdapterWrapper:
 # ---------------------------------------------------------------------------
 
 class ChessEngine:
-    """Wraps Stockfish (preferred) or Sunfish (fallback)."""
+    """Wraps Stockfish via TCP (preferred) or Sunfish (fallback)."""
 
-    def __init__(self, stockfish_path: str = "stockfish"):
-        self.stockfish_path = stockfish_path
-        self.engine: Optional[chess.engine.SimpleEngine] = None
-        self.use_stockfish = False
-        self.sunfish = None
+    DEFAULT_CONNECT_TIMEOUT = 5.0
+    DEFAULT_MOVE_TIMEOUT = 30.0
 
+    def __init__(self, host: str = "stockfish", port: int = 4081):
+        self.host = host
+        self.port = port
+        self._reader: Optional[asyncio.StreamReader] = None
+        self._writer: Optional[asyncio.StreamWriter] = None
+        self._use_tcp = False
+        self._lock = asyncio.Lock()
+        self._sunfish: Optional[SunfishAdapterWrapper] = None
+
+    async def _connect(self) -> bool:
+        """Attempt TCP connection to Stockfish and perform UCI handshake."""
         try:
-            self.engine = chess.engine.SimpleEngine.popen_uci(stockfish_path)
-            self.use_stockfish = True
-            logger.info("Stockfish engine loaded from %s", stockfish_path)
+            self._reader, self._writer = await asyncio.wait_for(
+                asyncio.open_connection(self.host, self.port),
+                timeout=self.DEFAULT_CONNECT_TIMEOUT,
+            )
+            await self._send("uci")
+            await self._read_until("uciok")
+            await self._send("isready")
+            await self._read_until("readyok")
+            self._use_tcp = True
+            logger.info("Connected to Stockfish at %s:%d", self.host, self.port)
+            return True
         except Exception as e:
-            logger.warning("Stockfish not found at %s (%s). Falling back to Sunfish.", stockfish_path, e)
-            self._init_sunfish()
+            logger.warning(MESSAGES["stockfish_missing"] + " (%s:%d: %s)", self.host, self.port, e)
+            self._reader = None
+            self._writer = None
+            self._use_tcp = False
+            return False
+
+    async def _send(self, line: str) -> None:
+        self._writer.write((line + "\n").encode())
+        await self._writer.drain()
+
+    async def _read_until(self, prefix: str) -> list[str]:
+        lines: list[str] = []
+        while True:
+            line = (await asyncio.wait_for(self._reader.readline(), timeout=self.DEFAULT_MOVE_TIMEOUT)).decode().strip()
+            if line:
+                lines.append(line)
+            if line.startswith(prefix):
+                return lines
 
     def _init_sunfish(self):
         try:
-            self.sunfish = SunfishAdapterWrapper(limit=5)
+            self._sunfish = SunfishAdapterWrapper(limit=5)
             logger.info("Sunfish fallback engine loaded.")
         except Exception as e:
             logger.error("Failed to load Sunfish fallback: %s", e)
-            raise RuntimeError("No chess engine available (Stockfish missing, Sunfish failed).") from e
+            raise RuntimeError("No chess engine available (Stockfish unreachable, Sunfish failed).") from e
 
-    def configure_difficulty(self, difficulty: int):
-        if self.use_stockfish and self.engine:
-            elo = difficulty_to_elo(difficulty)
-            self.engine.configure({
-                "UCI_LimitStrength": True,
-                "UCI_Elo": elo,
-            })
+    async def _ensure_engine(self) -> bool:
+        if self._use_tcp:
+            return True
+        if self._sunfish is not None:
+            return False
+        async with self._lock:
+            if self._use_tcp or self._sunfish is not None:
+                return self._use_tcp
+            if await self._connect():
+                return True
+            self._init_sunfish()
+            return False
 
-    def play(self, board: chess.Board, difficulty: int = 10):
-        self.configure_difficulty(difficulty)
-        if self.use_stockfish and self.engine:
-            limit = chess.engine.Limit(time=1.0)
-            result = self.engine.play(board, limit)
-            return result.move
+    async def configure_difficulty(self, difficulty: int):
+        if not self._use_tcp:
+            return
+        elo = difficulty_to_elo(difficulty)
+        async with self._lock:
+            await self._send("setoption name UCI_LimitStrength value true")
+            await self._send(f"setoption name UCI_Elo value {elo}")
+            await self._send("isready")
+            await self._read_until("readyok")
+
+    async def play(self, board: chess.Board, difficulty: int = 10) -> chess.Move:
+        if await self._ensure_engine():
+            await self.configure_difficulty(difficulty)
+            async with self._lock:
+                await self._send(f"position fen {board.fen()}")
+                await self._send("go movetime 1000")
+                while True:
+                    line = (await asyncio.wait_for(self._reader.readline(), timeout=self.DEFAULT_MOVE_TIMEOUT)).decode().strip()
+                    if line.startswith("bestmove"):
+                        uci = line.split()[1] if len(line.split()) >= 2 else "(none)"
+                        if uci == "(none)":
+                            raise RuntimeError("Stockfish returned no move")
+                        return chess.Move.from_uci(uci)
+            raise RuntimeError("Stockfish did not return a move")  # unreachable
         else:
-            return self.sunfish.play(board)
+            return self._sunfish.play(board)
 
-    def analyse(self, board: chess.Board, depth: int = 15):
-        if self.use_stockfish and self.engine:
-            limit = chess.engine.Limit(depth=depth)
-            info = self.engine.analyse(board, limit)
-            return info
+    async def analyse(self, board: chess.Board, depth: int = 15) -> dict:
+        if await self._ensure_engine():
+            async with self._lock:
+                await self._send(f"position fen {board.fen()}")
+                await self._send(f"go depth {depth}")
+                score_cp = None
+                pv: list[chess.Move] = []
+                while True:
+                    line = (await asyncio.wait_for(self._reader.readline(), timeout=self.DEFAULT_MOVE_TIMEOUT)).decode().strip()
+                    if line.startswith("bestmove"):
+                        break
+                    if line.startswith("info"):
+                        parts = line.split()
+                        i = 1
+                        while i < len(parts):
+                            if parts[i] == "score":
+                                if i + 2 < len(parts) and parts[i + 1] == "cp":
+                                    score_cp = int(parts[i + 2])
+                                i += 3
+                            elif parts[i] == "pv" and not pv:
+                                pv = [chess.Move.from_uci(m) for m in parts[i + 1:] if m.lower() != "(none)"]
+                                i = len(parts)
+                            else:
+                                i += 1
+                score = chess.engine.PovScore(
+                    chess.engine.Cp(score_cp if score_cp is not None else 0),
+                    board.turn,
+                )
+                return {"score": score, "pv": pv}
         else:
-            return self.sunfish.analyse(board)
+            return self._sunfish.analyse(board)
 
-    def get_hint(self, board: chess.Board, difficulty: int = 10):
-        return self.play(board, difficulty=difficulty)
+    async def get_hint(self, board: chess.Board, difficulty: int = 10) -> chess.Move:
+        return await self.play(board, difficulty=difficulty)
 
-    def quit(self):
-        if self.engine:
-            self.engine.quit()
+    async def quit(self):
+        if self._writer:
+            try:
+                await self._send("quit")
+                self._writer.close()
+                await self._writer.wait_closed()
+            except Exception:
+                pass
+            self._reader = None
+            self._writer = None
+            self._use_tcp = False
 
 
 # ---------------------------------------------------------------------------
@@ -544,14 +630,15 @@ class Tools:
         self._engine: Optional[ChessEngine] = None
 
     class Valves(BaseModel):
-        stockfish_path: str = Field(default="stockfish", description="Path to Stockfish executable")
+        stockfish_host: str = Field(default="stockfish", description="Stockfish TCP hostname")
+        stockfish_port: int = Field(default=4081, description="Stockfish TCP port")
         default_difficulty: int = Field(default=10, ge=1, le=20, description="Default difficulty (1-20)")
         max_analysis_depth: int = Field(default=15, ge=5, le=25, description="Max analysis depth")
         board_size: int = Field(default=480, ge=240, le=960, description="SVG board size in pixels")
 
     def _get_engine(self) -> ChessEngine:
         if self._engine is None:
-            self._engine = ChessEngine(self.valves.stockfish_path)
+            self._engine = ChessEngine(self.valves.stockfish_host, self.valves.stockfish_port)
         return self._engine
 
     def _game_status(self, board: chess.Board) -> dict:
@@ -612,7 +699,7 @@ class Tools:
                 "message": msg,
             }
 
-        engine_move = engine.play(board, difficulty=difficulty)
+        engine_move = await engine.play(board, difficulty=difficulty)
         stockfish_move_san = board.san(engine_move)
         board.push(engine_move)
 
@@ -635,7 +722,7 @@ class Tools:
         """Analyze a position with the engine."""
         board = chess.Board(fen)
         engine = self._get_engine()
-        info = engine.analyse(board, depth=depth)
+        info = await engine.analyse(board, depth=depth)
 
         score = info.get("score")
         pv = info.get("pv", [])
@@ -655,10 +742,10 @@ class Tools:
         """Suggest the best move for the player whose turn it is."""
         board = chess.Board(fen)
         engine = self._get_engine()
-        hint_move = engine.get_hint(board, difficulty=difficulty)
+        hint_move = await engine.get_hint(board, difficulty=difficulty)
 
         board.push(hint_move)
-        info = engine.analyse(board, depth=10)
+        info = await engine.analyse(board, depth=10)
         score = info.get("score")
         eval_str = str(score) if score else "N/A"
         board.pop()

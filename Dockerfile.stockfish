@@ -1,0 +1,4 @@
+FROM alpine:3.20
+RUN apk add --no-cache stockfish socat netcat-openbsd
+EXPOSE 4081
+CMD ["socat", "TCP-LISTEN:4081,fork,reuseaddr", "EXEC:/usr/bin/stockfish,pty,stderr"]

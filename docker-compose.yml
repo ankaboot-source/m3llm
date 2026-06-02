@@ -110,6 +110,21 @@ services:
     networks:
       - m3llm-net
 
+  stockfish:
+    build:
+      context: .
+      dockerfile: Dockerfile.stockfish
+    container_name: m3llm-stockfish
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "4081"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - m3llm-net
+
   open-webui:
     build:
       context: https://github.com/ankaboot-source/open-webui.git#main
@@ -159,6 +174,8 @@ services:
         condition: service_healthy
       litellm:
         condition: service_started
+      stockfish:
+        condition: service_healthy
     networks:
       - m3llm-net
       - shared-net
@@ -178,6 +195,10 @@ services:
       - WEBUI_ADMIN_PASSWORD=${WEBUI_ADMIN_PASSWORD}
       - ADMIN_EMAIL=${ADMIN_EMAIL}
       - PYTHONUNBUFFERED=1
+      # Enable incremental knowledge sync with v0.9.6+ features
+      - KNOWLEDGE_SYNC_INCREMENTAL=true
+      - KNOWLEDGE_SYNC_REMOVE_ORPHANED=true
+      - KNOWLEDGE_SYNC_PAGE_SIZE=100
     depends_on:
       open-webui:
         condition: service_healthy
