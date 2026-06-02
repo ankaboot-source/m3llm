@@ -49,6 +49,19 @@ def difficulty_to_elo(difficulty: int) -> int:
     return round(500 + (difficulty - 1) * (3000 / 19))
 
 
+def difficulty_to_sunfish_depth(difficulty: int) -> int:
+    """Map difficulty 1-20 to Sunfish search depth (1-5)."""
+    difficulty = max(1, min(20, difficulty))
+    if difficulty <= 8:
+        return 2
+    elif difficulty <= 14:
+        return 3
+    elif difficulty <= 18:
+        return 4
+    else:
+        return 5
+
+
 def _board_to_svg_base64(board: chess.Board, lastmove: Optional[chess.Move] = None, size: int = 480) -> str:
     """Render a chess.Board as an SVG encoded in base64."""
     svg_data = chess.svg.board(board, size=size, lastmove=lastmove)
@@ -409,78 +422,39 @@ class SunfishAdapter:
             pos = pos.rotate()
         return pos
 
-    def _evaluate(self, pos: Position) -> int:
-        score = 0
-        for ch in pos.board:
-            if ch in piece:
-                score += piece[ch]
-            elif ch.islower() and ch.upper() in piece:
-                score -= piece[ch.upper()]
-        return score
-
-    def _minimax(self, pos: Position, depth: int, alpha: int, beta: int, maximizing: bool) -> int:
-        if depth == 0:
-            return self._evaluate(pos)
-        moves = list(pos.gen_moves())
-        if not moves:
-            return -MATE_UPPER if maximizing else MATE_UPPER
-        if maximizing:
-            max_eval = -MATE_UPPER
-            for move in moves:
-                new_pos = pos.move(move).rotate()
-                eval_score = self._minimax(new_pos, depth - 1, alpha, beta, False)
-                max_eval = max(max_eval, eval_score)
-                alpha = max(alpha, eval_score)
-                if beta <= alpha:
-                    break
-            return max_eval
-        else:
-            min_eval = MATE_UPPER
-            for move in moves:
-                new_pos = pos.move(move).rotate()
-                eval_score = self._minimax(new_pos, depth - 1, alpha, beta, True)
-                min_eval = min(min_eval, eval_score)
-                beta = min(beta, eval_score)
-                if beta <= alpha:
-                    break
-            return min_eval
-
-    def play(self, fen: str) -> str:
+    def _search(self, fen: str):
+        """Run sunfish Searcher with iterative deepening. Returns (best_move, score)."""
         pos = self._board_to_sunfish(fen)
+        searcher = Searcher()
         best_move = None
-        best_score = -MATE_UPPER
-        for move in pos.gen_moves():
-            new_pos = pos.move(move).rotate()
-            score = -self._minimax(new_pos, self.limit - 1, -MATE_UPPER, MATE_UPPER, True)
-            if score > best_score:
-                best_score = score
+        best_score = 0
+        for depth, gamma, score, move in searcher.search([pos]):
+            if move is not None:
                 best_move = move
-        if best_move is None:
-            raise RuntimeError("Sunfish could not find a move")
-        turn = fen.split()[1] if len(fen.split()) > 1 else "w"
-        i, j = best_move.i, best_move.j
-        if turn == "b":
-            i, j = 119 - i, 119 - j
-        return _render_square(i) + _render_square(j) + best_move.prom.lower()
-
-    def analyse(self, fen: str) -> dict:
-        pos = self._board_to_sunfish(fen)
-        best_move = None
-        best_score = -MATE_UPPER
-        for move in pos.gen_moves():
-            new_pos = pos.move(move).rotate()
-            score = -self._minimax(new_pos, self.limit - 1, -MATE_UPPER, MATE_UPPER, True)
-            if score > best_score:
                 best_score = score
-                best_move = move
+            if depth >= self.limit:
+                break
         if best_move is None:
-            return {"score": 0, "pv": []}
+            # fallback: pick first legal move
+            moves = list(pos.gen_moves())
+            if not moves:
+                raise RuntimeError("Sunfish could not find a move (no legal moves)")
+            best_move = moves[0]
+            best_score = 0
         turn = fen.split()[1] if len(fen.split()) > 1 else "w"
         i, j = best_move.i, best_move.j
         if turn == "b":
             i, j = 119 - i, 119 - j
         uci = _render_square(i) + _render_square(j) + best_move.prom.lower()
-        return {"score": best_score, "pv": [uci]}
+        return chess.Move.from_uci(uci), best_score
+
+    def play(self, fen: str) -> str:
+        move, _ = self._search(fen)
+        return move.uci()
+
+    def analyse(self, fen: str) -> dict:
+        move, score = self._search(fen)
+        return {"score": score, "pv": [move.uci()]}
 
 
 # ===========================================================================
@@ -580,15 +554,16 @@ class ChessEngine:
             if line.startswith(prefix):
                 return lines
 
-    def _init_sunfish(self):
+    def _init_sunfish(self, difficulty: int = 10):
         try:
-            self._sunfish = SunfishAdapterWrapper(limit=5)
-            logger.info("Sunfish fallback engine loaded.")
+            depth = difficulty_to_sunfish_depth(difficulty)
+            self._sunfish = SunfishAdapterWrapper(limit=depth)
+            logger.info("Sunfish fallback engine loaded (depth=%d).", depth)
         except Exception as e:
             logger.error("Failed to load Sunfish fallback: %s", e)
             raise RuntimeError("No chess engine available (Stockfish unreachable, Sunfish failed).") from e
 
-    async def _ensure_engine(self) -> bool:
+    async def _ensure_engine(self, difficulty: int = 10) -> bool:
         if self._use_tcp:
             return True
         if self._sunfish is not None:
@@ -598,7 +573,7 @@ class ChessEngine:
                 return self._use_tcp
             if await self._connect():
                 return True
-            self._init_sunfish()
+            self._init_sunfish(difficulty)
             return False
 
     async def configure_difficulty(self, difficulty: int):
@@ -612,7 +587,7 @@ class ChessEngine:
             await self._read_until("readyok")
 
     async def play(self, board: chess.Board, difficulty: int = 10) -> chess.Move:
-        if await self._ensure_engine():
+        if await self._ensure_engine(difficulty):
             await self.configure_difficulty(difficulty)
             async with self._lock:
                 await self._send(f"position fen {board.fen()}")

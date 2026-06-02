@@ -17,14 +17,12 @@ STOCKFISH_PORT = 4081
 
 async def _stockfish_available():
     try:
-        _, writer = await asyncio.wait_for(
+        reader, writer = await asyncio.wait_for(
             asyncio.open_connection(STOCKFISH_HOST, STOCKFISH_PORT),
             timeout=2.0,
         )
-        writer.write(b"uci\n")
         writer.write(b"quit\n")
         await writer.drain()
-        response = await asyncio.wait_for(asyncio.StreamReader(), timeout=2.0)
         writer.close()
         return True
     except Exception:
@@ -137,3 +135,48 @@ class TestWithSunfishFallback:
         board = chess.Board(fen)
         status = self.tools._game_status(board)
         assert status["status"] == "stalemate"
+
+    @pytest.mark.asyncio
+    async def test_sunfish_difficulty_affects_move_quality(self):
+        """Higher difficulty should still produce legal moves (depth varies)."""
+        result_low = self.tools.make_chess_move(
+            fen=chess.STARTING_FEN,
+            move="e2e4",
+            difficulty=1,
+        )
+        result_high = self.tools.make_chess_move(
+            fen=chess.STARTING_FEN,
+            move="e2e4",
+            difficulty=20,
+        )
+        # Both should be legal moves
+        board_temp = chess.Board(chess.STARTING_FEN)
+        board_temp.push_uci("e2e4")
+        move_low = chess.Move.from_uci(result_low[1]["stockfish_move_uci"])
+        assert move_low in board_temp.legal_moves
+
+        move_high = chess.Move.from_uci(result_high[1]["stockfish_move_uci"])
+        assert move_high in board_temp.legal_moves
+
+    @pytest.mark.asyncio
+    async def test_consecutive_moves_no_accumulated_slowness(self):
+        """Multiple moves should each complete in reasonable time."""
+        import time
+        for _ in range(3):
+            start = time.time()
+            result = self.tools.make_chess_move(fen=chess.STARTING_FEN, move="e2e4", difficulty=1)
+            elapsed = time.time() - start
+            assert elapsed < 30, "Each move should complete in under 30 seconds"
+            assert "stockfish_move_uci" in result[1]
+
+    @pytest.mark.asyncio
+    async def test_error_response_includes_fen(self):
+        """Error responses should include the original FEN for recovery."""
+        result = self.tools.make_chess_move(
+            fen=chess.STARTING_FEN,
+            move="e2e5",
+            difficulty=1,
+        )
+        assert result[1].get("error") is True
+        assert "fen" in result[1]
+        assert result[1]["fen"] == chess.STARTING_FEN

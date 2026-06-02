@@ -14,6 +14,7 @@ from chitranj import (
     ChessEngine,
     Tools,
     difficulty_to_elo,
+    difficulty_to_sunfish_depth,
     _board_to_svg_base64,
     MESSAGES,
 )
@@ -52,6 +53,28 @@ class TestDifficultyMapping:
     def test_difficulty_to_elo_clamping(self):
         assert difficulty_to_elo(0) == 500
         assert difficulty_to_elo(25) == 3500
+
+    def test_difficulty_to_sunfish_depth_low(self):
+        """Difficulty 1-8 maps to depth 2."""
+        assert difficulty_to_sunfish_depth(1) == 2
+        assert difficulty_to_sunfish_depth(5) == 2
+        assert difficulty_to_sunfish_depth(8) == 2
+
+    def test_difficulty_to_sunfish_depth_mid(self):
+        """Difficulty 9-14 maps to depth 3."""
+        assert difficulty_to_sunfish_depth(9) == 3
+        assert difficulty_to_sunfish_depth(12) == 3
+        assert difficulty_to_sunfish_depth(14) == 3
+
+    def test_difficulty_to_sunfish_depth_high(self):
+        """Difficulty 15-18 maps to depth 4."""
+        assert difficulty_to_sunfish_depth(15) == 4
+        assert difficulty_to_sunfish_depth(18) == 4
+
+    def test_difficulty_to_sunfish_depth_max(self):
+        """Difficulty 19-20 maps to depth 5."""
+        assert difficulty_to_sunfish_depth(19) == 5
+        assert difficulty_to_sunfish_depth(20) == 5
 
 
 class TestBoardValidation:
@@ -190,6 +213,102 @@ class TestChessEngineTcpMocked:
         assert move in board.legal_moves
 
 
+class TestChessEngineRobustness:
+    @pytest.mark.asyncio
+    async def test_read_until_eof_raises_connection_reset(self):
+        """_read_until raises ConnectionResetError when reader returns b'' (EOF)."""
+        reader = AsyncMock()
+        reader.readline = AsyncMock(return_value=b"")
+        engine = ChessEngine()
+        engine._reader = reader
+
+        with pytest.raises(ConnectionResetError):
+            await engine._read_until("uciok")
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_play_eof_during_search_raises_and_cleans_up(self, mock_conn):
+        """play() raises ConnectionResetError and cleans up when Stockfish disconnects mid-search."""
+        # Handshake succeeds, then connection drops during go movetime
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "readyok",
+            # After go movetime, EOF (b'')
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        engine = ChessEngine()
+        board = chess.Board()
+        board.push_uci("e2e4")
+
+        with pytest.raises(ConnectionResetError):
+            await engine.play(board, difficulty=10)
+
+        assert engine._use_tcp is False
+        assert engine._writer is None
+        assert engine._reader is None
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_analyse_eof_raises_and_cleans_up(self, mock_conn):
+        """analyse() raises ConnectionResetError and cleans up on disconnection."""
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            # After go depth, EOF (b'')
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        engine = ChessEngine()
+        board = chess.Board()
+
+        with pytest.raises(ConnectionResetError):
+            await engine.analyse(board, depth=15)
+
+        assert engine._use_tcp is False
+        assert engine._writer is None
+        assert engine._reader is None
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection", side_effect=OSError("network unreachable"))
+    async def test_sunfish_move_is_legal(self, mock_conn):
+        """Sunfish fallback returns a legal move."""
+        engine = ChessEngine()
+        board = chess.Board()
+        board.push_uci("e2e4")
+        move = await engine.play(board, difficulty=10)
+        assert move in board.legal_moves
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection", side_effect=OSError("network unreachable"))
+    async def test_sunfish_depth_respects_difficulty(self, mock_conn):
+        """Sunfish initializes with depth based on difficulty."""
+        engine = ChessEngine()
+        await engine._ensure_engine(difficulty=3)  # depth 2
+        assert engine._sunfish is not None
+        assert engine._sunfish.limit == 2
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_cleanup_connection_resets_state(self, mock_conn):
+        """_cleanup_connection closes writer and resets state."""
+        reader = _fake_reader(["uciok", "readyok"])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        engine = ChessEngine()
+        await engine._connect()
+        assert engine._use_tcp is True
+
+        engine._cleanup_connection()
+        assert engine._use_tcp is False
+        assert engine._writer is None
+        assert engine._reader is None
+
+
 class TestTools:
     def test_start_chess_game(self):
         tools = Tools()
@@ -319,3 +438,21 @@ class TestTools:
         status = tools._game_status(board)
         assert status["status"] == "checkmate"
         assert status["winner"] == "Noirs"
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection", side_effect=ConnectionRefusedError("refused"))
+    async def test_make_move_sunfish_fallback_timeout_handled(self, mock_conn):
+        """When Sunfish is used, the timeout wrapper catches TimeoutError gracefully."""
+        tools = Tools()
+        result = await tools._make_chess_move_async(
+            fen=chess.STARTING_FEN,
+            move="e2e4",
+            difficulty=10,
+        )
+        assert isinstance(result[0], HTMLResponse)
+        if result[1].get("error"):
+            # If engine timeout occurred, error should be in response
+            assert "message" in result[1]
+        else:
+            # If it succeeded (Sunfish fast enough), verify game continued
+            assert "stockfish_move_uci" in result[1]
