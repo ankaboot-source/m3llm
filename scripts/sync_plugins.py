@@ -405,9 +405,9 @@ def load_knowledge_descriptions():
     return {}
 
 
-def update_knowledge_description(token, knowledge_id, description):
+def update_knowledge_description(token, knowledge_id, name, description):
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/update"
-    status, body = api_request(url, "POST", token, {"description": description})
+    status, body = api_request(url, "POST", token, {"name": name, "description": description})
     if 200 <= status < 300:
         print(f"    DESC    updated")
         return True
@@ -447,7 +447,7 @@ def sync_knowledge(token):
             if not kb_id:
                 errors += 1
                 continue
-        update_knowledge_description(token, kb_id, description)
+        update_knowledge_description(token, kb_id, kb_name, description)
         existing_files = get_knowledge_files(token, kb_id)
         if entry.name in existing_files:
             old_file_id = existing_files[entry.name]
@@ -670,7 +670,13 @@ def sync_model_config(token):
     if is_public and has_icon and not needs_capability_fix and not needs_feature_fix:
         log(f"[OK] Model '{target_model_id}' config already up-to-date")
         return True
-    payload = {}
+
+    payload = {
+        "id": target["id"],
+        "name": target.get("name", target_model_id),
+        "meta": {},
+        "params": {},
+    }
     if not is_public:
         payload["access_control"] = None
     if not has_icon or needs_capability_fix or needs_feature_fix:
@@ -678,7 +684,7 @@ def sync_model_config(token):
         meta["capabilities"] = {**capabilities, **M3LLM_REQUIRED_CAPABILITIES}
         meta["defaultFeatureIds"] = M3LLM_REQUIRED_DEFAULT_FEATURES
         payload["meta"] = meta
-    update_url = f"{OPENWEBUI_URL}/api/v1/models/id/{target['id']}/update"
+    update_url = f"{OPENWEBUI_URL}/api/v1/models/model/update"
     status2, body2 = api_request(update_url, "POST", token, payload)
     if 200 <= status2 < 300:
         changes = []
@@ -692,6 +698,21 @@ def sync_model_config(token):
             changes.append("defaultFeatures")
         log(f"[OK] Model '{target_model_id}' updated: {', '.join(changes)}")
         return True
+    if status2 == 401:
+        model_info = target.get("info") or {}
+        create_payload = {
+            "id": target["id"],
+            "name": target.get("name", target_model_id),
+            "meta": payload["meta"],
+            "params": model_info.get("params", {}),
+        }
+        create_url = f"{OPENWEBUI_URL}/api/v1/models/create"
+        s3, b3 = api_request(create_url, "POST", token, create_payload)
+        if 200 <= s3 < 300:
+            log(f"[OK] Model '{target_model_id}' created + config synced")
+            return True
+        log(f"[ERROR] Failed to create model '{target_model_id}' entry: {s3} {b3}")
+        return False
     if status2 == 405:
         log(f"[WARN] Model update endpoint not available (405) — skipping config update for '{target_model_id}'")
         return True
@@ -856,25 +877,25 @@ def ensure_function_active_and_global(token, plugin_id, category):
 
 
 def assign_filters_to_models(token, function_ids):
-    url = f"{OPENWEBUI_URL}/api/v1/models"
+    url = f"{OPENWEBUI_URL}/api/v1/models/list?page=1"
     status, body = api_request(url, "GET", token)
     if status != 200:
-        print(f"  ERROR fetching models: {status}")
+        print(f"  ERROR fetching workspace models: {status}")
         return False
 
-    models = body.get("data", []) if isinstance(body, dict) else (body if isinstance(body, list) else [])
-    if not models:
-        print("  WARN    No models found to assign filters to")
+    items = body.get("items", []) if isinstance(body, dict) else []
+    if not items:
+        print("  WARN    No workspace models found to assign filters to (global filters apply to all)")
         return True
 
     ok = True
-    for model in models:
+    for model in items:
         model_id = model.get("id", "")
         if not model_id:
             continue
 
-        info = model.get("info") or {}
-        current_filter_ids = info.get("filter_ids") or []
+        meta = model.get("meta") or {}
+        current_filter_ids = meta.get("filterIds") or []
         missing = [fid for fid in function_ids if fid not in current_filter_ids]
         if not missing:
             print(f"  OK      model/{model_id}: all filters already assigned")
@@ -884,11 +905,10 @@ def assign_filters_to_models(token, function_ids):
         payload = {
             "id": model_id,
             "name": model.get("name", model_id),
-            "meta": model.get("meta", {}),
+            "meta": {**meta, "filterIds": new_filter_ids},
             "params": model.get("params", {}),
-            "info": {**info, "filter_ids": new_filter_ids},
         }
-        update_url = f"{OPENWEBUI_URL}/api/v1/models/id/{model_id}/update"
+        update_url = f"{OPENWEBUI_URL}/api/v1/models/model/update"
         s, b = api_request(update_url, "POST", token, payload)
         if 200 <= s < 300:
             print(f"  ASSIGNED model/{model_id}: filters={missing}")

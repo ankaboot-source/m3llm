@@ -189,19 +189,17 @@ class TestChessEngineTcpMocked:
 
 
 class TestTools:
-    @pytest.mark.asyncio
-    async def test_start_chess_game(self):
+    def test_start_chess_game(self):
         tools = Tools()
-        result = await tools.start_chess_game(difficulty=5)
+        result = tools.start_chess_game(difficulty=5)
         assert result["fen"] == chess.STARTING_FEN
         assert result["turn"] == "white"
         assert "image_b64" in result
         assert isinstance(result["image_b64"], str)
 
-    @pytest.mark.asyncio
-    async def test_start_chess_game_does_not_init_engine(self):
+    def test_start_chess_game_does_not_init_engine(self):
         tools = Tools()
-        result = await tools.start_chess_game(difficulty=5)
+        result = tools.start_chess_game(difficulty=5)
         assert result["fen"] == chess.STARTING_FEN
         assert tools._engine is None
 
@@ -218,7 +216,7 @@ class TestTools:
         mock_conn.return_value = (reader, writer)
 
         tools = Tools()
-        result = await tools.make_chess_move(
+        result = await tools._make_chess_move_async(
             fen=chess.STARTING_FEN,
             move="e2e4",
             difficulty=10,
@@ -231,7 +229,7 @@ class TestTools:
     @pytest.mark.asyncio
     async def test_make_illegal_move(self):
         tools = Tools()
-        result = await tools.make_chess_move(
+        result = await tools._make_chess_move_async(
             fen=chess.STARTING_FEN,
             move="e2e5",
             difficulty=10,
@@ -252,7 +250,7 @@ class TestTools:
         mock_conn.return_value = (reader, writer)
 
         tools = Tools()
-        result = await tools.analyze_position(
+        result = await tools._analyze_position_async(
             fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
             depth=10,
         )
@@ -272,8 +270,24 @@ class TestTools:
         mock_conn.return_value = (reader, writer)
 
         tools = Tools()
-        result = await tools.get_hint(fen=chess.STARTING_FEN, difficulty=10)
+        result = await tools._get_hint_async(fen=chess.STARTING_FEN, difficulty=10)
         assert result["suggested_move_uci"] == "e2e4"
+
+    def test_start_chess_game_sync(self):
+        tools = Tools()
+        result = tools.start_chess_game(difficulty=5)
+        assert result["fen"] == chess.STARTING_FEN
+        assert result["turn"] == "white"
+
+    def test_make_illegal_move_sync(self):
+        tools = Tools()
+        result = tools.make_chess_move(
+            fen=chess.STARTING_FEN,
+            move="e2e5",
+            difficulty=10,
+        )
+        assert result.get("error") is True
+        assert "Coup illégal" in result["message"]
 
     @pytest.mark.asyncio
     @patch("asyncio.open_connection")

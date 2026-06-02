@@ -8,6 +8,7 @@ version: 2.0.0
 
 import asyncio
 import base64
+import concurrent.futures
 import logging
 from collections import namedtuple
 from itertools import count
@@ -636,6 +637,12 @@ class Tools:
         max_analysis_depth: int = Field(default=15, ge=5, le=25, description="Max analysis depth")
         board_size: int = Field(default=480, ge=240, le=960, description="SVG board size in pixels")
 
+    @staticmethod
+    def _run_sync(coro):
+        """Safely run a coroutine from a sync context (uvicorn event loop)."""
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(asyncio.run, coro).result()
+
     def _get_engine(self) -> ChessEngine:
         if self._engine is None:
             self._engine = ChessEngine(self.valves.stockfish_host, self.valves.stockfish_port)
@@ -653,7 +660,9 @@ class Tools:
             status = "draw"
         return {"status": status, "winner": winner}
 
-    async def start_chess_game(self, difficulty: int = 10) -> dict:
+    # -- Public sync tools (OpenWebUI discovers these) -----------------------
+
+    def start_chess_game(self, difficulty: int = 10) -> dict:
         """Start a new chess game against the engine."""
         board = chess.Board()
         svg_b64 = _board_to_svg_base64(board, size=self.valves.board_size)
@@ -664,8 +673,21 @@ class Tools:
             "message": MESSAGES["new_game"].format(difficulty=difficulty),
         }
 
-    async def make_chess_move(self, fen: str, move: str, difficulty: int = 10) -> dict:
+    def make_chess_move(self, fen: str, move: str, difficulty: int = 10) -> dict:
         """Play user's move and respond with engine move."""
+        return self._run_sync(self._make_chess_move_async(fen, move, difficulty))
+
+    def analyze_position(self, fen: str, depth: int = 15) -> dict:
+        """Analyze a position with the engine."""
+        return self._run_sync(self._analyze_position_async(fen, depth))
+
+    def get_hint(self, fen: str, difficulty: int = 10) -> dict:
+        """Suggest the best move for the player whose turn it is."""
+        return self._run_sync(self._get_hint_async(fen, difficulty))
+
+    # -- Async implementations -----------------------------------------------
+
+    async def _make_chess_move_async(self, fen: str, move: str, difficulty: int = 10) -> dict:
         board = chess.Board(fen)
         user_move = chess.Move.from_uci(move)
 
@@ -718,8 +740,7 @@ class Tools:
             "message": f"{MESSAGES['your_move'].format(move=move)} {MESSAGES['stockfish_move'].format(move=engine_move.uci())}",
         }
 
-    async def analyze_position(self, fen: str, depth: int = 15) -> dict:
-        """Analyze a position with the engine."""
+    async def _analyze_position_async(self, fen: str, depth: int = 15) -> dict:
         board = chess.Board(fen)
         engine = self._get_engine()
         info = await engine.analyse(board, depth=depth)
@@ -738,8 +759,7 @@ class Tools:
             "message": MESSAGES["analysis"].format(eval=eval_str, move=best_move),
         }
 
-    async def get_hint(self, fen: str, difficulty: int = 10) -> dict:
-        """Suggest the best move for the player whose turn it is."""
+    async def _get_hint_async(self, fen: str, difficulty: int = 10) -> dict:
         board = chess.Board(fen)
         engine = self._get_engine()
         hint_move = await engine.get_hint(board, difficulty=difficulty)

@@ -55,6 +55,16 @@ model_list:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
 
+  # ===== Embedding model for RAG (Mistral Embed, multilingual) =====
+  - model_name: m3llm-embed
+    litellm_params:
+      model: mistral/mistral-embed
+      api_key: os.environ/MISTRAL_API_KEY
+    model_info:
+      mode: embedding
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
   - model_name: kharbech
     litellm_params:
       model: openrouter/black-forest-labs/flux.2-klein-4b
