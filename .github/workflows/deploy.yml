@@ -271,3 +271,4 @@ jobs:
     needs: deploy
     if: always() && needs.deploy.result == 'success'
     uses: ./.github/workflows/sync_plugins.yml
+    secrets: inherit
