@@ -2,6 +2,7 @@
 LiteLLM Custom Callback + ASGI Middleware
 Rewrites technical rate-limit and provider-unavailable error messages
 with bilingual (French/Tunisian Arabic) user-friendly ones.
+Also monkey-patches reset_budget_job to handle null budget_limits in Prisma queries.
 
 Loaded via  general_settings.custom_callback_path  in config-litellm.yaml.
 """
@@ -174,3 +175,66 @@ try:
     logger.info("RateLimitMiddleware registered on LiteLLM proxy")
 except Exception:
     logger.warning("RateLimitMiddleware could not be registered — will use default error messages")
+
+
+def patch_reset_budget_job():
+    """Fix Prisma MissingRequiredValueError crash when budget_limits is null."""
+    _MissingRequiredValueError = None
+    try:
+        from prisma.errors import MissingRequiredValueError
+        _MissingRequiredValueError = MissingRequiredValueError
+    except ImportError:
+        pass
+
+    try:
+        from litellm.proxy.common_utils import reset_budget_job
+        from litellm.proxy.common_utils.reset_budget_job import (
+            _reset_team_budget,
+        )
+        original_fn = reset_budget_job.reset_budget_windows
+
+        async def patched_reset_budget_windows(**kwargs):
+            prisma_client = kwargs.get("prisma_client")
+            if prisma_client is None:
+                return await original_fn(**kwargs)
+            try:
+                return await original_fn(**kwargs)
+            except Exception as e:
+                err_str = str(e)
+                is_budget_limits_error = (
+                    isinstance(e, _MissingRequiredValueError) if _MissingRequiredValueError else False
+                ) or (
+                    "budget_limits" in err_str
+                    and "not" in err_str
+                    and "null" in err_str.lower()
+                )
+                if is_budget_limits_error:
+                    logger.warning(
+                        "budget_limits.not:null Prisma error caught — attempting fallback query"
+                    )
+                    try:
+                        all_teams = await prisma_client.db.litellm_teamtable.find_many()
+                        teams_with_budgets = [
+                            t for t in all_teams if t.budget_limits is not None
+                        ]
+                        if not teams_with_budgets:
+                            return
+                        for team in teams_with_budgets:
+                            await _reset_team_budget(team)
+                        return
+                    except Exception as fallback_err:
+                        logger.error(
+                            f"budget_limits fallback also failed: {fallback_err}"
+                        )
+                        raise
+                raise
+
+        reset_budget_job.reset_budget_windows = patched_reset_budget_windows
+        logger.info("reset_budget_job patched for null budget_limits")
+    except ImportError:
+        logger.warning("reset_budget_job not found — skipping patch")
+    except Exception as e:
+        logger.error(f"Failed to patch reset_budget_job: {e}")
+
+
+patch_reset_budget_job()
