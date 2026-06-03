@@ -86,8 +86,8 @@ model_list:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
 
-  # Embedding: NVIDIA free, Qwen + BAAI fallbacks
-  - model_name: namoos
+  # ===== NAMOOS-EMBED: Embedding model for RAG =====
+  - model_name: namoos-embed
     litellm_params:
       model: openrouter/nvidia/llama-nemotron-embed-vl-1b-v2:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
@@ -97,7 +97,7 @@ model_list:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
 
-  - model_name: namoos
+  - model_name: namoos-embed
     litellm_params:
       model: openrouter/qwen/qwen3-embedding-8b
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
@@ -106,7 +106,7 @@ model_list:
       mode: embedding
       input_cost_per_token: 0.00000001
 
-  - model_name: namoos
+  - model_name: namoos-embed
     litellm_params:
       model: openrouter/baai/bge-m3
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
