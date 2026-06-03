@@ -36,4 +36,12 @@ jobs:
             docker compose up -d
 
             # Run plugin sync in foreground to propagate exit code
-            docker compose --profile sync run --rm plugin-sync
+            docker compose --profile sync run --rm plugin-sync || SYNC_EXIT=$?
+
+            # Capture OpenWebUI logs for debugging RAG/processing issues
+            echo "=== OpenWebUI logs (last 200 lines) ==="
+            docker logs m3llm-prod --tail 200 2>&1 || true
+            echo "=== Docling logs (last 50 lines) ==="
+            docker logs docling-serve --tail 50 2>&1 || true
+
+            exit ${SYNC_EXIT:-0}
