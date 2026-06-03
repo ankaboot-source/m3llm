@@ -125,6 +125,23 @@ services:
     networks:
       - m3llm-net
 
+  docling-serve:
+    image: quay.io/docling-project/docling-serve-cpu:latest
+    container_name: docling-serve
+    ports:
+      - "5001:5001"
+    environment:
+      - DOCLING_SERVE_ENABLE_UI=true
+      - DOCLING_SERVE_ENABLE_REMOTE_SERVICES=true
+      - DOCLING_SERVE_MAX_SYNC_WAIT=600
+      - DOCLING_SERVE_ENG_LOC_NUM_WORKERS=2
+      - OMP_NUM_THREADS=4
+      - MKL_NUM_THREADS=4
+      - UVICORN_WORKERS=1
+    restart: unless-stopped
+    networks:
+      - m3llm-net
+
   open-webui:
     build:
       context: https://github.com/ankaboot-source/open-webui.git#main
@@ -179,6 +196,8 @@ services:
         condition: service_started
       stockfish:
         condition: service_healthy
+      docling-serve:
+        condition: service_started
     networks:
       - m3llm-net
       - shared-net
