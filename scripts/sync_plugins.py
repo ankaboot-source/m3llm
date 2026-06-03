@@ -302,7 +302,8 @@ def wait_for_file_processing(token, file_id, max_wait=60, poll_interval=2):
             print(f"    READY  file_id={file_id} after {waited}s")
             return True
         if file_status == "failed":
-            print(f"    FAIL   file_id={file_id} processing failed: {body}")
+            error_detail = body.get("detail") or body.get("error") or body.get("message") or ""
+            print(f"    FAIL   file_id={file_id} processing failed: status={file_status}, error={error_detail!r}, body={body}")
             return False
         time.sleep(poll_interval)
         waited += poll_interval
