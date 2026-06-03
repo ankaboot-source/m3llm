@@ -419,11 +419,28 @@ def update_knowledge_description(token, knowledge_id, name, description):
     return False
 
 
+def test_embedding_endpoint(token):
+    """Quick health-check for the RAG embedding endpoint"""
+    url = f"{OPENWEBUI_URL}/api/v1/embeddings"
+    payload = {"model": "namoos", "input": ["test"]}
+    try:
+        status, body = api_request(url, "POST", token, payload, timeout=30)
+        if status == 200:
+            emb_len = len(body.get("data", [{}])[0].get("embedding", []))
+            print(f"[OK] Embedding endpoint healthy — vector dim={emb_len}")
+            return True
+        print(f"[WARN] Embedding endpoint returned {status}: {body}")
+    except Exception as e:
+        print(f"[WARN] Embedding endpoint test failed: {e}")
+    return False
+
+
 def sync_knowledge(token):
     knowledge_path = Path(KNOWLEDGE_DIR)
     if not knowledge_path.is_dir():
         print("[SKIP] No knowledge directory found")
         return True
+    test_embedding_endpoint(token)
     existing_kbs = list_knowledge_bases(token)
     groups = list_groups(token)
     all_group_ids = [g["id"] for g in (groups or {}).values() if g.get("id")]
