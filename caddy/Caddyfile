@@ -1,4 +1,13 @@
+(zerossl-tls) {
+    tls {
+        issuer zerossl {
+            api_key {env.ZEROSSL_API_KEY}
+        }
+    }
+}
+
 https://m3llm.cafe {
+    import zerossl-tls
     log {
         output file /var/log/caddy/openwebui.log {
             roll_size 50MiB
@@ -12,7 +21,7 @@ https://m3llm.cafe {
 }
 
 https://litellm.m3llm.cafe {
-
+    import zerossl-tls
     import allowed-ips
 
     @internalAuth {
@@ -33,10 +42,12 @@ https://litellm.m3llm.cafe {
 }
 
 https://openchamber.m3llm.cafe {
+    import zerossl-tls
     reverse_proxy host.docker.internal:8080
 }
 
 https://db.m3llm.cafe {
+    import zerossl-tls
 
     # Public Supabase APIs
     handle /rest/v1/* {
@@ -74,6 +85,7 @@ https://db.m3llm.cafe {
 }
 
 https://monitor.m3llm.cafe {
+    import zerossl-tls
 
     handle {
         basicauth {

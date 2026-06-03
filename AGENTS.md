@@ -62,3 +62,6 @@
 ## Deployment
 - Docker: `docker-compose up -d` (Caddy reverse proxy in `caddy/`).
 - Manual: `python main.py` (requires .env).
+
+### ⚠️ SSL Certificates Persistence
+The `caddy_data` volume contains all TLS certificates issued by Let's Encrypt / ZeroSSL. **Never remove this volume** (`docker volume rm` or `docker compose down -v`). Losing it triggers rate limits (HTTP 429) and causes downtime until the limit resets or an alternate CA (e.g. ZeroSSL) is configured.
