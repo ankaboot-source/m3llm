@@ -490,7 +490,7 @@ class TestPuzzleTools:
         assert result[1]["mate_in"] in (1, 2, 3)
 
     def test_try_puzzle_correct_solution_mate_in_1(self):
-        from puzzle_data import PUZZLE_LIBRARY
+        from chitranj import PUZZLE_LIBRARY
 
         # Start a mate-in-1 puzzle with difficulty 1
         result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
@@ -506,7 +506,7 @@ class TestPuzzleTools:
         assert "Bravo" in result2[1]["message"] or "برافو" in result2[1]["message"]
 
     def test_try_puzzle_correct_solution_mate_in_2(self):
-        from puzzle_data import PUZZLE_LIBRARY
+        from chitranj import PUZZLE_LIBRARY
 
         result = self.tools.start_chess_puzzle(mate_in=2, difficulty=1)
         fen = result[1]["fen"]
@@ -519,7 +519,7 @@ class TestPuzzleTools:
         assert result2[1]["solved"] is True
 
     def test_try_puzzle_correct_solution_mate_in_3(self):
-        from puzzle_data import PUZZLE_LIBRARY
+        from chitranj import PUZZLE_LIBRARY
 
         result = self.tools.start_chess_puzzle(mate_in=3, difficulty=1)
         fen = result[1]["fen"]

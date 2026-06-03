@@ -203,7 +203,7 @@ class TestWithPuzzles:
         fen = result[1]["fen"]
         pid = result[1]["puzzle_id"]
 
-        from puzzle_data import PUZZLE_LIBRARY
+        from chitranj import PUZZLE_LIBRARY
         puzzle = PUZZLE_LIBRARY[pid]
         solution = " ".join(puzzle["user_moves"])
 
@@ -216,7 +216,7 @@ class TestWithPuzzles:
         fen = result[1]["fen"]
         pid = result[1]["puzzle_id"]
 
-        from puzzle_data import PUZZLE_LIBRARY
+        from chitranj import PUZZLE_LIBRARY
         puzzle = PUZZLE_LIBRARY[pid]
         solution = " ".join(puzzle["user_moves"])
 
@@ -229,7 +229,7 @@ class TestWithPuzzles:
         fen = result[1]["fen"]
         pid = result[1]["puzzle_id"]
 
-        from puzzle_data import PUZZLE_LIBRARY
+        from chitranj import PUZZLE_LIBRARY
         puzzle = PUZZLE_LIBRARY[pid]
         solution = " ".join(puzzle["user_moves"])
 
@@ -273,7 +273,7 @@ class TestWithPuzzles:
         fen = result[1]["fen"]
         pid = result[1]["puzzle_id"]
 
-        from puzzle_data import PUZZLE_LIBRARY
+        from chitranj import PUZZLE_LIBRARY
         puzzle = PUZZLE_LIBRARY[pid]
         solution = " ".join(puzzle["user_moves"])
 
