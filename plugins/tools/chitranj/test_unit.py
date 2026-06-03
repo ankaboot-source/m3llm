@@ -456,3 +456,183 @@ class TestTools:
         else:
             # If it succeeded (Sunfish fast enough), verify game continued
             assert "stockfish_move_uci" in result[1]
+
+
+class TestPuzzleTools:
+    """Tests for the chess puzzle (coach) tools."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_start_chess_puzzle_mate_in_1(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        assert isinstance(result[0], HTMLResponse)
+        assert "puzzle_id" in result[1]
+        assert result[1]["mate_in"] == 1
+        assert result[1]["difficulty"] >= 1
+
+    def test_start_chess_puzzle_mate_in_2(self):
+        result = self.tools.start_chess_puzzle(mate_in=2, difficulty=1)
+        assert isinstance(result[0], HTMLResponse)
+        assert "puzzle_id" in result[1]
+        assert result[1]["mate_in"] == 2
+
+    def test_start_chess_puzzle_mate_in_3(self):
+        result = self.tools.start_chess_puzzle(mate_in=3, difficulty=1)
+        assert isinstance(result[0], HTMLResponse)
+        assert "puzzle_id" in result[1]
+        assert result[1]["mate_in"] == 3
+
+    def test_start_chess_puzzle_invalid_falls_back_to_2(self):
+        result = self.tools.start_chess_puzzle(mate_in=5, difficulty=1)
+        assert isinstance(result[0], HTMLResponse)
+        assert "puzzle_id" in result[1]
+        assert result[1]["mate_in"] in (1, 2, 3)
+
+    def test_try_puzzle_correct_solution_mate_in_1(self):
+        from puzzle_data import PUZZLE_LIBRARY
+
+        # Start a mate-in-1 puzzle with difficulty 1
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        puzzle = PUZZLE_LIBRARY[pid]
+        solution = " ".join(puzzle["user_moves"])
+
+        # Validate the solution
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
+        assert result2[1]["solved"] is True
+        assert "Bravo" in result2[1]["message"] or "برافو" in result2[1]["message"]
+
+    def test_try_puzzle_correct_solution_mate_in_2(self):
+        from puzzle_data import PUZZLE_LIBRARY
+
+        result = self.tools.start_chess_puzzle(mate_in=2, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        puzzle = PUZZLE_LIBRARY[pid]
+        solution = " ".join(puzzle["user_moves"])
+
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
+        assert result2[1]["solved"] is True
+
+    def test_try_puzzle_correct_solution_mate_in_3(self):
+        from puzzle_data import PUZZLE_LIBRARY
+
+        result = self.tools.start_chess_puzzle(mate_in=3, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        puzzle = PUZZLE_LIBRARY[pid]
+        solution = " ".join(puzzle["user_moves"])
+
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
+        assert result2[1]["solved"] is True
+
+    def test_try_puzzle_wrong_solution(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        # Deliberately wrong move
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves="a1a2", puzzle_id=pid)
+        assert result2[1].get("error") is True
+
+    def test_try_puzzle_invalid_puzzle_id(self):
+        result2 = self.tools.try_puzzle_solution(
+            fen=chess.STARTING_FEN, moves="e2e4", puzzle_id="nonexistent"
+        )
+        assert result2[1].get("error") is True
+
+    def test_try_puzzle_too_many_moves(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        result2 = self.tools.try_puzzle_solution(
+            fen=fen, moves="e2e4 e7e5 d2d4", puzzle_id=pid
+        )
+        assert result2[1].get("error") is True
+
+    def test_try_puzzle_too_few_moves(self):
+        result = self.tools.start_chess_puzzle(mate_in=3, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        result2 = self.tools.try_puzzle_solution(
+            fen=fen, moves="e2e4", puzzle_id=pid
+        )
+        assert result2[1].get("error") is True
+
+    def test_get_puzzle_hint_level_1(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        hint = self.tools.get_puzzle_hint(fen=fen, puzzle_id=pid, hint_level=1)
+        assert isinstance(hint[0], HTMLResponse)
+        assert hint[1]["hint_level"] == 1
+        # Note: engine may fail, so just check structure
+        assert "message" in hint[1]
+
+    def test_get_puzzle_hint_level_2(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        hint = self.tools.get_puzzle_hint(fen=fen, puzzle_id=pid, hint_level=2)
+        assert isinstance(hint[0], HTMLResponse)
+        assert hint[1]["hint_level"] == 2
+
+    def test_get_puzzle_hint_level_3(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        hint = self.tools.get_puzzle_hint(fen=fen, puzzle_id=pid, hint_level=3)
+        assert isinstance(hint[0], HTMLResponse)
+        assert hint[1]["hint_level"] == 3
+
+    def test_get_puzzle_hint_invalid_puzzle(self):
+        hint = self.tools.get_puzzle_hint(
+            fen=chess.STARTING_FEN, puzzle_id="nonexistent", hint_level=1
+        )
+        assert hint[1].get("error") is True
+
+    def test_reveal_puzzle_solution(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        pid = result[1]["puzzle_id"]
+
+        result2 = self.tools.reveal_puzzle_solution(puzzle_id=pid)
+        assert isinstance(result2[0], HTMLResponse)
+        assert "solution" in result2[1]
+        assert len(result2[1]["solution"]) > 0
+
+    def test_reveal_puzzle_solution_invalid(self):
+        result = self.tools.reveal_puzzle_solution(puzzle_id="nonexistent")
+        assert result[1].get("error") is True
+
+    def test_difficulty_to_stars(self):
+        assert self.tools._difficulty_to_stars(500) == 1
+        assert self.tools._difficulty_to_stars(900) == 2
+        assert self.tools._difficulty_to_stars(1200) == 3
+        assert self.tools._difficulty_to_stars(1600) == 4
+        assert self.tools._difficulty_to_stars(2000) == 5
+
+    def test_get_puzzles_by_mate(self):
+        m1 = self.tools._get_puzzles_by_mate(1)
+        m2 = self.tools._get_puzzles_by_mate(2)
+        m3 = self.tools._get_puzzles_by_mate(3)
+        assert len(m1) >= 20
+        assert len(m2) >= 40
+        assert len(m3) >= 40
+
+    def test_start_puzzle_difficulty_filter(self):
+        # difficulty=5 may fallback if no puzzles match — still returns valid result
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=5)
+        assert "puzzle_id" in result[1]
+        assert result[1]["mate_in"] == 1
+        assert result[1]["difficulty"] >= 1
+        assert result[1]["rating"] > 0

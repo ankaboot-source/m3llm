@@ -180,3 +180,104 @@ class TestWithSunfishFallback:
         assert result[1].get("error") is True
         assert "fen" in result[1]
         assert result[1]["fen"] == chess.STARTING_FEN
+
+
+class TestWithPuzzles:
+    """Integration tests for chess puzzle (coach) tools using Sunfish fallback."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    @pytest.mark.asyncio
+    async def test_start_puzzle_returns_valid_fen(self):
+        result = self.tools.start_chess_puzzle(mate_in=2, difficulty=1)
+        assert isinstance(result[0], HTMLResponse)
+        fen = result[1]["fen"]
+        board = chess.Board(fen)
+        assert board.is_valid()
+        assert result[1]["puzzle_id"] is not None
+
+    @pytest.mark.asyncio
+    async def test_full_solve_mate_in_1(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        from puzzle_data import PUZZLE_LIBRARY
+        puzzle = PUZZLE_LIBRARY[pid]
+        solution = " ".join(puzzle["user_moves"])
+
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
+        assert result2[1]["solved"] is True
+
+    @pytest.mark.asyncio
+    async def test_full_solve_mate_in_2(self):
+        result = self.tools.start_chess_puzzle(mate_in=2, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        from puzzle_data import PUZZLE_LIBRARY
+        puzzle = PUZZLE_LIBRARY[pid]
+        solution = " ".join(puzzle["user_moves"])
+
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
+        assert result2[1]["solved"] is True
+
+    @pytest.mark.asyncio
+    async def test_full_solve_mate_in_3(self):
+        result = self.tools.start_chess_puzzle(mate_in=3, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        from puzzle_data import PUZZLE_LIBRARY
+        puzzle = PUZZLE_LIBRARY[pid]
+        solution = " ".join(puzzle["user_moves"])
+
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
+        assert result2[1]["solved"] is True
+
+    @pytest.mark.asyncio
+    async def test_wrong_move_returns_error(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves="a1a2", puzzle_id=pid)
+        assert result2[1].get("error") is True
+        assert "fen" in result2[1]
+
+    @pytest.mark.asyncio
+    async def test_reveal_solution(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        pid = result[1]["puzzle_id"]
+
+        result2 = self.tools.reveal_puzzle_solution(puzzle_id=pid)
+        assert isinstance(result2[0], HTMLResponse)
+        assert len(result2[1]["solution"]) > 0
+
+    @pytest.mark.asyncio
+    async def test_hint_returns_message(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        hint = self.tools.get_puzzle_hint(fen=fen, puzzle_id=pid, hint_level=1)
+        assert isinstance(hint[0], HTMLResponse)
+        assert "message" in hint[1]
+        assert hint[1]["hint_level"] == 1
+
+    @pytest.mark.asyncio
+    async def test_puzzle_idempotent_replay(self):
+        """Same puzzle solution should work twice (stateless, FEN-based)."""
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        from puzzle_data import PUZZLE_LIBRARY
+        puzzle = PUZZLE_LIBRARY[pid]
+        solution = " ".join(puzzle["user_moves"])
+
+        r1 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
+        r2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
+        assert r1[1]["solved"] is True
+        assert r2[1]["solved"] is True

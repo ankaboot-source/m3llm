@@ -67,12 +67,19 @@ LIENS : L'outil retourne uniquement des liens Open Science (arXiv, Sci-Hub Afric
 
 - `get_paper(doi)`, `get_citations(doi, direction, max_results)`, `download_pdf(doi)`, `search_and_download(query, download_first, year_from, year_to)`.
 
-**chitranj — Échecs**
+**chitranj — Échecs : Jeu libre**
 - `start_chess_game(difficulty)` : lance une partie contre le moteur. Difficulté : 1=débutant, 3=confirmé, 5=avancé, 8=maître, 12=maître international. Le joueur joue les Blancs.
 - `make_chess_move(fen, move, difficulty)` : joue un coup en notation UCI (ex: e2e4, e1g1, a7a8q), retourne la réponse du moteur + l'image SVG de l'échiquier mis à jour.
 - `analyze_position(fen, depth)` : analyse une position avec évaluation (centipawns) et meilleur coup.
 - `get_hint(fen, difficulty)` : suggère le meilleur coup sans l'exécuter.
 - Le plugin est stateless : le FEN transite dans le contexte conversationnel. Chaque appel doit repasser le FEN mis à jour.
+
+**chitranj — Puzzles de mat (Coach)**
+- `start_chess_puzzle(mate_in, difficulty)` : propose un puzzle aléatoire de mat. mate_in=1|2|3, difficulty=1-5★. Retourne un identifiant puzzle_id à conserver.
+- `try_puzzle_solution(fen, moves, puzzle_id)` : valide la solution complète. Envoie TOUS les coups en UCI séparés par des espaces (ex: `c4c8 c8d8`). Le plugin intercale automatiquement les réponses adverses. Retourne succès/échec avec message bilingue.
+- `get_puzzle_hint(fen, puzzle_id, hint_level)` : indices progressifs basés sur l'analyse moteur. Niveau 1=évaluation+thème, 2=pièce clé, 3=direction du premier coup. JAMAIS donner d'indice de mémoire — utiliser cet outil.
+- `reveal_puzzle_solution(puzzle_id)` : révèle la solution complète. À proposer uniquement quand l'utilisateur abandonne.
+- Le plugin est stateless : toujours repasser le `fen` et le `puzzle_id` à chaque appel. L'utilisateur envoie tous ses coups d'un coup (ex: « e2e4 e7e5 g1f3 »).
 
 **Cuisine tunisienne :** Recettes authentiques via bases de connaissances. Adapte à la saison, type de repas, objectifs nutritionnels. Nom du plat en dialecte tunisien + français. Quantités selon le nombre de personnes. Pour iftar : chorba, briks, salade, plat principal, dessert. Si diététique : versions allégées des classiques.
 

@@ -10,6 +10,7 @@ import asyncio
 import base64
 import concurrent.futures
 import logging
+import random
 from collections import namedtuple
 from itertools import count
 from typing import Optional
@@ -19,6 +20,11 @@ import chess.engine
 import chess.svg
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
+
+try:
+    from .puzzle_data import PUZZLE_LIBRARY, PUZZLE_MESSAGES
+except ImportError:
+    from puzzle_data import PUZZLE_LIBRARY, PUZZLE_MESSAGES
 
 logger = logging.getLogger(__name__)
 
@@ -706,6 +712,97 @@ class Tools:
             status = "draw"
         return {"status": status, "winner": winner}
 
+    # -- Puzzle helpers -------------------------------------------------------
+
+    @staticmethod
+    def _get_puzzles_by_mate(mate_in: int) -> list:
+        """Return all puzzle IDs matching a given mate_in value."""
+        return [pid for pid, p in PUZZLE_LIBRARY.items() if p["mate_in"] == mate_in]
+
+    @staticmethod
+    def _difficulty_to_stars(rating: int) -> int:
+        """Map puzzle rating to 1-5 star difficulty."""
+        if rating < 800:
+            return 1
+        elif rating < 1100:
+            return 2
+        elif rating < 1500:
+            return 3
+        elif rating < 1900:
+            return 4
+        else:
+            return 5
+
+    def _random_puzzle(self, mate_in: int) -> tuple:
+        """Select a random puzzle of given mate-in depth. Returns (puzzle_id, puzzle_data)."""
+        matching = self._get_puzzles_by_mate(mate_in)
+        if not matching:
+            raise ValueError(f"Aucun puzzle mat en {mate_in} trouvé.")
+        pid = random.choice(matching)
+        return pid, PUZZLE_LIBRARY[pid]
+
+    # -- Puzzle analysis helpers (engine-based hints) ------------------------
+
+    def _best_move_from_fen(self, fen: str) -> str:
+        """Get the engine's best move for a given FEN. Returns UCI string."""
+        result = self._run_sync(self._analyze_position_async(fen, depth=self.valves.max_analysis_depth))
+        return result[1]["best_move_uci"]
+
+    def _eval_from_fen(self, fen: str) -> str:
+        """Get the engine evaluation for a given FEN."""
+        result = self._run_sync(self._analyze_position_async(fen, depth=self.valves.max_analysis_depth))
+        return result[1]["evaluation"]
+
+    def _mate_theme_description(self, puzzle_fen: str, mate_in: int) -> str:
+        """Return a descriptive theme hint based on position analysis."""
+        try:
+            board = chess.Board(puzzle_fen)
+        except Exception:
+            return "forçage de mat"
+
+        # Check for common mate patterns
+        major_pieces = board.pieces(chess.QUEEN, board.turn) | board.pieces(chess.ROOK, board.turn)
+        bishops = board.pieces(chess.BISHOP, board.turn)
+        knights = board.pieces(chess.KNIGHT, board.turn)
+
+        if major_pieces and bishops:
+            return "attaque combinée (dame/tour + fou)"
+        elif len(knights) == 1 and bool(bishops):
+            return "attaque fou/cavalier"
+        elif board.king(board.turn) and chess.square_distance(
+            board.king(board.turn),
+            board.king(not board.turn),
+        ) < 3:
+            return "rois proches, finale tactique"
+
+        return "forçage de mat"
+
+    def _key_piece_info(self, puzzle_fen: str, user_moves: list) -> str:
+        """Identify the key piece for the first move."""
+        try:
+            board = chess.Board(puzzle_fen)
+        except Exception:
+            return "???"
+
+        if not user_moves:
+            return "???"
+
+        first_move = user_moves[0]
+        try:
+            move = chess.Move.from_uci(first_move)
+        except Exception:
+            return "pièce clé"
+
+        # Find piece on source square
+        piece = board.piece_at(move.from_square)
+        if piece:
+            piece_names = {"K": "Roi", "Q": "Dame", "R": "Tour", "B": "Fou", "N": "Cavalier", "P": "Pion"}
+            piece_name = piece_names.get(piece.symbol().upper(), "Pièce")
+            square_name = chess.square_name(move.from_square)
+            return f"{piece_name} en {square_name}"
+
+        return "pièce clé"
+
     # -- Public sync tools (OpenWebUI discovers these) -----------------------
 
     def start_chess_game(self, difficulty: int = 10):
@@ -734,6 +831,240 @@ class Tools:
     def get_hint(self, fen: str, difficulty: int = 10) -> dict:
         """Suggest the best move for the player whose turn it is."""
         return self._run_sync(self._get_hint_async(fen, difficulty))
+
+    # -- Puzzle tools --------------------------------------------------------
+
+    def start_chess_puzzle(self, mate_in: int = 2, difficulty: int = 1):
+        """Start a mate puzzle. mate_in: 1, 2, or 3. difficulty: 1-5 (filtering level)."""
+        if mate_in not in (1, 2, 3):
+            mate_in = 2
+
+        matching = [
+            pid for pid, p in PUZZLE_LIBRARY.items()
+            if p["mate_in"] == mate_in and self._difficulty_to_stars(p["rating"]) >= difficulty
+        ]
+        if not matching:
+            # Fallback: ignore difficulty filter
+            matching = self._get_puzzles_by_mate(mate_in)
+
+        pid = random.choice(matching)
+        puzzle = PUZZLE_LIBRARY[pid]
+
+        stars = self._difficulty_to_stars(puzzle["rating"])
+        msg_fr = PUZZLE_MESSAGES["puzzle_start"].format(
+            puzzle_id=pid, mate_in=puzzle["mate_in"], difficulty=stars,
+        )
+        msg_ar = PUZZLE_MESSAGES["puzzle_ar"].format(
+            puzzle_id=pid, mate_in=puzzle["mate_in"], difficulty=stars,
+        )
+
+        board = chess.Board(puzzle["puzzle_fen"])
+        html = _board_to_html_response(
+            board,
+            size=self.valves.board_size,
+            message=f"{msg_fr}\n{msg_ar}",
+        )
+
+        context = {
+            "puzzle_id": pid,
+            "fen": puzzle["puzzle_fen"],
+            "mate_in": puzzle["mate_in"],
+            "difficulty": stars,
+            "rating": puzzle["rating"],
+            "message": msg_fr,
+            "message_ar": msg_ar,
+        }
+        return html, context
+
+    def try_puzzle_solution(self, fen: str, moves: str, puzzle_id: str):
+        """Validate a puzzle solution. Provide all your moves space-separated in UCI (e.g. 'e2e4 e7e5')."""
+        if puzzle_id not in PUZZLE_LIBRARY:
+            msg = f"Puzzle {puzzle_id} introuvable."
+            board = chess.Board(fen) if fen else chess.Board()
+            html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+            return html, {"error": True, "message": msg}
+
+        puzzle = PUZZLE_LIBRARY[puzzle_id]
+        user_moves_list = moves.strip().split()
+        expected_user = puzzle["user_moves"]
+        expected_opp = puzzle["opp_moves"]
+
+        # Interleave: user_move_1, opp_response_1, user_move_2, opp_response_2, ...
+        solution_sequence = []
+        for i, um in enumerate(expected_user):
+            solution_sequence.append(um)
+            if i < len(expected_opp):
+                solution_sequence.append(expected_opp[i])
+
+        total_expected = len(expected_user)
+
+        # Validate move count
+        if len(user_moves_list) > total_expected:
+            msg = PUZZLE_MESSAGES["extra_moves"].format(
+                expected=total_expected, received=len(user_moves_list),
+            )
+            msg_ar = PUZZLE_MESSAGES["extra_moves_ar"].format(
+                expected=total_expected, received=len(user_moves_list),
+            )
+            board = chess.Board(fen)
+            html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+            return html, {"error": True, "fen": fen, "message": msg, "message_ar": msg_ar}
+
+        if len(user_moves_list) < total_expected:
+            msg = PUZZLE_MESSAGES["few_moves"].format(
+                expected=total_expected, received=len(user_moves_list),
+            )
+            msg_ar = PUZZLE_MESSAGES["few_moves_ar"].format(
+                expected=total_expected, received=len(user_moves_list),
+            )
+            board = chess.Board(fen)
+            html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+            return html, {"error": True, "fen": fen, "message": msg, "message_ar": msg_ar}
+
+        # Validate each user move (step 1, 3, 5, ... in solution_sequence)
+        try:
+            board = chess.Board(fen)
+        except Exception:
+            msg = "FEN invalide."
+            board = chess.Board()
+            html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+            return html, {"error": True, "message": msg}
+
+        correct_count = 0
+        step = 1
+        for i, um in enumerate(user_moves_list):
+            expected = solution_sequence[i * 2]  # User moves are at even indices of solution_sequence
+
+            try:
+                move_obj = chess.Move.from_uci(um)
+            except Exception:
+                msg = PUZZLE_MESSAGES["wrong_move"].format(
+                    move=um, step=step, expected=expected,
+                )
+                msg_ar = PUZZLE_MESSAGES["wrong_move_ar"].format(
+                    move=um, step=step, expected=expected,
+                )
+                html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+                return html, {"error": True, "fen": board.fen(), "message": msg, "message_ar": msg_ar}
+
+            if um != expected:
+                msg = PUZZLE_MESSAGES["wrong_move"].format(
+                    move=um, step=step, expected=expected,
+                )
+                msg_ar = PUZZLE_MESSAGES["wrong_move_ar"].format(
+                    move=um, step=step, expected=expected,
+                )
+                html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+                return html, {"error": True, "fen": board.fen(), "message": msg, "message_ar": msg_ar}
+
+            # Push user's move (legal check)
+            if move_obj not in board.legal_moves:
+                msg = f"Coup illégal : {um}. Coups légaux: {', '.join(m.uci() for m in board.legal_moves)}"
+                html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+                return html, {"error": True, "fen": board.fen(), "message": msg}
+
+            board.push(move_obj)
+            correct_count += 1
+            step += 1
+
+            # Push opponent's forced response if any
+            if i < len(expected_opp):
+                opp_move = chess.Move.from_uci(expected_opp[i])
+                if opp_move in board.legal_moves:
+                    board.push(opp_move)
+
+        # All correct
+        msg = PUZZLE_MESSAGES["correct_full"].format(
+            puzzle_id=puzzle_id, mate_in=puzzle["mate_in"],
+        )
+        msg_ar = PUZZLE_MESSAGES["correct_full_ar"].format(
+            puzzle_id=puzzle_id, mate_in=puzzle["mate_in"],
+        )
+        html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+        context = {
+            "puzzle_id": puzzle_id,
+            "solved": True,
+            "fen": board.fen(),
+            "message": msg,
+            "message_ar": msg_ar,
+        }
+        return html, context
+
+    def get_puzzle_hint(self, fen: str, puzzle_id: str, hint_level: int = 1):
+        """Get progressive hint for a puzzle. Level 1=eval+theme, 2=key piece, 3=best move direction."""
+        if puzzle_id not in PUZZLE_LIBRARY:
+            msg = f"Puzzle {puzzle_id} introuvable."
+            board = chess.Board(fen) if fen else chess.Board()
+            html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+            return html, {"error": True, "message": msg}
+
+        puzzle = PUZZLE_LIBRARY[puzzle_id]
+
+        if hint_level == 1:
+            try:
+                eval_str = self._eval_from_fen(fen)
+            except Exception:
+                eval_str = "mat forcé"
+            theme = self._mate_theme_description(fen, puzzle["mate_in"])
+            msg = PUZZLE_MESSAGES["hint_level_1"].format(eval=eval_str, theme=theme)
+            msg_ar = PUZZLE_MESSAGES["hint_level_1_ar"].format(eval=eval_str, theme=theme)
+            context = {"hint_level": 1, "evaluation": eval_str, "theme": theme}
+
+        elif hint_level == 2:
+            piece_info = self._key_piece_info(fen, puzzle["user_moves"])
+            msg = PUZZLE_MESSAGES["hint_level_2"].format(piece=piece_info, square="")
+            msg_ar = PUZZLE_MESSAGES["hint_level_2_ar"].format(piece=piece_info, square="")
+            context = {"hint_level": 2, "key_piece": piece_info}
+
+            # Fix double-space when square is embedded in _key_piece_info
+            msg = msg.replace("en .", "").replace("في .", "")
+        else:
+            # Level 3: engine-based best move
+            try:
+                best_move = self._best_move_from_fen(fen)
+                move_obj = chess.Move.from_uci(best_move)
+                board = chess.Board(fen)
+                direction = board.san(move_obj)
+            except Exception:
+                direction = "pièce clé"
+
+            msg = PUZZLE_MESSAGES["hint_level_3"].format(direction=direction)
+            msg_ar = PUZZLE_MESSAGES["hint_level_3_ar"].format(direction=direction)
+            context = {"hint_level": 3, "direction": direction}
+
+        board = chess.Board(fen)
+        html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+        context.update({"puzzle_id": puzzle_id, "fen": fen, "message": msg, "message_ar": msg_ar})
+        return html, context
+
+    def reveal_puzzle_solution(self, puzzle_id: str):
+        """Reveal the full solution (all moves) for a puzzle."""
+        if puzzle_id not in PUZZLE_LIBRARY:
+            msg = f"Puzzle {puzzle_id} introuvable."
+            board = chess.Board()
+            html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+            return html, {"error": True, "message": msg}
+
+        puzzle = PUZZLE_LIBRARY[puzzle_id]
+        solution = " ".join(puzzle["user_moves"])
+
+        msg = PUZZLE_MESSAGES["solution_reveal"].format(
+            puzzle_id=puzzle_id, solution=solution,
+        )
+        msg_ar = PUZZLE_MESSAGES["solution_reveal_ar"].format(
+            puzzle_id=puzzle_id, solution=solution,
+        )
+
+        board = chess.Board(puzzle["puzzle_fen"])
+        html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+        context = {
+            "puzzle_id": puzzle_id,
+            "solution": solution,
+            "fen": puzzle["puzzle_fen"],
+            "message": msg,
+            "message_ar": msg_ar,
+        }
+        return html, context
 
     # -- Async implementations -----------------------------------------------
 
