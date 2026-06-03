@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - main
+    paths:
+      - '.github/workflows/deploy.yml'
+      - 'docker-compose.yml'
+      - 'Dockerfile*'
+      - 'caddy/**'
+      - 'litellm/**'
+      - '.env.example'
+      - 'fail2ban/**'
+      - 'scripts/sync_budgets.py'
   repository_dispatch:
     types: [ui-updated]
   workflow_dispatch: {}
@@ -142,7 +151,7 @@ jobs:
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           command_timeout: 30m
-          envs: MISTRAL_API_KEY,SH_SUPABASE_STUDIO_BASICAUTH_USER,SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD,NIM_API_KEY,NIM_API_BASE,CLOUDFLARE_AUTH_TOKEN,CLOUDFLARE_API_BASE,LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN
+          envs: MISTRAL_API_KEY,SH_SUPABASE_STUDIO_BASICAUTH_USER,SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD,NIM_API_KEY,NIM_API_BASE,CLOUDFLARE_AUTH_TOKEN,CLOUDFLARE_API_BASE,LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN,ZEROSSL_API_KEY
           script: |
             set -e
             
@@ -208,15 +217,17 @@ jobs:
             SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD='${SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD}'
             SH_SUPABASE_STUDIO_BASICAUTH_USER='${SH_SUPABASE_STUDIO_BASICAUTH_USER}'
             MISTRAL_API_KEY='${MISTRAL_API_KEY}'
+            ZEROSSL_API_KEY='${ZEROSSL_API_KEY}'
             EOF
 
-            # Deploy
-            docker compose down
-            docker compose up -d --build
+            # Clean up any stale containers from interrupted deployments
+            # ⚠️ CRITICAL: Never use -v here or you will destroy caddy_data volume and lose all SSL certificates.
+            docker compose down --remove-orphans -t 30 || true
+            docker rm -f m3llm-prod m3llm-stockfish litellm-proxy litellm-db m3llm-redis caddy-proxy plugin-sync docling-serve 2>/dev/null || true
+            sleep 3
 
-            # Sync plugins to OpenWebUI (profile-controlled, runs in background)
-            echo "Starting plugin sync in background..."
-            docker compose --profile sync run -d --rm plugin-sync
+            # Deploy
+            docker compose up -d --build
 
             # Sync Budgets
             echo "Syncing LiteLLM budgets..."
@@ -258,3 +269,10 @@ jobs:
           SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD: ${{ secrets.SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD }}
           SH_SUPABASE_STUDIO_BASICAUTH_USER: ${{ vars.SH_SUPABASE_STUDIO_BASICAUTH_USER }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY  }}
+          ZEROSSL_API_KEY: ${{ secrets.ZEROSSL_API_KEY }}
+
+  sync_plugins:
+    needs: deploy
+    if: always() && needs.deploy.result == 'success'
+    uses: ./.github/workflows/sync_plugins.yml
+    secrets: inherit

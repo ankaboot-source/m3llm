@@ -1,3 +1,8 @@
+{
+    acme_ca https://acme.zerossl.com/v2/DV90
+    email asslema@m3llm.cafe
+}
+
 https://m3llm.cafe {
     log {
         output file /var/log/caddy/openwebui.log {
@@ -12,7 +17,6 @@ https://m3llm.cafe {
 }
 
 https://litellm.m3llm.cafe {
-
     import allowed-ips
 
     @internalAuth {
@@ -37,7 +41,6 @@ https://openchamber.m3llm.cafe {
 }
 
 https://db.m3llm.cafe {
-
     # Public Supabase APIs
     handle /rest/v1/* {
         reverse_proxy host.docker.internal:8000
@@ -74,7 +77,6 @@ https://db.m3llm.cafe {
 }
 
 https://monitor.m3llm.cafe {
-
     handle {
         basicauth {
             {$SH_SUPABASE_STUDIO_BASICAUTH_USER} {$SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD}

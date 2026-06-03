@@ -55,6 +55,7 @@ model_list:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
 
+
   - model_name: kharbech
     litellm_params:
       model: openrouter/black-forest-labs/flux.2-klein-4b
@@ -66,24 +67,36 @@ model_list:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
 
-  # ===== NAMOOS: Task model (fast, non-US, non-Google, non-OpenAI) =====
+  # ===== NAMOOS: Embedding model for RAG =====
   - model_name: namoos
     litellm_params:
-      model: openrouter/poolside/laguna-xs.2:free
+      model: openrouter/nvidia/llama-nemotron-embed-vl-1b-v2:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
     model_info:
+      mode: embedding
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
 
   - model_name: namoos
     litellm_params:
-      model: openrouter/minimax/minimax-m2.5:free
+      model: openrouter/qwen/qwen3-embedding-8b
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
     model_info:
-      input_cost_per_token: 0.0
-      output_cost_per_token: 0.0
+      mode: embedding
+      input_cost_per_token: 0.00000001
+
+  - model_name: namoos
+    litellm_params:
+      model: openrouter/baai/bge-m3
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+    model_info:
+      mode: embedding
+      input_cost_per_token: 0.00000001
+
+
 
 budget_list:
   - budget_id: "free"
@@ -110,9 +123,7 @@ router_settings:
   retry_after: 1
   cooldown_time: 60
   allowed_fails: 3
-  fallbacks:
-    - m3llm: ["namoos"]
-    - namoos: ["m3llm"]
+
 
 litellm_settings:
   drop_params: true

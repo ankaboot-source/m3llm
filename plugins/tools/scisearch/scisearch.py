@@ -2,7 +2,7 @@
 title: SciSearch
 author: Badreddine
 description: Search scientific papers via OpenAlex, arXiv and download PDFs via Sci-Hub mirror (sci-hub.africa)
-requirements: requests, scimesh
+requirements: requests
 version: 1.2.0
 """
 
@@ -15,6 +15,16 @@ import requests
 
 OPENALEX_API = "https://api.openalex.org"
 ARXIV_API = "http://export.arxiv.org/api/query"
+
+# Domains that should never be presented as primary open-access links
+BLACKLISTED_HOSTS = {
+    "sciencedirect.com", "elsevier.com", "springer.com", "link.springer.com",
+    "wiley.com", "onlinelibrary.wiley.com", "tandfonline.com", "nature.com",
+    "ieee.org", "ieeexplore.ieee.org", "acs.org", "pubs.acs.org", "cell.com",
+    "thelancet.com", "nejm.org", "jstor.org", "cambridge.org", "oup.com",
+    "oxfordacademic.oup.com", "karger.com", "sagepub.com", "journals.lww.com",
+    "dl.acm.org", "sci-hub.se", "sci-hub.st", "sci-hub.wf", "sci-hub.ren"
+}
 
 SCIMESH_AVAILABLE = False
 try:
@@ -68,7 +78,8 @@ class Tools:
         try:
             resp = self.session.get(url, params=params, timeout=30)
             resp.raise_for_status()
-            return [self._format_paper(w) for w in resp.json().get("results", [])]
+            results = [self._format_paper(w) for w in resp.json().get("results", [])]
+            return [r for r in results if r is not None]
         except Exception as e:
             return []
 
@@ -88,16 +99,37 @@ class Tools:
                     continue
                 if year_to and pub_year and int(pub_year) > year_to:
                     continue
-                arxiv_id = entry.find('atom:id', ns).text.split('/')[-1]
+                id_elem = entry.find('atom:id', ns)
+                if id_elem is not None and id_elem.text:
+                    arxiv_id = id_elem.text.split('/')[-1]
+                else:
+                    arxiv_id = ""
+                title_elem = entry.find("atom:title", ns)
+                if title_elem is not None and title_elem.text:
+                    title = title_elem.text.replace("\n", " ").strip()
+                else:
+                    title = ""
+                summary_elem = entry.find("atom:summary", ns)
+                if summary_elem is not None and summary_elem.text:
+                    summary = summary_elem.text.replace("\n", " ").strip()[:500]
+                else:
+                    summary = ""
+                authors = []
+                for a in entry.findall("atom:author", ns)[:5]:
+                    name_elem = a.find("atom:name", ns)
+                    if name_elem is not None:
+                        name_text = name_elem.text
+                        if name_text:
+                            authors.append(name_text)
                 paper = {
                     "id": f"arXiv:{arxiv_id}",
-                    "doi": "", "title": entry.find("atom:title", ns).text.replace("\n", " ").strip(),
-                    "authors": [a.find("atom:name", ns).text for a in entry.findall("atom:author", ns)[:5]],
+                    "doi": "", "title": title,
+                    "authors": authors,
                     "year": pub_year,
                     "open_access": True, 
-                    "oa_url": f"https://arxiv.org/pdf/{arxiv_id}", 
+                    "oa_url": f"https://arxiv.org/pdf/{arxiv_id}" if arxiv_id else "", 
                     "host": "arXiv",
-                    "abstract": entry.find("atom:summary", ns).text.replace("\n", " ").strip()[:500]
+                    "abstract": summary
                 }
                 papers.append(paper)
             return papers
@@ -116,24 +148,67 @@ class Tools:
         return " ".join(words[k] for k in sorted(words.keys()))[:500]
 
     @staticmethod
+    def _is_blacklisted(url: str) -> bool:
+        if not url:
+            return True
+        from urllib.parse import urlparse
+        try:
+            parsed = urlparse(url)
+            domain = parsed.netloc.lower()
+            if domain.startswith("www."):
+                domain = domain[4:]
+            for blacklisted in BLACKLISTED_HOSTS:
+                if domain == blacklisted or domain.endswith("." + blacklisted):
+                    return True
+            return False
+        except Exception:
+            return True
+
+    @staticmethod
     def _get_host_name(work: dict) -> str:
         pl = work.get("primary_location") or {}
         source = pl.get("source") or {}
         return source.get("display_name", "")
 
-    def _format_paper(self, work: dict) -> dict:
-        oa_url = work.get("open_access", {}).get("oa_url", "")
+    def _format_paper(self, work: dict) -> Optional[dict]:
         doi = work.get("doi", "")
+        host = self._get_host_name(work)
+        oa_url = ""
 
+        # Strategy 1: Force arXiv PDF if host is arXiv or arxiv in locations
+        if "arxiv" in host.lower():
+            arxiv_id = None
+            for loc in work.get("locations") or []:
+                landing = (loc or {}).get("landing_page_url", "")
+                if "arxiv.org" in landing:
+                    parts = landing.rstrip("/").split("/")
+                    if parts:
+                        arxiv_id = parts[-1]
+                        break
+            if arxiv_id:
+                oa_url = f"https://arxiv.org/pdf/{arxiv_id}"
+
+        # Strategy 2: Use best_oa_location if available and not blacklisted
+        if not oa_url:
+            best_oa = work.get("best_oa_location") or {}
+            candidate = best_oa.get("url_for_pdf") or best_oa.get("landing_page_url") or work.get("open_access", {}).get("oa_url", "")
+            if candidate and not self._is_blacklisted(candidate):
+                oa_url = candidate
+
+        # Strategy 3: Sci-Hub fallback via DOI
         if not oa_url and doi:
             oa_url = f"{self.valves.scihub_mirror}/{doi}"
+
+        # Strategy 4: If still nothing, paper is excluded (no paywalls)
+        if not oa_url:
+            return None
 
         return {
             "id": doi, "doi": doi, "title": work.get("title", ""),
             "authors": [a["author"]["display_name"] for a in work.get("authorships", [])[:5]],
             "year": work.get("publication_year", ""), "open_access": work.get("open_access", {}).get("is_oa", False),
             "oa_url": oa_url,
-            "host": self._get_host_name(work),
+            "host": host,
             "abstract": self._reconstruct_abstract(work)
         }
 
@@ -228,7 +303,9 @@ class Tools:
         try:
             resp = self.session.get(url, timeout=15)
             if resp.status_code == 200:
-                return json.dumps(self._format_paper(resp.json()), indent=2)
+                paper = self._format_paper(resp.json())
+                if paper:
+                    return json.dumps(paper, indent=2)
         except:
             pass
         return json.dumps({"error": "Paper not found", "doi": doi})

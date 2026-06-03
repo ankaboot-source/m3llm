@@ -15,7 +15,7 @@
 - **error_handler**: Converts API errors to bilingual (Arabic/French) user messages. Use in all error paths.
 - **msa_tunisien_filter**: Translates MSA to Tunisian dialect via exact word matches (no partial regex).
 - **tunisian_news**: Aggregates news from Tunisian + international RSS/scraped sources. Dependencies: `feedparser`, `beautifulsoup4`, `python-dateutil`.
-- **chitranj** (chess): Interactive chess engine plugin with Stockfish/Sunfish fallback and SVG board rendering. Dependencies: `python-chess`.
+- **chitranj** (chess): Interactive chess engine plugin with Stockfish (TCP daemon) / Sunfish fallback and SVG board rendering. Requires `stockfish` service in docker-compose. Dependencies: `python-chess`.
 
 ## Testing
 - Run all tests: `pytest`
@@ -31,6 +31,16 @@
 ## API Keys (.env)
 - `LITELLM_API_KEY`, `OPENALEX_API_KEY`, `TREFLE_API_KEY`, `OPENWEATHER_API_KEY`
 - Sci-Hub mirror configurable via `scihub_mirror` valve in scisearch.
+
+## OpenWebUI Customization
+- The project uses a **custom fork** of OpenWebUI: `https://github.com/ankaboot-source/open-webui.git#main`.
+- All customizations are injected at deploy time via `scripts/sync_plugins.py` (triggered by the `plugin-sync` service in `docker-compose.yml`). Nothing is baked into the OpenWebUI image itself.
+- **Do NOT overwrite these when updating OpenWebUI.** The `plugin-sync` service pushes:
+  - **`plugins/`** — all function filters and tool plugins (e.g., `msa_tunisien_filter`, `scisearch`, `gardener`, etc.)
+  - **`config/`** — `SYSTEM_PROMPT.md` (m3llm's identity/system prompt), `prompt-suggestions.json`, `prompts/` (workspace prompts)
+  - **`knowledge/`** — RAG knowledge bases (Tunisian stories, proverbs, Islamic texts, cooking recipes, biodiversity guides, PDFs, etc.)
+- Additional customizations synced programmatically: function-to-model assignments, group permissions (`free`/`Prestige`), model icon/capabilities, default model params.
+- LiteLLM also has patches for OpenWebUI streaming compatibility: `litellm/fixes/streaming_handler.py` and `litellm/fixes/transformation.py`.
 
 ## Git Ignore Rules
 - `doc/` folder contains implementation plans — never commit or push it. It's gitignored.
@@ -52,3 +62,6 @@
 ## Deployment
 - Docker: `docker-compose up -d` (Caddy reverse proxy in `caddy/`).
 - Manual: `python main.py` (requires .env).
+
+### ⚠️ SSL Certificates Persistence
+The `caddy_data` volume contains all TLS certificates issued by Let's Encrypt / ZeroSSL. **Never remove this volume** (`docker volume rm` or `docker compose down -v`). Losing it triggers rate limits (HTTP 429) and causes downtime until the limit resets or an alternate CA (e.g. ZeroSSL) is configured.

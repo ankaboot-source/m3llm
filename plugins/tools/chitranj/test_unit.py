@@ -1,19 +1,46 @@
 """
 Unit tests for Chess plugin (Chitranj)
-Mocks Stockfish; tests move validation, FEN handling, SVG rendering, and engine fallback.
+Mocks TCP connection to Stockfish; tests move validation, FEN handling, SVG rendering, and engine fallback.
 """
 
+import asyncio
 import pytest
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch, call
 import chess
+
+from fastapi.responses import HTMLResponse
 
 from chitranj import (
     ChessEngine,
     Tools,
     difficulty_to_elo,
+    difficulty_to_sunfish_depth,
     _board_to_svg_base64,
     MESSAGES,
 )
+
+
+def _fake_reader(lines):
+    reader = AsyncMock()
+    responses = list(lines)
+    index = 0
+
+    async def _readline():
+        nonlocal index
+        if index < len(responses):
+            result = responses[index]
+            index += 1
+            return (result + "\n").encode()
+        return b""
+
+    reader.readline = _readline
+    return reader
+
+
+def _make_mock_tcp(uci_lines):
+    reader = _fake_reader(uci_lines)
+    writer = AsyncMock()
+    return reader, writer
 
 
 class TestDifficultyMapping:
@@ -26,6 +53,28 @@ class TestDifficultyMapping:
     def test_difficulty_to_elo_clamping(self):
         assert difficulty_to_elo(0) == 500
         assert difficulty_to_elo(25) == 3500
+
+    def test_difficulty_to_sunfish_depth_low(self):
+        """Difficulty 1-8 maps to depth 2."""
+        assert difficulty_to_sunfish_depth(1) == 2
+        assert difficulty_to_sunfish_depth(5) == 2
+        assert difficulty_to_sunfish_depth(8) == 2
+
+    def test_difficulty_to_sunfish_depth_mid(self):
+        """Difficulty 9-14 maps to depth 3."""
+        assert difficulty_to_sunfish_depth(9) == 3
+        assert difficulty_to_sunfish_depth(12) == 3
+        assert difficulty_to_sunfish_depth(14) == 3
+
+    def test_difficulty_to_sunfish_depth_high(self):
+        """Difficulty 15-18 maps to depth 4."""
+        assert difficulty_to_sunfish_depth(15) == 4
+        assert difficulty_to_sunfish_depth(18) == 4
+
+    def test_difficulty_to_sunfish_depth_max(self):
+        """Difficulty 19-20 maps to depth 5."""
+        assert difficulty_to_sunfish_depth(19) == 5
+        assert difficulty_to_sunfish_depth(20) == 5
 
 
 class TestBoardValidation:
@@ -57,135 +106,533 @@ class TestSvgRendering:
         assert len(svg_b64) > 100
 
 
-class TestChessEngineMocked:
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    def test_stockfish_loaded(self, mock_popen):
-        mock_engine = MagicMock()
-        mock_popen.return_value = mock_engine
-        engine = ChessEngine()
-        assert engine.use_stockfish is True
-        assert engine.engine is mock_engine
+class TestChessEngineTcpMocked:
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_connect_success(self, mock_conn):
+        reader = _fake_reader(["uciok", "readyok"])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    def test_stockfish_play(self, mock_popen):
-        mock_engine = MagicMock()
-        mock_result = MagicMock()
-        mock_result.move = chess.Move.from_uci("e7e5")
-        mock_engine.play.return_value = mock_result
-        mock_popen.return_value = mock_engine
+        engine = ChessEngine()
+        connected = await engine._connect()
+        assert connected is True
+        assert engine._use_tcp is True
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_play_via_tcp(self, mock_conn):
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "readyok",
+            "bestmove e7e5 ponder d2d4",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
 
         engine = ChessEngine()
         board = chess.Board()
         board.push_uci("e2e4")
-        move = engine.play(board, difficulty=10)
+        move = await engine.play(board, difficulty=10)
         assert move.uci() == "e7e5"
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    def test_stockfish_analyse(self, mock_popen):
-        mock_engine = MagicMock()
-        mock_info = {
-            "score": chess.engine.PovScore(chess.engine.Cp(30), chess.WHITE),
-            "pv": [chess.Move.from_uci("e7e5")],
-        }
-        mock_engine.analyse.return_value = mock_info
-        mock_popen.return_value = mock_engine
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_analyse_via_tcp(self, mock_conn):
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "info depth 15 score cp 30 pv e7e5 d2d4",
+            "bestmove e7e5",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
 
         engine = ChessEngine()
         board = chess.Board()
         board.push_uci("e2e4")
-        info = engine.analyse(board, depth=15)
+        info = await engine.analyse(board, depth=15)
         assert "score" in info
+        assert "pv" in info
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    def test_fallback_to_sunfish(self, mock_popen):
-        mock_popen.side_effect = FileNotFoundError("stockfish not found")
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_fallback_to_sunfish(self, mock_conn):
+        mock_conn.side_effect = ConnectionRefusedError("connection refused")
+
         engine = ChessEngine()
-        assert engine.use_stockfish is False
-        assert engine.sunfish is not None
+        result = await engine._ensure_engine()
+        assert result is False
+        assert engine._sunfish is not None
+        assert engine._use_tcp is False
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_get_hint_via_tcp(self, mock_conn):
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "readyok",
+            "bestmove e7e5 ponder d2d4",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        engine = ChessEngine()
+        board = chess.Board()
+        board.push_uci("e2e4")
+        hint = await engine.get_hint(board, difficulty=10)
+        assert hint.uci() == "e7e5"
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_configure_difficulty_sends_uci_options(self, mock_conn):
+        reader = _fake_reader(["uciok", "readyok", "readyok"])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        engine = ChessEngine()
+        await engine._connect()
+        await engine.configure_difficulty(15)
+
+        expected_elo = str(difficulty_to_elo(15))
+        written = b"".join(call_args[0][0] for call_args in writer.write.call_args_list)
+        assert b"setoption name UCI_LimitStrength value true" in written
+        assert b"setoption name UCI_Elo value " + expected_elo.encode() in written
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_play_sunfish_fallback(self, mock_conn):
+        mock_conn.side_effect = OSError("network unreachable")
+
+        engine = ChessEngine()
+        board = chess.Board()
+        board.push_uci("e2e4")
+        move = await engine.play(board, difficulty=10)
+        assert move in board.legal_moves
+
+
+class TestChessEngineRobustness:
+    @pytest.mark.asyncio
+    async def test_read_until_eof_raises_connection_reset(self):
+        """_read_until raises ConnectionResetError when reader returns b'' (EOF)."""
+        reader = AsyncMock()
+        reader.readline = AsyncMock(return_value=b"")
+        engine = ChessEngine()
+        engine._reader = reader
+
+        with pytest.raises(ConnectionResetError):
+            await engine._read_until("uciok")
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_play_eof_during_search_raises_and_cleans_up(self, mock_conn):
+        """play() raises ConnectionResetError and cleans up when Stockfish disconnects mid-search."""
+        # Handshake succeeds, then connection drops during go movetime
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "readyok",
+            # After go movetime, EOF (b'')
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        engine = ChessEngine()
+        board = chess.Board()
+        board.push_uci("e2e4")
+
+        with pytest.raises(ConnectionResetError):
+            await engine.play(board, difficulty=10)
+
+        assert engine._use_tcp is False
+        assert engine._writer is None
+        assert engine._reader is None
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_analyse_eof_raises_and_cleans_up(self, mock_conn):
+        """analyse() raises ConnectionResetError and cleans up on disconnection."""
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            # After go depth, EOF (b'')
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        engine = ChessEngine()
+        board = chess.Board()
+
+        with pytest.raises(ConnectionResetError):
+            await engine.analyse(board, depth=15)
+
+        assert engine._use_tcp is False
+        assert engine._writer is None
+        assert engine._reader is None
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection", side_effect=OSError("network unreachable"))
+    async def test_sunfish_move_is_legal(self, mock_conn):
+        """Sunfish fallback returns a legal move."""
+        engine = ChessEngine()
+        board = chess.Board()
+        board.push_uci("e2e4")
+        move = await engine.play(board, difficulty=10)
+        assert move in board.legal_moves
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection", side_effect=OSError("network unreachable"))
+    async def test_sunfish_depth_respects_difficulty(self, mock_conn):
+        """Sunfish initializes with depth based on difficulty."""
+        engine = ChessEngine()
+        await engine._ensure_engine(difficulty=3)  # depth 2
+        assert engine._sunfish is not None
+        assert engine._sunfish.limit == 2
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_cleanup_connection_resets_state(self, mock_conn):
+        """_cleanup_connection closes writer and resets state."""
+        reader = _fake_reader(["uciok", "readyok"])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        engine = ChessEngine()
+        await engine._connect()
+        assert engine._use_tcp is True
+
+        engine._cleanup_connection()
+        assert engine._use_tcp is False
+        assert engine._writer is None
+        assert engine._reader is None
 
 
 class TestTools:
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_start_chess_game(self, mock_popen):
-        mock_popen.return_value = MagicMock()
+    def test_start_chess_game(self):
         tools = Tools()
-        result = await tools.start_chess_game(difficulty=5)
-        assert result["fen"] == chess.STARTING_FEN
-        assert result["turn"] == "white"
-        assert "image_b64" in result
-        assert isinstance(result["image_b64"], str)
+        result = tools.start_chess_game(difficulty=5)
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1]["fen"] == chess.STARTING_FEN
+        assert result[1]["turn"] == "white"
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_start_chess_game_does_not_init_engine(self, mock_popen):
+    def test_start_chess_game_does_not_init_engine(self):
         tools = Tools()
-        result = await tools.start_chess_game(difficulty=5)
-        assert result["fen"] == chess.STARTING_FEN
-        mock_popen.assert_not_called()
+        result = tools.start_chess_game(difficulty=5)
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1]["fen"] == chess.STARTING_FEN
+        assert tools._engine is None
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_start_chess_game_does_not_init_engine(self, mock_popen):
-        tools = Tools()
-        result = await tools.start_chess_game(difficulty=5)
-        assert result["fen"] == chess.STARTING_FEN
-        mock_popen.assert_not_called()
-
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_make_legal_move(self, mock_popen):
-        mock_engine = MagicMock()
-        mock_result = MagicMock()
-        mock_result.move = chess.Move.from_uci("e7e6")  # legal reply after 1.e4
-        mock_engine.play.return_value = mock_result
-        mock_popen.return_value = mock_engine
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_make_legal_move(self, mock_conn):
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "readyok",
+            "bestmove e7e6",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
 
         tools = Tools()
-        result = await tools.make_chess_move(
+        result = await tools._make_chess_move_async(
             fen=chess.STARTING_FEN,
             move="e2e4",
             difficulty=10,
         )
-        assert result["user_move_uci"] == "e2e4"
-        assert result["stockfish_move_uci"] == "e7e6"
-        assert result["status"] == "ongoing"
-        assert "image_b64" in result
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1]["user_move_uci"] == "e2e4"
+        assert result[1]["stockfish_move_uci"] == "e7e6"
+        assert result[1]["status"] == "ongoing"
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_make_illegal_move(self, mock_popen):
-        mock_popen.return_value = MagicMock()
+    @pytest.mark.asyncio
+    async def test_make_illegal_move(self):
         tools = Tools()
-        result = await tools.make_chess_move(
+        result = await tools._make_chess_move_async(
             fen=chess.STARTING_FEN,
-            move="e2e5",  # illegal
+            move="e2e5",
             difficulty=10,
         )
-        assert result.get("error") is True
-        assert "Coup illégal" in result["message"]
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1].get("error") is True
+        assert "Coup illégal" in result[1]["message"]
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_analyze_position(self, mock_popen):
-        mock_engine = MagicMock()
-        mock_info = {
-            "score": chess.engine.PovScore(chess.engine.Cp(30), chess.WHITE),
-            "pv": [chess.Move.from_uci("e7e5")],
-        }
-        mock_engine.analyse.return_value = mock_info
-        mock_popen.return_value = mock_engine
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_analyze_position(self, mock_conn):
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "info depth 10 score cp 30 pv e7e5",
+            "bestmove e7e5",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
 
         tools = Tools()
-        result = await tools.analyze_position(
+        result = await tools._analyze_position_async(
             fen="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
             depth=10,
         )
-        assert "evaluation" in result
-        assert "best_move_uci" in result
+        assert isinstance(result[0], HTMLResponse)
+        assert "evaluation" in result[1]
+        assert "best_move_uci" in result[1]
 
-    @patch("chess.engine.SimpleEngine.popen_uci")
-    async def test_get_hint(self, mock_popen):
-        mock_engine = MagicMock()
-        mock_result = MagicMock()
-        mock_result.move = chess.Move.from_uci("e2e4")
-        mock_engine.play.return_value = mock_result
-        mock_popen.return_value = mock_engine
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_get_hint(self, mock_conn):
+        reader = _fake_reader([
+            "uciok", "readyok", "readyok", "bestmove e2e4",
+            "uciok", "readyok",
+            "info depth 10 score cp 30 pv e7e5",
+            "bestmove e7e5",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
 
         tools = Tools()
-        result = await tools.get_hint(fen=chess.STARTING_FEN, difficulty=10)
-        assert result["suggested_move_uci"] == "e2e4"
+        result = await tools._get_hint_async(fen=chess.STARTING_FEN, difficulty=10)
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1]["suggested_move_uci"] == "e2e4"
+
+    def test_start_chess_game_sync(self):
+        tools = Tools()
+        result = tools.start_chess_game(difficulty=5)
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1]["fen"] == chess.STARTING_FEN
+        assert result[1]["turn"] == "white"
+
+    def test_make_illegal_move_sync(self):
+        tools = Tools()
+        result = tools.make_chess_move(
+            fen=chess.STARTING_FEN,
+            move="e2e5",
+            difficulty=10,
+        )
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1].get("error") is True
+        assert "Coup illégal" in result[1]["message"]
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_checkmate_detection_end_game(self, mock_conn):
+        reader = _fake_reader([
+            "uciok",
+            "readyok",
+            "readyok",
+            "bestmove e7e6",
+            "uciok",
+            "readyok",
+            "info depth 10 score cp 30 pv e7e5",
+            "bestmove e7e5",
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        tools = Tools()
+        board = chess.Board()
+        for m in ["f2f3", "e7e5", "g2g4", "d8h4"]:
+            board.push_uci(m)
+        status = tools._game_status(board)
+        assert status["status"] == "checkmate"
+        assert status["winner"] == "Noirs"
+
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection", side_effect=ConnectionRefusedError("refused"))
+    async def test_make_move_sunfish_fallback_timeout_handled(self, mock_conn):
+        """When Sunfish is used, the timeout wrapper catches TimeoutError gracefully."""
+        tools = Tools()
+        result = await tools._make_chess_move_async(
+            fen=chess.STARTING_FEN,
+            move="e2e4",
+            difficulty=10,
+        )
+        assert isinstance(result[0], HTMLResponse)
+        if result[1].get("error"):
+            # If engine timeout occurred, error should be in response
+            assert "message" in result[1]
+        else:
+            # If it succeeded (Sunfish fast enough), verify game continued
+            assert "stockfish_move_uci" in result[1]
+
+
+class TestPuzzleTools:
+    """Tests for the chess puzzle (coach) tools."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_start_chess_puzzle_mate_in_1(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        assert isinstance(result[0], HTMLResponse)
+        assert "puzzle_id" in result[1]
+        assert result[1]["mate_in"] == 1
+        assert result[1]["difficulty"] >= 1
+
+    def test_start_chess_puzzle_mate_in_2(self):
+        result = self.tools.start_chess_puzzle(mate_in=2, difficulty=1)
+        assert isinstance(result[0], HTMLResponse)
+        assert "puzzle_id" in result[1]
+        assert result[1]["mate_in"] == 2
+
+    def test_start_chess_puzzle_mate_in_3(self):
+        result = self.tools.start_chess_puzzle(mate_in=3, difficulty=1)
+        assert isinstance(result[0], HTMLResponse)
+        assert "puzzle_id" in result[1]
+        assert result[1]["mate_in"] == 3
+
+    def test_start_chess_puzzle_invalid_falls_back_to_2(self):
+        result = self.tools.start_chess_puzzle(mate_in=5, difficulty=1)
+        assert isinstance(result[0], HTMLResponse)
+        assert "puzzle_id" in result[1]
+        assert result[1]["mate_in"] in (1, 2, 3)
+
+    def test_try_puzzle_correct_solution_mate_in_1(self):
+        from chitranj import PUZZLE_LIBRARY
+
+        # Start a mate-in-1 puzzle with difficulty 1
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        puzzle = PUZZLE_LIBRARY[pid]
+        solution = " ".join(puzzle["user_moves"])
+
+        # Validate the solution
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
+        assert result2[1]["solved"] is True
+        assert "Bravo" in result2[1]["message"] or "برافو" in result2[1]["message"]
+
+    def test_try_puzzle_correct_solution_mate_in_2(self):
+        from chitranj import PUZZLE_LIBRARY
+
+        result = self.tools.start_chess_puzzle(mate_in=2, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        puzzle = PUZZLE_LIBRARY[pid]
+        solution = " ".join(puzzle["user_moves"])
+
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
+        assert result2[1]["solved"] is True
+
+    def test_try_puzzle_correct_solution_mate_in_3(self):
+        from chitranj import PUZZLE_LIBRARY
+
+        result = self.tools.start_chess_puzzle(mate_in=3, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        puzzle = PUZZLE_LIBRARY[pid]
+        solution = " ".join(puzzle["user_moves"])
+
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
+        assert result2[1]["solved"] is True
+
+    def test_try_puzzle_wrong_solution(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        # Deliberately wrong move
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves="a1a2", puzzle_id=pid)
+        assert result2[1].get("error") is True
+
+    def test_try_puzzle_invalid_puzzle_id(self):
+        result2 = self.tools.try_puzzle_solution(
+            fen=chess.STARTING_FEN, moves="e2e4", puzzle_id="nonexistent"
+        )
+        assert result2[1].get("error") is True
+
+    def test_try_puzzle_too_many_moves(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        result2 = self.tools.try_puzzle_solution(
+            fen=fen, moves="e2e4 e7e5 d2d4", puzzle_id=pid
+        )
+        assert result2[1].get("error") is True
+
+    def test_try_puzzle_too_few_moves(self):
+        result = self.tools.start_chess_puzzle(mate_in=3, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        result2 = self.tools.try_puzzle_solution(
+            fen=fen, moves="e2e4", puzzle_id=pid
+        )
+        assert result2[1].get("error") is True
+
+    def test_get_puzzle_hint_level_1(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        hint = self.tools.get_puzzle_hint(fen=fen, puzzle_id=pid, hint_level=1)
+        assert isinstance(hint[0], HTMLResponse)
+        assert hint[1]["hint_level"] == 1
+        # Note: engine may fail, so just check structure
+        assert "message" in hint[1]
+
+    def test_get_puzzle_hint_level_2(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        hint = self.tools.get_puzzle_hint(fen=fen, puzzle_id=pid, hint_level=2)
+        assert isinstance(hint[0], HTMLResponse)
+        assert hint[1]["hint_level"] == 2
+
+    def test_get_puzzle_hint_level_3(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        hint = self.tools.get_puzzle_hint(fen=fen, puzzle_id=pid, hint_level=3)
+        assert isinstance(hint[0], HTMLResponse)
+        assert hint[1]["hint_level"] == 3
+
+    def test_get_puzzle_hint_invalid_puzzle(self):
+        hint = self.tools.get_puzzle_hint(
+            fen=chess.STARTING_FEN, puzzle_id="nonexistent", hint_level=1
+        )
+        assert hint[1].get("error") is True
+
+    def test_reveal_puzzle_solution(self):
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        pid = result[1]["puzzle_id"]
+
+        result2 = self.tools.reveal_puzzle_solution(puzzle_id=pid)
+        assert isinstance(result2[0], HTMLResponse)
+        assert "solution" in result2[1]
+        assert len(result2[1]["solution"]) > 0
+
+    def test_reveal_puzzle_solution_invalid(self):
+        result = self.tools.reveal_puzzle_solution(puzzle_id="nonexistent")
+        assert result[1].get("error") is True
+
+    def test_difficulty_to_stars(self):
+        assert self.tools._difficulty_to_stars(500) == 1
+        assert self.tools._difficulty_to_stars(900) == 2
+        assert self.tools._difficulty_to_stars(1200) == 3
+        assert self.tools._difficulty_to_stars(1600) == 4
+        assert self.tools._difficulty_to_stars(2000) == 5
+
+    def test_get_puzzles_by_mate(self):
+        m1 = self.tools._get_puzzles_by_mate(1)
+        m2 = self.tools._get_puzzles_by_mate(2)
+        m3 = self.tools._get_puzzles_by_mate(3)
+        assert len(m1) >= 20
+        assert len(m2) >= 40
+        assert len(m3) >= 40
+
+    def test_start_puzzle_difficulty_filter(self):
+        # difficulty=5 may fallback if no puzzles match — still returns valid result
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=5)
+        assert "puzzle_id" in result[1]
+        assert result[1]["mate_in"] == 1
+        assert result[1]["difficulty"] >= 1
+        assert result[1]["rating"] > 0

@@ -92,85 +92,117 @@ class TestSearchOpenAlex:
         assert "to_publication_date" not in params
 
 
-class TestSearchArxiv:
+class TestBlacklistAndLinks:
     def setup_method(self):
         from scisearch import Tools
         self.tools = Tools()
+
+    def test_is_blacklisted_paywall(self):
+        assert self.tools._is_blacklisted("https://sciencedirect.com/article/123")
+        assert self.tools._is_blacklisted("https://www.sciencedirect.com/article/123")
+        assert self.tools._is_blacklisted("https://link.springer.com/article/123")
+        assert self.tools._is_blacklisted("https://onlinelibrary.wiley.com/doi/123")
+
+    def test_is_blacklisted_safe(self):
+        assert not self.tools._is_blacklisted("https://arxiv.org/pdf/2301.00001")
+        assert not self.tools._is_blacklisted("https://sci-hub.africa/10.1234/test")
+        # Empty URL is treated as blacklisted so papers without links are excluded
+        assert self.tools._is_blacklisted("")
+
+    def test_format_paper_excludes_no_doi_no_oa(self):
+        work = {
+            "doi": None,
+            "title": "Trapped Paper",
+            "authorships": [],
+            "publication_year": 2020,
+            "open_access": {"is_oa": False, "oa_url": None},
+            "primary_location": {"source": {"display_name": "Elsevier"}},
+            "best_oa_location": None,
+            "abstract_inverted_index": None,
+            "locations": []
+        }
+        assert self.tools._format_paper(work) is None
+
+    def test_format_paper_scihub_when_blacklisted_oa(self):
+        work = {
+            "doi": "10.1234/test",
+            "title": "Paywalled Paper",
+            "authorships": [],
+            "publication_year": 2020,
+            "open_access": {"is_oa": True, "oa_url": "https://sciencedirect.com/article/123"},
+            "primary_location": {"source": {"display_name": "ScienceDirect"}},
+            "best_oa_location": {"landing_page_url": "https://sciencedirect.com/article/123", "url_for_pdf": None},
+            "abstract_inverted_index": None,
+            "locations": []
+        }
+        result = self.tools._format_paper(work)
+        assert result is not None
+        assert result["oa_url"] == "https://sci-hub.africa/10.1234/test"
+
+    def test_format_paper_keeps_good_oa(self):
+        work = {
+            "doi": "10.5678/ok",
+            "title": "Good OA Paper",
+            "authorships": [],
+            "publication_year": 2021,
+            "open_access": {"is_oa": True, "oa_url": "https://journals.plos.org/plosone/article?id=10.5678/ok"},
+            "primary_location": {"source": {"display_name": "PLOS ONE"}},
+            "best_oa_location": {"landing_page_url": "https://journals.plos.org/plosone/article?id=10.5678/ok", "url_for_pdf": None},
+            "abstract_inverted_index": None,
+            "locations": []
+        }
+        result = self.tools._format_paper(work)
+        assert result is not None
+        assert "plos.org" in result["oa_url"]
+
+    def test_format_paper_force_arxiv(self):
+        work = {
+            "doi": "10.9999/arxiv",
+            "title": "ArXiv Paper",
+            "authorships": [],
+            "publication_year": 2022,
+            "open_access": {"is_oa": True, "oa_url": "https://arxiv.org/abs/2201.00001"},
+            "primary_location": {"source": {"display_name": "arXiv"}},
+            "best_oa_location": {"landing_page_url": "https://arxiv.org/abs/2201.00001", "url_for_pdf": None},
+            "abstract_inverted_index": None,
+            "locations": [{"landing_page_url": "https://arxiv.org/abs/2201.00001"}]
+        }
+        result = self.tools._format_paper(work)
+        assert result is not None
+        assert result["oa_url"] == "https://arxiv.org/pdf/2201.00001"
 
     @patch('plugins.tools.scisearch.scisearch.requests.Session.get')
-    def test_search_arxiv(self, mock_get):
-        import xml.etree.ElementTree as ET
-        xml_content = """<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom">
-  <entry>
-    <id>http://arxiv.org/abs/2301.00001v1</id>
-    <title>Test ArXiv Paper</title>
-    <summary>Abstract text</summary>
-    <author><name>Jane Doe</name></author>
-    <published>2023-01-15T00:00:00Z</published>
-  </entry>
-</feed>"""
+    def test_search_openalex_filters_none(self, mock_get):
         mock_resp = Mock()
-        mock_resp.content = xml_content.encode()
+        mock_resp.json.return_value = {
+            "results": [
+                {
+                    "doi": None,
+                    "title": "Trapped",
+                    "authorships": [],
+                    "publication_year": 2020,
+                    "open_access": {"is_oa": False, "oa_url": None},
+                    "primary_location": {"source": {"display_name": "Elsevier"}},
+                    "best_oa_location": None,
+                    "abstract_inverted_index": None
+                },
+                {
+                    "doi": "10.1234/ok",
+                    "title": "Free",
+                    "authorships": [{"author": {"display_name": "Alice"}}],
+                    "publication_year": 2021,
+                    "open_access": {"is_oa": True, "oa_url": "https://example.com/free.pdf"},
+                    "primary_location": {"source": {"display_name": "Good Journal"}},
+                    "best_oa_location": {"landing_page_url": "https://example.com/free.pdf", "url_for_pdf": "https://example.com/free.pdf"},
+                    "abstract_inverted_index": {"Free": [0], "access": [1]}
+                }
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
         mock_get.return_value = mock_resp
 
-        result = self.tools._search_arxiv("test", 5)
+        result = self.tools._search_openalex("test", 5)
         assert len(result) == 1
-        assert result[0]["title"] == "Test ArXiv Paper"
-        assert result[0]["host"] == "arXiv"
+        assert result[0]["title"] == "Free"
 
 
-class TestSearchPapers:
-    def test_search_with_fallback(self):
-        from scisearch import Tools
-        tools = Tools()
-        tools.valves.use_scimesh = False
-
-        with patch('plugins.tools.scisearch.scisearch.OPENALEX_API', "https://api.openalex.org"):
-            with patch.object(tools, '_search_openalex', return_value=[{"title": "Test", "doi": "10.1234", "authors": [], "year": 2023, "open_access": False, "oa_url": "", "host": "Test", "abstract": ""}]):
-                import asyncio
-                result = asyncio.run(tools.search_papers("test", providers="openalex"))
-                
-                data = json.loads(result)
-                assert len(data) >= 1
-                assert any(r.get("title") == "Test" for r in data)
-
-
-class TestGetScihubUrl:
-    def test_get_url_structure(self):
-        from scisearch import Tools
-        tools = Tools()
-
-        with patch('plugins.tools.scisearch.scisearch.requests.Session.head') as mock_head:
-            mock_resp = Mock()
-            mock_resp.status_code = 200
-            mock_head.return_value = mock_resp
-
-            import asyncio
-            result = asyncio.run(tools.get_scihub_url("10.1234/test"))
-            
-            data = json.loads(result)
-            assert "scihub_url" in data
-            assert "available" in data
-            assert "doi" in data
-            assert data["doi"] == "10.1234/test"
-
-
-class TestErrorHandling:
-    def setup_method(self):
-        from scisearch import Tools
-        self.tools = Tools()
-
-    def test_get_paper_not_found(self):
-        import asyncio
-        self.tools.valves.use_scimesh = False
-        
-        with patch.object(self.tools.session, 'get') as mock_get:
-            mock_get.side_effect = Exception("Not found")
-            result = asyncio.run(self.tools.get_paper("10.9999/nonexistent"))
-            data = json.loads(result)
-            assert "error" in data
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])

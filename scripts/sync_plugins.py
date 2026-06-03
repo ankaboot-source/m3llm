@@ -263,7 +263,11 @@ def list_knowledge_bases(token):
     if status != 200:
         return {}
     existing = {}
-    items = body if isinstance(body, list) else []
+    items = []
+    if isinstance(body, list):
+        items = body
+    elif isinstance(body, dict):
+        items = body.get("items", body.get("data", []))
     for kb in items:
         existing[kb.get("name", "")] = kb.get("id", "")
     return existing
@@ -298,7 +302,8 @@ def wait_for_file_processing(token, file_id, max_wait=60, poll_interval=2):
             print(f"    READY  file_id={file_id} after {waited}s")
             return True
         if file_status == "failed":
-            print(f"    FAIL   file_id={file_id} processing failed: {body}")
+            error_detail = body.get("detail") or body.get("error") or body.get("message") or ""
+            print(f"    FAIL   file_id={file_id} processing failed: status={file_status}, error={error_detail!r}, body={body}")
             return False
         time.sleep(poll_interval)
         waited += poll_interval
@@ -405,13 +410,29 @@ def load_knowledge_descriptions():
     return {}
 
 
-def update_knowledge_description(token, knowledge_id, description):
+def update_knowledge_description(token, knowledge_id, name, description):
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/update"
-    status, body = api_request(url, "POST", token, {"description": description})
+    status, body = api_request(url, "POST", token, {"name": name, "description": description})
     if 200 <= status < 300:
         print(f"    DESC    updated")
         return True
     print(f"    WARN    description update failed: {status} {body}")
+    return False
+
+
+def test_embedding_endpoint(token):
+    """Quick health-check for the RAG embedding endpoint"""
+    url = f"{OPENWEBUI_URL}/api/v1/embeddings"
+    payload = {"model": "namoos", "input": ["test"]}
+    try:
+        status, body = api_request(url, "POST", token, payload, timeout=30)
+        if status == 200:
+            emb_len = len(body.get("data", [{}])[0].get("embedding", []))
+            print(f"[OK] Embedding endpoint healthy — vector dim={emb_len}")
+            return True
+        print(f"[WARN] Embedding endpoint returned {status}: {body}")
+    except Exception as e:
+        print(f"[WARN] Embedding endpoint test failed: {e}")
     return False
 
 
@@ -420,6 +441,7 @@ def sync_knowledge(token):
     if not knowledge_path.is_dir():
         print("[SKIP] No knowledge directory found")
         return True
+    test_embedding_endpoint(token)
     existing_kbs = list_knowledge_bases(token)
     groups = list_groups(token)
     all_group_ids = [g["id"] for g in (groups or {}).values() if g.get("id")]
@@ -447,7 +469,7 @@ def sync_knowledge(token):
             if not kb_id:
                 errors += 1
                 continue
-        update_knowledge_description(token, kb_id, description)
+        update_knowledge_description(token, kb_id, kb_name, description)
         existing_files = get_knowledge_files(token, kb_id)
         if entry.name in existing_files:
             old_file_id = existing_files[entry.name]
@@ -561,6 +583,31 @@ def set_config_if_unset(token, key, value):
     return False
 
 
+def _force_admin_config(token, updates):
+    url = f"{OPENWEBUI_URL}/api/v1/auths/admin/config"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        print(f"  ERROR reading admin config: {status}")
+        return
+    payload = dict(body)
+    changes = []
+    for key, value in updates.items():
+        if payload.get(key) != value:
+            payload[key] = value
+            changes.append(key)
+    if not changes:
+        for key in updates:
+            print(f"  OK      admin config {key} already set to {updates[key]}")
+        return
+    status2, body2 = api_request(url, "POST", token, payload)
+    if 200 <= status2 < 300:
+        for key in updates:
+            print(f"  SET     admin config {key} = {updates[key]}")
+    else:
+        for key in updates:
+            print(f"  ERROR setting admin config {key}: {status2} {body2}")
+
+
 def set_admin_config_if_unset(token, updates):
     url = f"{OPENWEBUI_URL}/api/v1/auths/admin/config"
     status, body = api_request(url, "GET", token)
@@ -625,6 +672,9 @@ def sync_groups_and_config(token):
     if admin_updates:
         set_admin_config_if_unset(token, admin_updates)
 
+    # Force ENABLE_SIGNUP = True (OpenWebUI v0.9.6 sets it to False after first admin signup)
+    _force_admin_config(token, {"ENABLE_SIGNUP": True})
+
     return errors == 0
 
 
@@ -638,6 +688,22 @@ M3LLM_REQUIRED_CAPABILITIES = {
 
 M3LLM_REQUIRED_DEFAULT_FEATURES = ["web_search", "image_generation"]
 
+M3LLM_REQUIRED_TOOL_IDS = [
+    "tunisian_news",
+    "football_tunisia",
+    "gardener",
+    "scisearch",
+    "chitranj",
+    "tunisian_islamic_tools",
+    "tunisian_ads",
+]
+
+M3LLM_REQUIRED_FILTER_IDS = [
+    "tunisian_holiday_filter",
+    "msa_tunisien_filter",
+    "wisdom",
+]
+
 
 def sync_model_config(token):
     target_model_id = "m3llm"
@@ -650,13 +716,15 @@ def sync_model_config(token):
     target = None
     for m in models:
         model_id = m.get("id", "")
-        if model_id == target_model_id or model_id.startswith(target_model_id):
+        # Exact match only — avoid catching "m3llm-embed" etc.
+        if model_id == target_model_id:
             target = m
             break
     if not target:
         log(f"[WARN] Model '{target_model_id}' not found — skipping config sync")
         return True
     is_public = target.get("access_control") is None
+    is_active = target.get("is_active", False)
     meta = target.get("meta") or {}
     has_icon = meta.get("profile_image_url") == M3LLM_ICON_PATH
     capabilities = meta.get("capabilities") or {}
@@ -667,18 +735,42 @@ def sync_model_config(token):
     needs_feature_fix = sorted(current_default_features) != sorted(
         M3LLM_REQUIRED_DEFAULT_FEATURES
     )
-    if is_public and has_icon and not needs_capability_fix and not needs_feature_fix:
+    current_tool_ids = meta.get("toolIds") or []
+    needs_tool_fix = sorted(current_tool_ids) != sorted(M3LLM_REQUIRED_TOOL_IDS)
+    current_filter_ids = meta.get("defaultFilterIds") or []
+    needs_filter_fix = sorted(current_filter_ids) != sorted(M3LLM_REQUIRED_FILTER_IDS)
+    needs_active = not is_active
+    if (is_public and has_icon and not needs_capability_fix
+            and not needs_feature_fix and not needs_tool_fix
+            and not needs_filter_fix and not needs_active):
         log(f"[OK] Model '{target_model_id}' config already up-to-date")
         return True
-    payload = {}
+
+    # Preserve existing config — only modify fields we manage
+    existing_params = target.get("params", {})
+    payload = {
+        "id": target["id"],
+        "name": target.get("name", target_model_id),
+        "meta": meta,
+        "params": existing_params,
+    }
     if not is_public:
         payload["access_control"] = None
-    if not has_icon or needs_capability_fix or needs_feature_fix:
+    if needs_active:
+        payload["is_active"] = True
+    if not has_icon or needs_capability_fix or needs_feature_fix or needs_tool_fix or needs_filter_fix:
         meta["profile_image_url"] = M3LLM_ICON_PATH
         meta["capabilities"] = {**capabilities, **M3LLM_REQUIRED_CAPABILITIES}
-        meta["defaultFeatureIds"] = M3LLM_REQUIRED_DEFAULT_FEATURES
+        # Merge instead of overwrite — preserve manually assigned default features
+        if M3LLM_REQUIRED_DEFAULT_FEATURES or current_default_features:
+            merged_features = list(dict.fromkeys(current_default_features + M3LLM_REQUIRED_DEFAULT_FEATURES))
+            meta["defaultFeatureIds"] = merged_features
+        else:
+            meta["defaultFeatureIds"] = current_default_features
+        meta["toolIds"] = M3LLM_REQUIRED_TOOL_IDS
+        meta["defaultFilterIds"] = M3LLM_REQUIRED_FILTER_IDS
         payload["meta"] = meta
-    update_url = f"{OPENWEBUI_URL}/api/v1/models/id/{target['id']}/update"
+    update_url = f"{OPENWEBUI_URL}/api/v1/models/model/update"
     status2, body2 = api_request(update_url, "POST", token, payload)
     if 200 <= status2 < 300:
         changes = []
@@ -690,8 +782,29 @@ def sync_model_config(token):
             changes.append("capabilities")
         if needs_feature_fix:
             changes.append("defaultFeatures")
+        if needs_tool_fix:
+            changes.append("toolIds")
+        if needs_filter_fix:
+            changes.append("defaultFilterIds")
+        if needs_active:
+            changes.append("is_active")
         log(f"[OK] Model '{target_model_id}' updated: {', '.join(changes)}")
         return True
+    if status2 == 401:
+        model_info = target.get("info") or {}
+        create_payload = {
+            "id": target["id"],
+            "name": target.get("name", target_model_id),
+            "meta": payload["meta"],
+            "params": model_info.get("params", {}),
+        }
+        create_url = f"{OPENWEBUI_URL}/api/v1/models/create"
+        s3, b3 = api_request(create_url, "POST", token, create_payload)
+        if 200 <= s3 < 300:
+            log(f"[OK] Model '{target_model_id}' created + config synced")
+            return True
+        log(f"[ERROR] Failed to create model '{target_model_id}' entry: {s3} {b3}")
+        return False
     if status2 == 405:
         log(f"[WARN] Model update endpoint not available (405) — skipping config update for '{target_model_id}'")
         return True
@@ -856,25 +969,22 @@ def ensure_function_active_and_global(token, plugin_id, category):
 
 
 def assign_filters_to_models(token, function_ids):
-    url = f"{OPENWEBUI_URL}/api/v1/models"
+    url = f"{OPENWEBUI_URL}/api/v1/models/list?page=1"
     status, body = api_request(url, "GET", token)
     if status != 200:
-        print(f"  ERROR fetching models: {status}")
+        print(f"  ERROR fetching workspace models: {status}")
         return False
 
-    models = body.get("data", []) if isinstance(body, dict) else (body if isinstance(body, list) else [])
-    if not models:
-        print("  WARN    No models found to assign filters to")
-        return True
+    items = body.get("items", []) if isinstance(body, dict) else []
 
     ok = True
-    for model in models:
+    for model in items:
         model_id = model.get("id", "")
         if not model_id:
             continue
 
-        info = model.get("info") or {}
-        current_filter_ids = info.get("filter_ids") or []
+        meta = model.get("meta") or {}
+        current_filter_ids = meta.get("filterIds") or []
         missing = [fid for fid in function_ids if fid not in current_filter_ids]
         if not missing:
             print(f"  OK      model/{model_id}: all filters already assigned")
@@ -884,11 +994,10 @@ def assign_filters_to_models(token, function_ids):
         payload = {
             "id": model_id,
             "name": model.get("name", model_id),
-            "meta": model.get("meta", {}),
+            "meta": {**meta, "filterIds": new_filter_ids},
             "params": model.get("params", {}),
-            "info": {**info, "filter_ids": new_filter_ids},
         }
-        update_url = f"{OPENWEBUI_URL}/api/v1/models/id/{model_id}/update"
+        update_url = f"{OPENWEBUI_URL}/api/v1/models/model/update"
         s, b = api_request(update_url, "POST", token, payload)
         if 200 <= s < 300:
             print(f"  ASSIGNED model/{model_id}: filters={missing}")
@@ -921,9 +1030,6 @@ def main():
     errors = 0
     if not sync_groups_and_config(token):
         errors += 1
-    log("\n--- Model Config ---")
-    if not sync_model_config(token):
-        errors += 1
     log(f"Discovering plugins in {PLUGINS_DIR} ...")
     plugins = discover_plugins(PLUGINS_DIR)
     log(f"Found {len(plugins)} plugins")
@@ -943,6 +1049,10 @@ def main():
         log("\n--- Filter-to-Model Assignment ---")
         if not assign_filters_to_models(token, function_ids):
             errors += 1
+
+    log("\n--- Model Config ---")
+    if not sync_model_config(token):
+        errors += 1
 
     log("\n--- System Prompt ---")
     if not sync_system_prompt(token):

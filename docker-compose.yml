@@ -31,6 +31,7 @@ services:
       - INTERNAL_AUTH_TOKEN=${INTERNAL_AUTH_TOKEN}
       - SH_SUPABASE_STUDIO_BASICAUTH_USER=${SH_SUPABASE_STUDIO_BASICAUTH_USER}
       - SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD=${SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD}
+      - ZEROSSL_API_KEY=${ZEROSSL_API_KEY}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy/allowed-ips:/etc/caddy/allowed-ips:ro
@@ -110,6 +111,38 @@ services:
     networks:
       - m3llm-net
 
+  stockfish:
+    build:
+      context: .
+      dockerfile: Dockerfile.stockfish
+    container_name: m3llm-stockfish
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "4081"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - m3llm-net
+
+  docling-serve:
+    image: quay.io/docling-project/docling-serve-cpu:latest
+    container_name: docling-serve
+    ports:
+      - "5001:5001"
+    environment:
+      - DOCLING_SERVE_ENABLE_UI=true
+      - DOCLING_SERVE_ENABLE_REMOTE_SERVICES=true
+      - DOCLING_SERVE_MAX_SYNC_WAIT=600
+      - DOCLING_SERVE_ENG_LOC_NUM_WORKERS=2
+      - OMP_NUM_THREADS=4
+      - MKL_NUM_THREADS=4
+      - UVICORN_WORKERS=1
+    restart: unless-stopped
+    networks:
+      - m3llm-net
+
   open-webui:
     build:
       context: https://github.com/ankaboot-source/open-webui.git#main
@@ -130,7 +163,12 @@ services:
       IMAGES_OPENAI_API_BASE_URL: ${IMAGES_OPENAI_API_BASE_URL}
       IMAGES_OPENAI_API_KEY: ${IMAGES_OPENAI_API_KEY}
       # RAG Embedding via LiteLLM
+      RAG_EMBEDDING_ENGINE: openai
+      RAG_EMBEDDING_MODEL: namoos
+      RAG_OPENAI_EMBEDDING_API_BASE_URL: http://litellm:4000/v1
       RAG_OPENAI_EMBEDDING_API_KEY: ${LITELLM_MASTER_KEY}
+      # Docling document extraction (must match docling-serve service name)
+      DOCLING_SERVER_URL: http://docling-serve:5001
       STORE_MODEL_IN_DB: ${STORE_MODEL_IN_DB:-True}
     env_file:
       - .env
@@ -159,6 +197,10 @@ services:
         condition: service_healthy
       litellm:
         condition: service_started
+      stockfish:
+        condition: service_healthy
+      docling-serve:
+        condition: service_started
     networks:
       - m3llm-net
       - shared-net
@@ -178,6 +220,10 @@ services:
       - WEBUI_ADMIN_PASSWORD=${WEBUI_ADMIN_PASSWORD}
       - ADMIN_EMAIL=${ADMIN_EMAIL}
       - PYTHONUNBUFFERED=1
+      # Enable incremental knowledge sync with v0.9.6+ features
+      - KNOWLEDGE_SYNC_INCREMENTAL=true
+      - KNOWLEDGE_SYNC_REMOVE_ORPHANED=true
+      - KNOWLEDGE_SYNC_PAGE_SIZE=100
     depends_on:
       open-webui:
         condition: service_healthy

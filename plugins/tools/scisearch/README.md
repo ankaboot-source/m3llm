@@ -12,12 +12,10 @@ Scientific paper search and PDF download plugin for OpenWebUI using scimesh and 
 
 ## Installation
 
-1. Install scimesh CLI:
-```bash
-pip install scimesh
-```
+`scimesh` is optional and provides enhanced search features if installed manually
+(Python >= 3.12 required). The plugin works without it using OpenAlex and arXiv APIs.
 
-2. Create a new Tool in OpenWebUI:
+1. Create a new Tool in OpenWebUI:
    - Go to **Workspace** → **Tools** → **+ Add Tool**
    - Paste the contents of `scisearch.py`
 
