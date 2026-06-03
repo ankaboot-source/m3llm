@@ -5,7 +5,6 @@ description = "Scientific paper search and PDF download plugin for OpenWebUI"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "scimesh",
     "requests",
     "pydantic>=2.0",
 ]

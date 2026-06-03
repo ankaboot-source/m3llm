@@ -2,7 +2,7 @@
 title: SciSearch
 author: Badreddine
 description: Search scientific papers via OpenAlex, arXiv and download PDFs via Sci-Hub mirror (sci-hub.africa)
-requirements: requests, scimesh
+requirements: requests
 version: 1.2.0
 """
 
