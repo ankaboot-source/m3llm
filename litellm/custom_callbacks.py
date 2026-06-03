@@ -178,9 +178,19 @@ except Exception:
 
 
 def patch_reset_budget_job():
-    """Fix Issue #86: Prisma MissingRequiredValueError when budget_limits is null."""
+    """Fix Prisma MissingRequiredValueError crash when budget_limits is null."""
+    _MissingRequiredValueError = None
+    try:
+        from prisma.errors import MissingRequiredValueError
+        _MissingRequiredValueError = MissingRequiredValueError
+    except ImportError:
+        pass
+
     try:
         from litellm.proxy.common_utils import reset_budget_job
+        from litellm.proxy.common_utils.reset_budget_job import (
+            _reset_team_budget,
+        )
         original_fn = reset_budget_job.reset_budget_windows
 
         async def patched_reset_budget_windows(**kwargs):
@@ -191,7 +201,14 @@ def patch_reset_budget_job():
                 return await original_fn(**kwargs)
             except Exception as e:
                 err_str = str(e)
-                if "budget_limits" in err_str and "not" in err_str and "null" in err_str.lower():
+                is_budget_limits_error = (
+                    isinstance(e, _MissingRequiredValueError) if _MissingRequiredValueError else False
+                ) or (
+                    "budget_limits" in err_str
+                    and "not" in err_str
+                    and "null" in err_str.lower()
+                )
+                if is_budget_limits_error:
                     logger.warning(
                         "budget_limits.not:null Prisma error caught — attempting fallback query"
                     )
@@ -202,9 +219,6 @@ def patch_reset_budget_job():
                         ]
                         if not teams_with_budgets:
                             return
-                        from litellm.proxy.common_utils.reset_budget_job import (
-                            _reset_team_budget,
-                        )
                         for team in teams_with_budgets:
                             await _reset_team_budget(team)
                         return
