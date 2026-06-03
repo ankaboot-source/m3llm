@@ -688,6 +688,22 @@ M3LLM_REQUIRED_CAPABILITIES = {
 
 M3LLM_REQUIRED_DEFAULT_FEATURES = ["web_search", "image_generation"]
 
+M3LLM_REQUIRED_TOOL_IDS = [
+    "tunisian_news",
+    "football_tunisia",
+    "gardener",
+    "scisearch",
+    "chitranj",
+    "tunisian_islamic_tools",
+    "tunisian_ads",
+]
+
+M3LLM_REQUIRED_FILTER_IDS = [
+    "tunisian_holiday_filter",
+    "msa_tunisien_filter",
+    "wisdom",
+]
+
 
 def sync_model_config(token):
     target_model_id = "m3llm"
@@ -708,6 +724,7 @@ def sync_model_config(token):
         log(f"[WARN] Model '{target_model_id}' not found — skipping config sync")
         return True
     is_public = target.get("access_control") is None
+    is_active = target.get("is_active", False)
     meta = target.get("meta") or {}
     has_icon = meta.get("profile_image_url") == M3LLM_ICON_PATH
     capabilities = meta.get("capabilities") or {}
@@ -718,7 +735,14 @@ def sync_model_config(token):
     needs_feature_fix = sorted(current_default_features) != sorted(
         M3LLM_REQUIRED_DEFAULT_FEATURES
     )
-    if is_public and has_icon and not needs_capability_fix and not needs_feature_fix:
+    current_tool_ids = meta.get("toolIds") or []
+    needs_tool_fix = sorted(current_tool_ids) != sorted(M3LLM_REQUIRED_TOOL_IDS)
+    current_filter_ids = meta.get("defaultFilterIds") or []
+    needs_filter_fix = sorted(current_filter_ids) != sorted(M3LLM_REQUIRED_FILTER_IDS)
+    needs_active = not is_active
+    if (is_public and has_icon and not needs_capability_fix
+            and not needs_feature_fix and not needs_tool_fix
+            and not needs_filter_fix and not needs_active):
         log(f"[OK] Model '{target_model_id}' config already up-to-date")
         return True
 
@@ -732,7 +756,9 @@ def sync_model_config(token):
     }
     if not is_public:
         payload["access_control"] = None
-    if not has_icon or needs_capability_fix or needs_feature_fix:
+    if needs_active:
+        payload["is_active"] = True
+    if not has_icon or needs_capability_fix or needs_feature_fix or needs_tool_fix or needs_filter_fix:
         meta["profile_image_url"] = M3LLM_ICON_PATH
         meta["capabilities"] = {**capabilities, **M3LLM_REQUIRED_CAPABILITIES}
         # Merge instead of overwrite — preserve manually assigned default features
@@ -741,6 +767,8 @@ def sync_model_config(token):
             meta["defaultFeatureIds"] = merged_features
         else:
             meta["defaultFeatureIds"] = current_default_features
+        meta["toolIds"] = M3LLM_REQUIRED_TOOL_IDS
+        meta["defaultFilterIds"] = M3LLM_REQUIRED_FILTER_IDS
         payload["meta"] = meta
     update_url = f"{OPENWEBUI_URL}/api/v1/models/model/update"
     status2, body2 = api_request(update_url, "POST", token, payload)
@@ -754,6 +782,12 @@ def sync_model_config(token):
             changes.append("capabilities")
         if needs_feature_fix:
             changes.append("defaultFeatures")
+        if needs_tool_fix:
+            changes.append("toolIds")
+        if needs_filter_fix:
+            changes.append("defaultFilterIds")
+        if needs_active:
+            changes.append("is_active")
         log(f"[OK] Model '{target_model_id}' updated: {', '.join(changes)}")
         return True
     if status2 == 401:
@@ -996,9 +1030,6 @@ def main():
     errors = 0
     if not sync_groups_and_config(token):
         errors += 1
-    log("\n--- Model Config ---")
-    if not sync_model_config(token):
-        errors += 1
     log(f"Discovering plugins in {PLUGINS_DIR} ...")
     plugins = discover_plugins(PLUGINS_DIR)
     log(f"Found {len(plugins)} plugins")
@@ -1018,6 +1049,10 @@ def main():
         log("\n--- Filter-to-Model Assignment ---")
         if not assign_filters_to_models(token, function_ids):
             errors += 1
+
+    log("\n--- Model Config ---")
+    if not sync_model_config(token):
+        errors += 1
 
     log("\n--- System Prompt ---")
     if not sync_system_prompt(token):

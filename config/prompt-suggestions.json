@@ -1,10 +1,6 @@
 [
   {
-    "title": ["♟️ Echecs", "نلعبو طرح شطرنج"],
-    "content": "Joue aux échecs contre moi ! Je suis de niveau confirmé. (Niveaux disponibles : débutant=1, confirmé=3, avancé=5, maître=8, maître international=12). Utilise l'outil `start_chess_game` avec la difficulté correspondante pour lancer la partie."
-  },
-  {
-    "title": ["🧩 Puzzles d'échecs", "ألغاز شطرنج — كش مات"],
+    "title": ["♟️ Echecs", "مدرب الشطرنج"],
     "content": "Propose-moi un puzzle de mat ! Choisis la difficulté : mat en 1 coup (facile), mat en 2 coups (moyen), ou mat en 3 coups (difficile). Utilise l'outil `start_chess_puzzle` avec mate_in=1, 2 ou 3 et difficulty=1 à 5. Je dois trouver tous les coups et te les envoyer en une fois en notation UCI."
   },
   {

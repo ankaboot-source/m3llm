@@ -167,6 +167,8 @@ services:
       RAG_EMBEDDING_MODEL: namoos
       RAG_OPENAI_EMBEDDING_API_BASE_URL: http://litellm:4000/v1
       RAG_OPENAI_EMBEDDING_API_KEY: ${LITELLM_MASTER_KEY}
+      # Docling document extraction (must match docling-serve service name)
+      DOCLING_SERVER_URL: http://docling-serve:5001
       STORE_MODEL_IN_DB: ${STORE_MODEL_IN_DB:-True}
     env_file:
       - .env
