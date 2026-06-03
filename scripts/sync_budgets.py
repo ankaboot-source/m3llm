@@ -1,8 +1,25 @@
 import os
+import time
 import yaml
 import requests
 import json
 import sys
+
+
+def wait_for_litellm(url="http://localhost:4000", max_retries=30, delay=2):
+    """Wait for LiteLLM proxy to be ready inside the container."""
+    for i in range(max_retries):
+        try:
+            resp = requests.get(f"{url}/health/liveliness", timeout=5)
+            if resp.status_code == 200:
+                print(f"[OK] LiteLLM ready after {i * delay}s")
+                return True
+        except Exception:
+            pass
+        print(f"[WAIT] LiteLLM not ready yet ({i + 1}/{max_retries})...")
+        time.sleep(delay)
+    print("[ERROR] LiteLLM did not become ready in time")
+    return False
 
 
 def sync_budgets():
@@ -26,6 +43,9 @@ def sync_budgets():
     if not master_key:
         print("LITELLM_MASTER_KEY not set.")
         return
+
+    if not wait_for_litellm(proxy_url):
+        sys.exit(1)
 
     headers = {
         "Authorization": f"Bearer {master_key}",
