@@ -503,7 +503,7 @@ class TestPuzzleTools:
         # Validate the solution
         result2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
         assert result2[1]["solved"] is True
-        assert "Bravo" in result2[1]["message"] or "برافو" in result2[1]["message"]
+        assert "Bravo" in result2[1]["message"] or "صحيت" in result2[1]["message"]
 
     def test_try_puzzle_correct_solution_mate_in_2(self):
         from chitranj import PUZZLE_LIBRARY
