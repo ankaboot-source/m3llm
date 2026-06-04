@@ -13,8 +13,6 @@ on:
       - '.env.example'
       - 'fail2ban/**'
       - 'scripts/sync_budgets.py'
-      - 'openweb-ui/**'
-      - 'Dockerfile.openwebui'
   repository_dispatch:
     types: [ui-updated]
   workflow_dispatch: {}
@@ -228,11 +226,7 @@ jobs:
             docker rm -f m3llm-prod m3llm-stockfish litellm-proxy litellm-db m3llm-redis caddy-proxy plugin-sync docling-serve 2>/dev/null || true
             sleep 3
 
-            # Build open-webui fork base image for overlay
-            echo "Building open-webui fork base image..."
-            docker build -t m3llm/fork-base https://github.com/ankaboot-source/open-webui.git#main
-
-            # Deploy (builds overlay from Dockerfile.openwebui + openweb-ui/)
+            # Deploy
             docker compose up -d --build
 
             # Sync Budgets

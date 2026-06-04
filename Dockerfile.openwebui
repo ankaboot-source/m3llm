@@ -1,3 +1,0 @@
-ARG BASE_IMAGE=m3llm/fork-base:latest
-FROM $BASE_IMAGE
-COPY openweb-ui /app/
