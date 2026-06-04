@@ -100,7 +100,7 @@ git push origin update/v0.9.6
 ### 3. Deploiement sur le Serveur
 
 ```bash
-cd /opt/m3llm
+cd ~/m3llm-prod
 
 # 3.1 Tirer les derniers changements du repo M3LLM (configuration)
 git pull origin main
@@ -109,18 +109,19 @@ git pull origin main
 # Copier les nouvelles variables depuis .env.example vers .env
 grep -E '^(AIOHTTP_CLIENT_ALLOW_REDIRECTS|IFRAME_CSP|ENABLE_KB_EXEC|MINERU_FILE_EXTENSIONS|MCP_INITIALIZE_TIMEOUT)' .env.example
 
-# 3.3 Forcer la reconstruction de l'image OpenWebUI
-# Le build.context dans docker-compose.yml pointe vers le fork GitHub
-docker compose stop open-webui
-docker compose rm -f open-webui
+# 3.3 Construire l'image OpenWebUI patchee
+# Clone le fork, applique les overrides openweb-ui/, et build l'image
+bash scripts/build_openwebui.sh
 
-# Netoyer le cache de build pour forcer la reconstruction
-docker compose build --no-cache open-webui
+# 3.4 Arreter les services et nettoyer
+docker compose down --remove-orphans -t 30 || true
+docker rm -f m3llm-prod m3llm-stockfish litellm-proxy litellm-db m3llm-redis caddy-proxy 2>/dev/null || true
+sleep 3
 
-# 3.4 Redemarrer les services
-docker compose up -d open-webui
+# 3.5 Deployer tous les services
+docker compose up -d
 
-# 3.5 Surveiller les logs pour verifier le demarrage
+# 3.6 Surveiller les logs pour verifier le demarrage
 docker compose logs -f open-webui --tail 100
 ```
 
@@ -159,7 +160,7 @@ curl -s "https://m3llm.cafe/api/v1/knowledge/" \
 ### 6. Rollback (en cas de probleme)
 
 ```bash
-cd /opt/m3llm
+cd ~/m3llm-prod
 
 # Identifier la date de backup
 BACKUP_DATE="20250602_120000"  # A adapter
@@ -170,13 +171,13 @@ docker compose down
 
 # 6.2 Restaurer le volume OpenWebUI
 docker run --rm \
-  -v m3llm_open-webui-data:/target \
+  -v m3llm-prod_open-webui-data:/target \
   -v "${BACKUP_DIR}:/backup" \
   alpine sh -c "rm -rf /target/* && tar xzf /backup/open-webui-data-${BACKUP_DATE}.tar.gz -C /target"
 
 # 6.3 Restaurer PostgreSQL (si necessaire)
 docker run --rm \
-  -v m3llm_postgres_data:/target \
+  -v m3llm-prod_postgres_data:/target \
   -v "${BACKUP_DIR}:/backup" \
   alpine sh -c "rm -rf /target/* && tar xzf /backup/postgres-data-${BACKUP_DATE}.tar.gz -C /target"
 
@@ -184,7 +185,10 @@ docker run --rm \
 cp "${BACKUP_DIR}/.env.${BACKUP_DATE}" .env
 cp "${BACKUP_DIR}/docker-compose.yml.${BACKUP_DATE}" docker-compose.yml
 
-# 6.5 Repointer le build vers l'ancienne version
+# 6.5 Si besoin de revenir a une version precedente de l'image OpenWebUI
+# Modifier docker-compose.yml pour utiliser l'image upstream directement:
+#   image: ghcr.io/open-webui/open-webui:main
+# Puis:
 docker compose up -d
 ```
 
