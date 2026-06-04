@@ -50,7 +50,7 @@ User ──HTTPS──► Caddy ──► Open WebUI ──► LiteLLM ──►
 | Service | Image | Purpose |
 |---------|-------|---------|
 | **caddy** | caddy:2-alpine | Reverse proxy HTTPS, compression gzip/zstd |
-| **open-webui** | m3llm/fork-base + openweb-ui overlay | User interface (fork with custom overrides) |
+| **open-webui** | ankaboot-source/open-webui:main | User interface |
 | **litellm** | ghcr.io/berriai/litellm:main-v1.83.10 | LLM proxy with routing, budgets, guardrails |
 | **db** | postgres:16-alpine | LiteLLM database |
 | **redis** | redis:7-alpine | WebSocket manager + config sync |
@@ -132,8 +132,7 @@ The recommended deployment uses GitHub Actions for automatic deployment via SSH.
    The GitHub Actions workflow will:
    - Clone the repository on your server
    - Generate `.env` from `.env.example` + secrets
-    - Build the fork base (`docker build -t m3llm/fork-base ...`)
-    - Run `docker compose up -d --build` (builds overlay from `Dockerfile.openwebui` + `openweb-ui/`)
+   - Run `docker compose up -d --build`
    - Sync plugins to OpenWebUI
    - Sync budgets to LiteLLM
 
@@ -171,9 +170,8 @@ Self-hosted Supabase (Docker compose, .env...) and full monitoring (Grafana/Prom
    # Edit .env and fill in your API keys
    ```
 
-2. **Build the fork base image & start services:**
+2. **Start the services:**
    ```bash
-   docker build -t m3llm/fork-base https://github.com/ankaboot-source/open-webui.git#main
    docker compose up -d
    ```
 

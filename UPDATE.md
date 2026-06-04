@@ -109,21 +109,18 @@ git pull origin main
 # Copier les nouvelles variables depuis .env.example vers .env
 grep -E '^(AIOHTTP_CLIENT_ALLOW_REDIRECTS|IFRAME_CSP|ENABLE_KB_EXEC|MINERU_FILE_EXTENSIONS|MCP_INITIALIZE_TIMEOUT)' .env.example
 
-# 3.3 Reconstruire l'image fork de base (tire la derniere version du fork GitHub)
-docker build -t m3llm/fork-base https://github.com/ankaboot-source/open-webui.git#main
-
-# 3.4 Forcer la reconstruction de l'image overlay OpenWebUI
-# Dockerfile.openwebui COPY openweb-ui/ par-dessus l'image fork de base
+# 3.3 Forcer la reconstruction de l'image OpenWebUI
+# Le build.context dans docker-compose.yml pointe vers le fork GitHub
 docker compose stop open-webui
 docker compose rm -f open-webui
 
 # Netoyer le cache de build pour forcer la reconstruction
 docker compose build --no-cache open-webui
 
-# 3.5 Redemarrer les services
+# 3.4 Redemarrer les services
 docker compose up -d open-webui
 
-# 3.6 Surveiller les logs pour verifier le demarrage
+# 3.5 Surveiller les logs pour verifier le demarrage
 docker compose logs -f open-webui --tail 100
 ```
 
@@ -187,10 +184,7 @@ docker run --rm \
 cp "${BACKUP_DIR}/.env.${BACKUP_DATE}" .env
 cp "${BACKUP_DIR}/docker-compose.yml.${BACKUP_DATE}" docker-compose.yml
 
-# 6.5 Reconstruire l'image fork de base
-docker build -t m3llm/fork-base https://github.com/ankaboot-source/open-webui.git#main
-
-# 6.6 Redemarrer les services (overlay construit depuis Dockerfile.openwebui)
+# 6.5 Repointer le build vers l'ancienne version
 docker compose up -d
 ```
 
@@ -215,7 +209,7 @@ Les variables suivantes ont ete ajoutees dans `.env.example` et doivent etre act
 ## Changements dans docker-compose.yml
 
 - Mise a jour des variables d'environnement pour `plugin-sync` pour supporter la synchronisation incrementale Knowledge Base
-- Le build d'OpenWebUI utilise maintenant `Dockerfile.openwebui` (overlay local) au lieu du fork directement. Le fork est pre-construit dans `m3llm/fork-base`, puis `openweb-ui/` est copie par-dessus.
+- Pas de changement dans l'image OpenWebUI elle-meme (elle reste construite depuis le fork)
 
 ## Attention : Points de Vigilance
 
