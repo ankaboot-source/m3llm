@@ -506,7 +506,11 @@ def list_groups(token):
     if status != 200:
         print(f"  ERROR listing groups: {status} {body}")
         return None
-    groups = body if isinstance(body, list) else []
+    groups = []
+    if isinstance(body, list):
+        groups = body
+    elif isinstance(body, dict):
+        groups = body.get("items", body.get("data", []))
     return {g.get("name", ""): g for g in groups}
 
 
