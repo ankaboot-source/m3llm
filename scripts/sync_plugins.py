@@ -700,6 +700,7 @@ M3LLM_REQUIRED_TOOL_IDS = [
     "chitranj",
     "tunisian_islamic_tools",
     "tunisian_ads",
+    "career_tunisia",
 ]
 
 M3LLM_REQUIRED_FILTER_IDS = [
