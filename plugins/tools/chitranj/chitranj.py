@@ -10,7 +10,10 @@ import asyncio
 import base64
 import concurrent.futures
 import logging
+import os
 import random
+import re
+import xml.etree.ElementTree as ET
 from collections import namedtuple
 from itertools import count
 from typing import Optional
@@ -20,6 +23,95 @@ import chess.engine
 import chess.svg
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
+
+ET.register_namespace('xlink', 'http://www.w3.org/1999/xlink')
+
+_ASSETS_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "static", "assets"
+)
+
+
+def _svg_file_to_image_tag(path: str, width: int, height: int) -> str:
+    if path.endswith('.png'):
+        with open(path, 'rb') as f:
+            b64 = base64.b64encode(f.read()).decode()
+        mime = "image/png"
+    else:
+        with open(path) as f:
+            b64 = base64.b64encode(f.read().encode()).decode()
+        mime = "image/svg+xml"
+    data_uri = f"data:{mime};base64,{b64}"
+    x = (45 - width) / 2
+    y = (45 - height) / 2
+    return (
+        f'<image x="{x}" y="{y}" width="{width}" height="{height}" '
+        f'xlink:href="{data_uri}" preserveAspectRatio="xMidYMid meet" '
+        f'xmlns:xlink="http://www.w3.org/1999/xlink"/>'
+    )
+
+
+def _recolor_piece(svg_text: str, color_map: dict) -> str:
+    for old_c, new_c in color_map.items():
+        svg_text = re.sub(
+            r'(["\':])' + re.escape(old_c) + r'(["\'])',
+            lambda m, nc=new_c: m.group(1) + nc + m.group(2),
+            svg_text, flags=re.IGNORECASE,
+        )
+        svg_text = re.sub(
+            r'([:;])' + re.escape(old_c) + r'([;"])',
+            lambda m, nc=new_c: m.group(1) + nc + m.group(2),
+            svg_text, flags=re.IGNORECASE,
+        )
+    return svg_text
+
+
+_black_map = {'#000': '#3D2B20', '#000000': '#3D2B20', '#fff': '#FFF8ED', '#ececec': '#FFF8ED'}
+_white_map = {'#fff': '#FFF8ED', '#ffffff': '#FFF8ED', '#000': '#3D2B20', '#000000': '#3D2B20'}
+
+_eb = os.path.join(_ASSETS_DIR, "elephant-black.svg")
+_ew = os.path.join(_ASSETS_DIR, "elephant-white.png")
+_ak = os.path.join(_ASSETS_DIR, "m3llm-avatar.svg")
+_aw = os.path.join(_ASSETS_DIR, "m3llm-avatar-dark-border.png")
+
+if os.path.isfile(_eb) and os.path.isfile(_ew) and os.path.isfile(_ak) and os.path.isfile(_aw):
+    chess.svg.PIECES["p"] = _recolor_piece(chess.svg.PIECES["p"], _black_map)
+    chess.svg.PIECES["n"] = _recolor_piece(chess.svg.PIECES["n"], _black_map)
+    chess.svg.PIECES["r"] = _recolor_piece(chess.svg.PIECES["r"], _black_map)
+    chess.svg.PIECES["q"] = _recolor_piece(chess.svg.PIECES["q"], _black_map)
+    chess.svg.PIECES["b"] = (
+        '<g id="black-bishop" class="black bishop">'
+        + _svg_file_to_image_tag(_eb, 42, 42)
+        + '</g>'
+    )
+    chess.svg.PIECES["k"] = (
+        '<g id="black-king" class="black king">'
+        + _svg_file_to_image_tag(_ak, 27, 42)
+        + '</g>'
+    )
+
+    chess.svg.PIECES["P"] = _recolor_piece(chess.svg.PIECES["P"], _white_map)
+    chess.svg.PIECES["N"] = _recolor_piece(chess.svg.PIECES["N"], _white_map)
+    chess.svg.PIECES["R"] = _recolor_piece(chess.svg.PIECES["R"], _white_map)
+    chess.svg.PIECES["Q"] = _recolor_piece(chess.svg.PIECES["Q"], _white_map)
+    chess.svg.PIECES["B"] = (
+        '<g id="white-bishop" class="white bishop">'
+        + _svg_file_to_image_tag(_ew, 42, 42)
+        + '</g>'
+    )
+    chess.svg.PIECES["K"] = (
+        '<g id="white-king" class="white king">'
+        + _svg_file_to_image_tag(_aw, 42, 42)
+        + '</g>'
+    )
+
+BOARD_COLORS = {
+    "square light": "#EBE4DA",
+    "square dark": "#D4C4B4",
+    "margin": "#3D2B20",
+    "outer border": "#3D2B20",
+    "inner border": "#3D2B20",
+    "coord": "#EBE4DA",
+}
 
 PUZZLE_LIBRARY = {
     "x3S4q": {
@@ -792,7 +884,11 @@ def difficulty_to_sunfish_depth(difficulty: int) -> int:
 
 def _board_to_svg_base64(board: chess.Board, lastmove: Optional[chess.Move] = None, size: int = 480) -> str:
     """Render a chess.Board as an SVG encoded in base64."""
-    svg_data = chess.svg.board(board, size=size, lastmove=lastmove)
+    svg_data = str(chess.svg.board(board, size=size, lastmove=lastmove, colors=BOARD_COLORS))
+    svg_data = svg_data.replace(
+        'xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"',
+        'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"',
+    )
     b64 = base64.b64encode(svg_data.encode("utf-8")).decode("utf-8")
     return b64
 
@@ -804,7 +900,11 @@ def _board_to_html_response(
     message: str = "",
 ) -> HTMLResponse:
     """Render a chess board as an HTMLResponse for Rich UI embedding in OpenWebUI."""
-    svg_data = chess.svg.board(board, size=size, lastmove=lastmove)
+    svg_data = str(chess.svg.board(board, size=size, lastmove=lastmove, colors=BOARD_COLORS))
+    svg_data = svg_data.replace(
+        'xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"',
+        'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"',
+    )
     html = (
         '<!DOCTYPE html>\n'
         '<html lang="fr">\n'
