@@ -34,8 +34,8 @@
 
 ## OpenWebUI Customization
 - The project uses a **custom fork** of OpenWebUI: `https://github.com/ankaboot-source/open-webui.git#main`.
-- All customizations are injected at deploy time via `scripts/sync_plugins.py` (triggered by the `plugin-sync` service in `docker-compose.yml`). Nothing is baked into the OpenWebUI image itself.
-- **Do NOT overwrite these when updating OpenWebUI.** The `plugin-sync` service pushes:
+- Source-level patches are applied at build time via `openweb-ui/` overrides and `scripts/build_openwebui.sh` (clones fork, copies overrides, builds image). Place files mirroring the fork's repo structure in `openweb-ui/` to patch anything — frontend CSS (`src/app.css`), static assets (`static/static/`), backend code (`backend/`), etc.
+- Runtime customizations are injected after deploy via `scripts/sync_plugins.py` (triggered by the `plugin-sync` service in `docker-compose.yml`):
   - **`plugins/`** — all function filters and tool plugins (e.g., `msa_tunisien_filter`, `scisearch`, `gardener`, etc.)
   - **`config/`** — `SYSTEM_PROMPT.md` (m3llm's identity/system prompt), `prompt-suggestions.json`, `prompts/` (workspace prompts)
   - **`knowledge/`** — RAG knowledge bases (Tunisian stories, proverbs, Islamic texts, cooking recipes, biodiversity guides, PDFs, etc.)

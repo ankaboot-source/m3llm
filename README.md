@@ -50,7 +50,7 @@ User ──HTTPS──► Caddy ──► Open WebUI ──► LiteLLM ──►
 | Service | Image | Purpose |
 |---------|-------|---------|
 | **caddy** | caddy:2-alpine | Reverse proxy HTTPS, compression gzip/zstd |
-| **open-webui** | ankaboot-source/open-webui:main | User interface |
+| **open-webui** | m3llm-prod-open-webui:latest (built from fork + openweb-ui/ patches) | User interface |
 | **litellm** | ghcr.io/berriai/litellm:main-v1.83.10 | LLM proxy with routing, budgets, guardrails |
 | **db** | postgres:16-alpine | LiteLLM database |
 | **redis** | redis:7-alpine | WebSocket manager + config sync |
@@ -132,7 +132,9 @@ The recommended deployment uses GitHub Actions for automatic deployment via SSH.
    The GitHub Actions workflow will:
    - Clone the repository on your server
    - Generate `.env` from `.env.example` + secrets
-   - Run `docker compose up -d --build`
+   - Build patched LiteLLM image (applies streaming fixes)
+   - Build patched OpenWebUI image (`scripts/build_openwebui.sh` — clones fork, applies `openweb-ui/` overrides, builds)
+   - Run `docker compose up -d`
    - Sync plugins to OpenWebUI
    - Sync budgets to LiteLLM
 
