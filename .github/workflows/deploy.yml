@@ -13,6 +13,8 @@ on:
       - '.env.example'
       - 'fail2ban/**'
       - 'scripts/sync_budgets.py'
+      - 'scripts/build_openwebui.sh'
+      - 'openweb-ui/**'
   repository_dispatch:
     types: [ui-updated]
   workflow_dispatch: {}
@@ -225,6 +227,9 @@ jobs:
             docker compose down --remove-orphans -t 30 || true
             docker rm -f m3llm-prod m3llm-stockfish litellm-proxy litellm-db m3llm-redis caddy-proxy plugin-sync docling-serve 2>/dev/null || true
             sleep 3
+
+            # Build patched open-webui image (clone fork + apply openweb-ui/ patches)
+            cd ~/m3llm-prod && bash scripts/build_openwebui.sh
 
             # Deploy
             docker compose up -d --build

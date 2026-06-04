@@ -144,8 +144,7 @@ services:
       - m3llm-net
 
   open-webui:
-    build:
-      context: https://github.com/ankaboot-source/open-webui.git#main
+    image: m3llm-prod-open-webui:latest
     container_name: m3llm-prod
     volumes:
       - open-webui-data:/app/backend/data
