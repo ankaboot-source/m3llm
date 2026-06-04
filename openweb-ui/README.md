@@ -6,4 +6,4 @@ Examples:
 - `openweb-ui/backend/main.py` → overlays `/app/backend/main.py`
 - `openweb-ui/static/static/x.png` → overlays `/app/static/static/x.png`
 
-See `Dockerfile.openwebui` and `scripts/sync_openwebui.sh` for how these are applied.
+See `Dockerfile.openwebui` for how these are applied.

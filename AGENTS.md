@@ -36,7 +36,7 @@
 - The project uses a **custom fork** of OpenWebUI: `https://github.com/ankaboot-source/open-webui.git#main`.
 - A two-tier overlay system allows overriding files at exact paths in the fork:
   1. **Persistent overlay** — `Dockerfile.openwebui` builds from `m3llm/fork-base` (the fork) then `COPY openweb-ui /app/` to add/replace individual files. Survives `docker compose up -d --build`.
-  2. **Hot-patch** — `scripts/sync_openwebui.sh` uses `docker cp` for quick iteration without a full rebuild (ephemeral — lost on `docker compose down`).
+  2. **Hot-patch** — `scripts/sync_openwebui.sh` (removed) previously used `docker cp` for quick iteration. Use `docker compose up -d --build` instead.
 - Place override files in `openweb-ui/` mirroring the fork's repo structure. E.g., `openweb-ui/backend/main.py` overlays `/app/backend/main.py`, `openweb-ui/static/static/x.png` overlays `/app/static/static/x.png`.
 - All other customizations are injected at deploy time via `scripts/sync_plugins.py` (triggered by the `plugin-sync` service in `docker-compose.yml`). Nothing is baked into the OpenWebUI image itself.
 - **Do NOT overwrite these when updating OpenWebUI.** The `plugin-sync` service pushes:
