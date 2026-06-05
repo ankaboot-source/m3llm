@@ -99,20 +99,67 @@ BOARD_COLORS = {
     "coord": "#EBE4DA",
 }
 
-# ── diagnostic logging (captured by GitHub Actions sync step) ──
+# ── self-healing monkey-patch ──
+# OpenWebUI can execute this module in a cached Python process where
+# the import-time patch below has already run for an older version.
+# To guarantee the custom pieces show up, every render path calls
+# `_ensure_pieces_patched()` before asking python-chess for SVG.
+
+_CUSTOM_KEYS = {"b", "B", "k", "K"}
+_PATCH_STATUS_HTML = ""
+
+def _ensure_pieces_patched():
+    global _PATCH_STATUS_HTML
+    patched = [k for k in chess.svg.PIECES if k in _CUSTOM_KEYS]
+    ok = len(patched) == len(_CUSTOM_KEYS)
+    status = "ok" if ok else f"partial({len(patched)}/4)"
+    _PATCH_STATUS_HTML = (
+        f'<span data-patch-status="{status}" '
+        f'style="position:absolute;left:-9999px;" aria-hidden="true">'
+        f"chitranj-patch:{status}"
+        f"</span>"
+    )
+    if ok:
+        return
+
+    chess.svg.PIECES["p"] = _recolor_piece(chess.svg.PIECES["p"], _black_map)
+    chess.svg.PIECES["n"] = _recolor_piece(chess.svg.PIECES["n"], _black_map)
+    chess.svg.PIECES["r"] = _recolor_piece(chess.svg.PIECES["r"], _black_map)
+    chess.svg.PIECES["q"] = _recolor_piece(chess.svg.PIECES["q"], _black_map)
+    chess.svg.PIECES["b"] = (
+        '<g id="black-bishop" class="black bishop">'
+        + _b64_image_tag(_ELEPHANT_BLACK_B64, "image/svg+xml", 42, 42)
+        + '</g>'
+    )
+    chess.svg.PIECES["k"] = (
+        '<g id="black-king" class="black king">'
+        + _b64_image_tag(_AVATAR_B64, "image/svg+xml", 27, 42)
+        + '</g>'
+    )
+    chess.svg.PIECES["P"] = _recolor_piece(chess.svg.PIECES["P"], _white_map)
+    chess.svg.PIECES["N"] = _recolor_piece(chess.svg.PIECES["N"], _white_map)
+    chess.svg.PIECES["R"] = _recolor_piece(chess.svg.PIECES["R"], _white_map)
+    chess.svg.PIECES["Q"] = _recolor_piece(chess.svg.PIECES["Q"], _white_map)
+    chess.svg.PIECES["B"] = (
+        '<g id="white-bishop" class="white bishop">'
+        + _b64_image_tag(_ELEPHANT_WHITE_B64, "image/png", 42, 42)
+        + '</g>'
+    )
+    chess.svg.PIECES["K"] = (
+        '<g id="white-king" class="white king">'
+        + _b64_image_tag(_AVATAR_WHITE_B64, "image/png", 42, 42)
+        + '</g>'
+    )
+
+# import-time patch (fast-path for tests / local dev)
+_ensure_pieces_patched()
+
+# ── diagnostic logging ──
 logger = logging.getLogger(__name__)
-_custom_keys = {"b", "B", "k", "K"}
-_patched = [k for k in chess.svg.PIECES if k in _custom_keys]
 logger.info(
-    "chitranj module loaded — monkey-patch applied to %s/%s custom keys (b/B/k/K). "
-    "Black elephant b64=%d bytes, white elephant b64=%d bytes, "
-    "black avatar b64=%d bytes, white avatar b64=%d bytes.",
-    len(_patched),
-    len(_custom_keys),
-    len(_ELEPHANT_BLACK_B64),
-    len(_ELEPHANT_WHITE_B64),
-    len(_AVATAR_B64),
-    len(_AVATAR_WHITE_B64),
+    "chitranj module loaded - monkey-patch keys: %s/4, patch_status=%s",
+    [_k for _k in chess.svg.PIECES if _k in _CUSTOM_KEYS],
+    "ok" if len([_k for _k in chess.svg.PIECES if _k in _CUSTOM_KEYS]) == len(_CUSTOM_KEYS) else "MISSING",
 )
 
 PUZZLE_LIBRARY = {
@@ -902,6 +949,7 @@ def _board_to_html_response(
     message: str = "",
 ) -> HTMLResponse:
     """Render a chess board as an HTMLResponse for Rich UI embedding in OpenWebUI."""
+    _ensure_pieces_patched()
     svg_data = str(chess.svg.board(board, size=size, lastmove=lastmove, colors=BOARD_COLORS))
     svg_data = svg_data.replace(
         'xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"',
