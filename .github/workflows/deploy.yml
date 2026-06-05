@@ -275,9 +275,3 @@ jobs:
           SH_SUPABASE_STUDIO_BASICAUTH_USER: ${{ vars.SH_SUPABASE_STUDIO_BASICAUTH_USER }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY  }}
           ZEROSSL_API_KEY: ${{ secrets.ZEROSSL_API_KEY }}
-
-  sync_plugins:
-    needs: deploy
-    if: always() && needs.deploy.result == 'success'
-    uses: ./.github/workflows/sync_plugins.yml
-    secrets: inherit
