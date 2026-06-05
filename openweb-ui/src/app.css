@@ -101,6 +101,24 @@ p,
 	transform: translateY(-1rem) !important;
 }
 
+/* Voice mode: outline variant */
+button[aria-label="Voice mode"] {
+  background-color: transparent !important;
+  border: 2px solid #6d3b07 !important;
+  color: #6d3b07 !important;
+}
+button[aria-label="Voice mode"]:hover {
+  background-color: rgba(109, 59, 7, 0.08) !important;
+}
+.dark button[aria-label="Voice mode"] {
+  background-color: transparent !important;
+  border-color: var(--color-gray-400) !important;
+  color: #ffffff !important;
+}
+.dark button[aria-label="Voice mode"]:hover {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+}
+
 /* 1. Primary Buttons: Mocha Color (#6D3B07) */
 button.bg-black,
 button.bg-gray-800,
