@@ -44,4 +44,9 @@ jobs:
             echo "=== Docling logs (last 50 lines) ==="
             docker logs docling-serve --tail 50 2>&1 || true
 
+            # Restart OpenWebUI so reloaded plugins take effect
+            # (Python caches imported modules in sys.modules; a restart
+            # forces a fresh import so import-time monkey-patches run.)
+            docker compose restart open-webui
+
             exit ${SYNC_EXIT:-0}
