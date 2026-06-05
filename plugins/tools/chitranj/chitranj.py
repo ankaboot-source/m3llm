@@ -99,6 +99,22 @@ BOARD_COLORS = {
     "coord": "#EBE4DA",
 }
 
+# ── diagnostic logging (captured by GitHub Actions sync step) ──
+logger = logging.getLogger(__name__)
+_custom_keys = {"b", "B", "k", "K"}
+_patched = [k for k in chess.svg.PIECES if k in _custom_keys]
+logger.info(
+    "chitranj module loaded — monkey-patch applied to %s/%s custom keys (b/B/k/K). "
+    "Black elephant b64=%d bytes, white elephant b64=%d bytes, "
+    "black avatar b64=%d bytes, white avatar b64=%d bytes.",
+    len(_patched),
+    len(_custom_keys),
+    len(_ELEPHANT_BLACK_B64),
+    len(_ELEPHANT_WHITE_B64),
+    len(_AVATAR_B64),
+    len(_AVATAR_WHITE_B64),
+)
+
 PUZZLE_LIBRARY = {
     "x3S4q": {
         "puzzle_fen": "4n3/1p3Q2/p5pk/P2Pq3/2Pb4/3B3P/5PP1/6K1 w - - 0 34",
