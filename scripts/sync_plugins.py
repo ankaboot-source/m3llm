@@ -62,18 +62,27 @@ def get_openwebui_version(token):
 
 
 def list_models(token):
-    """List all models, compatible with both v0.9.6+ and legacy APIs."""
+    """List all models, compatible with both v0.9.6+ and legacy APIs.
+    
+    Returns:
+        list: Models on success (may be empty)
+        None: If the API call failed (network error or non-200 status)
+    """
     version = get_openwebui_version(token)
     if version == "0.9.6+":
         url = f"{OPENWEBUI_URL}/api/v1/models/list?page=1"
         status, body = api_request(url, "GET", token)
-        if status == 200 and isinstance(body, dict):
+        if status != 200:
+            return None
+        if isinstance(body, dict):
             return body.get("items", [])
         return []
     else:
         url = f"{OPENWEBUI_URL}/api/v1/models"
         status, body = api_request(url, "GET", token)
-        if status == 200 and isinstance(body, dict):
+        if status != 200:
+            return None
+        if isinstance(body, dict):
             return body.get("data", [])
         return body if isinstance(body, list) else []
 
@@ -81,6 +90,8 @@ def list_models(token):
 def get_model_by_id(token, model_id):
     """Get a specific model by ID, compatible with both API versions."""
     models = list_models(token)
+    if models is None:
+        return None
     for m in models:
         if m.get("id") == model_id:
             return m
@@ -307,6 +318,9 @@ def sync_system_prompt(token):
 
     # --- Also set system prompt directly on m3llm model ---
     models = list_models(token)
+    if models is None:
+        log("[ERROR] Failed to list models — cannot link system prompt")
+        return False
     if not models:
         print("[WARN] No workspace models found — cannot link system prompt")
         return ok
@@ -663,6 +677,9 @@ def link_knowledge_to_model(token, kb_ids):
         return True
     
     models = list_models(token)
+    if models is None:
+        print("[ERROR] Failed to list models — cannot link knowledge bases")
+        return False
     if not models:
         print("[WARN] No models found for KB linking")
         return False
@@ -931,9 +948,12 @@ def sync_model_config(token):
     target_model_id = M3LLM_MODEL_ID
     
     models = list_models(token)
-    if not models:
-        log(f"[ERROR] Failed to list models")
+    if models is None:
+        log(f"[ERROR] Failed to list models — API call failed")
         return False
+    if not models:
+        log(f"[WARN] No models found — skipping config sync")
+        return True
     
     target = get_model_by_id(token, target_model_id)
     if not target:
@@ -1244,6 +1264,12 @@ def main():
         log("ERROR: No token received")
         sys.exit(1)
     log("Authenticated successfully")
+    log("Verifying OpenWebUI API health...")
+    health_check_models = list_models(token)
+    if health_check_models is None:
+        log("ERROR: Core OpenWebUI API is broken — list_models() failed")
+        sys.exit(1)
+    log(f"OpenWebUI API healthy ({len(health_check_models)} models found)")
     errors = 0
     if not sync_groups_and_config(token):
         errors += 1
