@@ -28,7 +28,7 @@ else
 fi
 
 echo "=== Applying runtime patches ==="
-python3 <<'PYEOF'
+python3 <<PYEOF
 import pathlib, sys
 src = pathlib.Path("$SRC")
 main_py = src / "backend" / "open_webui" / "main.py"
