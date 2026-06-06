@@ -33,9 +33,7 @@
 /* M3LLM UI Tweaks */
 
 *,
-body {
-	font-family: 'Lexend Deca', sans-serif;
-}
+body,
 p,
 .text-3xl,
 .text-2xl,
