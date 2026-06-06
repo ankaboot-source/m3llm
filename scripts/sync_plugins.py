@@ -63,7 +63,7 @@ def get_openwebui_version(token):
 
 def list_models(token):
     """List all models, compatible with both v0.9.6+ and legacy APIs."""
-    version = get_openwebui_api_version(token)
+    version = get_openwebui_version(token)
     if version == "0.9.6+":
         url = f"{OPENWEBUI_URL}/api/v1/models/list?page=1"
         status, body = api_request(url, "GET", token)
@@ -89,7 +89,7 @@ def get_model_by_id(token, model_id):
 
 def update_model(token, model_id, payload):
     """Update a model, compatible with both API versions."""
-    version = get_openwebui_api_version(token)
+    version = get_openwebui_version(token)
     if version == "0.9.6+":
         url = f"{OPENWEBUI_URL}/api/v1/models/model/update"
     else:
