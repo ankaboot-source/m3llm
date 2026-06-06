@@ -221,6 +221,8 @@ services:
       - WEBUI_ADMIN_PASSWORD=${WEBUI_ADMIN_PASSWORD}
       - ADMIN_EMAIL=${ADMIN_EMAIL}
       - PYTHONUNBUFFERED=1
+      - RAG_EMBEDDING_MODEL=${RAG_EMBEDDING_MODEL:-namoos}
+      - M3LLM_MODEL_ID=${M3LLM_MODEL_ID:-m3llm}
       # Enable incremental knowledge sync with v0.9.6+ features
       - KNOWLEDGE_SYNC_INCREMENTAL=true
       - KNOWLEDGE_SYNC_REMOVE_ORPHANED=true

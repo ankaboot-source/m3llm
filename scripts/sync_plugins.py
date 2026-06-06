@@ -21,6 +21,80 @@ RETRY_DELAY = int(os.environ.get("RETRY_DELAY", "5"))
 API_RETRY_ATTEMPTS = int(os.environ.get("API_RETRY_ATTEMPTS", "3"))
 API_RETRY_DELAY = int(os.environ.get("API_RETRY_DELAY", "5"))
 PROMPTS_DIR = os.environ.get("PROMPTS_DIR", "/config/prompts")
+RAG_EMBEDDING_MODEL = os.environ.get("RAG_EMBEDDING_MODEL", "namoos")  # Embedding model for RAG processing
+M3LLM_MODEL_ID = os.environ.get("M3LLM_MODEL_ID", "m3llm")  # Model ID for m3llm in OpenWebUI
+
+# API version detection (v0.9.6+ uses /models/list?page=1 and 'items', older uses /models and 'data')
+_openwebui_api_version = None
+
+
+def get_openwebui_version(token):
+    """Detect OpenWebUI API version by checking endpoint structure."""
+    global _openwebui_api_version
+    if _openwebui_api_version is not None:
+        return _openwebui_api_version
+    
+    # Try v0.9.6+ endpoint first
+    url = f"{OPENWEBUI_URL}/api/v1/models/list?page=1"
+    status, body = api_request(url, "GET", token)
+    if status == 200 and isinstance(body, dict) and "items" in body:
+        _openwebui_api_version = "0.9.6+"
+        print(f"[INFO] OpenWebUI API version: 0.9.6+ (uses /models/list?page=1, 'items')")
+        return _openwebui_api_version
+    
+    # Fallback to legacy endpoint
+    url = f"{OPENWEBUI_URL}/api/v1/models"
+    status, body = api_request(url, "GET", token)
+    if status == 200:
+        _openwebui_api_version = "legacy"
+        print(f"[INFO] OpenWebUI API version: legacy (uses /models, 'data')")
+        return _openwebui_api_version
+    
+    print(f"[WARN] Could not detect OpenWebUI API version, defaulting to legacy")
+    _openwebui_api_version = "legacy"
+    return _openwebui_api_version
+
+
+def list_models(token):
+    """List all models, compatible with both v0.9.6+ and legacy APIs."""
+    version = get_openwebui_api_version(token)
+    if version == "0.9.6+":
+        url = f"{OPENWEBUI_URL}/api/v1/models/list?page=1"
+        status, body = api_request(url, "GET", token)
+        if status == 200 and isinstance(body, dict):
+            return body.get("items", [])
+        return []
+    else:
+        url = f"{OPENWEBUI_URL}/api/v1/models"
+        status, body = api_request(url, "GET", token)
+        if status == 200 and isinstance(body, dict):
+            return body.get("data", [])
+        return body if isinstance(body, list) else []
+
+
+def get_model_by_id(token, model_id):
+    """Get a specific model by ID, compatible with both API versions."""
+    models = list_models(token)
+    for m in models:
+        if m.get("id") == model_id:
+            return m
+    return None
+
+
+def update_model(token, model_id, payload):
+    """Update a model, compatible with both API versions."""
+    version = get_openwebui_api_version(token)
+    if version == "0.9.6+":
+        url = f"{OPENWEBUI_URL}/api/v1/models/model/update"
+    else:
+        url = f"{OPENWEBUI_URL}/api/v1/models/id/{model_id}/update"
+    
+    # Ensure payload has required fields
+    if "id" not in payload:
+        payload["id"] = model_id
+    
+    status, body = api_request(url, "POST", token, payload)
+    return status, body
 
 
 def wait_for_openwebui():
@@ -197,29 +271,85 @@ def sync_system_prompt(token):
     if not system_prompt:
         print("[SKIP] SYSTEM_PROMPT.md is empty")
         return True
+    ok = True
+    
+    # --- Global default system prompt ---
     url = f"{OPENWEBUI_URL}/api/v1/configs/models"
     status, body = api_request(url, "GET", token)
-    if status != 200:
-        print(f"[ERROR] Failed to fetch model config: {status} {body}")
-        return False
-    params = body.get("DEFAULT_MODEL_PARAMS", {}) or {}
-    if params.get("system") == system_prompt:
-        print("[OK] System prompt already up to date")
-        return True
-    params["system"] = system_prompt
-    payload = {
-        "DEFAULT_MODELS": body.get("DEFAULT_MODELS"),
-        "DEFAULT_PINNED_MODELS": body.get("DEFAULT_PINNED_MODELS"),
-        "MODEL_ORDER_LIST": body.get("MODEL_ORDER_LIST", []),
-        "DEFAULT_MODEL_METADATA": body.get("DEFAULT_MODEL_METADATA", {}),
-        "DEFAULT_MODEL_PARAMS": params,
-    }
-    status2, body2 = api_request(url, "POST", token, payload)
-    if 200 <= status2 < 300:
-        print("[OK] System prompt injected")
-        return True
-    print(f"[ERROR] Failed to set system prompt: {status2} {body2}")
-    return False
+    if status == 200:
+        params = body.get("DEFAULT_MODEL_PARAMS", {}) or {}
+        if params.get("system") != system_prompt:
+            params["system"] = system_prompt
+            payload = {
+                "DEFAULT_MODELS": body.get("DEFAULT_MODELS"),
+                "DEFAULT_PINNED_MODELS": body.get("DEFAULT_PINNED_MODELS"),
+                "MODEL_ORDER_LIST": body.get("MODEL_ORDER_LIST", []),
+                "DEFAULT_MODEL_METADATA": body.get("DEFAULT_MODEL_METADATA", {}),
+                "DEFAULT_MODEL_PARAMS": params,
+            }
+            s, b = api_request(url, "POST", token, payload)
+            if 200 <= s < 300:
+                print("[OK] Global system prompt injected")
+            else:
+                print(f"[WARN] Failed to set global system prompt: {s} {b}")
+                ok = False
+        else:
+            print("[OK] Global system prompt already up to date")
+    else:
+        print(f"[WARN] Failed to fetch model config: {status} {body}")
+        ok = False
+
+    # --- Also set system prompt directly on m3llm model ---
+    models = list_models(token)
+    if not models:
+        print("[WARN] No workspace models found — cannot link system prompt")
+        return ok
+    
+    target = get_model_by_id(token, M3LLM_MODEL_ID)
+    if not target:
+        print(f"[WARN] Model {M3LLM_MODEL_ID} not found in workspace models — cannot link system prompt")
+        return ok
+    
+    # Params location varies by version: v0.9.6+ uses info.params, legacy uses params directly
+    info = target.get("info") or {}
+    current_params = info.get("params") or target.get("params") or {}
+    
+    # Debug log: show what we're comparing
+    current_system = current_params.get("system", "")
+    prompt_hash = hash(system_prompt) % 10000
+    current_hash = hash(current_system) % 10000 if current_system else 0
+    print(f"[DEBUG] System prompt comparison: current_hash={current_hash}, new_hash={prompt_hash}, len_current={len(current_system)}, len_new={len(system_prompt)}")
+    
+    if current_system == system_prompt:
+        print(f"[OK] Model {M3LLM_MODEL_ID} system prompt already up to date")
+    else:
+        # Build update payload - version-agnostic
+        update_payload = {
+            "id": target["id"],
+            "name": target.get("name", M3LLM_MODEL_ID),
+            "meta": target.get("meta") or {},
+            "params": {"system": system_prompt},  # Full replacement
+        }
+        print(f"[DEBUG] Sending update payload: params.system={system_prompt[:50]}...")
+        s, b = update_model(token, M3LLM_MODEL_ID, update_payload)
+        if 200 <= s < 300:
+            print(f"[OK] Linked system prompt to model {M3LLM_MODEL_ID}")
+            # Verify the update worked
+            verify_models = list_models(token)
+            for m in verify_models:
+                if m.get("id") == M3LLM_MODEL_ID:
+                    v_info = m.get("info") or {}
+                    v_params = v_info.get("params") or m.get("params") or {}
+                    v_system = v_params.get("system", "")
+                    if v_system == system_prompt:
+                        print(f"[OK] VERIFIED: System prompt persisted in DB for {M3LLM_MODEL_ID}")
+                    else:
+                        print(f"[WARN] VERIFICATION FAILED: DB has different prompt (hash={hash(v_system) % 10000 if v_system else 0})")
+                    break
+        else:
+            print(f"[WARN] Failed to set {M3LLM_MODEL_ID} model system prompt: {s} {b}")
+            ok = False
+    return ok
 
 
 def upload_file(token, file_path):
@@ -423,7 +553,7 @@ def update_knowledge_description(token, knowledge_id, name, description):
 def test_embedding_endpoint(token):
     """Quick health-check for the RAG embedding endpoint"""
     url = f"{OPENWEBUI_URL}/api/v1/embeddings"
-    payload = {"model": "namoos", "input": ["test"]}
+    payload = {"model": RAG_EMBEDDING_MODEL, "input": ["test"]}
     try:
         status, body = api_request(url, "POST", token, payload, timeout=30)
         if status == 200:
@@ -443,6 +573,8 @@ def sync_knowledge(token):
         return True
     test_embedding_endpoint(token)
     existing_kbs = list_knowledge_bases(token)
+    # Collect KB IDs for linking to m3llm model
+    synced_kb_ids = []
     groups = list_groups(token)
     all_group_ids = [g["id"] for g in (groups or {}).values() if g.get("id")]
     if not all_group_ids:
@@ -470,6 +602,7 @@ def sync_knowledge(token):
                 errors += 1
                 continue
         update_knowledge_description(token, kb_id, kb_name, description)
+        synced_kb_ids.append({"id": kb_id, "name": kb_name})
         existing_files = get_knowledge_files(token, kb_id)
         if entry.name in existing_files:
             old_file_id = existing_files[entry.name]
@@ -480,7 +613,51 @@ def sync_knowledge(token):
             continue
         if all_group_ids:
             update_knowledge_access(token, kb_id, all_group_ids)
-    return errors
+    return errors, synced_kb_ids
+
+
+def link_knowledge_to_model(token, kb_ids):
+    """Link synced knowledge bases to the m3llm workspace model."""
+    if not kb_ids:
+        print("[SKIP] No knowledge bases to link")
+        return True
+    
+    models = list_models(token)
+    if not models:
+        print("[WARN] No models found for KB linking")
+        return False
+    
+    target = get_model_by_id(token, M3LLM_MODEL_ID)
+    if not target:
+        print(f"[WARN] Model {M3LLM_MODEL_ID} not found — cannot link knowledge bases")
+        return False
+    
+    meta = target.get("meta") or {}
+    current_kbs = meta.get("knowledge") or []
+    # Build list of {id, name, type} objects
+    desired = []
+    for kb in kb_ids:
+        desired.append({"id": kb["id"], "name": kb["name"], "type": "knowledge"})
+    # Check if already matched
+    current_ids = {k.get("id") for k in current_kbs if isinstance(k, dict)}
+    desired_ids = {k["id"] for k in desired}
+    if current_ids == desired_ids:
+        print(f"[OK] Model {M3LLM_MODEL_ID} already linked to all synced knowledge bases")
+        return True
+    new_meta = dict(meta)
+    new_meta["knowledge"] = desired
+    update_payload = {
+        "id": target["id"],
+        "name": target.get("name", M3LLM_MODEL_ID),
+        "meta": new_meta,
+        "params": target.get("params", {}),
+    }
+    s, b = update_model(token, M3LLM_MODEL_ID, update_payload)
+    if 200 <= s < 300:
+        print(f"[OK] Linked {len(desired)} knowledge base(s) to model {M3LLM_MODEL_ID}")
+        return True
+    print(f"[WARN] Failed to link knowledge to {M3LLM_MODEL_ID}: {s} {b}")
+    return False
 
 
 RESTRICTED_GROUP_PERMISSIONS = {
@@ -711,23 +888,18 @@ M3LLM_REQUIRED_FILTER_IDS = [
 
 
 def sync_model_config(token):
-    target_model_id = "m3llm"
-    url = f"{OPENWEBUI_URL}/api/v1/models"
-    status, body = api_request(url, "GET", token)
-    if status != 200:
-        log(f"[ERROR] Failed to list models: {status} {body}")
+    target_model_id = M3LLM_MODEL_ID
+    
+    models = list_models(token)
+    if not models:
+        log(f"[ERROR] Failed to list models")
         return False
-    models = body.get("data", []) if isinstance(body, dict) else (body if isinstance(body, list) else [])
-    target = None
-    for m in models:
-        model_id = m.get("id", "")
-        # Exact match only — avoid catching "m3llm-embed" etc.
-        if model_id == target_model_id:
-            target = m
-            break
+    
+    target = get_model_by_id(token, target_model_id)
     if not target:
         log(f"[WARN] Model '{target_model_id}' not found — skipping config sync")
         return True
+    
     is_public = target.get("access_control") is None
     is_active = target.get("is_active", False)
     meta = target.get("meta") or {}
@@ -775,8 +947,8 @@ def sync_model_config(token):
         meta["toolIds"] = M3LLM_REQUIRED_TOOL_IDS
         meta["defaultFilterIds"] = M3LLM_REQUIRED_FILTER_IDS
         payload["meta"] = meta
-    update_url = f"{OPENWEBUI_URL}/api/v1/models/model/update"
-    status2, body2 = api_request(update_url, "POST", token, payload)
+    
+    status2, body2 = update_model(token, target_model_id, payload)
     if 200 <= status2 < 300:
         changes = []
         if not is_public:
@@ -1063,9 +1235,12 @@ def main():
     if not sync_system_prompt(token):
         errors += 1
     log("\n--- Knowledge ---")
-    knowledge_errors = sync_knowledge(token)
+    knowledge_errors, synced_kb_ids = sync_knowledge(token)
     if knowledge_errors:
-        log(f"\n[WARN] Knowledge sync had {knowledge_errors} error(s) — files may still be processing on server side")
+        log(f"[WARN] Knowledge sync had {knowledge_errors} error(s) — files may still be processing on server side")
+    log("\n--- Link Knowledge to Model ---")
+    if not link_knowledge_to_model(token, synced_kb_ids):
+        errors += 1
     log("\n--- Prompt Suggestions ---")
     if not sync_prompt_suggestions(token):
         errors += 1
