@@ -23,6 +23,12 @@ API_RETRY_DELAY = int(os.environ.get("API_RETRY_DELAY", "5"))
 PROMPTS_DIR = os.environ.get("PROMPTS_DIR", "/config/prompts")
 RAG_EMBEDDING_MODEL = os.environ.get("RAG_EMBEDDING_MODEL", "namoos")  # Embedding model for RAG processing
 M3LLM_MODEL_ID = os.environ.get("M3LLM_MODEL_ID", "m3llm")  # Model ID for m3llm in OpenWebUI
+RAG_EMBEDDING_ENGINE = os.environ.get("RAG_EMBEDDING_ENGINE", "openai")
+RAG_OPENAI_API_BASE_URL = os.environ.get("RAG_OPENAI_API_BASE_URL", "")
+RAG_OPENAI_API_KEY = os.environ.get("RAG_OPENAI_API_KEY", "")
+RAG_EMBEDDING_BATCH_SIZE = int(os.environ.get("RAG_EMBEDDING_BATCH_SIZE", "1"))
+ENABLE_ASYNC_EMBEDDING = os.environ.get("ENABLE_ASYNC_EMBEDDING", "True").lower() == "true"
+RAG_EMBEDDING_CONCURRENT_REQUESTS = int(os.environ.get("RAG_EMBEDDING_CONCURRENT_REQUESTS", "0"))
 
 # API version detection (v0.9.6+ uses /models/list?page=1 and 'items', older uses /models and 'data')
 _openwebui_api_version = None
@@ -563,6 +569,28 @@ def test_embedding_endpoint(token):
         print(f"[WARN] Embedding endpoint returned {status}: {body}")
     except Exception as e:
         print(f"[WARN] Embedding endpoint test failed: {e}")
+    return False
+
+
+def sync_rag_config(token):
+    """Sync RAG embedding config via OpenWebUI API."""
+    url = f"{OPENWEBUI_URL}/api/v1/retrieval/embedding/update"
+    payload = {
+        "RAG_EMBEDDING_ENGINE": RAG_EMBEDDING_ENGINE,
+        "RAG_EMBEDDING_MODEL": RAG_EMBEDDING_MODEL,
+        "RAG_EMBEDDING_BATCH_SIZE": RAG_EMBEDDING_BATCH_SIZE,
+        "ENABLE_ASYNC_EMBEDDING": ENABLE_ASYNC_EMBEDDING,
+        "RAG_EMBEDDING_CONCURRENT_REQUESTS": RAG_EMBEDDING_CONCURRENT_REQUESTS,
+        "openai_config": {
+            "url": RAG_OPENAI_API_BASE_URL,
+            "key": RAG_OPENAI_API_KEY,
+        },
+    }
+    status, body = api_request(url, "POST", token, payload)
+    if 200 <= status < 300:
+        print(f"[OK] RAG embedding config synced to {RAG_EMBEDDING_ENGINE}/{RAG_EMBEDDING_MODEL}")
+        return True
+    print(f"[WARN] Failed to sync RAG config: {status} {body}")
     return False
 
 
@@ -1207,6 +1235,11 @@ def main():
     errors = 0
     if not sync_groups_and_config(token):
         errors += 1
+
+    log("\n--- RAG Config ---")
+    if not sync_rag_config(token):
+        errors += 1
+
     log(f"Discovering plugins in {PLUGINS_DIR} ...")
     plugins = discover_plugins(PLUGINS_DIR)
     log(f"Found {len(plugins)} plugins")
