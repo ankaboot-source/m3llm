@@ -252,7 +252,7 @@ jobs:
 
             # Sync OpenWebUI plugins + knowledge bases
             echo "Syncing OpenWebUI plugins and knowledge..."
-            docker compose --profile sync up --rm plugin-sync
+            docker compose --profile sync run --rm plugin-sync
         env:
 #          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_URL: ${{ secrets.SH_SUPABASE_DOCKER_NETWORK_DB_URL }}
