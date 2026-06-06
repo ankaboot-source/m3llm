@@ -104,6 +104,7 @@ services:
       NIM_API_BASE: ${NIM_API_BASE}
       NIM_API_KEY: ${NIM_API_KEY}
       LITELLM_LOG: "INFO"
+      LITELLM_MAX_STREAMING_DURATION_SECONDS: "300"
     depends_on:
       db:
         condition: service_healthy
@@ -154,7 +155,7 @@ services:
       # Explicitly use LiteLLM Master Key for proxy authentication
       OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
       # Point to litellm container (configurable via OPENROUTER_API_BASE env var)
-      OPENAI_API_BASE_URL: ${OPENROUTER_API_BASE:-http://litellm:4000/v1}
+      OPENAI_API_BASE_URL: http://litellm:4000/v1
       ENABLE_IMAGE_GENERATION: ${ENABLE_IMAGE_GENERATION}
       IMAGE_GENERATION_ENGINE: ${IMAGE_GENERATION_ENGINE}
       IMAGE_GENERATION_MODEL: ${IMAGE_GENERATION_MODEL}
@@ -164,10 +165,11 @@ services:
       # RAG Embedding via LiteLLM
       RAG_EMBEDDING_ENGINE: openai
       RAG_EMBEDDING_MODEL: namoos
-      RAG_OPENAI_EMBEDDING_API_BASE_URL: http://litellm:4000/v1
-      RAG_OPENAI_EMBEDDING_API_KEY: ${LITELLM_MASTER_KEY}
+      RAG_OPENAI_API_BASE_URL: http://litellm:4000/v1
+      RAG_OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
       # Docling document extraction (must match docling-serve service name)
       DOCLING_SERVER_URL: http://docling-serve:5001
+      DOCLING_API_KEY: ${DOCLING_API_KEY:-${LITELLM_MASTER_KEY}}
       STORE_MODEL_IN_DB: ${STORE_MODEL_IN_DB:-True}
     env_file:
       - .env

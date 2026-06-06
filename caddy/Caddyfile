@@ -13,7 +13,10 @@ https://m3llm.cafe {
     }
 
     encode gzip zstd
-    reverse_proxy open-webui:8080
+    reverse_proxy open-webui:8080 {
+        timeout 5m
+        header_down X-Accel-Buffering no
+    }
 }
 
 https://litellm.m3llm.cafe {
