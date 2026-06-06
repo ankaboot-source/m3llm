@@ -14,7 +14,9 @@ https://m3llm.cafe {
 
     encode gzip zstd
     reverse_proxy open-webui:8080 {
-        timeout 5m
+        transport http {
+            response_header_timeout 5m
+        }
         header_down X-Accel-Buffering no
     }
 }
