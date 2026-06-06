@@ -6,8 +6,8 @@
 set -euo pipefail
 
 SRC="${OPENWEBUI_SRC:-/tmp/open-webui-src}"
-FORK_REPO="https://github.com/ankaboot-source/open-webui.git"
-BRANCH="main"
+FORK_REPO="https://github.com/open-webui/open-webui.git"
+BRANCH="v0.9.6"
 
 echo "=== Cloning/updating open-webui fork ==="
 if [ ! -d "$SRC" ]; then
