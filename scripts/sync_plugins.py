@@ -575,17 +575,29 @@ def test_embedding_endpoint(token):
 def sync_rag_config(token):
     """Sync RAG embedding config via OpenWebUI API."""
     url = f"{OPENWEBUI_URL}/api/v1/retrieval/embedding/update"
-    payload = {
-        "RAG_EMBEDDING_ENGINE": RAG_EMBEDDING_ENGINE,
-        "RAG_EMBEDDING_MODEL": RAG_EMBEDDING_MODEL,
-        "RAG_EMBEDDING_BATCH_SIZE": RAG_EMBEDDING_BATCH_SIZE,
-        "ENABLE_ASYNC_EMBEDDING": ENABLE_ASYNC_EMBEDDING,
-        "RAG_EMBEDDING_CONCURRENT_REQUESTS": RAG_EMBEDDING_CONCURRENT_REQUESTS,
-        "openai_config": {
-            "url": RAG_OPENAI_API_BASE_URL,
-            "key": RAG_OPENAI_API_KEY,
-        },
-    }
+    
+    if not RAG_OPENAI_API_BASE_URL:
+        print("[WARN] RAG_OPENAI_API_BASE_URL is empty — skipping openai_config sync to avoid overwriting working config")
+        payload = {
+            "RAG_EMBEDDING_ENGINE": RAG_EMBEDDING_ENGINE,
+            "RAG_EMBEDDING_MODEL": RAG_EMBEDDING_MODEL,
+            "RAG_EMBEDDING_BATCH_SIZE": RAG_EMBEDDING_BATCH_SIZE,
+            "ENABLE_ASYNC_EMBEDDING": ENABLE_ASYNC_EMBEDDING,
+            "RAG_EMBEDDING_CONCURRENT_REQUESTS": RAG_EMBEDDING_CONCURRENT_REQUESTS,
+        }
+    else:
+        payload = {
+            "RAG_EMBEDDING_ENGINE": RAG_EMBEDDING_ENGINE,
+            "RAG_EMBEDDING_MODEL": RAG_EMBEDDING_MODEL,
+            "RAG_EMBEDDING_BATCH_SIZE": RAG_EMBEDDING_BATCH_SIZE,
+            "ENABLE_ASYNC_EMBEDDING": ENABLE_ASYNC_EMBEDDING,
+            "RAG_EMBEDDING_CONCURRENT_REQUESTS": RAG_EMBEDDING_CONCURRENT_REQUESTS,
+            "openai_config": {
+                "url": RAG_OPENAI_API_BASE_URL,
+                "key": RAG_OPENAI_API_KEY,
+            },
+        }
+    
     status, body = api_request(url, "POST", token, payload)
     if 200 <= status < 300:
         print(f"[OK] RAG embedding config synced to {RAG_EMBEDDING_ENGINE}/{RAG_EMBEDDING_MODEL}")
