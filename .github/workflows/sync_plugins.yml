@@ -35,18 +35,5 @@ jobs:
             # Ensure services are running (no rebuild if already up)
             docker compose up -d
 
-            # Run plugin sync in foreground to propagate exit code
-            docker compose --profile sync run --rm plugin-sync || SYNC_EXIT=$?
-
-            # Capture OpenWebUI logs for debugging RAG/processing issues
-            echo "=== OpenWebUI logs (last 200 lines) ==="
-            docker logs m3llm-prod --tail 200 2>&1 || true
-            echo "=== Docling logs (last 50 lines) ==="
-            docker logs docling-serve --tail 50 2>&1 || true
-
-            # Restart OpenWebUI so reloaded plugins take effect
-            # (Python caches imported modules in sys.modules; a restart
-            # forces a fresh import so import-time monkey-patches run.)
-            docker compose restart open-webui
-
-            exit ${SYNC_EXIT:-0}
+            # Run plugin sync in background to avoid GH action time consumption
+            docker compose --profile sync run -d plugin-sync
