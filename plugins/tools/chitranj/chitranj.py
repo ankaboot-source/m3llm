@@ -155,19 +155,9 @@ BOARD_COLORS = {
 # `_ensure_pieces_patched()` before asking python-chess for SVG.
 
 _CUSTOM_KEYS = {"b", "B", "k", "K"}
-_PATCH_STATUS_HTML = ""
 
 def _ensure_pieces_patched():
-    global _PATCH_STATUS_HTML
-    patched = [k for k in chess.svg.PIECES if k in _CUSTOM_KEYS]
-    ok = len(patched) == len(_CUSTOM_KEYS)
-    status = "ok" if ok else f"partial({len(patched)}/4)"
-    _PATCH_STATUS_HTML = (
-        f'<span data-patch-status="{status}" '
-        f'style="position:absolute;left:-9999px;" aria-hidden="true">'
-        f"chitranj-patch:{status}"
-        f"</span>"
-    )
+    ok = all(k in chess.svg.PIECES for k in _CUSTOM_KEYS)
     if ok:
         return
 
@@ -945,7 +935,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 MESSAGES = {
-    "new_game": "Nouvelle partie ! Vous jouez les Blancs. Difficulté : {difficulty}. C'est à vous de jouer.",
+    'new_game': 'طوع جديد! أنت تلعب بالأبيض. الصعوبة: {difficulty}. دورك للعب.',
     "your_move": "Vous avez joué {move}.",
     "stockfish_move": "Stockfish a joué {move}.",
     "checkmate": "Échec et mat ! {winner} gagne.",
@@ -1020,7 +1010,6 @@ def _board_to_html_response(
         '</style>\n'
         '</head>\n'
         '<body>\n'
-        + _PATCH_STATUS_HTML + '\n'
         '<div class="board-wrapper">\n'
         + svg_data + '\n'
         '</div>\n'
