@@ -250,9 +250,6 @@ jobs:
             docker compose cp scripts/sync_budgets.py litellm:/app/sync_budgets.py
             docker compose exec -T -e LITELLM_CONFIG_PATH=/app/config.yaml litellm python3 /app/sync_budgets.py
 
-            # Sync OpenWebUI plugins + knowledge bases
-            echo "Syncing OpenWebUI plugins and knowledge..."
-            docker compose --profile sync run --rm plugin-sync
         env:
 #          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_URL: ${{ secrets.SH_SUPABASE_DOCKER_NETWORK_DB_URL }}
