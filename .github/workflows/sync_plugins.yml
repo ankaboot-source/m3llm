@@ -37,7 +37,6 @@ jobs:
 
             # Run plugin sync in background to avoid GH action time consumption
             nohup bash -c '
-              cd ~/m3llm-prod &&
               docker compose --profile sync run --rm plugin-sync &&
               docker compose restart open-webui
             ' > /tmp/plugin-sync.log 2>&1 < /dev/null &
