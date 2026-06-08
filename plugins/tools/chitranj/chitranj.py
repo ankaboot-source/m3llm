@@ -935,7 +935,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 MESSAGES = {
-    'new_game': 'طوع جديد! أنت تلعب بالأبيض. الصعوبة: {difficulty}. دورك للعب.',
+    'new_game': 'طرح جديد! أنت تلعب بالأبيض. الصعوبة: {difficulty}. دورك للعب.',
     "your_move": "Vous avez joué {move}.",
     "stockfish_move": "Stockfish a joué {move}.",
     "checkmate": "Échec et mat ! {winner} gagne.",
@@ -958,16 +958,18 @@ def difficulty_to_elo(difficulty: int) -> int:
 
 
 def difficulty_to_sunfish_depth(difficulty: int) -> int:
-    """Map difficulty 1-20 to Sunfish search depth (1-5)."""
+    """Map difficulty 1-20 to Sunfish search depth (1-6)."""
     difficulty = max(1, min(20, difficulty))
-    if difficulty <= 8:
+    if difficulty <= 5:
         return 2
-    elif difficulty <= 14:
+    elif difficulty <= 10:
         return 3
-    elif difficulty <= 18:
+    elif difficulty <= 15:
         return 4
-    else:
+    elif difficulty <= 18:
         return 5
+    else:
+        return 6
 
 
 def _board_to_svg_base64(board: chess.Board, lastmove: Optional[chess.Move] = None, size: int = 480) -> str:

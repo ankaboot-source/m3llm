@@ -55,26 +55,29 @@ class TestDifficultyMapping:
         assert difficulty_to_elo(25) == 3500
 
     def test_difficulty_to_sunfish_depth_low(self):
-        """Difficulty 1-8 maps to depth 2."""
+        """Difficulty 1-5 maps to depth 2."""
         assert difficulty_to_sunfish_depth(1) == 2
         assert difficulty_to_sunfish_depth(5) == 2
-        assert difficulty_to_sunfish_depth(8) == 2
 
-    def test_difficulty_to_sunfish_depth_mid(self):
-        """Difficulty 9-14 maps to depth 3."""
-        assert difficulty_to_sunfish_depth(9) == 3
-        assert difficulty_to_sunfish_depth(12) == 3
-        assert difficulty_to_sunfish_depth(14) == 3
+    def test_difficulty_to_sunfish_depth_mid_low(self):
+        """Difficulty 6-10 maps to depth 3."""
+        assert difficulty_to_sunfish_depth(6) == 3
+        assert difficulty_to_sunfish_depth(10) == 3
+
+    def test_difficulty_to_sunfish_depth_mid_high(self):
+        """Difficulty 11-15 maps to depth 4."""
+        assert difficulty_to_sunfish_depth(11) == 4
+        assert difficulty_to_sunfish_depth(15) == 4
 
     def test_difficulty_to_sunfish_depth_high(self):
-        """Difficulty 15-18 maps to depth 4."""
-        assert difficulty_to_sunfish_depth(15) == 4
-        assert difficulty_to_sunfish_depth(18) == 4
+        """Difficulty 16-18 maps to depth 5."""
+        assert difficulty_to_sunfish_depth(16) == 5
+        assert difficulty_to_sunfish_depth(18) == 5
 
     def test_difficulty_to_sunfish_depth_max(self):
-        """Difficulty 19-20 maps to depth 5."""
-        assert difficulty_to_sunfish_depth(19) == 5
-        assert difficulty_to_sunfish_depth(20) == 5
+        """Difficulty 19-20 maps to depth 6."""
+        assert difficulty_to_sunfish_depth(19) == 6
+        assert difficulty_to_sunfish_depth(20) == 6
 
 
 class TestBoardValidation:
