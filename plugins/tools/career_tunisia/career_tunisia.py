@@ -331,13 +331,13 @@ class Tools:
         except (json.JSONDecodeError, TypeError):
             return json.dumps({"error": "Invalid job_offer JSON"})
 
-        supabase_url = self.valves.supabase_url
-        supabase_key = self.valves.supabase_service_role_key
+        supabase_url = self.valves.supabase_url or os.environ.get("SUPABASE_URL") or os.environ.get("SH_SUPABASE_PROJECT_URL", "")
+        supabase_key = self.valves.supabase_service_role_key or os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SH_SUPABASE_SERVICE_ROLE_KEY", "")
         bucket = self.valves.bucket_name
 
         if not supabase_url or not supabase_key:
             return json.dumps({
-                "error": "Configuration Supabase manquante. Configurez supabase_url et supabase_service_role_key dans les valves du plugin."
+                "error": "Configuration Supabase manquante. Configurez supabase_url et supabase_service_role_key dans les valves du plugin, ou définissez SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY en variables d'environnement."
             })
 
         name = profile.get("name", "Candidat")
