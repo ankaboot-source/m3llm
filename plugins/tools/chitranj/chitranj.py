@@ -907,9 +907,9 @@ PUZZLE_LIBRARY = {
 # Puzzle messages (FR + AR bilingual)
 PUZZLE_MESSAGES = {
     "puzzle_start": "Puzzle {puzzle_id} — Mat en {mate_in} coup(s). Difficulté : {difficulty}\u2605. Envoyez votre solution en notation UCI, tous les coups à la fois (ex: « e2e4 e7e5 »).",
-    "puzzle_ar": "التمرين {puzzle_id} — كش مات في {mate_in} دقة(ات). الصعوبة: {difficulty}\u2605. ابعث الحل متاعك بالـUCI، الكل مرة وحدة (مثال: « e2e4 e7e5 »).",
+    "puzzle_ar": "التمرين — كش مات في {mate_in} دقة(ات). الصعوبة: {difficulty}\u2605. ابعث الحل متاعك بالـUCI، الكل مرة وحدة (مثال: « e2e4 e7e5 »). التمرين {puzzle_id}.",
     "correct_full": "Bravo ! Solution complète correcte. {puzzle_id} résolu en {mate_in} coup(s).",
-    "correct_full_ar": "صحيت ! الحل صحيح. التمرين {puzzle_id} تحل في {mate_in} دقة(ات).",
+    "correct_full_ar": "صحيت ! الحل صحيح. التمرين تحل في {mate_in} دقة(ات). التمرين {puzzle_id}.",
     "correct_partial": "Bien ! {correct}/{total} coups corrects. {remaining} coup(s) restant(s). Continuez !",
     "correct_partial_ar": "مليح! {correct}/{total} دقات صحيحة. باقي {remaining} دقة(ات). كمل!",
     "wrong_move": "Coup incorrect « {move} » à l'étape {step}. Attendu : « {expected} ». Essayez de nouveau !",
@@ -925,7 +925,7 @@ PUZZLE_MESSAGES = {
     "hint_level_3": "Indice (niveau 3) : Premier coup suggéré — {direction}.",
     "hint_level_3_ar": "تلميح (مستوى 3): الدقة الأولى تقترح — {direction}.",
     "solution_reveal": "Solution du puzzle {puzzle_id} : {solution}",
-    "solution_reveal_ar": "حل التمرين {puzzle_id}: {solution}",
+    "solution_reveal_ar": "حل التمرين: {solution}. التمرين {puzzle_id}.",
 }
 
 logger = logging.getLogger(__name__)
