@@ -17,6 +17,28 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
+      - name: Check if m3llm deploy workflow is running
+        run: |
+          sleep 5
+
+          get_run_count() {
+            curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            "https://api.github.com/repos/ankaboot-source/m3llm/actions/workflows/deploy.yml/runs?status=in_progress" \
+            | jq '.total_count'
+          }
+
+          run_count=$(get_run_count)
+          # While loop to keep checking until no build is in progress
+          while [ "$run_count" -gt 0 ]; do
+            echo "m3llm deploy workflow is still running... (run_count=$run_count)"
+            sleep 10
+
+            # Get the updated run count
+            run_count=$(get_run_count)
+          done
+          # Proceed with the next step
+          echo "m3llm deploy is done. Proceeding with the next step..."
+
       - name: Sync plugins on remote server
         uses: appleboy/ssh-action@master
         with:
