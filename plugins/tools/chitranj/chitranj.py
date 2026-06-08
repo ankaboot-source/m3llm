@@ -937,14 +937,14 @@ logger = logging.getLogger(__name__)
 MESSAGES = {
     'new_game': 'طرح جديد! أنت تلعب بالأبيض. الصعوبة: {difficulty}. دورك للعب.',
     "your_move": "Vous avez joué {move}.",
-    "stockfish_move": "Stockfish a joué {move}.",
+    "engine_move": "{engine} a joué {move}.",
     "checkmate": "Échec et mat ! {winner} gagne.",
     "stalemate": "Pat ! Partie nulle.",
     "draw": "Nulle ({reason}).",
     "invalid_move": "Coup illégal : {move}. Coups légaux : {legal}",
     "hint": "Indice : le meilleur coup est {move} ({eval}).",
     "analysis": "Évaluation : {eval}. Meilleur coup : {move}.",
-    "stockfish_missing": "Stockfish non trouvé. Baisse de niveau vers Sunfish (pure Python).",
+    "engine_missing": "Moteur indisponible. Baisse de niveau vers Sunfish (pure Python).",
 }
 
 # ---------------------------------------------------------------------------
@@ -1437,6 +1437,7 @@ class ChessEngine:
         self._use_tcp = False
         self._lock = asyncio.Lock()
         self._sunfish: Optional[SunfishAdapterWrapper] = None
+        self.current_engine: str = "unknown"
 
     def _cleanup_connection(self) -> None:
         """Close TCP connection and reset state."""
@@ -1464,7 +1465,7 @@ class ChessEngine:
             logger.info("Connected to Stockfish at %s:%d", self.host, self.port)
             return True
         except Exception as e:
-            logger.warning(MESSAGES["stockfish_missing"] + " (%s:%d: %s)", self.host, self.port, e)
+            logger.warning(MESSAGES["engine_missing"] + " (%s:%d: %s)", self.host, self.port, e)
             self._cleanup_connection()
             return False
 
@@ -1495,15 +1496,24 @@ class ChessEngine:
 
     async def _ensure_engine(self, difficulty: int = 10) -> bool:
         if self._use_tcp:
+            self.current_engine = "stockfish"
             return True
         if self._sunfish is not None:
+            self.current_engine = "sunfish"
             return False
         async with self._lock:
-            if self._use_tcp or self._sunfish is not None:
-                return self._use_tcp
-            if await self._connect():
+            if self._use_tcp:
+                self.current_engine = "stockfish"
                 return True
+            if self._sunfish is not None:
+                self.current_engine = "sunfish"
+                return False
+            if await self._connect():
+                self.current_engine = "stockfish"
+                return True
+            logger.warning("Stockfish indisponible (%s:%d) — basculement vers Sunfish.", self.host, self.port)
             self._init_sunfish(difficulty)
+            self.current_engine = "sunfish"
             return False
 
     async def configure_difficulty(self, difficulty: int):
@@ -2034,7 +2044,7 @@ class Tools:
         board.push(engine_move)
 
         status_info = self._game_status(board)
-        msg = f"{MESSAGES['your_move'].format(move=move)} {MESSAGES['stockfish_move'].format(move=engine_move.uci())}"
+        msg = f"{MESSAGES['your_move'].format(move=move)} {MESSAGES['engine_move'].format(engine=engine.current_engine, move=engine_move.uci())}"
         html = _board_to_html_response(board, lastmove=engine_move, size=self.valves.board_size, message=msg)
 
         context = {
