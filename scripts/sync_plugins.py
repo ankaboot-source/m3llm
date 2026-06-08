@@ -35,29 +35,41 @@ _openwebui_api_version = None
 
 
 def get_openwebui_version(token):
-    """Detect OpenWebUI API version by checking endpoint structure."""
+    """Detect OpenWebUI API version by comparing both endpoints."""
     global _openwebui_api_version
     if _openwebui_api_version is not None:
         return _openwebui_api_version
     
-    # Try v0.9.6+ endpoint first
-    url = f"{OPENWEBUI_URL}/api/v1/models/list?page=1"
-    status, body = api_request(url, "GET", token)
-    if status == 200 and isinstance(body, dict) and "items" in body:
+    # Test legacy endpoint
+    url_legacy = f"{OPENWEBUI_URL}/api/v1/models"
+    status_legacy, body_legacy = api_request(url_legacy, "GET", token)
+    legacy_models = []
+    if status_legacy == 200 and isinstance(body_legacy, dict):
+        legacy_models = body_legacy.get("data", [])
+    
+    # Test v0.9.6+ endpoint
+    url_new = f"{OPENWEBUI_URL}/api/v1/models/list?page=1"
+    status_new, body_new = api_request(url_new, "GET", token)
+    new_models = []
+    if status_new == 200 and isinstance(body_new, dict):
+        new_models = body_new.get("items", [])
+    
+    # Heuristic: prefer the endpoint that actually returns models.
+    # On v0.9.5 forward-compat, /models/list returns {"items": []}
+    # while /models returns {"data": [...]} — so legacy wins.
+    # On true v0.9.6+, both return the same data, but we prefer 0.9.6+.
+    if status_new == 200 and len(new_models) > 0:
         _openwebui_api_version = "0.9.6+"
-        print(f"[INFO] OpenWebUI API version: 0.9.6+ (uses /models/list?page=1, 'items')")
-        return _openwebui_api_version
-    
-    # Fallback to legacy endpoint
-    url = f"{OPENWEBUI_URL}/api/v1/models"
-    status, body = api_request(url, "GET", token)
-    if status == 200:
+        print(f"[INFO] OpenWebUI API version: 0.9.6+ (uses /models/list?page=1, 'items') — {len(new_models)} models")
+    elif status_legacy == 200:
         _openwebui_api_version = "legacy"
-        print(f"[INFO] OpenWebUI API version: legacy (uses /models, 'data')")
-        return _openwebui_api_version
-    
-    print(f"[WARN] Could not detect OpenWebUI API version, defaulting to legacy")
-    _openwebui_api_version = "legacy"
+        print(f"[INFO] OpenWebUI API version: legacy (uses /models, 'data') — {len(legacy_models)} models")
+    elif status_new == 200:
+        _openwebui_api_version = "0.9.6+"
+        print(f"[INFO] OpenWebUI API version: 0.9.6+ (uses /models/list?page=1, 'items') — fallback, 0 models")
+    else:
+        print(f"[WARN] Could not detect OpenWebUI API version, defaulting to legacy")
+        _openwebui_api_version = "legacy"
     return _openwebui_api_version
 
 
@@ -372,15 +384,29 @@ def sync_system_prompt(token):
     return ok
 
 
+def get_content_type(file_path: str) -> str:
+    """Get content type based on file extension."""
+    suffix = Path(file_path).suffix.lower()
+    content_types = {
+        ".txt": "text/plain",
+        ".md": "text/markdown",
+        ".pdf": "application/pdf",
+        ".csv": "text/csv",
+        ".json": "application/json",
+    }
+    return content_types.get(suffix, "application/octet-stream")
+
+
 def upload_file(token, file_path):
     filename = Path(file_path).name
+    content_type = get_content_type(file_path)
     boundary = "----FormBoundary7MA4YWxkTrZu0gW"
     with open(file_path, "rb") as f:
         file_data = f.read()
     parts = []
     parts.append(f"--{boundary}".encode())
     parts.append(f'Content-Disposition: form-data; name="file"; filename="{filename}"'.encode())
-    parts.append(b"Content-Type: application/octet-stream")
+    parts.append(f"Content-Type: {content_type}".encode())
     parts.append(b"")
     parts.append(file_data)
     parts.append(f"--{boundary}--".encode())
@@ -435,7 +461,7 @@ def create_knowledge_base(token, name, description=""):
     return None
 
 
-def wait_for_file_processing(token, file_id, max_wait=60, poll_interval=2):
+def wait_for_file_processing(token, file_id, max_wait=300, poll_interval=2):
     status_url = f"{OPENWEBUI_URL}/api/v1/files/{file_id}/process/status"
     waited = 0
     while waited < max_wait:
@@ -521,7 +547,6 @@ def sync_file_to_knowledge(token, entry, kb_name, kb_id):
             processed = wait_for_file_processing(token, file_id)
             if not processed:
                 print(f"    RETRY  {filename} processing failed (attempt {attempt}/3)")
-                file_id = None
                 time.sleep(3)
                 continue
         if add_file_to_knowledge(token, kb_id, file_id):
