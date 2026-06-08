@@ -120,7 +120,7 @@ chess.svg.PIECES["b"] = (
 )
 chess.svg.PIECES["k"] = (
     '<g id="black-king" class="black king">'
-    + _svg_inline_tag(_AVATAR_B64, "0 0 609 960", 27, 42)
+    + _b64_image_tag(_AVATAR_B64, "image/svg+xml", 27, 42)
     + '</g>'
 )
 
@@ -182,7 +182,7 @@ def _ensure_pieces_patched():
     )
     chess.svg.PIECES["k"] = (
         '<g id="black-king" class="black king">'
-        + _svg_inline_tag(_AVATAR_B64, "0 0 609 960", 27, 42)
+        + _b64_image_tag(_AVATAR_B64, "image/svg+xml", 27, 42)
         + '</g>'
     )
     chess.svg.PIECES["P"] = _recolor_piece(chess.svg.PIECES["P"], _white_map)
