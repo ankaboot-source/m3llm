@@ -102,13 +102,13 @@ budget_list:
   - budget_id: "free"
     max_budget: 20
     budget_duration: "1d"
-    rpm_limit: 20
+    rpm_limit: 500
     tpm_limit: 500000
 
   - budget_id: "Prestige"
     max_budget: 50
     budget_duration: "30d"
-    rpm_limit: 60
+    rpm_limit: 1000
     tpm_limit: 1000000
 
 general_settings:
