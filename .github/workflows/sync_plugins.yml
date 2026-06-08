@@ -39,4 +39,4 @@ jobs:
             nohup bash -c '
               docker compose --profile sync run --rm plugin-sync &&
               docker compose restart open-webui
-            ' > /tmp/plugin-sync.log 2>&1 < /dev/null &
+            ' > /var/log/plugin-sync.log 2>&1 < /dev/null &
