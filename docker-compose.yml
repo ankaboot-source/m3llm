@@ -231,6 +231,10 @@ services:
       - RAG_EMBEDDING_CONCURRENT_REQUESTS=${RAG_EMBEDDING_CONCURRENT_REQUESTS:-0}
       - RAG_UPLOAD_DELAY_SECONDS=${RAG_UPLOAD_DELAY_SECONDS:-2.0}
       - RAG_BATCH_SIZE=${RAG_BATCH_SIZE:-1}
+      # Future: oikb mode (requires OpenWebUI 0.9.6+ and `pip install oikb` in image)
+      - USE_OIKB_FOR_KNOWLEDGE=${USE_OIKB_FOR_KNOWLEDGE:-}
+      - OIKB_KB_NAME=${OIKB_KB_NAME:-m3llm-knowledge}
+      - OIKB_SYNC_TIMEOUT=${OIKB_SYNC_TIMEOUT:-600}
       # Enable incremental knowledge sync with v0.9.6+ features
       - KNOWLEDGE_SYNC_INCREMENTAL=true
       - KNOWLEDGE_SYNC_REMOVE_ORPHANED=true

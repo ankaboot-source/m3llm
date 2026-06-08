@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+import subprocess
 import time
 import urllib.request
 import urllib.error
@@ -23,6 +24,11 @@ API_RETRY_DELAY = int(os.environ.get("API_RETRY_DELAY", "5"))
 PROMPTS_DIR = os.environ.get("PROMPTS_DIR", "/config/prompts")
 RAG_EMBEDDING_MODEL = os.environ.get("RAG_EMBEDDING_MODEL", "namoos")  # Embedding model for RAG processing
 M3LLM_MODEL_ID = os.environ.get("M3LLM_MODEL_ID", "m3llm")  # Model ID for m3llm in OpenWebUI
+USE_OIKB_FOR_KNOWLEDGE = os.environ.get("USE_OIKB_FOR_KNOWLEDGE", "").lower() in ("true", "1", "yes")
+OIKB_KB_NAME = os.environ.get("OIKB_KB_NAME", "m3llm-knowledge")
+OIKB_SYNC_TIMEOUT = int(os.environ.get("OIKB_SYNC_TIMEOUT", "600"))
+
+
 RAG_EMBEDDING_ENGINE = os.environ.get("RAG_EMBEDDING_ENGINE", "openai")
 RAG_OPENAI_API_BASE_URL = os.environ.get("RAG_OPENAI_API_BASE_URL", "")
 RAG_OPENAI_API_KEY = os.environ.get("RAG_OPENAI_API_KEY", "")
@@ -832,6 +838,129 @@ def link_knowledge_to_model(token, kb_ids):
     return False
 
 
+# --- oikb-based knowledge sync (OpenWebUI 0.9.6+) ---
+def sync_oikb_knowledge(token):
+    """Use oikb CLI to sync knowledge bases — requires OpenWebUI 0.9.6+.
+    
+    Falls back to legacy sync if oikb is unavailable or fails.
+    """
+    import shutil
+    import tempfile
+
+    if not shutil.which("oikb"):
+        log("[INFO] oikb not installed — falling back to legacy knowledge sync")
+        return None  # Signal fallback
+
+    knowledge_path = Path(KNOWLEDGE_DIR)
+    if not knowledge_path.is_dir():
+        print("[SKIP] No knowledge directory found")
+        return True, []
+
+    kb_id = ensure_oikb_kb(token, OIKB_KB_NAME)
+    if not kb_id:
+        log("[WARN] Failed to ensure oikb KB — falling back to legacy knowledge sync")
+        return None
+
+    synced_kb_ids = [{"id": kb_id, "name": OIKB_KB_NAME}]
+    
+    # Build oikb config inline for this sync run
+    # By default: sync all files under KNOWLEDGE_DIR
+    # oikb expects a source config; we use the local filesystem source.
+    cfg_lines = [
+        "sources:",
+        "  - name: m3llm-knowledge",
+        f"    source: {KNOWLEDGE_DIR}",
+        f"    kb-id: {kb_id}",
+        "    filter:",
+        '      include: ["**/*.md", "**/*.txt", "**/*.pdf", "**/*.csv", "**/*.json"]',
+        '      exclude: ["knowledge_descriptions.json"]',
+        "",
+    ]
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as cfg:
+        cfg.write("\n".join(cfg_lines))
+        cfg_path = cfg.name
+    try:
+        print(f"[INFO] Running oikb sync (config={cfg_path} ...)")
+        result = subprocess.run(
+            ["oikb", "sync", cfg_path, "--kb-id", kb_id, "--token", token],
+            capture_output=True, text=True, timeout=OIKB_SYNC_TIMEOUT,
+            env={**os.environ, "OPEN_WEBUI_URL": OPENWEBUI_URL, "OPEN_WEBUI_API_KEY": token},
+        )
+        if result.returncode == 0:
+            print(f"[OK] oikb sync succeeded")
+            return True, synced_kb_ids
+        else:
+            log(f"[WARN] oikb failed: stdout={result.stdout.strip()}, stderr={result.stderr.strip()}")
+            return None
+    except subprocess.TimeoutExpired:
+        log(f"[WARN] oikb sync timed out after {OIKB_SYNC_TIMEOUT}s")
+        return None
+    except FileNotFoundError:
+        log("[WARN] oikb not found — falling back to legacy knowledge sync")
+        return None
+    finally:
+        try:
+            Path(cfg_path).unlink(missing_ok=True)
+        except Exception:
+            pass
+
+
+def ensure_oikb_kb(token, name):
+    """Ensure a knowledge base exists (by name), returning its ID."""
+    existing = list_knowledge_bases(token)
+    if existing is None:
+        return None
+    # existing is a dict: name -> id
+    if name in existing:
+        return existing[name]
+    # Create a single KB for oikb to manage
+    return create_knowledge_base(token, name, description="Auto-managed by oikb")
+
+
+def link_oikb_knowledge_to_model(token, kb_ids):
+    """Version of link_knowledge_to_model compatible with oikb-style single KB.
+    Uses the same workspace-model meta key (knowledge) as legacy."""
+    if not kb_ids:
+        print("[SKIP] No knowledge bases to link")
+        return True
+
+    models = list_models(token)
+    if models is None:
+        print("[ERROR] Failed to list models — cannot link knowledge bases")
+        return False
+    if not models:
+        print("[WARN] No models found for KB linking")
+        return False
+
+    target = get_model_by_id(token, M3LLM_MODEL_ID)
+    if not target:
+        print(f"[WARN] Model {M3LLM_MODEL_ID} not found — cannot link knowledge bases")
+        return False
+
+    meta = target.get("meta") or {}
+    current_kbs = meta.get("knowledge") or []
+    desired = [{"id": kb["id"], "name": kb["name"], "type": "knowledge"} for kb in kb_ids]
+    current_ids = {k.get("id") for k in current_kbs if isinstance(k, dict)}
+    desired_ids = {k["id"] for k in desired}
+    if current_ids == desired_ids:
+        print(f"[OK] Model {M3LLM_MODEL_ID} already linked to all synced knowledge bases")
+        return True
+    new_meta = dict(meta)
+    new_meta["knowledge"] = desired
+    update_payload = {
+        "id": target["id"],
+        "name": target.get("name", M3LLM_MODEL_ID),
+        "meta": new_meta,
+        "params": target.get("params", {}),
+    }
+    s, b = update_model(token, M3LLM_MODEL_ID, update_payload)
+    if 200 <= s < 300:
+        print(f"[OK] Linked {len(desired)} knowledge base(s) to model {M3LLM_MODEL_ID}")
+        return True
+    print(f"[WARN] Failed to link knowledge to {M3LLM_MODEL_ID}: {s} {b}")
+    return False
+
+
 RESTRICTED_GROUP_PERMISSIONS = {
     "chat": {
         "controls": False,
@@ -1420,13 +1549,31 @@ def main():
     log("\n--- System Prompt ---")
     if not sync_system_prompt(token):
         errors += 1
+    
     log("\n--- Knowledge ---")
-    knowledge_errors, synced_kb_ids = sync_knowledge(token)
-    if knowledge_errors:
-        log(f"[WARN] Knowledge sync had {knowledge_errors} error(s) — files may still be processing on server side")
-    log("\n--- Link Knowledge to Model ---")
-    if not link_knowledge_to_model(token, synced_kb_ids):
-        errors += 1
+    if USE_OIKB_FOR_KNOWLEDGE:
+        log("[INFO] oikb mode enabled — using oikb for knowledge sync")
+        oikb_result = sync_oikb_knowledge(token)
+        if oikb_result is None:
+            log("[INFO] oikb failed or unavailable — falling back to legacy knowledge sync")
+            knowledge_errors, synced_kb_ids = sync_knowledge(token)
+            if knowledge_errors:
+                log(f"[WARN] Legacy knowledge sync had {knowledge_errors} error(s)")
+            log("\n--- Link Knowledge to Model ---")
+            if not link_knowledge_to_model(token, synced_kb_ids):
+                errors += 1
+        else:
+            ok_oikb, synced_kb_ids = oikb_result
+            log("\n--- Link Knowledge to Model ---")
+            if not link_oikb_knowledge_to_model(token, synced_kb_ids):
+                errors += 1
+    else:
+        knowledge_errors, synced_kb_ids = sync_knowledge(token)
+        if knowledge_errors:
+            log(f"[WARN] Knowledge sync had {knowledge_errors} error(s) — files may still be processing on server side")
+        log("\n--- Link Knowledge to Model ---")
+        if not link_knowledge_to_model(token, synced_kb_ids):
+            errors += 1
     log("\n--- Prompt Suggestions ---")
     if not sync_prompt_suggestions(token):
         errors += 1
