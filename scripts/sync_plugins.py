@@ -29,6 +29,8 @@ RAG_OPENAI_API_KEY = os.environ.get("RAG_OPENAI_API_KEY", "")
 RAG_EMBEDDING_BATCH_SIZE = int(os.environ.get("RAG_EMBEDDING_BATCH_SIZE", "1"))
 ENABLE_ASYNC_EMBEDDING = os.environ.get("ENABLE_ASYNC_EMBEDDING", "True").lower() == "true"
 RAG_EMBEDDING_CONCURRENT_REQUESTS = int(os.environ.get("RAG_EMBEDDING_CONCURRENT_REQUESTS", "0"))
+RAG_UPLOAD_DELAY_SECONDS = float(os.environ.get("RAG_UPLOAD_DELAY_SECONDS", "2.0"))
+RAG_BATCH_SIZE = int(os.environ.get("RAG_BATCH_SIZE", "1"))
 
 # API version detection (v0.9.6+ uses /models/list?page=1 and 'items', older uses /models and 'data')
 _openwebui_api_version = None
@@ -55,10 +57,11 @@ def get_openwebui_version(token):
         new_models = body_new.get("items", [])
     
     # Heuristic: prefer the endpoint that actually returns models.
-    # On v0.9.5 forward-compat, /models/list returns {"items": []}
-    # while /models returns {"data": [...]} — so legacy wins.
-    # On true v0.9.6+, both return the same data, but we prefer 0.9.6+.
-    if status_new == 200 and len(new_models) > 0:
+    # On v0.9.5 forward-compat, /models/list returns {"items": []} while /models returns {"data": [...]}.
+    # On true v0.9.6+, /models/list returns items and /models may NOT work.
+    # When BOTH endpoints return data, prefer LEGACY to avoid breaking 0.9.5 users
+    # (only switch to 0.9.6+ when the legacy endpoint is empty/failed but new one has items).
+    if status_new == 200 and len(new_models) > 0 and not (status_legacy == 200 and len(legacy_models) > 0):
         _openwebui_api_version = "0.9.6+"
         print(f"[INFO] OpenWebUI API version: 0.9.6+ (uses /models/list?page=1, 'items') — {len(new_models)} models")
     elif status_legacy == 200:
@@ -83,20 +86,67 @@ def list_models(token):
     version = get_openwebui_version(token)
     if version == "0.9.6+":
         url = f"{OPENWEBUI_URL}/api/v1/models/list?page=1"
-        status, body = api_request(url, "GET", token)
-        if status != 200:
+        body = {}
+        for attempt in range(API_RETRY_ATTEMPTS + 1):
+            status, body = api_request(url, "GET", token)
+            if status == 200:
+                break
+            if status in (500, 502, 503, 504) and attempt < API_RETRY_ATTEMPTS:
+                log(f"  Transient error {status} listing models, retrying ({attempt + 1}/{API_RETRY_ATTEMPTS})...")
+                time.sleep(API_RETRY_DELAY)
+                continue
             return None
         if isinstance(body, dict):
             return body.get("items", [])
         return []
     else:
         url = f"{OPENWEBUI_URL}/api/v1/models"
-        status, body = api_request(url, "GET", token)
-        if status != 200:
+        body = {}
+        for attempt in range(API_RETRY_ATTEMPTS + 1):
+            status, body = api_request(url, "GET", token)
+            if status == 200:
+                break
+            if status in (500, 502, 503, 504) and attempt < API_RETRY_ATTEMPTS:
+                log(f"  Transient error {status} listing models, retrying ({attempt + 1}/{API_RETRY_ATTEMPTS})...")
+                time.sleep(API_RETRY_DELAY)
+                continue
             return None
         if isinstance(body, dict):
             return body.get("data", [])
         return body if isinstance(body, list) else []
+
+
+def list_base_models(token):
+    """List base (provider) models — v0.9.6+ admin endpoint.
+    
+    Returns:
+        list: Base models on success (may be empty)
+        None: If the API call failed (non-200 or network error)
+    """
+    url = f"{OPENWEBUI_URL}/api/v1/models/base"
+    body = {}
+    for attempt in range(API_RETRY_ATTEMPTS + 1):
+        status, body = api_request(url, "GET", token)
+        if status == 200:
+            break
+        if status in (500, 502, 503, 504) and attempt < API_RETRY_ATTEMPTS:
+            log(f"  Transient error {status} listing base models, retrying ({attempt + 1}/{API_RETRY_ATTEMPTS})...")
+            time.sleep(API_RETRY_DELAY)
+            continue
+        return None
+    if isinstance(body, dict):
+        return body.get("items", body.get("data", []))
+    return list(body) if isinstance(body, (list, tuple)) else []
+
+
+def create_model(token, payload):
+    """Create a workspace model via POST /api/v1/models/create.
+    
+    Returns (status, body) tuple.
+    """
+    url = f"{OPENWEBUI_URL}/api/v1/models/create"
+    status, body = api_request(url, "POST", token, payload)
+    return status, body
 
 
 def get_model_by_id(token, model_id):
@@ -123,6 +173,10 @@ def update_model(token, model_id, payload):
         payload["id"] = model_id
     
     status, body = api_request(url, "POST", token, payload)
+    # Fallback for misdetected versions or backported endpoints
+    if status in (405, 404) and version == "0.9.6+":
+        fallback_url = f"{OPENWEBUI_URL}/api/v1/models/id/{model_id}/update"
+        status, body = api_request(fallback_url, "POST", token, payload)
     return status, body
 
 
@@ -329,58 +383,87 @@ def sync_system_prompt(token):
         ok = False
 
     # --- Also set system prompt directly on m3llm model ---
-    models = list_models(token)
-    if models is None:
-        log("[ERROR] Failed to list models — cannot link system prompt")
-        return False
-    if not models:
-        print("[WARN] No workspace models found — cannot link system prompt")
-        return ok
-    
     target = get_model_by_id(token, M3LLM_MODEL_ID)
-    if not target:
-        print(f"[WARN] Model {M3LLM_MODEL_ID} not found in workspace models — cannot link system prompt")
-        return ok
     
-    # Params location varies by version: v0.9.6+ uses info.params, legacy uses params directly
-    info = target.get("info") or {}
-    current_params = info.get("params") or target.get("params") or {}
-    
-    # Debug log: show what we're comparing
-    current_system = current_params.get("system", "")
-    prompt_hash = hash(system_prompt) % 10000
-    current_hash = hash(current_system) % 10000 if current_system else 0
-    print(f"[DEBUG] System prompt comparison: current_hash={current_hash}, new_hash={prompt_hash}, len_current={len(current_system)}, len_new={len(system_prompt)}")
-    
-    if current_system == system_prompt:
-        print(f"[OK] Model {M3LLM_MODEL_ID} system prompt already up to date")
-    else:
-        # Build update payload - version-agnostic
-        update_payload = {
-            "id": target["id"],
-            "name": target.get("name", M3LLM_MODEL_ID),
-            "meta": target.get("meta") or {},
-            "params": {"system": system_prompt},  # Full replacement
-        }
-        print(f"[DEBUG] Sending update payload: params.system={system_prompt[:50]}...")
-        s, b = update_model(token, M3LLM_MODEL_ID, update_payload)
-        if 200 <= s < 300:
-            print(f"[OK] Linked system prompt to model {M3LLM_MODEL_ID}")
-            # Verify the update worked
-            verify_models = list_models(token)
-            for m in verify_models:
-                if m.get("id") == M3LLM_MODEL_ID:
-                    v_info = m.get("info") or {}
-                    v_params = v_info.get("params") or m.get("params") or {}
-                    v_system = v_params.get("system", "")
-                    if v_system == system_prompt:
-                        print(f"[OK] VERIFIED: System prompt persisted in DB for {M3LLM_MODEL_ID}")
+    if not target and get_openwebui_version(token) == "0.9.6+":
+        # On v0.9.6+, models from LiteLLM are base models — check base list
+        base_models = list_base_models(token)
+        if base_models is not None:
+            for bm in base_models:
+                if bm.get("id") == M3LLM_MODEL_ID:
+                    log(f"[INFO] Found {M3LLM_MODEL_ID} as base model — auto-creating workspace wrapper")
+                    wrapper_payload = {
+                        "id": M3LLM_MODEL_ID,
+                        "base_model_id": M3LLM_MODEL_ID,
+                        "name": bm.get("name", M3LLM_MODEL_ID),
+                        "meta": bm.get("meta") or {},
+                        "params": {"system": system_prompt},
+                    }
+                    create_status, create_body = create_model(token, wrapper_payload)
+                    if 200 <= create_status < 300:
+                        log(f"[OK] Created workspace model wrapper for {M3LLM_MODEL_ID} with system prompt")
+                        print(f"[OK] Created workspace model wrapper for {M3LLM_MODEL_ID} with system prompt")
+                        # Refresh target
+                        target = get_model_by_id(token, M3LLM_MODEL_ID)
+                        if not target:
+                            print(f"[WARN] Workspace wrapper created but model not visible — may need a moment to propagate")
+                    elif create_status == 400:
+                        detail = str(create_body.get("detail", "")).lower() if isinstance(create_body, dict) else str(create_body).lower()
+                        if "already registered" in detail or "id_taken" in detail or "already exists" in detail:
+                            log(f"[INFO] Workspace model wrapper already exists for {M3LLM_MODEL_ID}")
+                            target = get_model_by_id(token, M3LLM_MODEL_ID)
+                        else:
+                            print(f"[WARN] Failed to create workspace model wrapper for {M3LLM_MODEL_ID}: {create_status} {create_body}")
                     else:
-                        print(f"[WARN] VERIFICATION FAILED: DB has different prompt (hash={hash(v_system) % 10000 if v_system else 0})")
+                        print(f"[WARN] Failed to create workspace model wrapper for {M3LLM_MODEL_ID}: {create_status} {create_body}")
                     break
+            else:
+                print(f"[WARN] Model {M3LLM_MODEL_ID} not found in base models either — system prompt not linked per-model")
         else:
-            print(f"[WARN] Failed to set {M3LLM_MODEL_ID} model system prompt: {s} {b}")
-            ok = False
+            print(f"[WARN] Failed to list base models — cannot link system prompt")
+    elif not target:
+        print(f"[WARN] Model {M3LLM_MODEL_ID} not found in workspace models — system prompt not linked per-model")
+    
+    if target:
+        # Params location varies by version: v0.9.6+ uses info.params, legacy uses params directly
+        info = target.get("info") or {}
+        current_params = info.get("params") or target.get("params") or {}
+        
+        current_system = current_params.get("system", "")
+        prompt_hash = hash(system_prompt) % 10000
+        current_hash = hash(current_system) % 10000 if current_system else 0
+        print(f"[DEBUG] System prompt comparison: current_hash={current_hash}, new_hash={prompt_hash}, len_current={len(current_system)}, len_new={len(system_prompt)}")
+        
+        if current_system == system_prompt:
+            print(f"[OK] Model {M3LLM_MODEL_ID} system prompt already up to date")
+        else:
+            # Build update payload - version-agnostic
+            update_payload = {
+                "id": target["id"],
+                "name": target.get("name", M3LLM_MODEL_ID),
+                "meta": target.get("meta") or {},
+                "params": {"system": system_prompt},  # Full replacement
+            }
+            print(f"[DEBUG] Sending update payload: params.system={system_prompt[:50]}...")
+            s, b = update_model(token, M3LLM_MODEL_ID, update_payload)
+            if 200 <= s < 300:
+                print(f"[OK] Linked system prompt to model {M3LLM_MODEL_ID}")
+                # Verify the update worked
+                verify_models = list_models(token)
+                if verify_models is not None:
+                    for m in verify_models:
+                        if m.get("id") == M3LLM_MODEL_ID:
+                            v_info = m.get("info") or {}
+                            v_params = v_info.get("params") or m.get("params") or {}
+                            v_system = v_params.get("system", "")
+                            if v_system == system_prompt:
+                                print(f"[OK] VERIFIED: System prompt persisted in DB for {M3LLM_MODEL_ID}")
+                            else:
+                                print(f"[WARN] VERIFICATION FAILED: DB has different prompt (hash={hash(v_system) % 10000 if v_system else 0})")
+                            break
+            else:
+                print(f"[WARN] Failed to set {M3LLM_MODEL_ID} model system prompt: {s} {b}")
+                ok = False
     return ok
 
 
@@ -615,27 +698,27 @@ def sync_rag_config(token):
     """Sync RAG embedding config via OpenWebUI API."""
     url = f"{OPENWEBUI_URL}/api/v1/retrieval/embedding/update"
     
-    if not RAG_OPENAI_API_BASE_URL:
-        print("[WARN] RAG_OPENAI_API_BASE_URL is empty — skipping openai_config sync to avoid overwriting working config")
-        payload = {
-            "RAG_EMBEDDING_ENGINE": RAG_EMBEDDING_ENGINE,
-            "RAG_EMBEDDING_MODEL": RAG_EMBEDDING_MODEL,
-            "RAG_EMBEDDING_BATCH_SIZE": RAG_EMBEDDING_BATCH_SIZE,
-            "ENABLE_ASYNC_EMBEDDING": ENABLE_ASYNC_EMBEDDING,
-            "RAG_EMBEDDING_CONCURRENT_REQUESTS": RAG_EMBEDDING_CONCURRENT_REQUESTS,
-        }
-    else:
-        payload = {
-            "RAG_EMBEDDING_ENGINE": RAG_EMBEDDING_ENGINE,
-            "RAG_EMBEDDING_MODEL": RAG_EMBEDDING_MODEL,
-            "RAG_EMBEDDING_BATCH_SIZE": RAG_EMBEDDING_BATCH_SIZE,
-            "ENABLE_ASYNC_EMBEDDING": ENABLE_ASYNC_EMBEDDING,
-            "RAG_EMBEDDING_CONCURRENT_REQUESTS": RAG_EMBEDDING_CONCURRENT_REQUESTS,
-            "openai_config": {
-                "url": RAG_OPENAI_API_BASE_URL,
-                "key": RAG_OPENAI_API_KEY,
-            },
-        }
+    # Determine effective API base URL
+    effective_url = RAG_OPENAI_API_BASE_URL
+    if not effective_url and RAG_EMBEDDING_ENGINE == "openai":
+        effective_url = "http://litellm:4000/v1"
+        print(f"[INFO] RAG_OPENAI_API_BASE_URL is empty; falling back to {effective_url}")
+    
+    if not effective_url:
+        print("[WARN] RAG_OPENAI_API_BASE_URL is empty and no fallback available — skipping RAG config sync to avoid overwriting working config")
+        return True
+    
+    payload = {
+        "RAG_EMBEDDING_ENGINE": RAG_EMBEDDING_ENGINE,
+        "RAG_EMBEDDING_MODEL": RAG_EMBEDDING_MODEL,
+        "RAG_EMBEDDING_BATCH_SIZE": RAG_EMBEDDING_BATCH_SIZE,
+        "ENABLE_ASYNC_EMBEDDING": ENABLE_ASYNC_EMBEDDING,
+        "RAG_EMBEDDING_CONCURRENT_REQUESTS": RAG_EMBEDDING_CONCURRENT_REQUESTS,
+        "openai_config": {
+            "url": effective_url,
+            "key": RAG_OPENAI_API_KEY,
+        },
+    }
     
     status, body = api_request(url, "POST", token, payload)
     if 200 <= status < 300:
@@ -643,6 +726,12 @@ def sync_rag_config(token):
         return True
     print(f"[WARN] Failed to sync RAG config: {status} {body}")
     return False
+
+
+def _maybe_sleep():
+    """Rate-limit delay between uploads to avoid embedding API throttling (429)."""
+    if RAG_UPLOAD_DELAY_SECONDS > 0:
+        time.sleep(RAG_UPLOAD_DELAY_SECONDS)
 
 
 def sync_knowledge(token):
@@ -690,6 +779,7 @@ def sync_knowledge(token):
         if not sync_file_to_knowledge(token, entry, kb_name, kb_id):
             errors += 1
             continue
+        _maybe_sleep()
         if all_group_ids:
             update_knowledge_access(token, kb_id, all_group_ids)
     return errors, synced_kb_ids
