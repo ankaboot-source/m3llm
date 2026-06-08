@@ -9,6 +9,7 @@ import time
 import urllib.request
 import urllib.error
 from pathlib import Path
+import yaml
 
 
 OPENWEBUI_URL = os.environ.get("OPENWEBUI_URL", "http://localhost:8080")
@@ -22,6 +23,7 @@ RETRY_DELAY = int(os.environ.get("RETRY_DELAY", "5"))
 API_RETRY_ATTEMPTS = int(os.environ.get("API_RETRY_ATTEMPTS", "3"))
 API_RETRY_DELAY = int(os.environ.get("API_RETRY_DELAY", "5"))
 PROMPTS_DIR = os.environ.get("PROMPTS_DIR", "/config/prompts")
+SKILLS_DIR = os.environ.get("SKILLS_DIR", "/plugins/skills")
 RAG_EMBEDDING_MODEL = os.environ.get("RAG_EMBEDDING_MODEL", "namoos")  # Embedding model for RAG processing
 M3LLM_MODEL_ID = os.environ.get("M3LLM_MODEL_ID", "m3llm")  # Model ID for m3llm in OpenWebUI
 USE_OIKB_FOR_KNOWLEDGE = os.environ.get("USE_OIKB_FOR_KNOWLEDGE", "").lower() in ("true", "1", "yes")
@@ -164,6 +166,32 @@ def get_model_by_id(token, model_id):
         if m.get("id") == model_id:
             return m
     return None
+
+
+def _model_params(model):
+    """Extract params from a model record, handling v0.9.6+ (info.params) and legacy (params)."""
+    info = model.get("info") or {}
+    return info.get("params") or model.get("params") or {}
+
+
+def _full_model_payload(model, overrides=None):
+    """Build a complete model update payload that preserves all server-side fields.
+
+    OpenWebUI 0.9.6+ overwrites missing fields to null, so we must send every
+    top-level property that should survive the update.
+    """
+    payload = {
+        "id": model["id"],
+        "base_model_id": model.get("base_model_id") or model.get("id"),
+        "name": model.get("name", model["id"]),
+        "meta": model.get("meta") or {},
+        "params": _model_params(model),
+        "access_grants": model.get("access_grants") or [{"resource_type": "model", "resource_id": model["id"], "principal_type": "user", "principal_id": "*", "permission": "read"}],
+        "is_active": model.get("is_active", True),
+    }
+    if overrides:
+        payload.update(overrides)
+    return payload
 
 
 def update_model(token, model_id, payload):
@@ -404,6 +432,8 @@ def sync_system_prompt(token):
                         "name": bm.get("name", M3LLM_MODEL_ID),
                         "meta": bm.get("meta") or {},
                         "params": {"system": system_prompt},
+                        "access_grants": [{"resource_type": "model", "resource_id": M3LLM_MODEL_ID, "principal_type": "user", "principal_id": "*", "permission": "read"}],
+                        "is_active": True,
                     }
                     create_status, create_body = create_model(token, wrapper_payload)
                     if 200 <= create_status < 300:
@@ -443,13 +473,9 @@ def sync_system_prompt(token):
         if current_system == system_prompt:
             print(f"[OK] Model {M3LLM_MODEL_ID} system prompt already up to date")
         else:
-            # Build update payload - version-agnostic
-            update_payload = {
-                "id": target["id"],
-                "name": target.get("name", M3LLM_MODEL_ID),
-                "meta": target.get("meta") or {},
-                "params": {"system": system_prompt},  # Full replacement
-            }
+            # Build update payload — preserve all model fields so the server
+            # doesn't null out base_model_id / access_grants / is_active
+            update_payload = _full_model_payload(target, {"params": {"system": system_prompt}})
             print(f"[DEBUG] Sending update payload: params.system={system_prompt[:50]}...")
             s, b = update_model(token, M3LLM_MODEL_ID, update_payload)
             if 200 <= s < 300:
@@ -459,8 +485,7 @@ def sync_system_prompt(token):
                 if verify_models is not None:
                     for m in verify_models:
                         if m.get("id") == M3LLM_MODEL_ID:
-                            v_info = m.get("info") or {}
-                            v_params = v_info.get("params") or m.get("params") or {}
+                            v_params = _model_params(m)
                             v_system = v_params.get("system", "")
                             if v_system == system_prompt:
                                 print(f"[OK] VERIFIED: System prompt persisted in DB for {M3LLM_MODEL_ID}")
@@ -824,12 +849,7 @@ def link_knowledge_to_model(token, kb_ids):
         return True
     new_meta = dict(meta)
     new_meta["knowledge"] = desired
-    update_payload = {
-        "id": target["id"],
-        "name": target.get("name", M3LLM_MODEL_ID),
-        "meta": new_meta,
-        "params": target.get("params", {}),
-    }
+    update_payload = _full_model_payload(target, {"meta": new_meta})
     s, b = update_model(token, M3LLM_MODEL_ID, update_payload)
     if 200 <= s < 300:
         print(f"[OK] Linked {len(desired)} knowledge base(s) to model {M3LLM_MODEL_ID}")
@@ -947,12 +967,7 @@ def link_oikb_knowledge_to_model(token, kb_ids):
         return True
     new_meta = dict(meta)
     new_meta["knowledge"] = desired
-    update_payload = {
-        "id": target["id"],
-        "name": target.get("name", M3LLM_MODEL_ID),
-        "meta": new_meta,
-        "params": target.get("params", {}),
-    }
+    update_payload = _full_model_payload(target, {"meta": new_meta})
     s, b = update_model(token, M3LLM_MODEL_ID, update_payload)
     if 200 <= s < 300:
         print(f"[OK] Linked {len(desired)} knowledge base(s) to model {M3LLM_MODEL_ID}")
@@ -1187,6 +1202,10 @@ M3LLM_REQUIRED_FILTER_IDS = [
     "wisdom",
 ]
 
+M3LLM_REQUIRED_SKILL_IDS = [
+    "conte-tunisien",
+]
+
 
 def sync_model_config(token):
     target_model_id = M3LLM_MODEL_ID
@@ -1220,26 +1239,23 @@ def sync_model_config(token):
     needs_tool_fix = sorted(current_tool_ids) != sorted(M3LLM_REQUIRED_TOOL_IDS)
     current_filter_ids = meta.get("defaultFilterIds") or []
     needs_filter_fix = sorted(current_filter_ids) != sorted(M3LLM_REQUIRED_FILTER_IDS)
+    current_skill_ids = meta.get("skillIds") or []
+    needs_skill_fix = sorted(current_skill_ids) != sorted(M3LLM_REQUIRED_SKILL_IDS)
     needs_active = not is_active
     if (is_public and has_icon and not needs_capability_fix
             and not needs_feature_fix and not needs_tool_fix
-            and not needs_filter_fix and not needs_active):
+            and not needs_filter_fix and not needs_skill_fix and not needs_active):
         log(f"[OK] Model '{target_model_id}' config already up-to-date")
         return True
 
     # Preserve existing config — only modify fields we manage
-    existing_params = target.get("params", {})
-    payload = {
-        "id": target["id"],
-        "name": target.get("name", target_model_id),
-        "meta": meta,
-        "params": existing_params,
-    }
+    payload = _full_model_payload(target)
+    payload["meta"] = meta
     if not is_public:
         payload["access_control"] = None
     if needs_active:
         payload["is_active"] = True
-    if not has_icon or needs_capability_fix or needs_feature_fix or needs_tool_fix or needs_filter_fix:
+    if not has_icon or needs_capability_fix or needs_feature_fix or needs_tool_fix or needs_filter_fix or needs_skill_fix:
         meta["profile_image_url"] = M3LLM_ICON_PATH
         meta["capabilities"] = {**capabilities, **M3LLM_REQUIRED_CAPABILITIES}
         # Merge instead of overwrite — preserve manually assigned default features
@@ -1250,6 +1266,7 @@ def sync_model_config(token):
             meta["defaultFeatureIds"] = current_default_features
         meta["toolIds"] = M3LLM_REQUIRED_TOOL_IDS
         meta["defaultFilterIds"] = M3LLM_REQUIRED_FILTER_IDS
+        meta["skillIds"] = M3LLM_REQUIRED_SKILL_IDS
         payload["meta"] = meta
     
     status2, body2 = update_model(token, target_model_id, payload)
@@ -1267,6 +1284,8 @@ def sync_model_config(token):
             changes.append("toolIds")
         if needs_filter_fix:
             changes.append("defaultFilterIds")
+        if needs_skill_fix:
+            changes.append("skillIds")
         if needs_active:
             changes.append("is_active")
         log(f"[OK] Model '{target_model_id}' updated: {', '.join(changes)}")
@@ -1390,6 +1409,113 @@ def sync_workspace_prompts(token):
     return errors == 0
 
 
+def sync_skills(token):
+    """Sync skills from /plugins/skills/*.md to OpenWebUI."""
+    skills_path = Path(SKILLS_DIR)
+    if not skills_path.is_dir():
+        log("[SKIP] No skills directory found")
+        return True
+    skill_files = sorted(
+        f for f in skills_path.iterdir()
+        if f.is_file() and f.suffix.lower() == ".md"
+    )
+    if not skill_files:
+        log("[SKIP] No skill markdown files found in skills directory")
+        return True
+    errors = 0
+    for sf in skill_files:
+        try:
+            content = sf.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            log(f"  ERROR   {sf.name}: {e}")
+            errors += 1
+            continue
+        # Parse YAML frontmatter
+        if not content.startswith("---"):
+            log(f"  ERROR   {sf.name}: missing YAML frontmatter")
+            errors += 1
+            continue
+        parts = content.split("---", 2)
+        if len(parts) < 3:
+            log(f"  ERROR   {sf.name}: invalid YAML frontmatter format")
+            errors += 1
+            continue
+        frontmatter = parts[1].strip()
+        body = parts[2].strip()
+        try:
+            fm = yaml.safe_load(frontmatter)
+        except yaml.YAMLError as e:
+            log(f"  ERROR   {sf.name}: invalid YAML: {e}")
+            errors += 1
+            continue
+        if not isinstance(fm, dict):
+            log(f"  ERROR   {sf.name}: frontmatter must be a YAML mapping")
+            errors += 1
+            continue
+        skill_name = fm.get("name", "")
+        skill_description = fm.get("description", "")
+        if not skill_name:
+            log(f"  ERROR   {sf.name}: missing 'name' in frontmatter")
+            errors += 1
+            continue
+        # ID: lowercase with hyphens
+        skill_id = re.sub(r"\s+", "-", skill_name.lower().strip())
+        payload = {
+            "id": skill_id,
+            "name": skill_name,
+            "description": skill_description,
+            "content": body,
+            "is_active": True,
+            "meta": {"tags": []},
+            "access_grants": [],
+        }
+        create_url = f"{OPENWEBUI_URL}/api/v1/skills/create"
+        status, body = api_request(create_url, "POST", token, payload)
+        if 200 <= status < 300:
+            log(f"  CREATED skill {skill_id}")
+            continue
+        if status == 400:
+            detail = ""
+            if isinstance(body, dict):
+                detail = str(body.get("detail", ""))
+            if "already" in detail.lower() or "id_taken" in detail.lower():
+                # Get existing skill ID
+                list_url = f"{OPENWEBUI_URL}/api/v1/skills/list?page=1"
+                ls, lb = api_request(list_url, "GET", token)
+                skill_id_found = ""
+                if ls == 200 and isinstance(lb, dict):
+                    items = lb.get("items", [])
+                    for s in items:
+                        if s.get("id") == skill_id:
+                            skill_id_found = s.get("id", "")
+                            break
+                if skill_id_found:
+                    update_url = f"{OPENWEBUI_URL}/api/v1/skills/id/{skill_id_found}/update"
+                    status2, body2 = api_request(update_url, "POST", token, payload)
+                    if 200 <= status2 < 300:
+                        log(f"  UPDATED skill {skill_id}")
+                        continue
+                    log(f"  ERROR   {sf.name}: update failed ({status2}) {body2}")
+                    errors += 1
+                    continue
+        log(f"  ERROR   {sf.name}: create failed ({status}) {body}")
+        errors += 1
+    log(f"[OK] Synced {len(skill_files) - errors}/{len(skill_files)} skills")
+    return errors == 0
+
+
+def _make_plugin_public(token, plugin_id, endpoint):
+    """Rend un plugin public via l'endpoint /access/update."""
+    url = f"{OPENWEBUI_URL}/api/v1/{endpoint}/id/{plugin_id}/access/update"
+    payload = {
+        "access_grants": [
+            {"grantee_type": "user", "grantee_id": "*", "permission": "read"}
+        ]
+    }
+    status, body = api_request(url, "POST", token, payload)
+    return 200 <= status < 300, status, body
+
+
 def ensure_tool_access(token, plugin_id, category):
     if category != "tools":
         return True
@@ -1401,16 +1527,8 @@ def ensure_tool_access(token, plugin_id, category):
     if body.get("access_control") is None:
         print(f"  OK      {category}/{plugin_id} already public")
         return True
-    update_url = f"{OPENWEBUI_URL}/api/v1/tools/id/{plugin_id}/update"
-    payload = {
-        "id": plugin_id,
-        "name": body.get("name", plugin_id),
-        "content": body.get("content", ""),
-        "meta": body.get("meta", {}),
-        "access_control": None,
-    }
-    status2, body2 = api_request(update_url, "POST", token, payload)
-    if 200 <= status2 < 300:
+    ok, status2, body2 = _make_plugin_public(token, plugin_id, "tools")
+    if ok:
         print(f"  PUBLIC   {category}/{plugin_id}")
         return True
     print(f"  ERROR   {category}/{plugin_id}: set public failed ({status2}) {body2}")
@@ -1427,6 +1545,7 @@ def ensure_function_active_and_global(token, plugin_id, category):
         return False
     is_active = body.get("is_active", False)
     is_global = body.get("is_global", False)
+    is_public = body.get("access_control") is None
     ok = True
     if not is_active:
         toggle_url = f"{OPENWEBUI_URL}/api/v1/functions/id/{plugin_id}/toggle"
@@ -1444,8 +1563,15 @@ def ensure_function_active_and_global(token, plugin_id, category):
         else:
             print(f"  ERROR   {category}/{plugin_id}: set global failed ({s}) {b}")
             ok = False
-    if is_active and is_global:
-        print(f"  OK      {category}/{plugin_id} already active+global")
+    if not is_public:
+        pub_ok, pub_status, pub_body = _make_plugin_public(token, plugin_id, "functions")
+        if pub_ok:
+            print(f"  PUBLIC   {category}/{plugin_id}")
+        else:
+            print(f"  ERROR   {category}/{plugin_id}: set public failed ({pub_status}) {pub_body}")
+            ok = False
+    if is_active and is_global and is_public:
+        print(f"  OK      {category}/{plugin_id} already active+global+public")
     return ok
 
 
@@ -1472,12 +1598,7 @@ def assign_filters_to_models(token, function_ids):
             continue
 
         new_filter_ids = current_filter_ids + missing
-        payload = {
-            "id": model_id,
-            "name": model.get("name", model_id),
-            "meta": {**meta, "filterIds": new_filter_ids},
-            "params": model.get("params", {}),
-        }
+        payload = _full_model_payload(model, {"meta": {**meta, "filterIds": new_filter_ids}})
         update_url = f"{OPENWEBUI_URL}/api/v1/models/model/update"
         s, b = api_request(update_url, "POST", token, payload)
         if 200 <= s < 300:
@@ -1577,13 +1698,16 @@ def main():
     log("\n--- Prompt Suggestions ---")
     if not sync_prompt_suggestions(token):
         errors += 1
+    log("\n--- Skills ---")
+    if not sync_skills(token):
+        errors += 1
     log("\n--- Workspace Prompts ---")
     if not sync_workspace_prompts(token):
         errors += 1
     if errors:
         log(f"\nDone with {errors} error(s)")
         sys.exit(1)
-    log("\nAll synced successfully (plugins + system prompt + knowledge + prompts)")
+    log("\nAll synced successfully (plugins + system prompt + knowledge + prompts + skills)")
     sys.exit(0)
 
 
