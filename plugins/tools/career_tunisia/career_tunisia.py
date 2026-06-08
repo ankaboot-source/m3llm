@@ -436,12 +436,12 @@ class Tools:
         pdf.set_auto_page_break(auto=True, margin=15)
         pdf.add_page()
 
-        # Register all 4 DejaVu Sans variants
-        # fpdf2 only supports B (bold) and I (italic/oblique) as style letters
-        pdf.add_font("DejaVu", "", "/usr/share/fonts/TTF/DejaVuSans.ttf")           # regular
-        pdf.add_font("DejaVu", "B", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf")     # bold
-        pdf.add_font("DejaVu", "I", "/usr/share/fonts/TTF/DejaVuSans-Oblique.ttf")  # oblique → I
-        pdf.add_font("DejaVu", "BI", "/usr/share/fonts/TTF/DejaVuSans-BoldOblique.ttf")  # bold+oblique → BI
+        # Register all 4 DejaVu Sans variants from bundled fonts folder
+        _font_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
+        pdf.add_font("DejaVu", "", os.path.join(_font_dir, "DejaVuSans.ttf"))           # regular
+        pdf.add_font("DejaVu", "B", os.path.join(_font_dir, "DejaVuSans-Bold.ttf"))     # bold
+        pdf.add_font("DejaVu", "I", os.path.join(_font_dir, "DejaVuSans-Oblique.ttf"))  # oblique → I
+        pdf.add_font("DejaVu", "BI", os.path.join(_font_dir, "DejaVuSans-BoldOblique.ttf"))  # bold+oblique → BI
 
         # m3llm brand palette
         DARK = (61, 43, 32)
