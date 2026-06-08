@@ -936,15 +936,16 @@ logger = logging.getLogger(__name__)
 
 MESSAGES = {
     'new_game': 'طرح جديد! أنت تلعب بالأبيض. الصعوبة: {difficulty}. دورك للعب.',
-    "your_move": "Vous avez joué {move}.",
-    "engine_move": "{engine} a joué {move}.",
+    "your_move": "Vous avez joué <bdi>{move}</bdi>.",
+    "engine_move": "{engine} a joué <bdi>{move}</bdi>.",
     "checkmate": "Échec et mat ! {winner} gagne.",
     "stalemate": "Pat ! Partie nulle.",
     "draw": "Nulle ({reason}).",
-    "invalid_move": "Coup illégal : {move}. Coups légaux : {legal}",
-    "hint": "Indice : le meilleur coup est {move} ({eval}).",
-    "analysis": "Évaluation : {eval}. Meilleur coup : {move}.",
+    "invalid_move": "Coup illégal : <bdi>{move}</bdi>. Coups légaux : <bdi>{legal}</bdi>",
+    "hint": "Indice : le meilleur coup est <bdi>{move}</bdi> ({eval}).",
+    "analysis": "Évaluation : {eval}. Meilleur coup : <bdi>{move}</bdi>.",
     "engine_missing": "Moteur indisponible. Baisse de niveau vers Sunfish (pure Python).",
+
 }
 
 # ---------------------------------------------------------------------------
@@ -1015,7 +1016,7 @@ def _board_to_html_response(
         '<div class="board-wrapper">\n'
         + svg_data + '\n'
         '</div>\n'
-        '<div class="status-text">' + message + '</div>\n'
+        '<div class="status-text" dir="auto">' + message + '</div>\n'
         '<script>\n'
             'function reportHeight(){'
             'requestAnimationFrame(function(){'
