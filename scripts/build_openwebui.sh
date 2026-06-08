@@ -6,16 +6,16 @@
 set -euo pipefail
 
 SRC="${OPENWEBUI_SRC:-/tmp/open-webui-src}"
-FORK_REPO="https://github.com/open-webui/open-webui.git"
-BRANCH="v0.9.6"
+UPSTREAM_REPO="https://github.com/open-webui/open-webui.git"
+TAG="v0.9.6"
 
-echo "=== Cloning/updating open-webui fork ==="
+echo "=== Cloning/updating open-webui upstream ${TAG} ==="
 if [ ! -d "$SRC" ]; then
-  git clone --depth 1 --branch "$BRANCH" "$FORK_REPO" "$SRC"
+  git clone --depth 1 --branch "$TAG" "$UPSTREAM_REPO" "$SRC"
 else
   cd "$SRC"
-  git fetch origin "$BRANCH" --depth 1
-  git reset --hard "origin/$BRANCH"
+  git fetch origin "$TAG" --depth 1
+  git reset --hard "refs/tags/$TAG"
   cd -
 fi
 
