@@ -35,7 +35,7 @@ jobs:
             # Ensure services are running (no rebuild if already up)
             docker compose up -d
 
-            # Run plugin sync in background to avoid GH action time consumption
+            # Run plugin sync in background to reduce GH action time usage
             nohup bash -c '
               docker compose --profile sync run --rm plugin-sync &&
               docker compose restart open-webui
