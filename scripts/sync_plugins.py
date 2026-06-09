@@ -181,13 +181,17 @@ def _full_model_payload(model, overrides=None):
         "id": model["id"],
         "base_model_id": model.get("base_model_id") or model.get("id"),
         "name": model.get("name", model["id"]),
-        "meta": model.get("meta") or {},
-        "params": _model_params(model),
+        "meta": (model.get("meta") or {}).copy(),
+        "params": (_model_params(model) or {}).copy(),
         "access_grants": model.get("access_grants") or [{"resource_type": "model", "resource_id": model["id"], "principal_type": "user", "principal_id": "*", "permission": "read"}],
         "is_active": model.get("is_active", True),
     }
     if overrides:
-        payload.update(overrides)
+        for key, val in overrides.items():
+            if isinstance(val, dict) and isinstance(payload.get(key), dict):
+                payload[key] = {**payload[key], **val}
+            else:
+                payload[key] = val
     return payload
 
 
