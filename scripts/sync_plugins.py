@@ -1471,10 +1471,11 @@ def sync_skills(token):
         }
         create_url = f"{OPENWEBUI_URL}/api/v1/skills/create"
         status, body = api_request(create_url, "POST", token, payload)
+        skill_created_or_updated = False
         if 200 <= status < 300:
             log(f"  CREATED skill {skill_id}")
-            continue
-        if status == 400:
+            skill_created_or_updated = True
+        elif status == 400:
             detail = ""
             if isinstance(body, dict):
                 detail = str(body.get("detail", ""))
@@ -1494,12 +1495,38 @@ def sync_skills(token):
                     status2, body2 = api_request(update_url, "POST", token, payload)
                     if 200 <= status2 < 300:
                         log(f"  UPDATED skill {skill_id}")
+                        skill_created_or_updated = True
+                    else:
+                        log(f"  ERROR   {sf.name}: update failed ({status2}) {body2}")
+                        errors += 1
                         continue
-                    log(f"  ERROR   {sf.name}: update failed ({status2}) {body2}")
+                else:
+                    log(f"  ERROR   {sf.name}: skill exists but could not find ID to update")
                     errors += 1
                     continue
-        log(f"  ERROR   {sf.name}: create failed ({status}) {body}")
-        errors += 1
+            else:
+                log(f"  ERROR   {sf.name}: create failed ({status}) {body}")
+                errors += 1
+                continue
+        else:
+            log(f"  ERROR   {sf.name}: create failed ({status}) {body}")
+            errors += 1
+            continue
+
+        # Rendre le skill public
+        if skill_created_or_updated:
+            public_url = f"{OPENWEBUI_URL}/api/v1/skills/id/{skill_id}/access/update"
+            public_payload = {
+                "access_grants": [
+                    {"principal_type": "user", "principal_id": "*", "permission": "read"}
+                ]
+            }
+            ps, pb = api_request(public_url, "POST", token, public_payload)
+            if 200 <= ps < 300:
+                log(f"  PUBLIC skill {skill_id}")
+            else:
+                log(f"  WARN   {sf.name}: could not make public ({ps}) {pb}")
+
     log(f"[OK] Synced {len(skill_files) - errors}/{len(skill_files)} skills")
     return errors == 0
 
