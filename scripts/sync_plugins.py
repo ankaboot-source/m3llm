@@ -9,8 +9,6 @@ import time
 import urllib.request
 import urllib.error
 from pathlib import Path
-import yaml
-
 
 OPENWEBUI_URL = os.environ.get("OPENWEBUI_URL", "http://localhost:8080")
 ADMIN_EMAIL = os.environ.get("WEBUI_ADMIN_EMAIL", "")
@@ -22,7 +20,6 @@ MAX_RETRIES = int(os.environ.get("MAX_RETRIES", "30"))
 RETRY_DELAY = int(os.environ.get("RETRY_DELAY", "5"))
 API_RETRY_ATTEMPTS = int(os.environ.get("API_RETRY_ATTEMPTS", "3"))
 API_RETRY_DELAY = int(os.environ.get("API_RETRY_DELAY", "5"))
-PROMPTS_DIR = os.environ.get("PROMPTS_DIR", "/config/prompts")
 SKILLS_DIR = os.environ.get("SKILLS_DIR", "/plugins/skills")
 RAG_EMBEDDING_MODEL = os.environ.get("RAG_EMBEDDING_MODEL", "namoos")  # Embedding model for RAG processing
 M3LLM_MODEL_ID = os.environ.get("M3LLM_MODEL_ID", "m3llm")  # Model ID for m3llm in OpenWebUI
@@ -1194,6 +1191,7 @@ M3LLM_REQUIRED_TOOL_IDS = [
     "tunisian_islamic_tools",
     "tunisian_ads",
     "career_tunisia",
+    "weather",
 ]
 
 M3LLM_REQUIRED_FILTER_IDS = [
@@ -1437,21 +1435,23 @@ def sync_skills(token):
             continue
         parts = content.split("---", 2)
         if len(parts) < 3:
-            log(f"  ERROR   {sf.name}: invalid YAML frontmatter format")
+            log(f"  ERROR   {sf.name}: invalid frontmatter format")
             errors += 1
             continue
         frontmatter = parts[1].strip()
         body = parts[2].strip()
-        try:
-            fm = yaml.safe_load(frontmatter)
-        except yaml.YAMLError as e:
-            log(f"  ERROR   {sf.name}: invalid YAML: {e}")
-            errors += 1
-            continue
-        if not isinstance(fm, dict):
-            log(f"  ERROR   {sf.name}: frontmatter must be a YAML mapping")
-            errors += 1
-            continue
+        fm = {}
+        for line in frontmatter.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if ":" not in line:
+                continue
+            key, _, value = line.partition(":")
+            key = key.strip()
+            value = value.strip()
+            if key:
+                fm[key] = value
         skill_name = fm.get("name", "")
         skill_description = fm.get("description", "")
         if not skill_name:
