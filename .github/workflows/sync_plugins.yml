@@ -22,7 +22,7 @@ jobs:
           sleep 5
 
           get_run_count() {
-            curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            curl -s -H "Authorization: Bearer ${{ secrets.GIT_PAT }}" \
             "https://api.github.com/repos/ankaboot-source/m3llm/actions/workflows/deploy.yml/runs?status=in_progress" \
             | jq '.total_count'
           }
