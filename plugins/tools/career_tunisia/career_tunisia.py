@@ -19063,6 +19063,24 @@ class Tools:
         except Exception as e:
             return json.dumps({"error": f"Erreur lors de la génération de la lettre de motivation PDF: {str(e)}"})
 
+        # Ensure bucket exists before upload
+        try:
+            bucket_url = f"{supabase_url}/storage/v1/bucket/{bucket}"
+            bucket_check = self.session.get(bucket_url, headers={"Authorization": f"Bearer {supabase_key}"}, timeout=10)
+            if bucket_check.status_code == 404:
+                create_resp = self.session.post(
+                    f"{supabase_url}/storage/v1/bucket",
+                    headers={"Authorization": f"Bearer {supabase_key}", "Content-Type": "application/json"},
+                    json={"id": bucket, "name": bucket, "public": True},
+                    timeout=10,
+                )
+                if create_resp.status_code not in (200, 201):
+                    return json.dumps({
+                        "error": f"Erreur lors de la création du bucket '{bucket}': {create_resp.status_code} — {create_resp.text[:500]}"
+                    })
+        except Exception as e:
+            return json.dumps({"error": f"Erreur lors de la vérification/création du bucket: {str(e)}"})
+
         # Upload to Supabase Storage
         try:
             # Use requests to interact with Supabase Storage API directly
