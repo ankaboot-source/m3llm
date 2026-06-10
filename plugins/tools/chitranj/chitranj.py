@@ -980,6 +980,9 @@ def _board_to_svg_base64(board: chess.Board, lastmove: Optional[chess.Move] = No
         'xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"',
         'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"',
     )
+    # Remove inline width/height so CSS width:100% works (viewBox is kept for scaling)
+    svg_data = re.sub(r'(<svg[^>]*?)\s+width="[^"]*"', r'\1', svg_data, count=1)
+    svg_data = re.sub(r'(<svg[^>]*?)\s+height="[^"]*"', r'\1', svg_data, count=1)
     b64 = base64.b64encode(svg_data.encode("utf-8")).decode("utf-8")
     return b64
 
@@ -997,6 +1000,9 @@ def _board_to_html_response(
         'xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"',
         'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"',
     )
+    # Remove inline width/height so CSS width:100% works (viewBox is kept for scaling)
+    svg_data = re.sub(r'(<svg[^>]*?)\s+width="[^"]*"', r'\1', svg_data, count=1)
+    svg_data = re.sub(r'(<svg[^>]*?)\s+height="[^"]*"', r'\1', svg_data, count=1)
     html = (
         '<!DOCTYPE html>\n'
         '<html lang="fr">\n'
