@@ -1342,75 +1342,6 @@ def sync_prompt_suggestions(token):
     return False
 
 
-def sync_workspace_prompts(token):
-    prompts_path = Path(PROMPTS_DIR)
-    if not prompts_path.is_dir():
-        log("[SKIP] No prompts directory found")
-        return True
-    prompt_files = sorted(
-        f for f in prompts_path.iterdir()
-        if f.is_file() and f.suffix.lower() == ".json"
-    )
-    if not prompt_files:
-        log("[SKIP] No prompt JSON files found in prompts directory")
-        return True
-    errors = 0
-    for pf in prompt_files:
-        try:
-            data = json.loads(pf.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError) as e:
-            log(f"  ERROR   {pf.name}: {e}")
-            errors += 1
-            continue
-        command = data.get("command", "")
-        if not command:
-            log(f"  ERROR   {pf.name}: missing 'command' field")
-            errors += 1
-            continue
-        payload = {
-            "name": command,
-            "command": command,
-            "title": data.get("title", command),
-            "content": data.get("content", ""),
-            "description": data.get("description", ""),
-        }
-        if data.get("access_control") is not None:
-            payload["access_control"] = data["access_control"]
-        create_url = f"{OPENWEBUI_URL}/api/v1/prompts/create"
-        status, body = api_request(create_url, "POST", token, payload)
-        if 200 <= status < 300:
-            log(f"  CREATED prompt /{command}")
-            continue
-        if status == 400:
-            detail = ""
-            if isinstance(body, dict):
-                detail = str(body.get("detail", ""))
-            if "already" in detail.lower() or "id_taken" in detail.lower() or "command_taken" in detail.lower():
-                prompt_id = ""
-                if isinstance(body, dict):
-                    prompt_id = str(body.get("id", ""))
-                if not prompt_id:
-                    list_url = f"{OPENWEBUI_URL}/api/v1/prompts/?"
-                    ls, lb = api_request(list_url, "GET", token)
-                    if ls == 200 and isinstance(lb, list):
-                        for p in lb:
-                            if p.get("command", "").lstrip("/") == command.lstrip("/"):
-                                prompt_id = p.get("id", "")
-                                break
-                if prompt_id:
-                    update_url = f"{OPENWEBUI_URL}/api/v1/prompts/id/{prompt_id}/update"
-                    status2, body2 = api_request(update_url, "POST", token, payload)
-                    if 200 <= status2 < 300:
-                        log(f"  UPDATED prompt /{command}")
-                        continue
-                    log(f"  ERROR   {pf.name}: update failed ({status2}) {body2}")
-                    errors += 1
-                    continue
-        log(f"  ERROR   {pf.name}: create failed ({status}) {body}")
-        errors += 1
-    log(f"[OK] Synced {len(prompt_files) - errors}/{len(prompt_files)} workspace prompts")
-    return errors == 0
-
 
 def sync_skills(token):
     """Sync skills from /plugins/skills/*.md to OpenWebUI."""
@@ -1732,9 +1663,6 @@ def main():
         errors += 1
     log("\n--- Skills ---")
     if not sync_skills(token):
-        errors += 1
-    log("\n--- Workspace Prompts ---")
-    if not sync_workspace_prompts(token):
         errors += 1
     if errors:
         log(f"\nDone with {errors} error(s)")
