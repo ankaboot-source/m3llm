@@ -3,7 +3,7 @@ title: Météo
 description: Carte météo interactive bilingue (français/arabe) avec conditions de baignade inspirée de OpenWebui-Tools/weather.
 author: M3LLM Team
 requirements: requests
-version: 1.0.0
+version: 1.1.0
 """
 
 import requests
@@ -152,6 +152,8 @@ def _fetch_weather(lat: float, lon: float, session: requests.Session) -> dict:
             "temperature_2m",
             "precipitation_probability",
             "weather_code",
+            "wind_speed_10m",
+            "wind_direction_10m",
         ],
         "daily": [
             "weather_code",
@@ -161,6 +163,8 @@ def _fetch_weather(lat: float, lon: float, session: requests.Session) -> dict:
             "uv_index_max",
             "sunrise",
             "sunset",
+            "wind_speed_10m_max",
+            "wind_direction_10m_dominant",
         ],
         "timezone": "auto",
         "forecast_days": 7,
@@ -184,6 +188,12 @@ LABELS_MAP = {
     "forecast": {"fr": "Prévisions 7 jours", "ar": "التوقعات 7 أيام"},
     "powered_by": {"fr": "Propulsé par Open-Meteo", "ar": "مدعوم من Open-Meteo"},
     "feels_like": {"fr": "Ressenti", "ar": "الشعور"},
+    "temp_tab": {"fr": "Temp", "ar": "حرارة"},
+    "precip_tab": {"fr": "Pluie", "ar": "مطر"},
+    "wind_tab": {"fr": "Vent", "ar": "رياح"},
+    "list_view": {"fr": "Liste", "ar": "قائمة"},
+    "grid_view": {"fr": "Grille", "ar": "شبكة"},
+    "summary": {"fr": "Résumé", "ar": "ملخص"},
 }
 
 
@@ -198,7 +208,19 @@ def _lbl(key: str, locale: str) -> str:
     return f"{fr} / {ar}" if fr and ar else (fr or ar)
 
 
-# --- HTML generator ---
+# --- SVG helpers ---
+
+def _wind_arrow_svg(deg: float, color: str = "#3D2B20", size: int = 24) -> str:
+    """Return an inline SVG wind-direction arrow rotated to deg."""
+    return (
+        f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" '
+        f'style="vertical-align:middle;transform:rotate({deg}deg);transition:transform 0.3s">'
+        f'<path d="M12 2L12 20M12 20L6 14M12 20L18 14" stroke="{color}" stroke-width="2.5" '
+        f'stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    )
+
+
+# --- HTML generator (inline styles only — no <style> block) ---
 
 def _build_card(
     geo: dict,
@@ -260,27 +282,32 @@ def _build_card(
             parts.append(p)
     location_str = ", ".join(parts)
 
-    # m3llm colour palette — warm earth tones instead of blues
+    # m3llm colour palette — warm earth tones
     if not is_day:
         bg = "linear-gradient(135deg, #3D2B20, #2a1d15, #1a1008)"
         text_color = "#FFF8ED"
         card_bg = "rgba(61, 43, 32, 0.85)"
+        svg_color = "#FFF8ED"
     elif code in (0, 1):
         bg = "linear-gradient(135deg, #FFF8ED, #F5EFE6, #EBE4DA)"
         text_color = "#3D2B20"
         card_bg = "rgba(255, 248, 237, 0.85)"
+        svg_color = "#3D2B20"
     elif code in (2, 3):
         bg = "linear-gradient(135deg, #EBE4DA, #D4C4B4, #C4B4A4)"
         text_color = "#3D2B20"
         card_bg = "rgba(235, 228, 218, 0.85)"
+        svg_color = "#3D2B20"
     elif code >= 61:
         bg = "linear-gradient(135deg, #7B6B5B, #6B5B4B, #5B4B3B)"
         text_color = "#FFF8ED"
         card_bg = "rgba(107, 91, 75, 0.85)"
+        svg_color = "#FFF8ED"
     else:
         bg = "linear-gradient(135deg, #FFF8ED, #F5EFE6, #EBE4DA)"
         text_color = "#3D2B20"
         card_bg = "rgba(255, 248, 237, 0.85)"
+        svg_color = "#3D2B20"
 
     sunrise = (
         daily["sunrise"][0].split("T")[1] if daily.get("sunrise") else ""
@@ -289,16 +316,22 @@ def _build_card(
         daily["sunset"][0].split("T")[1] if daily.get("sunset") else ""
     )
 
-    # 7-day forecast
-    forecast_items = []
+    # Wind SVG
+    wind_svg = _wind_arrow_svg(wind_dir_deg, svg_color)
+
+    # --- 7-day forecast ---
     _FR_DAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
     _AR_DAYS = ["الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 
+    forecast_items_list = []
+    forecast_items_grid = []
     for i in range(min(7, len(daily["time"]))):
         _, _, d_icon = _wmo(daily["weather_code"][i])
         d_max = round(daily["temperature_2m_max"][i])
         d_min = round(daily["temperature_2m_min"][i])
         d_rain = daily["precipitation_probability_max"][i] or 0
+        d_wind = round(daily.get("wind_speed_10m_max", [0] * 7)[i])
+        d_wind_dir = daily.get("wind_direction_10m_dominant", [0] * 7)[i]
         date_obj = datetime.strptime(daily["time"][i], "%Y-%m-%d")
         idx = date_obj.weekday()
 
@@ -309,25 +342,46 @@ def _build_card(
         else:
             d_name = f"{'Auj.' if i == 0 else _FR_DAYS[idx]} / {'الآن' if i == 0 else _AR_DAYS[idx]}"
 
-        forecast_items.append(
+        # List view item
+        forecast_items_list.append(
             f"""
-            <div class="day-item">
-              <div class="day-name">{d_name}</div>
-              <div class="day-icon">{d_icon}</div>
-              <div class="day-temps">
-                <span class="day-max">{d_max}{temp_unit}</span>
-                <span class="day-min">{d_min}{temp_unit}</span>
+            <div style="display:flex;align-items:center;background:{card_bg};border-radius:10px;padding:8px 14px;backdrop-filter:blur(10px);gap:8px;">
+              <div style="min-width:48px;font-size:0.82rem;font-weight:600;opacity:0.85;font-family:'Harmattan',sans-serif;">{d_name}</div>
+              <div style="font-size:1.2rem;min-width:36px;text-align:center;">{d_icon}</div>
+              <div style="display:flex;gap:10px;flex:1;justify-content:flex-end;font-size:0.85rem;font-family:'Harmattan',sans-serif;">
+                <span style="font-weight:700;">{d_max}{temp_unit}</span>
+                <span style="opacity:0.6;">{d_min}{temp_unit}</span>
               </div>
-              <div class="day-rain">💧{d_rain}%</div>
+              <div style="min-width:44px;text-align:right;font-size:0.72rem;opacity:0.7;">💧{d_rain}%</div>
             </div>"""
         )
-    forecast_html = "".join(forecast_items)
 
-    # Hourly forecast
+        # Grid view item
+        wind_svg_daily = _wind_arrow_svg(d_wind_dir, svg_color, 16)
+        forecast_items_grid.append(
+            f"""
+            <div style="background:{card_bg};border-radius:10px;padding:10px;text-align:center;backdrop-filter:blur(10px);font-family:'Harmattan',sans-serif;">
+              <div style="font-size:0.75rem;font-weight:600;opacity:0.85;margin-bottom:4px;">{d_name}</div>
+              <div style="font-size:1.4rem;margin:4px 0;">{d_icon}</div>
+              <div style="font-size:0.9rem;font-weight:700;">{d_max}{temp_unit}</div>
+              <div style="font-size:0.8rem;opacity:0.6;margin-bottom:4px;">{d_min}{temp_unit}</div>
+              <div style="font-size:0.7rem;opacity:0.7;">💧{d_rain}%</div>
+              <div style="font-size:0.7rem;opacity:0.7;margin-top:2px;display:flex;align-items:center;justify-content:center;gap:2px;">{wind_svg_daily} {d_wind} {speed_unit}</div>
+            </div>"""
+        )
+
+    forecast_list_html = "".join(forecast_items_list)
+    forecast_grid_html = "".join(forecast_items_grid)
+
+    # --- Hourly data (3 tabs) ---
     now_hour = datetime.now().hour
     now_date = datetime.now().strftime("%Y-%m-%d")
-    hourly_items = []
+
+    hourly_temp_items = []
+    hourly_precip_items = []
+    hourly_wind_items = []
     shown = 0
+
     for i, time_str in enumerate(hourly["time"]):
         h = int(time_str.split("T")[1].split(":")[0])
         day_str = time_str.split("T")[0]
@@ -337,25 +391,62 @@ def _build_card(
             continue
         if shown >= 8:
             break
+
         h_temp = round(hourly["temperature_2m"][i])
         h_rain = hourly["precipitation_probability"][i] or 0
         _, _, h_icon = _wmo(hourly["weather_code"][i])
-        hourly_items.append(
+        h_wind = round(hourly["wind_speed_10m"][i])
+        h_wind_dir = hourly["wind_direction_10m"][i]
+        h_wind_svg = _wind_arrow_svg(h_wind_dir, svg_color, 16)
+
+        item_style = (
+            f"background:{card_bg};border-radius:12px;padding:10px;text-align:center;"
+            f"min-width:62px;backdrop-filter:blur(10px);flex-shrink:0;font-family:'Harmattan',sans-serif;"
+        )
+
+        # Temp tab item
+        hourly_temp_items.append(
             f"""
-            <div class="hour-item">
-              <div class="hour-label">{h:02d}:00</div>
-              <div class="hour-icon">{h_icon}</div>
-              <div class="hour-temp">{h_temp}{temp_unit}</div>
-              <div class="hour-rain">💧{h_rain}%</div>
+            <div style="{item_style}">
+              <div style="font-size:0.68rem;opacity:0.7;">{h:02d}:00</div>
+              <div style="font-size:1.3rem;margin:4px 0;">{h_icon}</div>
+              <div style="font-size:0.85rem;font-weight:700;">{h_temp}{temp_unit}</div>
+              <div style="font-size:0.65rem;opacity:0.7;margin-top:2px;">💧{h_rain}%</div>
+            </div>"""
+        )
+
+        # Precip tab item
+        hourly_precip_items.append(
+            f"""
+            <div style="{item_style}">
+              <div style="font-size:0.68rem;opacity:0.7;">{h:02d}:00</div>
+              <div style="font-size:1.3rem;margin:4px 0;">{h_icon}</div>
+              <div style="font-size:0.85rem;font-weight:700;">💧{h_rain}%</div>
+              <div style="font-size:0.65rem;opacity:0.7;margin-top:2px;">{h_temp}{temp_unit}</div>
+            </div>"""
+        )
+
+        # Wind tab item
+        wind_label = f"{h_wind} {speed_unit}" if locale != "tun_ar" else f"{h_wind} كم/س"
+        hourly_wind_items.append(
+            f"""
+            <div style="{item_style}">
+              <div style="font-size:0.68rem;opacity:0.7;">{h:02d}:00</div>
+              <div style="font-size:1.3rem;margin:2px 0;display:flex;justify-content:center;">{h_wind_svg}</div>
+              <div style="font-size:0.85rem;font-weight:700;">{wind_label}</div>
+              <div style="font-size:0.65rem;opacity:0.7;margin-top:2px;">{h_temp}{temp_unit} · 💧{h_rain}%</div>
             </div>"""
         )
         shown += 1
-    hourly_html = "".join(hourly_items)
+
+    hourly_temp_html = "".join(hourly_temp_items)
+    hourly_precip_html = "".join(hourly_precip_items)
+    hourly_wind_html = "".join(hourly_wind_items)
 
     vis_str = f"{int(visibility / 1000)} km" if visibility else "N/A"
     now_str = datetime.now().strftime("%A, %d %b %Y · %H:%M")
 
-    # Baignade badge
+    # --- Baignade badge ---
     swim = _swim_conditions(
         temp, wind_spd, code, swim_temp_min, swim_wind_max
     )
@@ -375,18 +466,18 @@ def _build_card(
             detail = swim["reasons_ar"]
         else:
             detail = f"{swim['reasons_fr']} / {swim['reasons_ar']}"
-        swim_details = f"""
-        <div style="font-size:0.72rem;opacity:0.8;margin-top:4px">{detail}</div>
-        """
+        swim_details = f'<div style="font-size:0.72rem;opacity:0.8;margin-top:4px;font-family:\'Harmattan\',sans-serif;">{detail}</div>'
 
-    swim_badge = f"""
-    <div class="swim-badge" style="background:{swim['badge_bg']};color:{swim['badge_color']};border:1px solid {swim['badge_color']}">
-      <span class="swim-icon">{swim_icon}</span>
-      <span class="swim-label">{swim_label}</span>
-    </div>
-    """
+    swim_badge = (
+        '<div style="display:inline-flex;align-items:center;gap:6px;border-radius:20px;'
+        'padding:6px 14px;font-size:0.85rem;font-weight:600;margin-bottom:12px;'
+        "font-family:'Harmattan',sans-serif;background:" + swim["badge_bg"] + ";"
+        "color:" + swim["badge_color"] + ";border:1px solid " + swim["badge_color"] + '">'
+        '<span style="font-size:1.2rem;">' + swim_icon + '</span>'
+        '<span>' + swim_label + '</span></div>'
+    )
 
-    # Localised labels
+    # --- Localised labels ---
     lbl_humidity = _lbl("humidity", locale)
     lbl_wind = _lbl("wind", locale)
     lbl_pressure = _lbl("pressure", locale)
@@ -399,8 +490,14 @@ def _build_card(
     lbl_forecast = _lbl("forecast", locale)
     lbl_powered = _lbl("powered_by", locale)
     lbl_feels = _lbl("feels_like", locale)
+    lbl_temp_tab = _lbl("temp_tab", locale)
+    lbl_precip_tab = _lbl("precip_tab", locale)
+    lbl_wind_tab = _lbl("wind_tab", locale)
+    lbl_list = _lbl("list_view", locale)
+    lbl_grid = _lbl("grid_view", locale)
+    lbl_summary = _lbl("summary", locale)
 
-    # Wind text
+    # --- Wind text ---
     if locale == "fr":
         wind_text = f"{round(wind_spd)} {speed_unit} {wind_dir}"
     elif locale == "tun_ar":
@@ -408,101 +505,227 @@ def _build_card(
     else:
         wind_text = f"{round(wind_spd)} {speed_unit} {wind_dir} / {wind_dir_ar}"
 
+    # --- Text summary for LLM / accessibility ---
+    d0_max = round(daily["temperature_2m_max"][0])
+    d0_min = round(daily["temperature_2m_min"][0])
+    d0_rain = daily["precipitation_probability_max"][0] or 0
+    days_range = f"{d0_min}–{d0_max}{temp_unit}"
+
+    if locale == "fr":
+        summary_text = (
+            f"Il fait {round(temp)}{temp_unit} ({lbl_feels} {round(feels)}{temp_unit}) à {city}. "
+            f"{label_fr}. Vent {round(wind_spd)} {speed_unit} depuis le {wind_dir}. "
+            f"Humidité {humidity}%, pression {round(pressure)} hPa, UV {round(uv)} ({uv_lbl}). "
+            f"Prévisions : {days_range}, pluie {d0_rain}%. "
+            f"{'Baignade possible.' if swim['possible'] else 'Baignade déconseillée : ' + swim['reasons_fr'] + '.'}"
+        )
+    elif locale == "tun_ar":
+        summary_text = (
+            f"درجة الحرارة {round(temp)}{temp_unit} ({lbl_feels} {round(feels)}{temp_unit}) في {city}. "
+            f"{label_ar}. رياح {round(wind_spd)} كم/س من {wind_dir_ar}. "
+            f"رطوبة {humidity}%, ضغط {round(pressure)} hPa, UV {round(uv)} ({uv_lbl}). "
+            f"التوقعات: {days_range}, مطر {d0_rain}%. "
+            f"{'السباحة ممكنة.' if swim['possible'] else 'السباحة غير ممكنة: ' + swim['reasons_ar'] + '.'}"
+        )
+    else:
+        summary_text = (
+            f"Il fait {round(temp)}{temp_unit} ({lbl_feels} {round(feels)}{temp_unit}) à {city} / "
+            f"درجة الحرارة {round(temp)}{temp_unit} ({lbl_feels} {round(feels)}{temp_unit}) في {city}. "
+            f"{label_fr} / {label_ar}. Vent {round(wind_spd)} {speed_unit} {wind_dir} / رياح {round(wind_spd)} كم/س {wind_dir_ar}. "
+            f"Humidité {humidity}% / رطوبة {humidity}%, pression {round(pressure)} hPa / ضغط {round(pressure)} hPa, "
+            f"UV {round(uv)} ({uv_lbl}). "
+            f"Prévisions / التوقعات: {days_range}, pluie / مطر {d0_rain}%. "
+            f"{'Baignade possible. / السباحة ممكنة.' if swim['possible'] else 'Baignade déconseillée: ' + swim['reasons_fr'] + ' / السباحة غير ممكنة: ' + swim['reasons_ar'] + '.'}"
+        )
+
+    # Common style strings
+    card_style = (
+        f"background:{bg};color:{text_color};border-radius:20px;padding:24px;"
+        f"max-width:620px;box-shadow:0 8px 32px rgba(61,43,32,0.25);"
+        f"overflow:hidden;font-family:'Harmattan',sans-serif;"
+    )
+    stat_style = (
+        f"background:{card_bg};border-radius:12px;padding:10px 12px;"
+        f"backdrop-filter:blur(10px);font-family:'Harmattan',sans-serif;"
+    )
+    section_title_style = (
+        f"font-size:0.7rem;text-transform:uppercase;letter-spacing:1px;"
+        f"opacity:0.65;margin-bottom:10px;font-family:'Harmattan',sans-serif;"
+    )
+    tab_btn_style = (
+        f"background:{card_bg};border:1px solid rgba(61,43,32,0.2);"
+        f"border-radius:8px;padding:4px 10px;font-size:0.72rem;"
+        f"cursor:pointer;font-family:'Harmattan',sans-serif;"
+        f"color:{text_color};margin-right:4px;"
+    )
+    tab_btn_active = (
+        f"background:{svg_color};color:{bg if not is_day else '#FFF8ED'};"
+        f"border:1px solid {svg_color};border-radius:8px;"
+        f"padding:4px 10px;font-size:0.72rem;cursor:pointer;"
+        f"font-family:'Harmattan',sans-serif;margin-right:4px;"
+    )
+    divider = (
+        f'<hr style="border:none;border-top:1px solid rgba(61,43,32,0.15);margin:16px 0;">'
+    )
+
     return f"""<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-*,*::before,*::after{{box-sizing:border-box;margin:0;padding:0}}
-html,body{{
-  background:transparent;
-  font-family:'Lexend Deca','Archivo','Vazirmatn',sans-serif;
-  padding:6px;
-}}
-.wx-card {{
-  background: {bg};
-  color: {text_color};
-  border-radius: 20px;
-  padding: 24px;
-  max-width: 620px;
-  box-shadow: 0 8px 32px rgba(61,43,32,0.25);
-  overflow: hidden;
-}}
-.wx-header {{ display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; }}
-.wx-location {{ font-size: 1.1rem; font-weight: 700; opacity: 0.95; }}
-.wx-date {{ font-size: 0.72rem; opacity: 0.7; margin-top: 3px; }}
-.wx-main {{ display: flex; align-items: center; gap: 12px; margin: 16px 0 8px; }}
-.wx-icon {{ font-size: 4.5rem; line-height: 1; filter: drop-shadow(0 2px 6px rgba(61,43,32,0.3)); }}
-.wx-temp {{ font-size: 3.8rem; font-weight: 800; line-height: 1; letter-spacing: -2px; }}
-.wx-feels {{ font-size: 0.8rem; opacity: 0.75; margin-top: 4px; }}
-.wx-condition {{ font-size: 1.05rem; font-weight: 600; opacity: 0.9; margin: 6px 0 16px; }}
-.wx-stats {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }}
-.wx-stat {{ background: {card_bg}; border-radius: 12px; padding: 10px 12px; backdrop-filter: blur(10px); }}
-.wx-stat-label {{ font-size: 0.65rem; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }}
-.wx-stat-val {{ font-size: 0.95rem; font-weight: 700; }}
-.wx-divider {{ border: none; border-top: 1px solid rgba(61,43,32,0.15); margin: 16px 0; }}
-.wx-section-title {{ font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.65; margin-bottom: 10px; }}
-.wx-hourly {{ display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }}
-.wx-hourly::-webkit-scrollbar {{ display: none; }}
-.hour-item {{ background: {card_bg}; border-radius: 12px; padding: 10px; text-align: center; min-width: 62px; backdrop-filter: blur(10px); flex-shrink: 0; }}
-.hour-label {{ font-size: 0.68rem; opacity: 0.7; }}
-.hour-icon {{ font-size: 1.3rem; margin: 4px 0; }}
-.hour-temp {{ font-size: 0.85rem; font-weight: 700; }}
-.hour-rain {{ font-size: 0.65rem; opacity: 0.7; margin-top: 2px; }}
-.wx-forecast {{ display: flex; flex-direction: column; gap: 6px; }}
-.day-item {{ display: flex; align-items: center; background: {card_bg}; border-radius: 10px; padding: 8px 14px; backdrop-filter: blur(10px); }}
-.day-name {{ min-width: 48px; font-size: 0.82rem; font-weight: 600; opacity: 0.85; }}
-.day-icon {{ font-size: 1.2rem; min-width: 36px; text-align: center; }}
-.day-temps {{ display: flex; gap: 10px; flex: 1; justify-content: flex-end; font-size: 0.85rem; }}
-.day-max {{ font-weight: 700; }}
-.day-min {{ opacity: 0.6; }}
-.day-rain {{ min-width: 44px; text-align: right; font-size: 0.72rem; opacity: 0.7; }}
-.wx-sun {{ display: flex; gap: 16px; font-size: 0.82rem; opacity: 0.8; margin-top: 10px; }}
-.wx-footer {{ font-size: 0.62rem; opacity: 0.4; text-align: right; margin-top: 14px; }}
-.swim-badge {{ display: inline-flex; align-items: center; gap: 6px; border-radius: 20px; padding: 6px 14px; font-size: 0.85rem; font-weight: 600; margin-bottom: 12px; }}
-.swim-icon {{ font-size: 1.2rem; }}
-</style>
 </head>
-<body>
-<div class="wx-card">
-  <div class="wx-header">
+<body style="background:transparent;font-family:'Harmattan',sans-serif;padding:6px;margin:0;">
+<div style="{card_style}">
+
+  <!-- Summary (visible, LLM-readable) -->
+  <div style="font-size:0.8rem;opacity:0.9;line-height:1.5;margin-bottom:12px;">
+    <strong style="font-size:0.7rem;opacity:0.65;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:4px;">
+      {lbl_summary}
+    </strong>
+    {summary_text}
+  </div>
+
+  <!-- Header -->
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px;">
     <div>
-      <div class="wx-location">📍 {location_str}</div>
-      <div class="wx-date">{now_str} {tz}</div>
+      <div style="font-size:1.1rem;font-weight:700;opacity:0.95;font-family:'Harmattan',sans-serif;">📍 {location_str}</div>
+      <div style="font-size:0.72rem;opacity:0.7;margin-top:3px;font-family:'Harmattan',sans-serif;">{now_str} {tz}</div>
     </div>
   </div>
+
   {swim_badge}
   {swim_details}
-  <div class="wx-main">
-    <div class="wx-icon">{icon}</div>
-    <div class="wx-temp-block">
-      <div class="wx-temp">{round(temp)}{temp_unit}</div>
-      <div class="wx-feels">{lbl_feels} {round(feels)}{temp_unit}</div>
+
+  <!-- Main current -->
+  <div style="display:flex;align-items:center;gap:12px;margin:16px 0 8px;">
+    <div style="font-size:4.5rem;line-height:1;filter:drop-shadow(0 2px 6px rgba(61,43,32,0.3));">{icon}</div>
+    <div>
+      <div style="font-size:3.8rem;font-weight:800;line-height:1;letter-spacing:-2px;font-family:'Harmattan',sans-serif;">{round(temp)}{temp_unit}</div>
+      <div style="font-size:0.8rem;opacity:0.75;margin-top:4px;font-family:'Harmattan',sans-serif;">{lbl_feels} {round(feels)}{temp_unit}</div>
     </div>
   </div>
-  <div class="wx-condition">{label}</div>
-  <div class="wx-stats">
-    <div class="wx-stat"><div class="wx-stat-label">💧 {lbl_humidity}</div><div class="wx-stat-val">{humidity}%</div></div>
-    <div class="wx-stat"><div class="wx-stat-label">💨 {lbl_wind}</div><div class="wx-stat-val">{wind_text}</div></div>
-    <div class="wx-stat"><div class="wx-stat-label">🌡️ {lbl_pressure}</div><div class="wx-stat-val">{round(pressure)} hPa</div></div>
-    <div class="wx-stat"><div class="wx-stat-label">☁️ {lbl_precip}</div><div class="wx-stat-val">{precip} mm</div></div>
-    <div class="wx-stat"><div class="wx-stat-label">👁️ {lbl_visibility}</div><div class="wx-stat-val">{vis_str}</div></div>
-    <div class="wx-stat"><div class="wx-stat-label">🔆 {lbl_uv}</div><div class="wx-stat-val" style="color:{uv_color}">{round(uv)} · {uv_lbl}</div></div>
+
+  <div style="font-size:1.05rem;font-weight:600;opacity:0.9;margin:6px 0 16px;font-family:'Harmattan',sans-serif;">{label}</div>
+
+  <!-- Stats grid -->
+  <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:10px;margin:14px 0;">
+    <div style="{stat_style}">
+      <div style="font-size:0.65rem;opacity:0.7;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;font-family:'Harmattan',sans-serif;">💧 {lbl_humidity}</div>
+      <div style="font-size:0.95rem;font-weight:700;font-family:'Harmattan',sans-serif;">{humidity}%</div>
+    </div>
+    <div style="{stat_style}">
+      <div style="font-size:0.65rem;opacity:0.7;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;font-family:'Harmattan',sans-serif;">💨 {lbl_wind}</div>
+      <div style="font-size:0.95rem;font-weight:700;font-family:'Harmattan',sans-serif;display:flex;align-items:center;gap:4px;">
+        {wind_svg} {wind_text}
+      </div>
+    </div>
+    <div style="{stat_style}">
+      <div style="font-size:0.65rem;opacity:0.7;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;font-family:'Harmattan',sans-serif;">🌡️ {lbl_pressure}</div>
+      <div style="font-size:0.95rem;font-weight:700;font-family:'Harmattan',sans-serif;">{round(pressure)} hPa</div>
+    </div>
+    <div style="{stat_style}">
+      <div style="font-size:0.65rem;opacity:0.7;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;font-family:'Harmattan',sans-serif;">☁️ {lbl_precip}</div>
+      <div style="font-size:0.95rem;font-weight:700;font-family:'Harmattan',sans-serif;">{precip} mm</div>
+    </div>
+    <div style="{stat_style}">
+      <div style="font-size:0.65rem;opacity:0.7;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;font-family:'Harmattan',sans-serif;">👁️ {lbl_visibility}</div>
+      <div style="font-size:0.95rem;font-weight:700;font-family:'Harmattan',sans-serif;">{vis_str}</div>
+    </div>
+    <div style="{stat_style}">
+      <div style="font-size:0.65rem;opacity:0.7;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;font-family:'Harmattan',sans-serif;">🔆 {lbl_uv}</div>
+      <div style="font-size:0.95rem;font-weight:700;font-family:'Harmattan',sans-serif;color:{uv_color}">{round(uv)} · {uv_lbl}</div>
+    </div>
   </div>
-  <div class="wx-sun">
+
+  <!-- Sun -->
+  <div style="display:flex;gap:16px;font-size:0.82rem;opacity:0.8;margin-top:10px;font-family:'Harmattan',sans-serif;">
     <span>🌅 {lbl_sunrise} {sunrise}</span>
     <span>🌇 {lbl_sunset} {sunset}</span>
   </div>
-  <hr class="wx-divider">
-  <div class="wx-section-title">{lbl_hourly}</div>
-  <div class="wx-hourly">{hourly_html}</div>
-  <hr class="wx-divider">
-  <div class="wx-section-title">{lbl_forecast}</div>
-  <div class="wx-forecast">{forecast_html}</div>
-  <div class="wx-footer">{lbl_powered}</div>
+
+  {divider}
+
+  <!-- Hourly with tabs -->
+  <div style="{section_title_style}">{lbl_hourly}</div>
+  <div style="margin-bottom:10px;">
+    <button style="{tab_btn_active}" id="tab-temp" onclick="showTab('temp')">{lbl_temp_tab}</button>
+    <button style="{tab_btn_style}" id="tab-precip" onclick="showTab('precip')">{lbl_precip_tab}</button>
+    <button style="{tab_btn_style}" id="tab-wind" onclick="showTab('wind')">{lbl_wind_tab}</button>
+  </div>
+  <div id="hourly-temp" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;">
+    {hourly_temp_html}
+  </div>
+  <div id="hourly-precip" style="display:none;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;">
+    {hourly_precip_html}
+  </div>
+  <div id="hourly-wind" style="display:none;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;">
+    {hourly_wind_html}
+  </div>
+
+  {divider}
+
+  <!-- 7-day forecast with list/grid toggle -->
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+    <div style="{section_title_style};margin-bottom:0;">{lbl_forecast}</div>
+    <div>
+      <button style="{tab_btn_active}" id="view-list" onclick="setView('list')">{lbl_list}</button>
+      <button style="{tab_btn_style}" id="view-grid" onclick="setView('grid')">{lbl_grid}</button>
+    </div>
+  </div>
+  <div id="forecast-list" style="display:flex;flex-direction:column;gap:6px;">
+    {forecast_list_html}
+  </div>
+  <div id="forecast-grid" style="display:none;grid-template-columns:repeat(4, 1fr);gap:8px;">
+    {forecast_grid_html}
+  </div>
+
+  <!-- Footer -->
+  <div style="font-size:0.62rem;opacity:0.4;text-align:right;margin-top:14px;font-family:'Harmattan',sans-serif;">{lbl_powered}</div>
 </div>
+
 <script>
+  function showTab(tab) {{
+    ['temp','precip','wind'].forEach(function(t) {{
+      var el = document.getElementById('hourly-'+t);
+      var btn = document.getElementById('tab-'+t);
+      if(t === tab) {{
+        el.style.display = 'flex';
+        btn.style.background = '{svg_color}';
+        btn.style.color = '{bg if not is_day else '#FFF8ED'}';
+        btn.style.border = '1px solid {svg_color}';
+      }} else {{
+        el.style.display = 'none';
+        btn.style.background = '{card_bg}';
+        btn.style.color = '{text_color}';
+        btn.style.border = '1px solid rgba(61,43,32,0.2)';
+      }}
+    }});
+  }}
+  function setView(view) {{
+    var listEl = document.getElementById('forecast-list');
+    var gridEl = document.getElementById('forecast-grid');
+    var listBtn = document.getElementById('view-list');
+    var gridBtn = document.getElementById('view-grid');
+    if(view === 'list') {{
+      listEl.style.display = 'flex';
+      gridEl.style.display = 'none';
+      listBtn.style.background = '{svg_color}';
+      listBtn.style.color = '{bg if not is_day else '#FFF8ED'}';
+      listBtn.style.border = '1px solid {svg_color}';
+      gridBtn.style.background = '{card_bg}';
+      gridBtn.style.color = '{text_color}';
+      gridBtn.style.border = '1px solid rgba(61,43,32,0.2)';
+    }} else {{
+      listEl.style.display = 'none';
+      gridEl.style.display = 'grid';
+      gridBtn.style.background = '{svg_color}';
+      gridBtn.style.color = '{bg if not is_day else '#FFF8ED'}';
+      gridBtn.style.border = '1px solid {svg_color}';
+      listBtn.style.background = '{card_bg}';
+      listBtn.style.color = '{text_color}';
+      listBtn.style.border = '1px solid rgba(61,43,32,0.2)';
+    }}
+  }}
   function reportHeight() {{
     const h = document.documentElement.scrollHeight;
     parent.postMessage({{ type: 'iframe:height', height: h }}, '*');
@@ -545,7 +768,7 @@ class Tools:
     def __init__(self):
         self.valves = self.Valves()
         self.session = requests.Session()
-        self.session.headers.update({"User-Agent": "M3LLM-Weather/1.0"})
+        self.session.headers.update({"User-Agent": "M3LLM-Weather/1.1"})
 
     async def get_weather(
         self,
