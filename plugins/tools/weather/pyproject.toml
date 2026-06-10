@@ -1,0 +1,8 @@
+[project]
+name = "weather"
+version = "1.0.0"
+description = "Carte météo interactive bilingue (français/arabe) avec conditions de baignade pour m3llm"
+requires-python = ">=3.9"
+dependencies = [
+    "requests",
+]
