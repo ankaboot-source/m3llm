@@ -550,7 +550,7 @@ def _build_card(
     )
     section_title_style = (
         f"font-size:0.7rem;text-transform:uppercase;letter-spacing:1px;"
-        f"opacity:0.65;margin-bottom:10px;font-family:'Harmattan',sans-serif;"
+        f"opacity:0.65;font-family:'Harmattan',sans-serif;"
     )
     tab_btn_style = (
         f"background:{card_bg};border:1px solid rgba(61,43,32,0.2);"
@@ -558,8 +558,9 @@ def _build_card(
         f"cursor:pointer;font-family:'Harmattan',sans-serif;"
         f"color:{text_color};margin-right:4px;"
     )
+    active_btn_text = "#3D2B20" if not is_day else "#FFF8ED"
     tab_btn_active = (
-        f"background:{svg_color};color:{bg if not is_day else '#FFF8ED'};"
+        f"background:{svg_color};color:{active_btn_text};"
         f"border:1px solid {svg_color};border-radius:8px;"
         f"padding:4px 10px;font-size:0.72rem;cursor:pointer;"
         f"font-family:'Harmattan',sans-serif;margin-right:4px;"
@@ -573,6 +574,7 @@ def _build_card(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
 </head>
 <body style="background:transparent;font-family:'Harmattan',sans-serif;padding:6px;margin:0;">
 <div style="{card_style}">
@@ -646,7 +648,7 @@ def _build_card(
   {divider}
 
   <!-- Hourly with tabs -->
-  <div style="{section_title_style}">{lbl_hourly}</div>
+  <div style="{section_title_style};margin-bottom:10px;">{lbl_hourly}</div>
   <div style="margin-bottom:10px;">
     <button style="{tab_btn_active}" id="tab-temp" onclick="showTab('temp')">{lbl_temp_tab}</button>
     <button style="{tab_btn_style}" id="tab-precip" onclick="showTab('precip')">{lbl_precip_tab}</button>
@@ -691,7 +693,7 @@ def _build_card(
       if(t === tab) {{
         el.style.display = 'flex';
         btn.style.background = '{svg_color}';
-        btn.style.color = '{bg if not is_day else '#FFF8ED'}';
+        btn.style.color = '{active_btn_text}';
         btn.style.border = '1px solid {svg_color}';
       }} else {{
         el.style.display = 'none';
@@ -710,7 +712,7 @@ def _build_card(
       listEl.style.display = 'flex';
       gridEl.style.display = 'none';
       listBtn.style.background = '{svg_color}';
-      listBtn.style.color = '{bg if not is_day else '#FFF8ED'}';
+      listBtn.style.color = '{active_btn_text}';
       listBtn.style.border = '1px solid {svg_color}';
       gridBtn.style.background = '{card_bg}';
       gridBtn.style.color = '{text_color}';
@@ -719,7 +721,7 @@ def _build_card(
       listEl.style.display = 'none';
       gridEl.style.display = 'grid';
       gridBtn.style.background = '{svg_color}';
-      gridBtn.style.color = '{bg if not is_day else '#FFF8ED'}';
+      gridBtn.style.color = '{active_btn_text}';
       gridBtn.style.border = '1px solid {svg_color}';
       listBtn.style.background = '{card_bg}';
       listBtn.style.color = '{text_color}';
