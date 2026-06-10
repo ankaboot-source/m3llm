@@ -5,7 +5,7 @@ Version: 1.0.0
 Description: Provides gardening and farming advice tailored to Tunisia climate and seasons, with weather integration
 
 Tools:
-  - get_weather: Get current weather and forecast for Tunisia cities
+  - get_raw_weather: Get current weather and forecast for Tunisia cities
   - search_plants: Search plant database (vegetables, fruits, herbs, trees)
   - get_plant_info: Get detailed plant care information
   - get_gardening_advice: Combined weather + plant advice for your garden
@@ -1068,7 +1068,7 @@ class Tools:
 
         return None
 
-    def get_weather(self, location: str = "") -> dict:
+    def get_raw_weather(self, location: str = "") -> dict:
         """
         Get current weather and forecast for a Tunisia city/location.
         Uses Open-Meteo by default (free, no API key needed).
@@ -1555,7 +1555,7 @@ class Tools:
         soil_info = SOIL_TYPES.get(soil_key, SOIL_TYPES["sandy"])
         
         # Get current weather
-        weather = self.get_weather(location)
+        weather = self.get_raw_weather(location)
         if "error" in weather:
             weather = {"location": location, "temperature": 20, "humidity": 50, "error": "Using seasonal defaults"}
 
