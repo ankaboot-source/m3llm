@@ -44,6 +44,11 @@ p,
 	font-size-adjust: 0.58;
 	line-height: 1.6em;
 }
+
+.flex-col > .line-clamp-1:first-child {
+	padding-top: 0.3em;
+}
+
 /* hide nav on desktop */
 @media (min-width: 768px) {
 	nav {
