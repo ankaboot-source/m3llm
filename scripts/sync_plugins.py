@@ -64,9 +64,10 @@ def get_openwebui_version(token):
     # Heuristic: prefer the endpoint that actually returns models.
     # On v0.9.5 forward-compat, /models/list returns {"items": []} while /models returns {"data": [...]}.
     # On true v0.9.6+, /models/list returns items and /models may NOT work.
-    # When BOTH endpoints return data, prefer LEGACY to avoid breaking 0.9.5 users
-    # (only switch to 0.9.6+ when the legacy endpoint is empty/failed but new one has items).
-    if status_new == 200 and len(new_models) > 0 and not (status_legacy == 200 and len(legacy_models) > 0):
+    # NOTE: the model *update* endpoint in v0.9.5+ is /api/v1/models/model/update (v0.9.6+ path),
+    #       while the legacy /api/v1/models/id/{id}/update does not exist.
+    # Therefore, prefer v0.9.6+ when the new endpoint works, even if legacy list also works.
+    if status_new == 200 and len(new_models) > 0:
         _openwebui_api_version = "0.9.6+"
         print(f"[INFO] OpenWebUI API version: 0.9.6+ (uses /models/list?page=1, 'items') — {len(new_models)} models")
     elif status_legacy == 200:
