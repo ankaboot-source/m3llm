@@ -1289,30 +1289,104 @@ img.sidebar-new-chat-icon.rounded-full {
 }
 
 /* --- Sidebar hover overrides (Tailwind hover/group-hover variants) --- */
+.hover\:bg-gray-50:hover,
+.group-hover\:bg-gray-50 {
+	background-color: #FFF8ED !important;
+}
+
 .hover\:bg-gray-100:hover,
 .group-hover\:bg-gray-100 {
 	background-color: #EBE4DA !important;
 }
 
-.hover\:bg-gray-100\/50:hover {
+.hover\:bg-gray-200:hover,
+.group-hover\:bg-gray-200 {
+	background-color: #D4C4B4 !important;
+}
+
+/* Opacity variants (light mode) */
+.hover\:bg-gray-50\/30:hover,
+.group-hover\:bg-gray-50\/30 {
+	background-color: rgba(255, 248, 237, 0.3) !important;
+}
+
+.hover\:bg-gray-100\/10:hover,
+.group-hover\:bg-gray-100\/10 {
+	background-color: rgba(235, 228, 218, 0.1) !important;
+}
+
+.hover\:bg-gray-100\/50:hover,
+.group-hover\:bg-gray-100\/50 {
 	background-color: rgba(235, 228, 218, 0.5) !important;
 }
 
+/* Dark mode hover grays → moka dark */
+.dark .hover\:bg-gray-700:hover,
+.dark .group-hover\:bg-gray-700 {
+	background-color: #4A3A30 !important;
+}
+
+.dark .hover\:bg-gray-800:hover,
+.dark .group-hover\:bg-gray-800 {
+	background-color: #3D2B20 !important;
+}
+
+.dark .hover\:bg-gray-850:hover,
+.dark .group-hover\:bg-gray-850 {
+	background-color: #4A3A30 !important;
+}
+
 .dark .hover\:bg-gray-900:hover,
+.dark .group-hover\:bg-gray-900 {
+	background-color: #3D2B20 !important;
+}
+
+.dark .hover\:bg-gray-950:hover,
 .dark .group-hover\:bg-gray-950 {
 	background-color: #3D2B20 !important;
 }
 
-.dark .hover\:bg-gray-850:hover {
-	background-color: #4A3A30 !important;
+/* Dark mode opacity variants */
+.dark .hover\:bg-gray-700\/10:hover,
+.dark .group-hover\:bg-gray-700\/10 {
+	background-color: rgba(74, 58, 48, 0.1) !important;
 }
 
-.dark .hover\:bg-gray-850\/50:hover {
+.dark .hover\:bg-gray-800\/50:hover,
+.dark .group-hover\:bg-gray-800\/50 {
+	background-color: rgba(61, 43, 32, 0.5) !important;
+}
+
+.dark .hover\:bg-gray-850\/20:hover,
+.dark .group-hover\:bg-gray-850\/20 {
+	background-color: rgba(74, 58, 48, 0.2) !important;
+}
+
+.dark .hover\:bg-gray-850\/50:hover,
+.dark .group-hover\:bg-gray-850\/50 {
 	background-color: rgba(74, 58, 48, 0.5) !important;
 }
 
-.dark .hover\:bg-gray-900\/50:hover {
+.dark .hover\:bg-gray-900\/50:hover,
+.dark .group-hover\:bg-gray-900\/50 {
 	background-color: rgba(61, 43, 32, 0.5) !important;
+}
+
+/* Subtle black/white hover → moka tinted */
+.hover\:bg-black\/5:hover {
+	background-color: rgba(74, 58, 48, 0.05) !important;
+}
+
+.hover\:bg-black\/10:hover {
+	background-color: rgba(74, 58, 48, 0.1) !important;
+}
+
+.dark .hover\:bg-white\/5:hover {
+	background-color: rgba(255, 248, 237, 0.05) !important;
+}
+
+.dark .hover\:bg-white\/10:hover {
+	background-color: rgba(255, 248, 237, 0.1) !important;
 }
 
 /* --- Loading interstitial fixes --- */
