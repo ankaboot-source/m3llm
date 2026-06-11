@@ -267,6 +267,21 @@ html {
 	min-height: calc(20px * var(--app-text-scale, 1));
 }
 
+/* Chat item menu: same bg as sidebar */
+#sidebar-chat-item-menu {
+	background-color: #F5EFE6b3 !important;
+}
+
+/* Chat item hover (dark) → Soft Linen */
+.dark #sidebar-chat-group:hover #sidebar-chat-item {
+	background-color: #EBE4DA !important;
+}
+
+/* User menu hover → Soft Linen */
+button[aria-label="User menu"]:hover {
+	background-color: #EBE4DA !important;
+}
+
 code {
 	/* white-space-collapse: preserve !important; */
 	overflow-x: auto;
@@ -1110,7 +1125,7 @@ button[aria-label="Read Aloud"]::after,
 button[id^="speak-button"]::after {
 	content: "Lire à haute voix · إقرا بصوت عالي" !important;
 	font-family: 'Harmattan', 'Vazirmatn', sans-serif !important;
-	font-size: 1.15rem !important;
+	font-size: 0.875rem !important;
 	font-weight: 500 !important;
 	color: #3D2B20 !important;
 	white-space: nowrap !important;
@@ -1248,4 +1263,20 @@ button[id^="speak-button"]:hover {
 /* Sidebar new-chat icon: remove rounded corners */
 img.sidebar-new-chat-icon.rounded-full {
 	border-radius: 0 !important;
+}
+
+/* --- Splash screen: hide progress bar --- */
+#progress-bar,
+#progress {
+	display: none !important;
+}
+
+/* Splash logo: remove circular crop */
+#logo-her {
+	border-radius: 0 !important;
+}
+
+/* Unset max-height for chat-pane list */
+#chat-pane [role="list"] {
+	max-height: none !important;
 }
