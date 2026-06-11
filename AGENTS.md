@@ -65,3 +65,6 @@
 
 ### ⚠️ SSL Certificates Persistence
 The `caddy_data` volume contains all TLS certificates issued by Let's Encrypt / ZeroSSL. **Never remove this volume** (`docker volume rm` or `docker compose down -v`). Losing it triggers rate limits (HTTP 429) and causes downtime until the limit resets or an alternate CA (e.g. ZeroSSL) is configured.
+
+### ⚠️ No HTML Modifications
+**Never** modify `openweb-ui/src/app.html` (or any other HTML file) to inject styles, fonts, or titles. All UI customization must be done via CSS overrides in `openweb-ui/src/app.css` only. The HTML is reserved for structural upstream patches only.
