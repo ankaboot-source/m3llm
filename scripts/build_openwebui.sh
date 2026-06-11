@@ -37,11 +37,11 @@ else
 fi
 
 echo "=== Applying openweb-ui/ patches ==="
-if [ -d "./open-webui" ] && [ "$(ls -A "./open-webui" 2>/dev/null)" ]; then
-  cp -r ./open-webui/* "$SRC/"
-  echo "  Patches applied from open-webui/"
+if [ -d "./openweb-ui" ] && [ "$(ls -A "./openweb-ui" 2>/dev/null)" ]; then
+  cp -r ./openweb-ui/* "$SRC/"
+  echo "  Patches applied from openweb-ui/"
 else
-  echo "  No patches found (open-webui/ is missing or empty)"
+  echo "  No patches found (openweb-ui/ is missing or empty)"
 fi
 
 echo "=== Building Docker image ==="
