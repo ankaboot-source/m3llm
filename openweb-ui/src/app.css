@@ -109,23 +109,28 @@ p,
 	transform: translateY(-1rem) !important;
 }
 
+/* Remonter globalement le chat pane */
+#chat-pane {
+	transform: translateY(-3rem) !important;
+}
+
 /* Voice mode: soft linen, less visible */
 button[aria-label="Voice mode"] {
-	background-color: #EBE4DA !important;
-	border: 2px solid #EBE4DA !important;
+	background-color: #F5EFE6 !important;
+	border: 2px solid #F5EFE6 !important;
 	color: #3D2B20 !important;
 }
 button[aria-label="Voice mode"]:hover {
-	background-color: #D4C4B4 !important;
-	border-color: #D4C4B4 !important;
+	background-color: #EBE4DA !important;
+	border-color: #EBE4DA !important;
 }
 .dark button[aria-label="Voice mode"] {
-	background-color: rgba(74, 58, 48, 0.3) !important;
+	background-color: rgba(74, 58, 48, 0.4) !important;
 	border-color: rgba(74, 58, 48, 0.4) !important;
 	color: #D4C4B4 !important;
 }
 .dark button[aria-label="Voice mode"]:hover {
-	background-color: rgba(74, 58, 48, 0.5) !important;
+	background-color: rgba(74, 58, 48, 0.6) !important;
 }
 
 /* 1. Primary Buttons: Mocha Color (#6D3B07) */
