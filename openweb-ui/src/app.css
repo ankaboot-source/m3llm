@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Harmattan&display=swap');
 @reference "./tailwind.css";
 
 @font-face {
@@ -218,6 +219,12 @@ div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 /* Hide tools section in message input footer (not the valves div) */
 div.ml-1.flex.gap-1\.5:not(:has(#model-valves-button)) {
 	display: none !important;
+}
+a[aria-label="Workspace"] {
+	display: none;
+}
+#sidebar-workspace-button {
+	display: none;
 }
 /* settings */
 #settings-search,
