@@ -1285,3 +1285,39 @@ img.sidebar-new-chat-icon.rounded-full {
 #chat-pane [role="list"] {
 	max-height: none !important;
 }
+
+/* --- Sidebar hover overrides (Tailwind hover/group-hover variants) --- */
+.hover\:bg-gray-100:hover,
+.group-hover\:bg-gray-100 {
+	background-color: #EBE4DA !important;
+}
+
+.hover\:bg-gray-100\/50:hover {
+	background-color: rgba(235, 228, 218, 0.5) !important;
+}
+
+.dark .hover\:bg-gray-900:hover,
+.dark .group-hover\:bg-gray-950 {
+	background-color: #3D2B20 !important;
+}
+
+.dark .hover\:bg-gray-850:hover {
+	background-color: #4A3A30 !important;
+}
+
+.dark .hover\:bg-gray-850\/50:hover {
+	background-color: rgba(74, 58, 48, 0.5) !important;
+}
+
+.dark .hover\:bg-gray-900\/50:hover {
+	background-color: rgba(61, 43, 32, 0.5) !important;
+}
+
+/* --- Loading interstitial fixes --- */
+#loading-text {
+	display: none !important;
+}
+
+#logo {
+	display: none !important;
+}
