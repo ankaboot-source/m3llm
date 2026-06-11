@@ -1,7 +1,7 @@
 <!-- START OF README -->
 
 <p align="center">
-  <img src="static/assets/m3llm-avatar.png" alt="m3llm Logo" width="150"/>
+  <img src="openweb-ui/static/static/m3llm-avatar.png" alt="m3llm Logo" width="150"/>
 </p>
 
 <h1 align="center">m3llm - معلّم</h1>
