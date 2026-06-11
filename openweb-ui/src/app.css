@@ -32,6 +32,10 @@
 
 /* M3LLM UI Tweaks */
 
+html, body, body *, body .font-primary {
+	font-family: 'Harmattan', sans-serif !important;
+}
+
 *,
 body,
 p,
@@ -104,22 +108,23 @@ p,
 	transform: translateY(-1rem) !important;
 }
 
-/* Voice mode: outline variant */
+/* Voice mode: soft linen, less visible */
 button[aria-label="Voice mode"] {
-  background-color: transparent !important;
-  border: 2px solid #6d3b07 !important;
-  color: #6d3b07 !important;
+	background-color: #EBE4DA !important;
+	border: 2px solid #EBE4DA !important;
+	color: #3D2B20 !important;
 }
 button[aria-label="Voice mode"]:hover {
-  background-color: rgba(109, 59, 7, 0.08) !important;
+	background-color: #D4C4B4 !important;
+	border-color: #D4C4B4 !important;
 }
 .dark button[aria-label="Voice mode"] {
-  background-color: transparent !important;
-  border-color: var(--color-gray-400) !important;
-  color: #ffffff !important;
+	background-color: rgba(74, 58, 48, 0.3) !important;
+	border-color: rgba(74, 58, 48, 0.4) !important;
+	color: #D4C4B4 !important;
 }
 .dark button[aria-label="Voice mode"]:hover {
-  background-color: rgba(255, 255, 255, 0.1) !important;
+	background-color: rgba(74, 58, 48, 0.5) !important;
 }
 
 /* 1. Primary Buttons: Mocha Color (#6D3B07) */
@@ -188,9 +193,9 @@ div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 	background-color: #6b7280 !important;
 	color: #f3f4f6 !important;
 }
-/* Sidebar: unread dot gray instead of sky blue */
+/* Sidebar: unread dot Deep Mocha */
 .size-1\.5.bg-sky-500.rounded-full {
-	background-color: #d1d5db !important;
+	background-color: #4A3A30 !important;
 }
 /* Suggestions: card-style borders and backgrounds */
 .waterfall.flex.flex-col.flex-1.shrink-0 {
@@ -1115,4 +1120,125 @@ button[id^="speak-button"]:hover {
 /* Toujours visible */
 .invisible.group-hover\:visible {
 	visibility: visible !important;
+}
+
+/* === M3LLM Global Gray → Moka Override === */
+
+/* --- Backgrounds light --- */
+.bg-gray-50 { background-color: #F5EFE6 !important; }
+.bg-gray-100 { background-color: #EBE4DA !important; }
+.bg-gray-200 { background-color: #EBE4DA !important; }
+.bg-gray-300, .bg-gray-400, .bg-gray-500 { background-color: #D4C4B4 !important; }
+
+/* --- Backgrounds dark --- */
+.dark .bg-gray-50,
+.dark .bg-gray-900,
+.dark .bg-gray-950 { background-color: #3D2B20 !important; }
+.dark .bg-gray-700,
+.dark .bg-gray-800,
+.dark .bg-gray-850 { background-color: #4A3A30 !important; }
+
+/* --- Opacity backgrounds light --- */
+.bg-gray-50\/70 { background-color: rgba(245, 239, 230, 0.7) !important; }
+.bg-gray-50\/30 { background-color: rgba(245, 239, 230, 0.3) !important; }
+.bg-gray-100\/50 { background-color: rgba(235, 228, 218, 0.5) !important; }
+.bg-gray-100\/40 { background-color: rgba(235, 228, 218, 0.4) !important; }
+.bg-white\/5 { background-color: rgba(255, 255, 255, 0.05) !important; }
+
+/* --- Opacity backgrounds dark --- */
+.dark .bg-gray-950\/70 { background-color: rgba(61, 43, 32, 0.7) !important; }
+.dark .bg-gray-950\/30 { background-color: rgba(61, 43, 32, 0.3) !important; }
+.dark .bg-gray-900\/50 { background-color: rgba(61, 43, 32, 0.5) !important; }
+.dark .bg-gray-900\/60 { background-color: rgba(61, 43, 32, 0.6) !important; }
+.dark .bg-gray-850\/50 { background-color: rgba(74, 58, 48, 0.5) !important; }
+.dark .bg-gray-700\/20 { background-color: rgba(74, 58, 48, 0.2) !important; }
+.dark .bg-gray-500\/5 { background-color: rgba(74, 58, 48, 0.05) !important; }
+.dark .bg-gray-800\/10 { background-color: rgba(74, 58, 48, 0.1) !important; }
+
+/* --- Text light --- */
+.text-gray-300, .text-gray-400, .text-gray-500 { color: #D4C4B4 !important; }
+.text-gray-600 { color: #4A3A30 !important; }
+.text-gray-700, .text-gray-800, .text-gray-850, .text-gray-900 { color: #3D2B20 !important; }
+
+/* --- Text dark --- */
+.dark .text-gray-100, .dark .text-gray-200 { color: #F5EFE6 !important; }
+.dark .text-gray-300, .dark .text-gray-400, .dark .text-gray-500 { color: #D4C4B4 !important; }
+
+/* --- Borders light --- */
+.border-gray-50,
+.border-gray-100 { border-color: #D4C4B4 !important; }
+.border-gray-50\/30 { border-color: rgba(212, 196, 180, 0.3) !important; }
+.border-gray-100\/40 { border-color: rgba(212, 196, 180, 0.4) !important; }
+
+/* --- Borders dark --- */
+.dark .border-gray-800 { border-color: #4A3A30 !important; }
+.dark .border-gray-850,
+.dark .border-gray-850\/30 { border-color: rgba(74, 58, 48, 0.3) !important; }
+.dark .border-gray-900 { border-color: #3D2B20 !important; }
+.dark .border-gray-800\/10 { border-color: rgba(74, 58, 48, 0.1) !important; }
+.dark .border-gray-800\/30 { border-color: rgba(74, 58, 48, 0.3) !important; }
+.dark .border-white { border-color: #F5EFE6 !important; }
+
+/* --- Sidebar gradients --- */
+.sidebar-bg-gradient-to-b {
+	--tw-gradient-from: #F5EFE6 !important;
+	--tw-gradient-stops: var(--tw-gradient-from), transparent !important;
+}
+.dark .sidebar-bg-gradient-to-b {
+	--tw-gradient-from: #3D2B20 !important;
+}
+.sidebar-bg-gradient-to-t {
+	--tw-gradient-from: #F5EFE6 !important;
+	--tw-gradient-stops: var(--tw-gradient-from), transparent !important;
+}
+.dark .sidebar-bg-gradient-to-t {
+	--tw-gradient-from: #3D2B20 !important;
+}
+
+/* --- Chat item gradient --- */
+.from-gray-100 { --tw-gradient-from: #EBE4DA !important; }
+.dark .from-gray-900 { --tw-gradient-from: #3D2B20 !important; }
+.dark .from-gray-950 { --tw-gradient-from: #3D2B20 !important; }
+
+/* --- Sidebar collapsed: same bg as open --- */
+#sidebar:not([data-state="true"]) {
+	background-color: #F5EFE6 !important;
+}
+.dark #sidebar:not([data-state="true"]) {
+	background-color: #3D2B20 !important;
+}
+
+/* === M3LLM Sidebar Name === */
+#sidebar-webui-name {
+	font-size: 0 !important;
+}
+#sidebar-webui-name::before {
+	content: "m3llm" !important;
+	font-size: 0.875rem !important;
+	font-weight: 500 !important;
+	color: inherit !important;
+}
+
+/* === M3LLM Prompt Suggestions === */
+
+/* Cacher le header "Suggested" */
+#chat-pane .mb-1.flex.gap-1.text-xs.font-medium.items-center {
+	display: none !important;
+}
+
+/* Garder toutes les suggestions visibles, pas de clipping */
+#chat-pane .h-70.w-full {
+	height: auto !important;
+	max-height: none !important;
+	overflow: visible !important;
+}
+
+/* Disable max-height for h-40 children inside chat-pane */
+#chat-pane .h-40 {
+	max-height: none !important;
+}
+
+/* Sidebar new-chat icon: remove rounded corners */
+img.sidebar-new-chat-icon.rounded-full {
+	border-radius: 0 !important;
 }
