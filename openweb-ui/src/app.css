@@ -272,9 +272,10 @@ html {
 	min-height: calc(20px * var(--app-text-scale, 1));
 }
 
-/* Chat item menu: same bg as sidebar */
+/* Chat item menu: same bg as sidebar (Floral White, lighter) */
 #sidebar-chat-item-menu {
-	background-color: #F5EFE6b3 !important;
+	background-color: rgba(255, 248, 237, 0.9) !important;
+	background-image: none !important;
 }
 
 /* Chat item hover (dark) → Soft Linen */
@@ -1237,10 +1238,11 @@ button[id^="speak-button"]:hover {
 
 /* === M3LLM Sidebar Name === */
 #sidebar-webui-name {
-	font-size: 0 !important;
+	visibility: hidden !important;
 }
 #sidebar-webui-name::before {
 	content: "m3llm" !important;
+	visibility: visible !important;
 	font-size: 0.875rem !important;
 	font-weight: 500 !important;
 	color: inherit !important;
