@@ -280,7 +280,7 @@ class TestDetectLocation:
 
 
 class TestWeatherEmptyLocation:
-    """Test get_weather with empty/default location"""
+    """Test get_raw_weather with empty/default location"""
 
     def setup_method(self):
         self.tools = Tools()
@@ -293,13 +293,13 @@ class TestWeatherEmptyLocation:
             raise requests.exceptions.ConnectionError("simulated failure")
         monkeypatch.setattr(requests, "get", mock_get)
         self.tools.valves.default_location = ""
-        result = self.tools.get_weather("")
+        result = self.tools.get_raw_weather("")
         assert "error" in result
         assert result["error"] == "location_required"
 
     def test_weather_returns_ok_with_explicit_location(self):
         """Should work when user provides explicit location"""
-        result = self.tools.get_weather("Tunis")
+        result = self.tools.get_raw_weather("Tunis")
         assert "source" in result
         assert result["source"] in ("open-meteo", "seasonal_defaults")
 

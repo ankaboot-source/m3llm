@@ -109,7 +109,11 @@ class RateLimitMiddleware:
 
             if message["type"] == "http.response.start":
                 code = message.get("status", 200)
-                if code in (429, 502, 503):
+                is_json = any(
+                    h_name.lower() == b"content-type" and b"application/json" in h_val.lower()
+                    for h_name, h_val in message.get("headers", [])
+                )
+                if code >= 400 or (code == 200 and is_json):
                     buffering = True
                     start_msg = message
                     return

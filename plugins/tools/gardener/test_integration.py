@@ -68,17 +68,17 @@ class TestWeatherAPI:
 
     def test_get_weather_tunis(self):
         """Get weather for Tunis"""
-        result = self.tools.get_weather("Tunis")
+        result = self.tools.get_raw_weather("Tunis")
         assert result.get("source") in ("open-meteo", "seasonal_defaults")
 
     def test_get_weather_sfax(self):
         """Get weather for Sfax"""
-        result = self.tools.get_weather("Sfax")
+        result = self.tools.get_raw_weather("Sfax")
         assert result.get("source") in ("open-meteo", "seasonal_defaults")
 
     def test_get_weather_arabic(self):
         """Get weather for Arabic location name"""
-        result = self.tools.get_weather("تونس")
+        result = self.tools.get_raw_weather("تونس")
         # Should work with Arabic script via TUNISIA_GOVERNORATES mapping
         assert result.get("source") in ("open-meteo", "seasonal_defaults")
 

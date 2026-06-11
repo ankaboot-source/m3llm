@@ -246,5 +246,196 @@ class TestFilterOutlet:
         assert result["choices"][0]["message"]["content"] == "Custom rate filter"
 
 
+class TestInletErrorBody:
+    """Test _transform_error_body in Inlet class"""
+
+    def setup_method(self):
+        self.inlet = Inlet()
+
+    def test_transform_error_body_rate_limit(self):
+        """Should transform rate limit error dict body"""
+        body = {
+            "error": {
+                "message": "Rate limit exceeded for end_user: 0f125695-f0a0-41cb-99af-7473a195daec. Limit type: requests. Current limit: 500, Remaining: 0. Limit resets at: 2026-06-09 22:36:44 UTC"
+            }
+        }
+        result = self.inlet._transform_error_body(body)
+        assert "Désolé" in result["error"]["message"]
+        assert "سَمْحْنِي" in result["error"]["message"]
+
+    def test_transform_error_body_provider_unavailable(self):
+        """Should transform provider unavailable error dict body"""
+        body = {"error": {"message": "Service Unavailable (503)"}}
+        result = self.inlet._transform_error_body(body)
+        assert "Désolé" in result["error"]["message"]
+
+    def test_transform_error_body_normal_preserved(self):
+        """Should preserve normal body with error key but no recognized pattern"""
+        body = {"error": {"message": "Everything is fine here"}}
+        result = self.inlet._transform_error_body(body)
+        assert result == body
+
+    def test_transform_error_body_string_error(self):
+        """Should transform string-type error"""
+        body = {"error": "Rate limit exceeded"}
+        result = self.inlet._transform_error_body(body)
+        assert "Désolé" in result["error"]
+
+
+class TestFilterErrorBody:
+    """Test outlet with error body in Filter class"""
+
+    def setup_method(self):
+        self.filter = Filter()
+
+    @pytest.mark.asyncio
+    async def test_filter_outlet_error_dict(self):
+        """Should transform rate limit error dict via outlet"""
+        body = {
+            "error": {
+                "message": "Rate limit exceeded for end_user: 0f125695-f0a0-41cb-99af-7473a195daec. Limit type: requests. Current limit: 500, Remaining: 0."
+            }
+        }
+        result = await self.filter.outlet(body)
+        assert "Désolé" in result["error"]["message"]
+
+    @pytest.mark.asyncio
+    async def test_filter_outlet_error_string(self):
+        """Should transform string error via outlet"""
+        body = {"error": "Rate limit exceeded"}
+        result = await self.filter.outlet(body)
+        assert "Désolé" in result["error"]
+
+    @pytest.mark.asyncio
+    async def test_filter_outlet_normal_preserved(self):
+        """Should preserve normal body through outlet"""
+        body = {"id": "chatcmpl-123", "choices": [{"message": {"content": "Bonjour"}}]}
+        result = await self.filter.outlet(body)
+        assert result == body
+
+
+class TestInletEnrichedEvents:
+    """Test enriched events emission in Inlet.outlet"""
+
+    def setup_method(self):
+        self.inlet = Inlet()
+
+    def test_inlet_emits_events_on_rate_limit_error(self):
+        """Should emit execute, notification and status events on rate limit"""
+        emitted = []
+        def mock_emitter(payload):
+            emitted.append(payload)
+        body = {
+            "error": {
+                "message": "Rate limit exceeded for end_user: 0f125695-f0a0-41cb-99af-7473a195daec. Limit type: requests. Current limit: 500, Remaining: 0."
+            }
+        }
+        result = self.inlet.outlet(body, __event_emitter__=mock_emitter)
+        assert "Désolé" in result["error"]["message"]
+        assert len(emitted) == 3
+        types = [e["type"] for e in emitted]
+        assert "execute" in types
+        assert "notification" in types
+        assert "status" in types
+        # Notification payload
+        notif = next(e for e in emitted if e["type"] == "notification")
+        assert notif["data"]["type"] == "error"
+        assert "Désolé" in notif["data"]["content"]
+        # Status payload
+        status = next(e for e in emitted if e["type"] == "status")
+        assert status["data"]["description"] == "Erreur : Limite atteinte"
+        assert status["data"]["done"] is True
+
+    def test_inlet_emits_events_on_provider_unavailable(self):
+        """Should emit enriched events on provider unavailable"""
+        emitted = []
+        def mock_emitter(payload):
+            emitted.append(payload)
+        body = {"error": {"message": "Service Unavailable (503)"}}
+        result = self.inlet.outlet(body, __event_emitter__=mock_emitter)
+        assert "Désolé" in result["error"]["message"]
+        types = [e["type"] for e in emitted]
+        assert "notification" in types
+        status = next(e for e in emitted if e["type"] == "status")
+        assert status["data"]["description"] == "Erreur : Service indisponible"
+
+    def test_inlet_no_events_without_error(self):
+        """Should not emit events when there's no error"""
+        emitted = []
+        def mock_emitter(payload):
+            emitted.append(payload)
+        body = {"choices": [{"message": {"content": "Hello"}}]}
+        result = self.inlet.outlet(body, __event_emitter__=mock_emitter)
+        assert result == body
+        assert len(emitted) == 0
+
+    def test_inlet_no_events_with_none_emitter(self):
+        """Should not crash when emitter is None"""
+        body = {"error": {"message": "Rate limit exceeded"}}
+        result = self.inlet.outlet(body, __event_emitter__=None)
+        assert "Désolé" in result["error"]["message"]
+
+
+class TestFilterEnrichedEvents:
+    """Test enriched events emission in Filter.outlet"""
+
+    def setup_method(self):
+        self.filter = Filter()
+
+    @pytest.mark.asyncio
+    async def test_filter_emits_events_on_rate_limit_error(self):
+        """Should emit execute, notification and status events on rate limit"""
+        emitted = []
+        async def mock_emitter(payload):
+            emitted.append(payload)
+        body = {
+            "error": {
+                "message": "Rate limit exceeded for end_user: 0f125695-f0a0-41cb-99af-7473a195daec. Limit type: requests. Current limit: 500, Remaining: 0."
+            }
+        }
+        result = await self.filter.outlet(body, __event_emitter__=mock_emitter)
+        assert "Désolé" in result["error"]["message"]
+        assert len(emitted) == 3
+        types = [e["type"] for e in emitted]
+        assert "execute" in types
+        assert "notification" in types
+        assert "status" in types
+        notif = next(e for e in emitted if e["type"] == "notification")
+        assert notif["data"]["type"] == "error"
+        status = next(e for e in emitted if e["type"] == "status")
+        assert status["data"]["description"] == "Erreur : Limite atteinte"
+
+    @pytest.mark.asyncio
+    async def test_filter_emits_events_on_provider_unavailable(self):
+        """Should emit enriched events on provider unavailable"""
+        emitted = []
+        async def mock_emitter(payload):
+            emitted.append(payload)
+        body = {"error": {"message": "Service Unavailable (503)"}}
+        result = await self.filter.outlet(body, __event_emitter__=mock_emitter)
+        types = [e["type"] for e in emitted]
+        assert "notification" in types
+        status = next(e for e in emitted if e["type"] == "status")
+        assert status["data"]["description"] == "Erreur : Service indisponible"
+
+    @pytest.mark.asyncio
+    async def test_filter_no_events_without_error(self):
+        """Should not emit events when there's no error"""
+        emitted = []
+        async def mock_emitter(payload):
+            emitted.append(payload)
+        body = {"choices": [{"message": {"content": "Hello"}}]}
+        result = await self.filter.outlet(body, __event_emitter__=mock_emitter)
+        assert result == body
+        assert len(emitted) == 0
+
+    @pytest.mark.asyncio
+    async def test_filter_no_events_with_none_emitter(self):
+        """Should not crash when emitter is None"""
+        body = {"error": {"message": "Rate limit exceeded"}}
+        result = await self.filter.outlet(body, __event_emitter__=None)
+        assert "Désolé" in result["error"]["message"]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

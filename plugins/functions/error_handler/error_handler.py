@@ -111,7 +111,7 @@ class Pipe:
         __user__: dict,
         __event_emitter__=None,
         __messages__=None
-    ) -> Union[str, Generator, Iterator]:
+    ) -> Union[str, dict, Generator, Iterator]:
         """
         Pipe principal - traite les requêtes et intercepte les erreurs.
         Pour une implémentation complète, ce pipe doit être utilisé comme
@@ -193,18 +193,91 @@ class Inlet:
             return self.valves.provider_unavailable_message
         return self.valves.generic_error_message
 
-    def inlet(self, body: dict, __user__: dict = None, __event_emitter__=None) -> dict:
+    def _transform_error_body(self, body: dict) -> dict:
+        """Transforme les erreurs au format {'error': {'message': '...'}}"""
+        error = body.get("error")
+        if isinstance(error, dict):
+            msg = error.get("message", "")
+            if msg and (self._is_rate_limit_error(msg) or self._is_provider_unavailable_error(msg) or self._is_error_response(msg)):
+                formatted = self._format_error_message(msg)
+                body = dict(body)
+                body["error"] = dict(error)
+                body["error"]["message"] = formatted
+        elif isinstance(error, str):
+            if self._is_rate_limit_error(error) or self._is_provider_unavailable_error(error) or self._is_error_response(error):
+                formatted = self._format_error_message(error)
+                body = dict(body)
+                body["error"] = formatted
+        return body
+
+    def inlet(self, body: dict, __user__: Optional[dict] = None, __event_emitter__=None) -> dict:
         """Inlet - transforme les messages avant l'envoi au modèle"""
         return body
+
+    def _emit_enriched_events_sync(self, error_type: str, formatted_msg: str, __event_emitter__=None):
+        """Version synchrone pour Inlet.outlet (non-async)"""
+        if not __event_emitter__:
+            return
+        try:
+            __event_emitter__({
+                "type": "execute",
+                "data": {
+                    "code": """
+                        (function() {
+                            const audio = new Audio('/audio/error.mp3');
+                            audio.volume = 0.6;
+                            audio.play().catch(function(){});
+                        })();
+                    """
+                }
+            })
+            short_msg = formatted_msg.split('\n')[0][:120]
+            __event_emitter__({
+                "type": "notification",
+                "data": {
+                    "type": "error",
+                    "content": short_msg
+                }
+            })
+            __event_emitter__({
+                "type": "status",
+                "data": {
+                    "description": f"Erreur : {error_type}",
+                    "done": True,
+                    "hidden": False
+                }
+            })
+        except Exception:
+            pass
 
     def outlet(
         self,
         body: dict,
-        __user__: dict = None,
+        __user__: Optional[dict] = None,
         __event_emitter__=None,
         __response__=None
     ) -> dict:
         """Outlet - intercepte la réponse et transforme les erreurs"""
+        if "error" in body:
+            error = body.get("error")
+            if isinstance(error, dict):
+                msg = error.get("message", "")
+            elif isinstance(error, str):
+                msg = error
+            else:
+                msg = ""
+            if msg and (self._is_rate_limit_error(msg) or self._is_provider_unavailable_error(msg) or self._is_error_response(msg)):
+                formatted = self._format_error_message(msg)
+                if self._is_rate_limit_error(msg):
+                    error_type = "Limite atteinte"
+                elif self._is_provider_unavailable_error(msg):
+                    error_type = "Service indisponible"
+                else:
+                    error_type = "Erreur"
+                self._emit_enriched_events_sync(error_type, formatted, __event_emitter__)
+            body = self._transform_error_body(body)
+            return body
+
         if __response__ is None:
             return body
 
@@ -218,17 +291,13 @@ class Inlet:
             formatted = self._format_error_message(response_text)
             if formatted != self.valves.generic_error_message or self._is_error_response(response_text):
                 if self._is_rate_limit_error(response_text):
-                    if __event_emitter__:
-                        __event_emitter__(
-                            {
-                                "type": "message",
-                                "data": {"content": formatted}
-                            }
-                        )
+                    self._emit_enriched_events_sync("Limite atteinte", formatted, __event_emitter__)
                     return {"content": formatted}
                 elif self._is_provider_unavailable_error(response_text):
+                    self._emit_enriched_events_sync("Service indisponible", formatted, __event_emitter__)
                     return {"content": formatted}
                 elif self._is_error_response(response_text):
+                    self._emit_enriched_events_sync("Erreur", formatted, __event_emitter__)
                     return {"content": formatted}
 
         return body
@@ -315,6 +384,23 @@ class Filter:
             return self.valves.provider_unavailable_message
         return self.valves.generic_error_message
 
+    def _transform_error_body(self, body: dict) -> dict:
+        """Transforme les erreurs au format {'error': {'message': '...'}}"""
+        error = body.get("error")
+        if isinstance(error, dict):
+            msg = error.get("message", "")
+            if msg and (self._is_rate_limit_error(msg) or self._is_provider_unavailable_error(msg) or self._is_error_response(msg)):
+                formatted = self._format_error_message(msg)
+                body = dict(body)
+                body["error"] = dict(error)
+                body["error"]["message"] = formatted
+        elif isinstance(error, str):
+            if self._is_rate_limit_error(error) or self._is_provider_unavailable_error(error) or self._is_error_response(error):
+                formatted = self._format_error_message(error)
+                body = dict(body)
+                body["error"] = formatted
+        return body
+
     def _transform_choices(self, body: dict) -> dict:
         choices = body.get("choices", [])
         if not choices:
@@ -342,11 +428,103 @@ class Filter:
                      __metadata__: Optional[dict] = None) -> dict:
         return event
 
-    async def outlet(self, body: dict, __user__: Optional[dict] = None,
-                     __metadata__: Optional[dict] = None) -> dict:
-        if "choices" in body and body["choices"]:
-            return self._transform_choices(body)
+    async def _emit_enriched_events(self, error_type: str, formatted_msg: str, __event_emitter__=None):
+        """Emet le son d'erreur, une notification et un status enrichi"""
+        if not __event_emitter__:
+            return
 
+        try:
+            # 1. Son d'erreur via event execute (fire-and-forget)
+            await __event_emitter__({
+                "type": "execute",
+                "data": {
+                    "code": """
+                        (function() {
+                            const audio = new Audio('/audio/error.mp3');
+                            audio.volume = 0.6;
+                            audio.play().catch(function(){});
+                        })();
+                    """
+                }
+            })
+
+            # 2. Notification toast
+            short_msg = formatted_msg.split('\n')[0][:120]
+            await __event_emitter__({
+                "type": "notification",
+                "data": {
+                    "type": "error",
+                    "content": short_msg
+                }
+            })
+
+            # 3. Status enrichi
+            await __event_emitter__({
+                "type": "status",
+                "data": {
+                    "description": f"Erreur : {error_type}",
+                    "done": True,
+                    "hidden": False
+                }
+            })
+        except Exception:
+            pass
+
+    async def outlet(self, body: dict, __user__: Optional[dict] = None,
+                     __metadata__: Optional[dict] = None, __event_emitter__=None) -> dict:
+        error_detected = False
+        error_type = "Générique"
+        formatted_msg = ""
+
+        # 1. Erreurs au format {"error": {"message": "..."}}
+        if "error" in body:
+            error = body.get("error")
+            if isinstance(error, dict):
+                msg = error.get("message", "")
+            elif isinstance(error, str):
+                msg = error
+            else:
+                msg = ""
+            if msg:
+                error_detected = True
+                if self._is_rate_limit_error(msg):
+                    error_type = "Limite atteinte"
+                elif self._is_provider_unavailable_error(msg):
+                    error_type = "Service indisponible"
+                else:
+                    error_type = "Erreur"
+                formatted_msg = self._format_error_message(msg)
+            body = self._transform_error_body(body)
+            if error_detected:
+                await self._emit_enriched_events(error_type, formatted_msg, __event_emitter__)
+            return body
+
+        # 2. Erreurs dans les choices (streaming / batch)
+        if "choices" in body and body["choices"]:
+            for choice in body["choices"]:
+                msg = choice.get("message") or choice.get("delta") or {}
+                content = self._extract_content(msg)
+                if content:
+                    if self._is_rate_limit_error(content):
+                        error_detected = True
+                        error_type = "Limite atteinte"
+                        formatted_msg = self._format_error_message(content)
+                        msg["content"] = formatted_msg
+                    elif self._is_provider_unavailable_error(content):
+                        error_detected = True
+                        error_type = "Service indisponible"
+                        formatted_msg = self._format_error_message(content)
+                        msg["content"] = formatted_msg
+                    elif self._is_error_response(content):
+                        error_detected = True
+                        error_type = "Erreur"
+                        formatted_msg = self._format_error_message(content)
+                        msg["content"] = formatted_msg
+            if error_detected:
+                await self._emit_enriched_events(error_type, formatted_msg, __event_emitter__)
+            return body
+
+        # 3. Erreurs dans messages
         messages = body.get("messages", [])
         if messages:
             for msg in messages:
@@ -354,38 +532,23 @@ class Filter:
                     continue
                 content = self._extract_content(msg)
                 if content:
-                    formatted = self._format_error_message(content)
                     if self._is_rate_limit_error(content):
-                        msg["content"] = formatted
+                        error_detected = True
+                        error_type = "Limite atteinte"
+                        formatted_msg = self._format_error_message(content)
+                        msg["content"] = formatted_msg
                     elif self._is_provider_unavailable_error(content):
-                        msg["content"] = formatted
+                        error_detected = True
+                        error_type = "Service indisponible"
+                        formatted_msg = self._format_error_message(content)
+                        msg["content"] = formatted_msg
                     elif self._is_error_response(content):
-                        msg["content"] = formatted
+                        error_detected = True
+                        error_type = "Erreur"
+                        formatted_msg = self._format_error_message(content)
+                        msg["content"] = formatted_msg
+            if error_detected:
+                await self._emit_enriched_events(error_type, formatted_msg, __event_emitter__)
             return body
-
-        return body
-
-        response_text = ""
-        if isinstance(__response__, str):
-            response_text = __response__
-        elif isinstance(__response__, dict):
-            response_text = str(__response__.get("content", ""))
-
-        if response_text:
-            formatted = self._format_error_message(response_text)
-            if formatted != self.valves.generic_error_message or self._is_error_response(response_text):
-                if self._is_rate_limit_error(response_text):
-                    if __event_emitter__:
-                        __event_emitter__(
-                            {
-                                "type": "message",
-                                "data": {"content": formatted}
-                            }
-                        )
-                    return {"content": formatted}
-                elif self._is_provider_unavailable_error(response_text):
-                    return {"content": formatted}
-                elif self._is_error_response(response_text):
-                    return {"content": formatted}
 
         return body

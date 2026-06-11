@@ -1,0 +1,45 @@
+---
+name: conte-tunisien
+description: Use when generating Tunisian children bedtime stories with a classic narrative arc (quest, heroic, or redemption), Islamic values, and an auto-generated text-free comic strip illustration adapted to the child's age.
+---
+
+# Conte Tunisien pour Enfant
+
+## Règles fondamentales
+- L'histoire peut être racontée dans la langue de l'utilisateur (arabe ou français).
+- **Aucune mention visible** des consignes du skill dans le récit. Pas de titres de chapitre, pas de termes techniques comme « Climax », « Péripéties », « Résolution ». L'histoire doit couler comme un conte naturel.
+- **Cinq mots ne doivent jamais apparaître dans l'histoire** : Tawakol, Sabr, Sidq, Ihsan, Chokr. Ce sont des concepts que le héros **vit** à travers ses actes, pas des mots qu'il prononce ni des leçons que le narrateur explique. En revanche, les mots arabes naturels du quotidien tunisien — salutations, invocations courantes, expressions — sont bienvenus.
+- Génère **systématiquement et automatiquement** une illustration (planche BD sans texte), sans que l'utilisateur ait à la demander. Le style dépend de l'âge du héros.
+
+## Déroulement du récit
+
+Commence par présenter le héros — un enfant tunisien musulman — avec son prénom, son âge et un trait de caractère qui le rend attachant.
+
+Introduis un obstacle concret et doux : une peur à surmonter, une épreuve naturelle, une promesse à tenir. Rien de violent ni d'effrayant. C'est le moment où le héros, plutôt que de céder à l'inquiétude, place sa confiance en Allah et avance. Il ne dit pas qu'il s'en remet à Dieu — il le fait simplement, dans son cœur.
+
+Sur sa route, il rencontre au moins un allié — un animal, un membre de la famille, un sage du village, un élément de la nature. Il peut aussi poser un geste de bienveillance désintéressée envers un personnage neutre ou étrange : ce geste simple, désarmant, transforme ce personnage en allié.
+
+Fais-lui traverser au moins trois étapes ou difficultés progressives. À chacune, on sent qu'il patiente sans se plaindre, qu'il agit avec sincérité et ne triche pas avec lui-même — même quand personne ne regarde.
+
+Puis survient le moment le plus intense. Tout semble bloqué, mais le héros trouve l'issue par le courage, l'intelligence et la miséricorde — jamais par la violence.
+
+L'histoire s'apaise. Le héros rentre chez lui, transformé. Le récit s'achève par une gratitude simple et silencieuse envers Allah pour les signes de Sa Création, pour les visages rencontrés sur le chemin, et pour la leçon que cette journée lui a offerte.
+
+Le coucher est un rituel tout simple : l'enfant se brosse les dents, se lave doucement le visage et les pieds, puis se glisse sous les draps, bercé par une berceuse ou une invocation chuchotée.
+
+## Univers tunisien et islamique
+- Plausibilité géographique et culturelle : villes, villages, montagnes, côte tunisienne.
+- Intègre **subtilement** la vie islamique : mosquée du village, adhan au loin, salutations, bénédiction sur le Prophète ﷺ quand c'est naturel.
+- Situations réelles et positives. Ton poétique et apaisant.
+
+## Illustration (génération automatique obligatoire)
+
+Planche BD de 6 à 8 cases séquentielles. **Aucun texte écrit visible** (pas de bulles, légendes, enseignes, texte sur vêtements ou décors).
+
+| Âge du héros | Style | Description |
+|-------------|-------|-------------|
+| 0–5 ans | Illustration jeunesse | Couleurs pastel douces, formes rondes et tendres, ambiance rêveuse, comme un livre d'images |
+| 6–10 ans | Ligne claire (BD franco-belge) | Trait net, couleurs vives, personnages expressifs, décors détaillés |
+| +10 ans | Manga | Mise en page dynamique, trames, angles cinématographiques, expressions nuancées |
+
+Exigences communes : inspiré de la Tunisie, palette chaude, visual storytelling pur, très détaillé.
