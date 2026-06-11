@@ -8,41 +8,40 @@ set -euo pipefail
 SRC="${OPENWEBUI_SRC:-/tmp/open-webui-src}"
 UPSTREAM_REPO="https://github.com/open-webui/open-webui.git"
 TAG="v0.9.6"
+TAG_FILE="$SRC/.build-tag"
 
-echo "=== Preparing open-webui source ${TAG} ==="
+echo "=== Cloning/updating open-webui upstream ${TAG} ==="
 
-# Always start from a clean clone to avoid shallow repo/tag issues
-if [ -d "$SRC" ]; then
-  echo "Removing existing source: $SRC"
+if [ ! -d "$SRC/.git" ]; then
+  echo "No existing repo, cloning fresh..."
   rm -rf "$SRC"
+  git clone --depth 1 --branch "$TAG" "$UPSTREAM_REPO" "$SRC"
+  echo "$TAG" > "$TAG_FILE"
+
+else
+  PREV_TAG="$(cat "$TAG_FILE" 2>/dev/null || echo "none")"
+
+  if [ "$PREV_TAG" != "$TAG" ]; then
+    echo "Tag changed: $PREV_TAG -> $TAG"
+    rm -rf "$SRC"
+    git clone --depth 1 --branch "$TAG" "$UPSTREAM_REPO" "$SRC"
+    echo "$TAG" > "$TAG_FILE"
+  else
+    echo "Tag unchanged ($TAG), updating existing repo..."
+
+    cd "$SRC"
+    git fetch origin tag "$TAG" --depth 1
+    git reset --hard "refs/tags/$TAG"
+    cd -
+  fi
 fi
 
-echo "Cloning open-webui ${TAG}"
-git clone \
-  --depth 1 \
-  --branch "$TAG" \
-  "$UPSTREAM_REPO" \
-  "$SRC"
-
-echo "=== Verifying checkout ==="
-cd "$SRC"
-
-CURRENT=$(git rev-parse HEAD)
-echo "Checked out: $CURRENT"
-
-git describe --tags --exact-match HEAD || {
-  echo "ERROR: checkout is not on expected tag $TAG"
-  exit 1
-}
-
-cd -
-
 echo "=== Applying openweb-ui/ patches ==="
-if [ -d "./openweb-ui" ] && [ "$(ls -A "./openweb-ui" 2>/dev/null)" ]; then
-  cp -r ./openweb-ui/* "$SRC/"
-  echo "Patches applied from openweb-ui/"
+if [ -d "./open-webui" ] && [ "$(ls -A "./open-webui" 2>/dev/null)" ]; then
+  cp -r ./open-webui/* "$SRC/"
+  echo "  Patches applied from open-webui/"
 else
-  echo "No patches found (openweb-ui/ missing or empty)"
+  echo "  No patches found (open-webui/ is missing or empty)"
 fi
 
 echo "=== Building Docker image ==="
