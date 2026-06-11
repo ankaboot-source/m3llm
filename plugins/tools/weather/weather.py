@@ -3,10 +3,11 @@ title: Météo
 description: Carte météo interactive bilingue (français/arabe) avec conditions de baignade inspirée de OpenWebui-Tools/weather.
 author: M3LLM Team
 requirements: requests
-version: 1.1.0
+version: 1.1.1
 """
 
 import requests
+import time
 from datetime import datetime
 from typing import Optional, Callable, Awaitable
 from pydantic import BaseModel, Field
@@ -117,21 +118,27 @@ def _swim_conditions(
     }
 
 
-def _geocode(location: str, session: requests.Session) -> dict:
-    r = session.get(
-        GEO_URL,
-        params={"name": location, "count": 1, "language": "en", "format": "json"},
-        timeout=10,
-    )
-    r.raise_for_status()
-    data = r.json()
-    results = data.get("results")
-    if not results:
-        raise ValueError(f"Localisation introuvable : '{location}'")
-    return results[0]
+def _geocode(location: str, session: requests.Session):
+    for attempt in range(3):
+        try:
+            r = session.get(
+                GEO_URL,
+                params={"name": location, "count": 1, "language": "en", "format": "json"},
+                timeout=15,
+            )
+            r.raise_for_status()
+            data = r.json()
+            results = data.get("results")
+            if not results:
+                raise ValueError(f"Localisation introuvable : '{location}'")
+            return results[0]
+        except requests.exceptions.Timeout:
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
 
 
-def _fetch_weather(lat: float, lon: float, session: requests.Session) -> dict:
+def _fetch_weather(lat: float, lon: float, session: requests.Session):
     params = {
         "latitude": lat,
         "longitude": lon,
@@ -169,9 +176,16 @@ def _fetch_weather(lat: float, lon: float, session: requests.Session) -> dict:
         "timezone": "auto",
         "forecast_days": 7,
     }
-    r = session.get(WEATHER_URL, params=params, timeout=10)
-    r.raise_for_status()
-    return r.json()
+    for attempt in range(3):
+        try:
+            r = session.get(WEATHER_URL, params=params, timeout=15)
+            r.raise_for_status()
+            return r.json()
+        except requests.exceptions.Timeout:
+            if attempt < 2:
+                time.sleep(2 ** attempt)
+                continue
+            raise
 
 
 # Label helpers
