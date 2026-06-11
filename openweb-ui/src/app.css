@@ -109,15 +109,23 @@ p,
 	transform: translateY(-1rem) !important;
 }
 
-/* Remonter globalement le chat pane */
+/* Remonter globalement le chat pane (margin-top cross-browser au lieu de transform) */
 #chat-pane {
-	transform: translateY(-3rem) !important;
+	margin-top: -3rem !important;
+	transform: none !important;
+}
+
+/* Remonter le contenu de la page d'accueil (avatar, input, suggestions) */
+#chat-pane .max-w-6xl.translate-y-6.py-24.text-center {
+	transform: translateY(-1rem) !important;
+	padding-top: 1.5rem !important;
+	padding-bottom: 1.5rem !important;
 }
 
 /* Voice mode: soft linen, less visible */
 button[aria-label="Voice mode"] {
-	background-color: #F5EFE6 !important;
-	border: 2px solid #F5EFE6 !important;
+	background-color: #FFF8ED !important;
+	border: 2px solid #FFF8ED !important;
 	color: #3D2B20 !important;
 }
 button[aria-label="Voice mode"]:hover {
@@ -125,12 +133,12 @@ button[aria-label="Voice mode"]:hover {
 	border-color: #EBE4DA !important;
 }
 .dark button[aria-label="Voice mode"] {
-	background-color: rgba(74, 58, 48, 0.4) !important;
-	border-color: rgba(74, 58, 48, 0.4) !important;
+	background-color: rgba(61, 43, 32, 0.15) !important;
+	border-color: rgba(61, 43, 32, 0.15) !important;
 	color: #D4C4B4 !important;
 }
 .dark button[aria-label="Voice mode"]:hover {
-	background-color: rgba(74, 58, 48, 0.6) !important;
+	background-color: rgba(61, 43, 32, 0.3) !important;
 }
 
 /* 1. Primary Buttons: Mocha Color (#6D3B07) */
@@ -256,7 +264,7 @@ html {
 
 #sidebar-chat-item {
 	/* sidebar item sizing scales for the chat list entries */
-	background-color: #FFF8ED !important;
+	background-color: #FFF8ED;
 	min-height: calc(32px * var(--app-text-scale, 1));
 	padding-inline: calc(11px * var(--app-text-scale, 1));
 	padding-block: calc(6px * var(--app-text-scale, 1));
@@ -279,9 +287,9 @@ html {
 	background-image: none !important;
 }
 
-/* Chat item hover (dark) → Soft Linen */
+/* Chat item hover (dark) → Dark Coffee */
 .dark #sidebar-chat-group:hover #sidebar-chat-item {
-	background-color: #EBE4DA !important;
+	background-color: #3D2B20 !important;
 }
 
 /* User menu hover → Soft Linen */
