@@ -256,6 +256,7 @@ html {
 
 #sidebar-chat-item {
 	/* sidebar item sizing scales for the chat list entries */
+	background-color: #FFF8ED !important;
 	min-height: calc(32px * var(--app-text-scale, 1));
 	padding-inline: calc(11px * var(--app-text-scale, 1));
 	padding-block: calc(6px * var(--app-text-scale, 1));
@@ -341,6 +342,13 @@ textarea::placeholder {
 
 .markdown-prose-xs {
 	@apply text-xs prose dark:prose-invert prose-blockquote:border-s-gray-100 prose-blockquote:dark:border-gray-800 prose-blockquote:border-s-2 prose-blockquote:not-italic prose-blockquote:font-normal  prose-headings:font-semibold prose-hr:my-0.5  prose-hr:border-gray-50 prose-hr:dark:border-gray-850 prose-p:my-0 prose-img:my-1 prose-headings:my-1 prose-pre:my-0 prose-table:my-0 prose-blockquote:my-0 prose-ul:-my-0 prose-ol:-my-0 prose-li:-my-0 whitespace-pre-line;
+}
+
+/* --- Markdown prose strong — lighter weight --- */
+.markdown-prose :where(strong):not(:where([class~="not-prose"], [class~="not-prose"] *)),
+h2 .markdown-prose :where(strong):not(:where([class~="not-prose"], [class~="not-prose"] *)),
+h3 .markdown-prose :where(h3 strong):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+	font-weight: 400 !important;
 }
 
 .markdown a {
@@ -1121,7 +1129,7 @@ button[id^="speak-button"] svg {
 button[aria-label="Read Aloud"]::before,
 button[id^="speak-button"]::before {
 	content: "🗣️" !important;
-	font-size: 1.5rem !important;
+	font-size: 0.9rem !important;
 	line-height: 1 !important;
 	filter: brightness(0) !important;
 }
@@ -1183,8 +1191,13 @@ button[id^="speak-button"]:hover {
 .dark .bg-gray-500\/5 { background-color: rgba(74, 58, 48, 0.05) !important; }
 .dark .bg-gray-800\/10 { background-color: rgba(74, 58, 48, 0.1) !important; }
 
+/* --- Emerald tones → Deep Mocha --- */
+.bg-emerald-500 { background-color: #4A3A30 !important; }
+.dark .bg-emerald-500 { background-color: #4A3A30 !important; }
+
 /* --- Text light --- */
-.text-gray-300, .text-gray-400, .text-gray-500 { color: #D4C4B4 !important; }
+.text-gray-300, .text-gray-400 { color: #D4C4B4 !important; }
+.text-gray-500 { color: #4A3A30 !important; }
 .text-gray-600 { color: #4A3A30 !important; }
 .text-gray-700, .text-gray-800, .text-gray-850, .text-gray-900 { color: #3D2B20 !important; }
 
@@ -1229,8 +1242,14 @@ button[id^="speak-button"]:hover {
 .dark .from-gray-950 { --tw-gradient-from: #3D2B20 !important; }
 
 /* --- Sidebar collapsed: same bg as open --- */
+#sidebar {
+	background-color: #FFF8ED !important;
+}
+.dark #sidebar {
+	background-color: #3D2B20 !important;
+}
 #sidebar:not([data-state="true"]) {
-	background-color: #F5EFE6 !important;
+	background-color: #FFF8ED !important;
 }
 .dark #sidebar:not([data-state="true"]) {
 	background-color: #3D2B20 !important;
