@@ -264,7 +264,7 @@ html {
 
 #sidebar-chat-item {
 	/* sidebar item sizing scales for the chat list entries */
-	background-color: #FFF8ED;
+	background-color: #FFF8ED !important;
 	min-height: calc(32px * var(--app-text-scale, 1));
 	padding-inline: calc(11px * var(--app-text-scale, 1));
 	padding-block: calc(6px * var(--app-text-scale, 1));
@@ -287,8 +287,13 @@ html {
 	background-image: none !important;
 }
 
-/* Chat item hover (dark) → Dark Coffee */
-.dark #sidebar-chat-group:hover #sidebar-chat-item {
+/* Hover light — doubled ID for specificity (2,0,0) > (1,0,0) */
+#sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item {
+	background-color: #EBE4DA !important;
+}
+
+/* Hover dark — doubled ID for specificity */
+.dark #sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item {
 	background-color: #3D2B20 !important;
 }
 
