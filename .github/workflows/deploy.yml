@@ -149,6 +149,19 @@ jobs:
             # Deploy
             docker compose up -d --build
 
+            # Sync plugins, system prompt, knowledge, skills, and config
+            echo "Syncing OpenWebUI plugins and config..."
+            # Wait for OpenWebUI to be healthy before plugin sync
+            for i in {1..30}; do
+              if docker compose ps open-webui | grep -q "healthy"; then
+                echo "OpenWebUI is healthy."
+                break
+              fi
+              echo "Waiting for OpenWebUI health ($i/30)..."
+              sleep 5
+            done
+            docker compose --profile sync run --rm plugin-sync || true
+
             # Sync Budgets
             echo "Syncing LiteLLM budgets..."
             # Wait for LiteLLM to be ready
@@ -192,5 +205,5 @@ jobs:
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY  }}
           ZERO_SSL_API_KEY: ${{ secrets.ZERO_SSL_API_KEY }}
           SUPABASE_URL: ${{ vars.SH_SUPABASE_PROJECT_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SH_SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.M3LLM_SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_PUBLIC_PROJECT_URL: ${{ vars.SUPABASE_PUBLIC_PROJECT_URL }}
