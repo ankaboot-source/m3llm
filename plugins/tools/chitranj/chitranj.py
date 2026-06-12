@@ -1001,8 +1001,13 @@ def _board_to_html_response(
         'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"',
     )
     # Remove inline width/height so CSS width:100% works (viewBox is kept for scaling)
-    svg_data = re.sub(r'(<svg[^>]*?)\s+width="[^"]*"', r'\1', svg_data, count=1)
+    # Keep width="100%" so the SVG scales to its container; drop the fixed
+    # height attribute and let the browser derive it from the viewBox ratio.
+    # Firefox needs the container (or the svg itself) to have a stable aspect
+    # ratio when height:auto is used on an SVG without inline height.
+    svg_data = re.sub(r'(<svg[^>]*?)\s+width="[^"]*"', r'\1 width="100%"', svg_data, count=1)
     svg_data = re.sub(r'(<svg[^>]*?)\s+height="[^"]*"', r'\1', svg_data, count=1)
+    desktop_max = int(size * 0.6)
     html = (
         '<!DOCTYPE html>\n'
         '<html lang="fr">\n'
@@ -1012,9 +1017,12 @@ def _board_to_html_response(
         '<style>\n'
             'body{margin:0;padding:20px;text-align:center;font-family:system-ui,'
             '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f3f4f6;min-height:100dvh;}\n'
-        '.board-wrapper{padding:12px;background:#fff;border-radius:8px;'
-        'box-shadow:0 1px 3px rgba(0,0,0,0.1);max-width:640px;margin:0 auto;}\n'
-        '.board-wrapper svg{display:block;width:100%!important;height:auto!important;}\n'
+        f'.board-wrapper{{padding:12px;background:#fff;border-radius:8px;'
+        f'box-shadow:0 1px 3px rgba(0,0,0,0.1);max-width:{size}px;margin:0 auto;'
+        f'width:100%;box-sizing:border-box;}}\n'
+        f'@media(min-width:768px){{.board-wrapper{{max-width:{desktop_max}px}}}}\n'
+        f'.board-wrapper svg{{display:block;width:100%;height:auto;'
+        f'aspect-ratio:1/1;max-width:100%;}}\n'
         '.status-text{margin-top:12px;font-size:15px;color:#1f2937;text-align:center;'
         'max-width:100%;line-height:1.4;padding:0 8px;}\n'
         '</style>\n'
