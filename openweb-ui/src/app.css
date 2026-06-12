@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Harmattan&display=swap');
 @reference "./tailwind.css";
 
 @font-face {
@@ -33,12 +32,10 @@
 
 /* M3LLM UI Tweaks */
 
-html, body, body *, body .font-primary {
-	font-family: 'Harmattan', sans-serif !important;
-}
-
 *,
-body,
+body {
+	font-family: 'Lexend Deca', sans-serif;
+}
 p,
 .text-3xl,
 .text-2xl,
@@ -49,11 +46,6 @@ p,
 	font-size-adjust: 0.58;
 	line-height: 1.6em;
 }
-
-.flex-col > .line-clamp-1:first-child {
-	padding-top: 0.3em;
-}
-
 /* hide nav on desktop */
 @media (min-width: 768px) {
 	nav {
@@ -109,36 +101,22 @@ p,
 	transform: translateY(-1rem) !important;
 }
 
-/* Remonter globalement le chat pane (margin-top cross-browser au lieu de transform) */
-#chat-pane {
-	margin-top: -3rem !important;
-	transform: none !important;
-}
-
-/* Remonter le contenu de la page d'accueil (avatar, input, suggestions) */
-#chat-pane .max-w-6xl.translate-y-6.py-24.text-center {
-	transform: translateY(-1rem) !important;
-	padding-top: 1.5rem !important;
-	padding-bottom: 1.5rem !important;
-}
-
-/* Voice mode: soft linen, less visible */
+/* Voice mode: outline variant */
 button[aria-label="Voice mode"] {
-	background-color: #FFF8ED !important;
-	border: 2px solid #FFF8ED !important;
-	color: #3D2B20 !important;
+  background-color: transparent !important;
+  border: 2px solid #6d3b07 !important;
+  color: #6d3b07 !important;
 }
 button[aria-label="Voice mode"]:hover {
-	background-color: #EBE4DA !important;
-	border-color: #EBE4DA !important;
+  background-color: rgba(109, 59, 7, 0.08) !important;
 }
 .dark button[aria-label="Voice mode"] {
-	background-color: rgba(61, 43, 32, 0.15) !important;
-	border-color: rgba(61, 43, 32, 0.15) !important;
-	color: #D4C4B4 !important;
+  background-color: transparent !important;
+  border-color: var(--color-gray-400) !important;
+  color: #ffffff !important;
 }
 .dark button[aria-label="Voice mode"]:hover {
-	background-color: rgba(61, 43, 32, 0.3) !important;
+  background-color: rgba(255, 255, 255, 0.1) !important;
 }
 
 /* 1. Primary Buttons: Mocha Color (#6D3B07) */
@@ -207,9 +185,9 @@ div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 	background-color: #6b7280 !important;
 	color: #f3f4f6 !important;
 }
-/* Sidebar: unread dot Deep Mocha */
+/* Sidebar: unread dot gray instead of sky blue */
 .size-1\.5.bg-sky-500.rounded-full {
-	background-color: #4A3A30 !important;
+	background-color: #d1d5db !important;
 }
 /* Suggestions: card-style borders and backgrounds */
 .waterfall.flex.flex-col.flex-1.shrink-0 {
@@ -232,12 +210,6 @@ div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 /* Hide tools section in message input footer (not the valves div) */
 div.ml-1.flex.gap-1\.5:not(:has(#model-valves-button)) {
 	display: none !important;
-}
-a[aria-label="Workspace"] {
-	display: none;
-}
-#sidebar-workspace-button {
-	display: none;
 }
 /* settings */
 #settings-search,
@@ -264,7 +236,6 @@ html {
 
 #sidebar-chat-item {
 	/* sidebar item sizing scales for the chat list entries */
-	background-color: #FFF8ED !important;
 	min-height: calc(32px * var(--app-text-scale, 1));
 	padding-inline: calc(11px * var(--app-text-scale, 1));
 	padding-block: calc(6px * var(--app-text-scale, 1));
@@ -279,27 +250,6 @@ html {
 #sidebar-chat-item input {
 	/* editing state input height is kept in sync */
 	min-height: calc(20px * var(--app-text-scale, 1));
-}
-
-/* Chat item menu: same bg as sidebar (Floral White, lighter) */
-#sidebar-chat-item-menu {
-	background-color: rgba(255, 248, 237, 0.9) !important;
-	background-image: none !important;
-}
-
-/* Hover light — doubled ID for specificity (2,0,0) > (1,0,0) */
-#sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item {
-	background-color: #EBE4DA !important;
-}
-
-/* Hover dark — doubled ID for specificity */
-.dark #sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item {
-	background-color: #3D2B20 !important;
-}
-
-/* User menu hover → Soft Linen */
-button[aria-label="User menu"]:hover {
-	background-color: #EBE4DA !important;
 }
 
 code {
@@ -355,13 +305,6 @@ textarea::placeholder {
 
 .markdown-prose-xs {
 	@apply text-xs prose dark:prose-invert prose-blockquote:border-s-gray-100 prose-blockquote:dark:border-gray-800 prose-blockquote:border-s-2 prose-blockquote:not-italic prose-blockquote:font-normal  prose-headings:font-semibold prose-hr:my-0.5  prose-hr:border-gray-50 prose-hr:dark:border-gray-850 prose-p:my-0 prose-img:my-1 prose-headings:my-1 prose-pre:my-0 prose-table:my-0 prose-blockquote:my-0 prose-ul:-my-0 prose-ol:-my-0 prose-li:-my-0 whitespace-pre-line;
-}
-
-/* --- Markdown prose strong — lighter weight --- */
-.markdown-prose :where(strong):not(:where([class~="not-prose"], [class~="not-prose"] *)),
-h2 .markdown-prose :where(strong):not(:where([class~="not-prose"], [class~="not-prose"] *)),
-h3 .markdown-prose :where(h3 strong):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
-	font-weight: 400 !important;
 }
 
 .markdown a {
@@ -1093,339 +1036,4 @@ body {
 /* Force minimum height for Rich UI embed iframes (chess board, etc.) */
 iframe {
 	min-height: 550px !important;
-}
-
-/* ===========================================
-   M3LLM — Read Aloud Button (isolated line)
-   =========================================== */
-
-/* PARENT : autoriser le retour à la ligne */
-.buttons,
-.flex.justify-start.overflow-x-auto {
-	flex-wrap: wrap !important;
-	overflow-x: visible !important;
-}
-
-/* WRAPPER div.flex du bouton Read Aloud : isolé sur ligne dédiée */
-.buttons > div.flex:has(button[aria-label="Read Aloud"]),
-.buttons > div.flex:has(button[id^="speak-button"]) {
-	flex-basis: 100% !important;
-	display: flex !important;
-	justify-content: flex-start !important;
-}
-
-/* BOUTON lui-même */
-button[aria-label="Read Aloud"],
-button[id^="speak-button"] {
-	display: flex !important;
-	width: auto !important;
-	padding: 0.75rem 2rem !important;
-	border-radius: 9999px !important;
-	background-color: #F5EFE6 !important;
-	color: #3D2B20 !important;
-	border: 2px solid #D4C4B4 !important;
-	align-items: center !important;
-	justify-content: center !important;
-	gap: 0.6rem !important;
-	cursor: pointer !important;
-	transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
-	box-shadow: 0 3px 14px rgba(61, 43, 32, 0.45) !important;
-}
-
-/* Cacher l'icône SVG speaker */
-button[aria-label="Read Aloud"] svg,
-button[id^="speak-button"] svg {
-	display: none !important;
-}
-
-/* Icône 🗣️ en noir (filter) */
-button[aria-label="Read Aloud"]::before,
-button[id^="speak-button"]::before {
-	content: "🗣️" !important;
-	font-size: 0.9rem !important;
-	line-height: 1 !important;
-	filter: brightness(0) !important;
-}
-
-/* Texte bilingue FR + tunisien */
-button[aria-label="Read Aloud"]::after,
-button[id^="speak-button"]::after {
-	content: "Lire à haute voix · إقرا بصوت عالي" !important;
-	font-family: 'Harmattan', 'Vazirmatn', sans-serif !important;
-	font-size: 0.875rem !important;
-	font-weight: 500 !important;
-	color: #3D2B20 !important;
-	white-space: nowrap !important;
-}
-
-/* Hover */
-button[aria-label="Read Aloud"]:hover,
-button[id^="speak-button"]:hover {
-	transform: scale(1.03) !important;
-	box-shadow: 0 6px 20px rgba(61, 43, 32, 0.55) !important;
-	background-color: #D4C4B4 !important;
-}
-
-/* Toujours visible */
-.invisible.group-hover\:visible {
-	visibility: visible !important;
-}
-
-/* === M3LLM Global Gray → Moka Override === */
-
-/* --- Backgrounds light --- */
-.bg-gray-50 { background-color: #F5EFE6 !important; }
-.bg-gray-100 { background-color: #EBE4DA !important; }
-.bg-gray-200 { background-color: #EBE4DA !important; }
-.bg-gray-300, .bg-gray-400, .bg-gray-500 { background-color: #D4C4B4 !important; }
-
-/* --- Backgrounds dark --- */
-.dark .bg-gray-50,
-.dark .bg-gray-900,
-.dark .bg-gray-950 { background-color: #3D2B20 !important; }
-.dark .bg-gray-700,
-.dark .bg-gray-800,
-.dark .bg-gray-850 { background-color: #4A3A30 !important; }
-
-/* --- Opacity backgrounds light --- */
-.bg-gray-50\/70 { background-color: rgba(245, 239, 230, 0.7) !important; }
-.bg-gray-50\/30 { background-color: rgba(245, 239, 230, 0.3) !important; }
-.bg-gray-100\/50 { background-color: rgba(235, 228, 218, 0.5) !important; }
-.bg-gray-100\/40 { background-color: rgba(235, 228, 218, 0.4) !important; }
-.bg-white\/5 { background-color: rgba(255, 255, 255, 0.05) !important; }
-
-/* --- Opacity backgrounds dark --- */
-.dark .bg-gray-950\/70 { background-color: rgba(61, 43, 32, 0.7) !important; }
-.dark .bg-gray-950\/30 { background-color: rgba(61, 43, 32, 0.3) !important; }
-.dark .bg-gray-900\/50 { background-color: rgba(61, 43, 32, 0.5) !important; }
-.dark .bg-gray-900\/60 { background-color: rgba(61, 43, 32, 0.6) !important; }
-.dark .bg-gray-850\/50 { background-color: rgba(74, 58, 48, 0.5) !important; }
-.dark .bg-gray-700\/20 { background-color: rgba(74, 58, 48, 0.2) !important; }
-.dark .bg-gray-500\/5 { background-color: rgba(74, 58, 48, 0.05) !important; }
-.dark .bg-gray-800\/10 { background-color: rgba(74, 58, 48, 0.1) !important; }
-
-/* --- Emerald tones → Deep Mocha --- */
-.bg-emerald-500 { background-color: #4A3A30 !important; }
-.dark .bg-emerald-500 { background-color: #4A3A30 !important; }
-
-/* --- Text light --- */
-.text-gray-300, .text-gray-400 { color: #D4C4B4 !important; }
-.text-gray-500 { color: #4A3A30 !important; }
-.text-gray-600 { color: #4A3A30 !important; }
-.text-gray-700, .text-gray-800, .text-gray-850, .text-gray-900 { color: #3D2B20 !important; }
-
-/* --- Text dark --- */
-.dark .text-gray-100, .dark .text-gray-200 { color: #F5EFE6 !important; }
-.dark .text-gray-300, .dark .text-gray-400, .dark .text-gray-500 { color: #D4C4B4 !important; }
-
-/* --- Borders light --- */
-.border-gray-50,
-.border-gray-100 { border-color: #D4C4B4 !important; }
-.border-gray-50\/30 { border-color: rgba(212, 196, 180, 0.3) !important; }
-.border-gray-100\/40 { border-color: rgba(212, 196, 180, 0.4) !important; }
-
-/* --- Borders dark --- */
-.dark .border-gray-800 { border-color: #4A3A30 !important; }
-.dark .border-gray-850,
-.dark .border-gray-850\/30 { border-color: rgba(74, 58, 48, 0.3) !important; }
-.dark .border-gray-900 { border-color: #3D2B20 !important; }
-.dark .border-gray-800\/10 { border-color: rgba(74, 58, 48, 0.1) !important; }
-.dark .border-gray-800\/30 { border-color: rgba(74, 58, 48, 0.3) !important; }
-.dark .border-white { border-color: #F5EFE6 !important; }
-
-/* --- Sidebar gradients --- */
-.sidebar-bg-gradient-to-b {
-	--tw-gradient-from: #F5EFE6 !important;
-	--tw-gradient-stops: var(--tw-gradient-from), transparent !important;
-}
-.dark .sidebar-bg-gradient-to-b {
-	--tw-gradient-from: #3D2B20 !important;
-}
-.sidebar-bg-gradient-to-t {
-	--tw-gradient-from: #F5EFE6 !important;
-	--tw-gradient-stops: var(--tw-gradient-from), transparent !important;
-}
-.dark .sidebar-bg-gradient-to-t {
-	--tw-gradient-from: #3D2B20 !important;
-}
-
-/* --- Chat item gradient --- */
-.from-gray-100 { --tw-gradient-from: #EBE4DA !important; }
-.dark .from-gray-900 { --tw-gradient-from: #3D2B20 !important; }
-.dark .from-gray-950 { --tw-gradient-from: #3D2B20 !important; }
-
-/* --- Sidebar collapsed: same bg as open --- */
-#sidebar {
-	background-color: #FFF8ED !important;
-}
-.dark #sidebar {
-	background-color: #3D2B20 !important;
-}
-#sidebar:not([data-state="true"]) {
-	background-color: #FFF8ED !important;
-}
-.dark #sidebar:not([data-state="true"]) {
-	background-color: #3D2B20 !important;
-}
-
-/* === M3LLM Sidebar Name === */
-#sidebar-webui-name {
-	visibility: hidden !important;
-}
-#sidebar-webui-name::before {
-	content: "m3llm" !important;
-	visibility: visible !important;
-	font-size: 0.875rem !important;
-	font-weight: 500 !important;
-	color: inherit !important;
-}
-
-/* === M3LLM Prompt Suggestions === */
-
-/* Cacher le header "Suggested" */
-#chat-pane .mb-1.flex.gap-1.text-xs.font-medium.items-center {
-	display: none !important;
-}
-
-/* Garder toutes les suggestions visibles, pas de clipping */
-#chat-pane .h-70.w-full {
-	height: auto !important;
-	max-height: none !important;
-	overflow: visible !important;
-}
-
-/* Disable max-height for h-40 children inside chat-pane */
-#chat-pane .h-40 {
-	max-height: none !important;
-}
-
-/* Sidebar new-chat icon: remove rounded corners */
-img.sidebar-new-chat-icon.rounded-full {
-	border-radius: 0 !important;
-}
-
-/* --- Splash screen: hide progress bar --- */
-#progress-bar,
-#progress {
-	display: none !important;
-}
-
-/* Splash logo: remove circular crop */
-#logo-her {
-	border-radius: 0 !important;
-}
-
-/* Unset max-height for chat-pane list */
-#chat-pane [role="list"] {
-	max-height: none !important;
-}
-
-/* --- Sidebar hover overrides (Tailwind hover/group-hover variants) --- */
-.hover\:bg-gray-50:hover,
-.group-hover\:bg-gray-50 {
-	background-color: #FFF8ED !important;
-}
-
-.hover\:bg-gray-100:hover,
-.group-hover\:bg-gray-100 {
-	background-color: #EBE4DA !important;
-}
-
-.hover\:bg-gray-200:hover,
-.group-hover\:bg-gray-200 {
-	background-color: #D4C4B4 !important;
-}
-
-/* Opacity variants (light mode) */
-.hover\:bg-gray-50\/30:hover,
-.group-hover\:bg-gray-50\/30 {
-	background-color: rgba(255, 248, 237, 0.3) !important;
-}
-
-.hover\:bg-gray-100\/10:hover,
-.group-hover\:bg-gray-100\/10 {
-	background-color: rgba(235, 228, 218, 0.1) !important;
-}
-
-.hover\:bg-gray-100\/50:hover,
-.group-hover\:bg-gray-100\/50 {
-	background-color: rgba(235, 228, 218, 0.5) !important;
-}
-
-/* Dark mode hover grays → moka dark */
-.dark .hover\:bg-gray-700:hover,
-.dark .group-hover\:bg-gray-700 {
-	background-color: #4A3A30 !important;
-}
-
-.dark .hover\:bg-gray-800:hover,
-.dark .group-hover\:bg-gray-800 {
-	background-color: #3D2B20 !important;
-}
-
-.dark .hover\:bg-gray-850:hover,
-.dark .group-hover\:bg-gray-850 {
-	background-color: #4A3A30 !important;
-}
-
-.dark .hover\:bg-gray-900:hover,
-.dark .group-hover\:bg-gray-900 {
-	background-color: #3D2B20 !important;
-}
-
-.dark .hover\:bg-gray-950:hover,
-.dark .group-hover\:bg-gray-950 {
-	background-color: #3D2B20 !important;
-}
-
-/* Dark mode opacity variants */
-.dark .hover\:bg-gray-700\/10:hover,
-.dark .group-hover\:bg-gray-700\/10 {
-	background-color: rgba(74, 58, 48, 0.1) !important;
-}
-
-.dark .hover\:bg-gray-800\/50:hover,
-.dark .group-hover\:bg-gray-800\/50 {
-	background-color: rgba(61, 43, 32, 0.5) !important;
-}
-
-.dark .hover\:bg-gray-850\/20:hover,
-.dark .group-hover\:bg-gray-850\/20 {
-	background-color: rgba(74, 58, 48, 0.2) !important;
-}
-
-.dark .hover\:bg-gray-850\/50:hover,
-.dark .group-hover\:bg-gray-850\/50 {
-	background-color: rgba(74, 58, 48, 0.5) !important;
-}
-
-.dark .hover\:bg-gray-900\/50:hover,
-.dark .group-hover\:bg-gray-900\/50 {
-	background-color: rgba(61, 43, 32, 0.5) !important;
-}
-
-/* Subtle black/white hover → moka tinted */
-.hover\:bg-black\/5:hover {
-	background-color: rgba(74, 58, 48, 0.05) !important;
-}
-
-.hover\:bg-black\/10:hover {
-	background-color: rgba(74, 58, 48, 0.1) !important;
-}
-
-.dark .hover\:bg-white\/5:hover {
-	background-color: rgba(255, 248, 237, 0.05) !important;
-}
-
-.dark .hover\:bg-white\/10:hover {
-	background-color: rgba(255, 248, 237, 0.1) !important;
-}
-
-/* --- Loading interstitial fixes --- */
-#loading-text {
-	display: none !important;
-}
-
-#logo {
-	display: none !important;
 }

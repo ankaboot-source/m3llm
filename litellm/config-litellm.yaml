@@ -110,6 +110,21 @@ litellm_settings:
   drop_params: true
   max_end_user_budget_id: free
 
+policies:
+  content-safety:
+    guardrails:
+      add:
+        - "Slurs filter"
+        - "PII filter"
+    condition:
+      model:
+        - "m3llm"
+        - "kharbech"
+
+policy_attachments:
+  - policy: content-safety
+    scope: "*"
+
 guardrails:
   - guardrail_name: "Slurs filter"
     litellm_params:
