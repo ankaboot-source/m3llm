@@ -19062,16 +19062,8 @@ class Tools:
             return json.dumps({"error": f"Erreur lors de la génération de la lettre de motivation PDF: {str(e)}"})
 
         if not has_supabase:
-            # No Supabase configured — return PDFs inline as base64
             return json.dumps({
-                "cv_base64": base64.b64encode(cv_pdf_bytes).decode(),
-                "cover_letter_base64": base64.b64encode(cl_pdf_bytes).decode(),
-                "cv_filename": f"CV_{self._sanitize_filename(name).replace(' ', '_')}_{date_str}_{offer_title}-{suffix}.pdf",
-                "cl_filename": f"LM_{self._sanitize_filename(name).replace(' ', '_')}_{date_str}_{offer_title}-{suffix}.pdf",
-                "name": name,
-                "offer_title": offer.get("title", ""),
-                "generated_at": datetime.now(timezone.utc).isoformat(),
-                "note": "Supabase Storage n'est pas configuré. Les documents sont retournés en base64 inline. Configurez supabase_url et supabase_service_role_key pour activer le stockage persistant.",
+                "error": "Supabase Storage n'est pas configuré. Définissez supabase_url et supabase_service_role_key dans les paramètres de l'outil."
             }, indent=2, ensure_ascii=False)
 
         # Ensure bucket exists before upload
@@ -19089,31 +19081,15 @@ class Tools:
                 if create_resp.status_code in (200, 201):
                     bucket_created = True
                 else:
-                    # Bucket creation failed — fall back to base64 inline
                     return json.dumps({
-                        "cv_base64": base64.b64encode(cv_pdf_bytes).decode(),
-                        "cover_letter_base64": base64.b64encode(cl_pdf_bytes).decode(),
-                        "cv_filename": f"CV_{self._sanitize_filename(name).replace(' ', '_')}_{date_str}_{offer_title}-{suffix}.pdf",
-                        "cl_filename": f"LM_{self._sanitize_filename(name).replace(' ', '_')}_{date_str}_{offer_title}-{suffix}.pdf",
-                        "name": name,
-                        "offer_title": offer.get("title", ""),
-                        "generated_at": datetime.now(timezone.utc).isoformat(),
-                        "note": f"Bucket '{bucket}' introuvable et création impossible ({create_resp.status_code}). Les documents sont retournés en base64 inline.",
+                        "error": f"Bucket '{bucket}' introuvable et création impossible (HTTP {create_resp.status_code}). Créez-le manuellement dans Supabase Studio."
                     }, indent=2, ensure_ascii=False)
         except Exception as e:
-            # Network or other error — fall back to base64 inline
             return json.dumps({
-                "cv_base64": base64.b64encode(cv_pdf_bytes).decode(),
-                "cover_letter_base64": base64.b64encode(cl_pdf_bytes).decode(),
-                "cv_filename": f"CV_{self._sanitize_filename(name).replace(' ', '_')}_{date_str}_{offer_title}-{suffix}.pdf",
-                "cl_filename": f"LM_{self._sanitize_filename(name).replace(' ', '_')}_{date_str}_{offer_title}-{suffix}.pdf",
-                "name": name,
-                "offer_title": offer.get("title", ""),
-                "generated_at": datetime.now(timezone.utc).isoformat(),
-                "note": f"Erreur Supabase ({str(e)}). Les documents sont retournés en base64 inline.",
+                "error": f"Erreur réseau Supabase : {str(e)}."
             }, indent=2, ensure_ascii=False)
 
-        # Upload to Supabase Storage — if anything fails, gracefully fall back to base64 inline
+        # Upload to Supabase Storage
         try:
             storage_url = f"{supabase_url}/storage/v1/object/{bucket}"
             sanitized_name = self._sanitize_filename(name).replace(" ", "_")
@@ -19165,16 +19141,8 @@ class Tools:
             return json.dumps(result, indent=2, ensure_ascii=False)
 
         except Exception as supabase_err:
-            # Any Supabase failure (missing bucket, auth error, network, 4xx/5xx) → return inline base64
             return json.dumps({
-                "cv_base64": base64.b64encode(cv_pdf_bytes).decode(),
-                "cover_letter_base64": base64.b64encode(cl_pdf_bytes).decode(),
-                "cv_filename": f"CV_{self._sanitize_filename(name).replace(' ', '_')}_{date_str}_{offer_title}-{suffix}.pdf",
-                "cl_filename": f"LM_{self._sanitize_filename(name).replace(' ', '_')}_{date_str}_{offer_title}-{suffix}.pdf",
-                "name": name,
-                "offer_title": offer.get("title", ""),
-                "generated_at": datetime.now(timezone.utc).isoformat(),
-                "note": f"Stockage Supabase indisponible ({str(supabase_err)}). Les documents sont retournés en base64 inline. Vous pouvez les copier et décoder manuellement, ou configurer supabase_url / supabase_service_role_key.",
+                "error": f"Échec upload Supabase : {str(supabase_err)}"
             }, indent=2, ensure_ascii=False)
 
     def _strip_emojis(self, text: str) -> str:
