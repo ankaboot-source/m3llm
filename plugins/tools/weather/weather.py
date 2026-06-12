@@ -11,7 +11,6 @@ import time
 from datetime import datetime
 from typing import Optional, Callable, Awaitable
 from pydantic import BaseModel, Field
-from fastapi.responses import HTMLResponse
 
 # ---------------------------------------------------------------------------
 # WMO Weather Code → French / Arabic label + emoji
@@ -118,7 +117,8 @@ def _swim_conditions(
     }
 
 
-def _geocode(location: str, session: requests.Session):
+def _geocode(location: str, session: requests.Session) -> dict:
+    last_err: Exception | None = None
     for attempt in range(3):
         try:
             r = session.get(
@@ -132,13 +132,14 @@ def _geocode(location: str, session: requests.Session):
             if not results:
                 raise ValueError(f"Localisation introuvable : '{location}'")
             return results[0]
-        except requests.exceptions.Timeout:
-            if attempt == 2:
-                raise
-            time.sleep(2 ** attempt)
+        except requests.exceptions.Timeout as exc:
+            last_err = exc
+            if attempt < 2:
+                time.sleep(2 ** attempt)
+    raise last_err or RuntimeError("Geocoding failed after 3 attempts")
 
 
-def _fetch_weather(lat: float, lon: float, session: requests.Session):
+def _fetch_weather(lat: float, lon: float, session: requests.Session) -> dict:
     params = {
         "latitude": lat,
         "longitude": lon,
@@ -176,16 +177,17 @@ def _fetch_weather(lat: float, lon: float, session: requests.Session):
         "timezone": "auto",
         "forecast_days": 7,
     }
+    last_err: Exception | None = None
     for attempt in range(3):
         try:
             r = session.get(WEATHER_URL, params=params, timeout=15)
             r.raise_for_status()
             return r.json()
-        except requests.exceptions.Timeout:
+        except requests.exceptions.Timeout as exc:
+            last_err = exc
             if attempt < 2:
                 time.sleep(2 ** attempt)
-                continue
-            raise
+    raise last_err or RuntimeError("Weather fetch failed after 3 attempts")
 
 
 # Label helpers
@@ -588,7 +590,6 @@ def _build_card(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
 </head>
 <body style="background:transparent;font-family:'Harmattan',sans-serif;padding:6px;margin:0;">
 <div style="{card_style}">
@@ -792,7 +793,7 @@ class Tools:
         locale: Optional[str] = None,
         unit: Optional[str] = None,
         __event_emitter__: Optional[Callable[[dict], Awaitable[None]]] = None,
-    ) -> "HTMLResponse | str":
+    ) -> "str":
         """
         Obtenir une carte météo interactive pour n'importe quelle ville du monde.
         Affiche les conditions actuelles, le prévisions horaires pour aujourd'hui,
@@ -865,9 +866,7 @@ class Tools:
                 done=True,
             )
 
-            return HTMLResponse(
-                content=html, headers={"content-disposition": "inline"}
-            )
+            return html
 
         except ValueError as ve:
             if lcl == "fr":
