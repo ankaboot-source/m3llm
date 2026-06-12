@@ -96,6 +96,87 @@ def get_model_by_id(token, model_id):
     return None
 
 
+def get_model_by_id_with_retry(token, model_id, max_retries=3, delay=2):
+    """Get a specific model by ID with retries for eventual consistency."""
+    for attempt in range(max_retries + 1):
+        model = get_model_by_id(token, model_id)
+        if model:
+            return model
+        if attempt < max_retries:
+            log(f"  Model {model_id} not found, retrying ({attempt + 1}/{max_retries})...")
+            time.sleep(delay)
+    return None
+
+
+def ensure_m3llm_workspace_model(token, system_prompt=None):
+    """Ensure the m3llm workspace model exists.
+
+    If the model already exists in workspace models, return it.
+    If not, check base models and auto-create a workspace wrapper.
+    If created with system_prompt, the prompt is set in params.
+    Returns the model dict or None.
+    """
+    target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=3, delay=2)
+    if target:
+        return target
+
+    # Models from LiteLLM are base models — check base list
+    base_models_url = f"{OPENWEBUI_URL}/api/v1/models/base"
+    base_models = []
+    for attempt in range(API_RETRY_ATTEMPTS + 1):
+        s, b = api_request(base_models_url, "GET", token)
+        if s == 200:
+            if isinstance(b, dict):
+                base_models = b.get("items", b.get("data", []))
+            elif isinstance(b, list):
+                base_models = b
+            break
+        if s in (500, 502, 503, 504) and attempt < API_RETRY_ATTEMPTS:
+            log(f"  Transient error {s} listing base models, retrying ({attempt + 1}/{API_RETRY_ATTEMPTS})...")
+            time.sleep(API_RETRY_DELAY)
+            continue
+
+    if not base_models:
+        log(f"[WARN] Failed to list base models or empty list — cannot ensure workspace model")
+        return None
+
+    for bm in base_models:
+        if bm.get("id") == M3LLM_MODEL_ID:
+            log(f"[INFO] Found {M3LLM_MODEL_ID} as base model — auto-creating workspace wrapper")
+            wrapper_payload = {
+                "id": M3LLM_MODEL_ID,
+                "base_model_id": M3LLM_MODEL_ID,
+                "name": bm.get("name", M3LLM_MODEL_ID),
+                "meta": bm.get("meta") or {},
+                "params": {"system": system_prompt} if system_prompt else {},
+                "access_grants": [{"resource_type": "model", "resource_id": M3LLM_MODEL_ID, "principal_type": "user", "principal_id": "*", "permission": "read"}],
+                "is_active": True,
+            }
+            create_status, create_body = create_model(token, wrapper_payload)
+            if 200 <= create_status < 300:
+                log(f"[OK] Created workspace model wrapper for {M3LLM_MODEL_ID}")
+                # Refresh with retry
+                target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=3, delay=2)
+                if not target:
+                    log(f"[WARN] Workspace wrapper created but model not visible — may need a moment to propagate")
+                return target
+            elif create_status in (400, 401):
+                detail = str(create_body.get("detail", "")).lower() if isinstance(create_body, dict) else str(create_body).lower()
+                if "already registered" in detail or "id_taken" in detail or "already exists" in detail:
+                    log(f"[INFO] Workspace model wrapper already exists for {M3LLM_MODEL_ID}")
+                    target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=3, delay=2)
+                    return target
+                else:
+                    log(f"[WARN] Failed to create workspace model wrapper for {M3LLM_MODEL_ID}: {create_status} {create_body}")
+            else:
+                log(f"[WARN] Failed to create workspace model wrapper for {M3LLM_MODEL_ID}: {create_status} {create_body}")
+            break
+    else:
+        log(f"[WARN] Model {M3LLM_MODEL_ID} not found in base models either — cannot ensure workspace model")
+
+    return None
+
+
 def _model_params(model):
     """Extract params from a model record (info.params or params)."""
     info = model.get("info") or {}
@@ -361,59 +442,11 @@ def sync_system_prompt(token):
     # --- Set system prompt only on the m3llm workspace model ---
     # Never touch the global DEFAULT_MODEL_PARAMS so the prompt stays
     # scoped to this model only.
-    target = get_model_by_id(token, M3LLM_MODEL_ID)
+    target = ensure_m3llm_workspace_model(token, system_prompt=system_prompt)
     
     if not target:
-        # Models from LiteLLM are base models — check base list
-        base_models_url = f"{OPENWEBUI_URL}/api/v1/models/base"
-        base_models = []
-        for attempt in range(API_RETRY_ATTEMPTS + 1):
-            s, b = api_request(base_models_url, "GET", token)
-            if s == 200:
-                if isinstance(b, dict):
-                    base_models = b.get("items", b.get("data", []))
-                elif isinstance(b, list):
-                    base_models = b
-                break
-            if s in (500, 502, 503, 504) and attempt < API_RETRY_ATTEMPTS:
-                log(f"  Transient error {s} listing base models, retrying ({attempt + 1}/{API_RETRY_ATTEMPTS})...")
-                time.sleep(API_RETRY_DELAY)
-                continue
-        if base_models:
-            for bm in base_models:
-                if bm.get("id") == M3LLM_MODEL_ID:
-                    log(f"[INFO] Found {M3LLM_MODEL_ID} as base model — auto-creating workspace wrapper")
-                    wrapper_payload = {
-                        "id": M3LLM_MODEL_ID,
-                        "base_model_id": M3LLM_MODEL_ID,
-                        "name": bm.get("name", M3LLM_MODEL_ID),
-                        "meta": bm.get("meta") or {},
-                        "params": {"system": system_prompt},
-                        "access_grants": [{"resource_type": "model", "resource_id": M3LLM_MODEL_ID, "principal_type": "user", "principal_id": "*", "permission": "read"}],
-                        "is_active": True,
-                    }
-                    create_status, create_body = create_model(token, wrapper_payload)
-                    if 200 <= create_status < 300:
-                        log(f"[OK] Created workspace model wrapper for {M3LLM_MODEL_ID} with system prompt")
-                        print(f"[OK] Created workspace model wrapper for {M3LLM_MODEL_ID} with system prompt")
-                        # Refresh target
-                        target = get_model_by_id(token, M3LLM_MODEL_ID)
-                        if not target:
-                            print(f"[WARN] Workspace wrapper created but model not visible — may need a moment to propagate")
-                    elif create_status in (400, 401):
-                        detail = str(create_body.get("detail", "")).lower() if isinstance(create_body, dict) else str(create_body).lower()
-                        if "already registered" in detail or "id_taken" in detail or "already exists" in detail:
-                            log(f"[INFO] Workspace model wrapper already exists for {M3LLM_MODEL_ID}")
-                            target = get_model_by_id(token, M3LLM_MODEL_ID)
-                        else:
-                            print(f"[WARN] Failed to create workspace model wrapper for {M3LLM_MODEL_ID}: {create_status} {create_body}")
-                    else:
-                        print(f"[WARN] Failed to create workspace model wrapper for {M3LLM_MODEL_ID}: {create_status} {create_body}")
-                    break
-            else:
-                print(f"[WARN] Model {M3LLM_MODEL_ID} not found in base models either — system prompt not linked per-model")
-        else:
-            print(f"[WARN] Failed to list base models or empty list — cannot link system prompt")
+        print(f"[WARN] Model {M3LLM_MODEL_ID} not available and could not be created — system prompt not linked per-model")
+        return True
     
     if target:
         # OpenWebUI stores params in info.params or params directly
@@ -632,17 +665,10 @@ def link_knowledge_to_model(token, kb_ids):
         print("[SKIP] No knowledge bases to link")
         return True
 
-    models = list_models(token)
-    if models is None:
-        print("[ERROR] Failed to list models — cannot link knowledge bases")
-        return False
-    if not models:
-        print("[WARN] No models found for KB linking")
-        return False
-
-    target = get_model_by_id(token, M3LLM_MODEL_ID)
+    # Ensure workspace model exists (auto-create from base if needed)
+    target = ensure_m3llm_workspace_model(token)
     if not target:
-        print(f"[WARN] Model {M3LLM_MODEL_ID} not found — cannot link knowledge bases")
+        print(f"[WARN] Model {M3LLM_MODEL_ID} not available and could not be created — cannot link knowledge bases")
         return False
 
     meta = target.get("meta") or {}
@@ -887,6 +913,7 @@ M3LLM_REQUIRED_TOOL_IDS = [
     "tunisian_ads",
     "career_tunisia",
     "weather",
+    "openstreetmap",
 ]
 
 M3LLM_REQUIRED_FILTER_IDS = [
@@ -911,19 +938,12 @@ M3LLM_REQUIRED_SKILL_IDS = [
 
 def sync_model_config(token):
     target_model_id = M3LLM_MODEL_ID
-    
-    models = list_models(token)
-    if models is None:
-        log(f"[ERROR] Failed to list models — API call failed")
-        return False
-    if not models:
-        log(f"[WARN] No models found — skipping config sync")
-        return True
-    
-    target = get_model_by_id(token, target_model_id)
+
+    # Ensure workspace model exists (auto-create from base if needed)
+    target = ensure_m3llm_workspace_model(token)
     if not target:
-        log(f"[WARN] Model '{target_model_id}' not found — skipping config sync")
-        return True
+        log(f"[ERROR] Model '{target_model_id}' not available and could not be created — skipping config sync")
+        return False
     
     is_public = target.get("access_control") is None
     is_active = target.get("is_active", False)
