@@ -610,6 +610,40 @@ img.sidebar-new-chat-icon.rounded-full {
 	display: none !important;
 }
 
+/* === M3LLM Sign-in Page Fixes === */
+
+/* Avatar on sign-in page (regression fix) */
+#auth-page form::before {
+	content: '';
+	display: block;
+	width: 5rem;
+	height: 5rem;
+	margin: 0 auto 1rem;
+	background-image: url('/static/m3llm-avatar.png');
+	background-size: contain;
+	background-repeat: no-repeat;
+	background-position: center;
+}
+.dark #auth-page form::before {
+	background-image: url('/static/m3llm-avatar-dark.png');
+}
+
+/* Hide "Open WebUI" from sign-in headings */
+#auth-page form .mb-1 > .text-2xl.font-medium {
+	visibility: hidden !important;
+}
+#auth-page form .mb-1 > .text-2xl.font-medium::before {
+	content: "m3llm" !important;
+	visibility: visible !important;
+	font-size: 1.5rem;
+	font-weight: 500;
+}
+
+/* Hide onboarding info text that contains Open WebUI */
+#auth-page form .mb-1 > .mt-1.text-xs.font-medium {
+	visibility: hidden !important;
+}
+
 /* === Dark mode sidebar icon (collapsed) === */
 .dark .sidebar-new-chat-icon {
 	filter: invert(1) !important;
