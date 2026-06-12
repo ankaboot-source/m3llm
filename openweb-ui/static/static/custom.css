@@ -609,3 +609,36 @@ img.sidebar-new-chat-icon.rounded-full {
 #logo {
 	display: none !important;
 }
+
+/* === Dark mode sidebar icon (collapsed) === */
+.dark .sidebar-new-chat-icon {
+	filter: invert(1) !important;
+}
+
+/* === Menu items (Folders, Chat) — brighter text in dark === */
+.dark #sidebar-folders .text-gray-500,
+.dark #sidebar-chats .text-gray-500 {
+	color: #F5EFE6 !important;
+}
+
+/* === Chat item menu selected (on click) === */
+.dark #sidebar-chat-item-menu.selected,
+.dark #sidebar-chat-item-menu .selected,
+.dark #sidebar-chat-item-menu [class*="selected"] {
+	background-color: #3D2B20 !important;
+	color: #F5EFE6 !important;
+}
+
+/* === Read Aloud — responsive mobile-only === */
+@media (max-width: 768px) {
+	button[aria-label="Read Aloud"],
+	button[id^="speak-button"] {
+		padding: 0.25rem 0.5rem !important;
+		max-width: 100% !important;
+		border-radius: 0.5rem !important;
+		display: inline-flex !important;
+		align-items: center !important;
+		gap: 0.25rem !important;
+		flex-shrink: 0 !important;
+	}
+}
