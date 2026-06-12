@@ -149,6 +149,7 @@ services:
     container_name: m3llm-prod
     volumes:
       - open-webui-data:/app/backend/data
+      - ./openweb-ui/static/static/custom.css:/app/build/static/custom.css:ro
     ports:
       - "127.0.0.1:${OPEN_WEBUI_PORT:-3000}:8080"
     environment:
@@ -217,7 +218,7 @@ services:
       - ./knowledge:/knowledge:ro
       - ./scripts/sync_plugins.py:/app/sync_plugins.py:ro
     environment:
-      - OPENWEBUI_URL=http://open-webui:8080
+      - OPENWEBUI_URL=${OPENWEBUI_URL:-http://open-webui:8080}
       - WEBUI_ADMIN_EMAIL=${WEBUI_ADMIN_EMAIL}
       - WEBUI_ADMIN_PASSWORD=${WEBUI_ADMIN_PASSWORD}
       - ADMIN_EMAIL=${ADMIN_EMAIL}
@@ -230,20 +231,13 @@ services:
       - RAG_EMBEDDING_BATCH_SIZE=${RAG_EMBEDDING_BATCH_SIZE:-1}
       - ENABLE_ASYNC_EMBEDDING=${ENABLE_ASYNC_EMBEDDING:-True}
       - RAG_EMBEDDING_CONCURRENT_REQUESTS=${RAG_EMBEDDING_CONCURRENT_REQUESTS:-0}
-      - RAG_UPLOAD_DELAY_SECONDS=${RAG_UPLOAD_DELAY_SECONDS:-2.0}
-      - RAG_BATCH_SIZE=${RAG_BATCH_SIZE:-1}
-      # Future: oikb mode (requires OpenWebUI 0.9.6+ and `pip install oikb` in image)
-      - USE_OIKB_FOR_KNOWLEDGE=${USE_OIKB_FOR_KNOWLEDGE:-}
       - OIKB_KB_NAME=${OIKB_KB_NAME:-m3llm-knowledge}
       - OIKB_SYNC_TIMEOUT=${OIKB_SYNC_TIMEOUT:-600}
-      # Enable incremental knowledge sync with v0.9.6+ features
-      - KNOWLEDGE_SYNC_INCREMENTAL=true
-      - KNOWLEDGE_SYNC_REMOVE_ORPHANED=true
-      - KNOWLEDGE_SYNC_PAGE_SIZE=100
     depends_on:
       open-webui:
         condition: service_healthy
-    command: python3 /app/sync_plugins.py
+    command: >
+      sh -c "pip install --quiet oikb && python3 /app/sync_plugins.py"
     restart: "no"
     networks:
       - m3llm-net

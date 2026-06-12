@@ -23,7 +23,6 @@ API_RETRY_DELAY = int(os.environ.get("API_RETRY_DELAY", "5"))
 SKILLS_DIR = os.environ.get("SKILLS_DIR", "/plugins/skills")
 RAG_EMBEDDING_MODEL = os.environ.get("RAG_EMBEDDING_MODEL", "namoos")  # Embedding model for RAG processing
 M3LLM_MODEL_ID = os.environ.get("M3LLM_MODEL_ID", "m3llm")  # Model ID for m3llm in OpenWebUI
-USE_OIKB_FOR_KNOWLEDGE = os.environ.get("USE_OIKB_FOR_KNOWLEDGE", "").lower() in ("true", "1", "yes")
 OIKB_KB_NAME = os.environ.get("OIKB_KB_NAME", "m3llm-knowledge")
 OIKB_SYNC_TIMEOUT = int(os.environ.get("OIKB_SYNC_TIMEOUT", "600"))
 
@@ -34,115 +33,46 @@ RAG_OPENAI_API_KEY = os.environ.get("RAG_OPENAI_API_KEY", "")
 RAG_EMBEDDING_BATCH_SIZE = int(os.environ.get("RAG_EMBEDDING_BATCH_SIZE", "1"))
 ENABLE_ASYNC_EMBEDDING = os.environ.get("ENABLE_ASYNC_EMBEDDING", "True").lower() == "true"
 RAG_EMBEDDING_CONCURRENT_REQUESTS = int(os.environ.get("RAG_EMBEDDING_CONCURRENT_REQUESTS", "0"))
-RAG_UPLOAD_DELAY_SECONDS = float(os.environ.get("RAG_UPLOAD_DELAY_SECONDS", "2.0"))
-RAG_BATCH_SIZE = int(os.environ.get("RAG_BATCH_SIZE", "1"))
 
-# API version detection (v0.9.6+ uses /models/list?page=1 and 'items', older uses /models and 'data')
-_openwebui_api_version = None
+def list_models(token, page=1, per_page=1000):
+    """List all models via /models/list endpoint.
 
-
-def get_openwebui_version(token):
-    """Detect OpenWebUI API version by comparing both endpoints."""
-    global _openwebui_api_version
-    if _openwebui_api_version is not None:
-        return _openwebui_api_version
-    
-    # Test legacy endpoint
-    url_legacy = f"{OPENWEBUI_URL}/api/v1/models"
-    status_legacy, body_legacy = api_request(url_legacy, "GET", token)
-    legacy_models = []
-    if status_legacy == 200 and isinstance(body_legacy, dict):
-        legacy_models = body_legacy.get("data", [])
-    
-    # Test v0.9.6+ endpoint
-    url_new = f"{OPENWEBUI_URL}/api/v1/models/list?page=1"
-    status_new, body_new = api_request(url_new, "GET", token)
-    new_models = []
-    if status_new == 200 and isinstance(body_new, dict):
-        new_models = body_new.get("items", [])
-    
-    # Heuristic: prefer the endpoint that actually returns models.
-    # On v0.9.5 forward-compat, /models/list returns {"items": []} while /models returns {"data": [...]}.
-    # On true v0.9.6+, /models/list returns items and /models may NOT work.
-    # NOTE: the model *update* endpoint in v0.9.5+ is /api/v1/models/model/update (v0.9.6+ path),
-    #       while the legacy /api/v1/models/id/{id}/update does not exist.
-    # Therefore, prefer v0.9.6+ when the new endpoint works, even if legacy list also works.
-    if status_new == 200 and len(new_models) > 0:
-        _openwebui_api_version = "0.9.6+"
-        print(f"[INFO] OpenWebUI API version: 0.9.6+ (uses /models/list?page=1, 'items') — {len(new_models)} models")
-    elif status_legacy == 200:
-        _openwebui_api_version = "legacy"
-        print(f"[INFO] OpenWebUI API version: legacy (uses /models, 'data') — {len(legacy_models)} models")
-    elif status_new == 200:
-        _openwebui_api_version = "0.9.6+"
-        print(f"[INFO] OpenWebUI API version: 0.9.6+ (uses /models/list?page=1, 'items') — fallback, 0 models")
-    else:
-        print(f"[WARN] Could not detect OpenWebUI API version, defaulting to legacy")
-        _openwebui_api_version = "legacy"
-    return _openwebui_api_version
-
-
-def list_models(token):
-    """List all models, compatible with both v0.9.6+ and legacy APIs.
-    
     Returns:
         list: Models on success (may be empty)
         None: If the API call failed (network error or non-200 status)
     """
-    version = get_openwebui_version(token)
-    if version == "0.9.6+":
-        url = f"{OPENWEBUI_URL}/api/v1/models/list?page=1"
-        body = {}
-        for attempt in range(API_RETRY_ATTEMPTS + 1):
-            status, body = api_request(url, "GET", token)
-            if status == 200:
-                break
-            if status in (500, 502, 503, 504) and attempt < API_RETRY_ATTEMPTS:
-                log(f"  Transient error {status} listing models, retrying ({attempt + 1}/{API_RETRY_ATTEMPTS})...")
-                time.sleep(API_RETRY_DELAY)
-                continue
-            return None
-        if isinstance(body, dict):
-            return body.get("items", [])
-        return []
-    else:
-        url = f"{OPENWEBUI_URL}/api/v1/models"
-        body = {}
-        for attempt in range(API_RETRY_ATTEMPTS + 1):
-            status, body = api_request(url, "GET", token)
-            if status == 200:
-                break
-            if status in (500, 502, 503, 504) and attempt < API_RETRY_ATTEMPTS:
-                log(f"  Transient error {status} listing models, retrying ({attempt + 1}/{API_RETRY_ATTEMPTS})...")
-                time.sleep(API_RETRY_DELAY)
-                continue
-            return None
-        if isinstance(body, dict):
-            return body.get("data", [])
-        return body if isinstance(body, list) else []
-
-
-def list_base_models(token):
-    """List base (provider) models — v0.9.6+ admin endpoint.
-    
-    Returns:
-        list: Base models on success (may be empty)
-        None: If the API call failed (non-200 or network error)
-    """
-    url = f"{OPENWEBUI_URL}/api/v1/models/base"
+    url = f"{OPENWEBUI_URL}/api/v1/models/list?page={page}&per_page={per_page}"
     body = {}
     for attempt in range(API_RETRY_ATTEMPTS + 1):
         status, body = api_request(url, "GET", token)
         if status == 200:
             break
         if status in (500, 502, 503, 504) and attempt < API_RETRY_ATTEMPTS:
-            log(f"  Transient error {status} listing base models, retrying ({attempt + 1}/{API_RETRY_ATTEMPTS})...")
+            log(f"  Transient error {status} listing models, retrying ({attempt + 1}/{API_RETRY_ATTEMPTS})...")
             time.sleep(API_RETRY_DELAY)
             continue
         return None
     if isinstance(body, dict):
-        return body.get("items", body.get("data", []))
-    return list(body) if isinstance(body, (list, tuple)) else []
+        return body.get("items", [])
+    return []
+
+
+def list_all_models(token):
+    """List ALL models across every page."""
+    all_models = []
+    page = 1
+    per_page = 1000
+    while True:
+        models = list_models(token, page=page, per_page=per_page)
+        if models is None:
+            return None
+        if not models:
+            break
+        all_models.extend(models)
+        if len(models) < per_page:
+            break
+        page += 1
+    return all_models
 
 
 def create_model(token, payload):
@@ -156,18 +86,18 @@ def create_model(token, payload):
 
 
 def get_model_by_id(token, model_id):
-    """Get a specific model by ID, compatible with both API versions."""
-    models = list_models(token)
+    """Get a specific model by ID (searches every page)."""
+    models = list_all_models(token)
     if models is None:
         return None
     for m in models:
-        if m.get("id") == model_id:
+        if isinstance(m, dict) and m.get("id") == model_id:
             return m
     return None
 
 
 def _model_params(model):
-    """Extract params from a model record, handling v0.9.6+ (info.params) and legacy (params)."""
+    """Extract params from a model record (info.params or params)."""
     info = model.get("info") or {}
     return info.get("params") or model.get("params") or {}
 
@@ -175,16 +105,47 @@ def _model_params(model):
 def _full_model_payload(model, overrides=None):
     """Build a complete model update payload that preserves all server-side fields.
 
-    OpenWebUI 0.9.6+ overwrites missing fields to null, so we must send every
+    OpenWebUI overwrites missing fields to null, so we must send every
     top-level property that should survive the update.
     """
+    # Preserve base_model_id exactly as-is (including null) when the key
+    # exists; only fall back to id when the key is absent entirely.
+    if "base_model_id" in model:
+        base_model_id = model["base_model_id"]
+    else:
+        base_model_id = model.get("id")
+
+    # Clean access_grants: strip server-generated read-only fields
+    raw_grants = model.get("access_grants")
+    if raw_grants:
+        access_grants = []
+        for g in raw_grants:
+            if isinstance(g, dict):
+                access_grants.append({
+                    "resource_type": g.get("resource_type", "model"),
+                    "resource_id": g.get("resource_id", model["id"]),
+                    "principal_type": g.get("principal_type", "user"),
+                    "principal_id": g.get("principal_id", "*"),
+                    "permission": g.get("permission", "read"),
+                })
+    else:
+        access_grants = [
+            {
+                "resource_type": "model",
+                "resource_id": model["id"],
+                "principal_type": "user",
+                "principal_id": "*",
+                "permission": "read",
+            }
+        ]
+
     payload = {
         "id": model["id"],
-        "base_model_id": model.get("base_model_id") or model.get("id"),
+        "base_model_id": base_model_id,
         "name": model.get("name", model["id"]),
         "meta": (model.get("meta") or {}).copy(),
         "params": (_model_params(model) or {}).copy(),
-        "access_grants": model.get("access_grants") or [{"resource_type": "model", "resource_id": model["id"], "principal_type": "user", "principal_id": "*", "permission": "read"}],
+        "access_grants": access_grants,
         "is_active": model.get("is_active", True),
     }
     if overrides:
@@ -197,21 +158,26 @@ def _full_model_payload(model, overrides=None):
 
 
 def update_model(token, model_id, payload):
-    """Update a model, compatible with both API versions."""
-    version = get_openwebui_version(token)
-    if version == "0.9.6+":
-        url = f"{OPENWEBUI_URL}/api/v1/models/model/update"
-    else:
-        url = f"{OPENWEBUI_URL}/api/v1/models/id/{model_id}/update"
-    
-    # Ensure payload has required fields
+    """Update a model via POST /api/v1/models/model/update.
+
+    Falls back to /api/v1/models/id/{model_id}/update for base models
+    (base_model_id == null) where the primary endpoint returns 405.
+    """
+    url = f"{OPENWEBUI_URL}/api/v1/models/model/update"
+
     if "id" not in payload:
         payload["id"] = model_id
-    
+
+    log(f"[DEBUG] update_model endpoint={url}")
+    log(f"[DEBUG] update_model payload id={payload.get('id')} base_model_id={payload.get('base_model_id')} name={payload.get('name')} is_active={payload.get('is_active')}")
+    log(f"[DEBUG] update_model payload meta_keys={list(payload.get('meta', {}).keys())} params_keys={list(payload.get('params', {}).keys())}")
+    log(f"[DEBUG] update_model payload access_grants_count={len(payload.get('access_grants', []))}")
+
     status, body = api_request(url, "POST", token, payload)
-    # Fallback for misdetected versions or backported endpoints
-    if status in (405, 404) and version == "0.9.6+":
+    if status == 405:
+        # Base models (base_model_id=null) use the id-specific endpoint
         fallback_url = f"{OPENWEBUI_URL}/api/v1/models/id/{model_id}/update"
+        log(f"[DEBUG] Primary endpoint returned 405, trying fallback: {fallback_url}")
         status, body = api_request(fallback_url, "POST", token, payload)
     return status, body
 
@@ -391,40 +357,29 @@ def sync_system_prompt(token):
         print("[SKIP] SYSTEM_PROMPT.md is empty")
         return True
     ok = True
-    
-    # --- Global default system prompt ---
-    url = f"{OPENWEBUI_URL}/api/v1/configs/models"
-    status, body = api_request(url, "GET", token)
-    if status == 200:
-        params = body.get("DEFAULT_MODEL_PARAMS", {}) or {}
-        if params.get("system") != system_prompt:
-            params["system"] = system_prompt
-            payload = {
-                "DEFAULT_MODELS": body.get("DEFAULT_MODELS"),
-                "DEFAULT_PINNED_MODELS": body.get("DEFAULT_PINNED_MODELS"),
-                "MODEL_ORDER_LIST": body.get("MODEL_ORDER_LIST", []),
-                "DEFAULT_MODEL_METADATA": body.get("DEFAULT_MODEL_METADATA", {}),
-                "DEFAULT_MODEL_PARAMS": params,
-            }
-            s, b = api_request(url, "POST", token, payload)
-            if 200 <= s < 300:
-                print("[OK] Global system prompt injected")
-            else:
-                print(f"[WARN] Failed to set global system prompt: {s} {b}")
-                ok = False
-        else:
-            print("[OK] Global system prompt already up to date")
-    else:
-        print(f"[WARN] Failed to fetch model config: {status} {body}")
-        ok = False
 
-    # --- Also set system prompt directly on m3llm model ---
+    # --- Set system prompt only on the m3llm workspace model ---
+    # Never touch the global DEFAULT_MODEL_PARAMS so the prompt stays
+    # scoped to this model only.
     target = get_model_by_id(token, M3LLM_MODEL_ID)
     
-    if not target and get_openwebui_version(token) == "0.9.6+":
-        # On v0.9.6+, models from LiteLLM are base models — check base list
-        base_models = list_base_models(token)
-        if base_models is not None:
+    if not target:
+        # Models from LiteLLM are base models — check base list
+        base_models_url = f"{OPENWEBUI_URL}/api/v1/models/base"
+        base_models = []
+        for attempt in range(API_RETRY_ATTEMPTS + 1):
+            s, b = api_request(base_models_url, "GET", token)
+            if s == 200:
+                if isinstance(b, dict):
+                    base_models = b.get("items", b.get("data", []))
+                elif isinstance(b, list):
+                    base_models = b
+                break
+            if s in (500, 502, 503, 504) and attempt < API_RETRY_ATTEMPTS:
+                log(f"  Transient error {s} listing base models, retrying ({attempt + 1}/{API_RETRY_ATTEMPTS})...")
+                time.sleep(API_RETRY_DELAY)
+                continue
+        if base_models:
             for bm in base_models:
                 if bm.get("id") == M3LLM_MODEL_ID:
                     log(f"[INFO] Found {M3LLM_MODEL_ID} as base model — auto-creating workspace wrapper")
@@ -458,12 +413,10 @@ def sync_system_prompt(token):
             else:
                 print(f"[WARN] Model {M3LLM_MODEL_ID} not found in base models either — system prompt not linked per-model")
         else:
-            print(f"[WARN] Failed to list base models — cannot link system prompt")
-    elif not target:
-        print(f"[WARN] Model {M3LLM_MODEL_ID} not found in workspace models — system prompt not linked per-model")
+            print(f"[WARN] Failed to list base models or empty list — cannot link system prompt")
     
     if target:
-        # Params location varies by version: v0.9.6+ uses info.params, legacy uses params directly
+        # OpenWebUI stores params in info.params or params directly
         info = target.get("info") or {}
         current_params = info.get("params") or target.get("params") or {}
         
@@ -478,7 +431,8 @@ def sync_system_prompt(token):
             # Build update payload — preserve all model fields so the server
             # doesn't null out base_model_id / access_grants / is_active
             update_payload = _full_model_payload(target, {"params": {"system": system_prompt}})
-            print(f"[DEBUG] Sending update payload: params.system={system_prompt[:50]}...")
+            log(f"[DEBUG] sync_system_prompt endpoint={OPENWEBUI_URL}/api/v1/models/model/update")
+            log(f"[DEBUG] sync_system_prompt payload={json.dumps(update_payload, ensure_ascii=False, default=str)}")
             s, b = update_model(token, M3LLM_MODEL_ID, update_payload)
             if 200 <= s < 300:
                 print(f"[OK] Linked system prompt to model {M3LLM_MODEL_ID}")
@@ -549,198 +503,21 @@ def upload_file(token, file_path):
         return None
 
 
-def list_knowledge_bases(token):
-    url = f"{OPENWEBUI_URL}/api/v1/knowledge/"
-    status, body = api_request(url, "GET", token)
-    if status != 200:
-        return {}
-    existing = {}
-    items = []
-    if isinstance(body, list):
-        items = body
-    elif isinstance(body, dict):
-        items = body.get("items", body.get("data", []))
-    for kb in items:
-        existing[kb.get("name", "")] = kb.get("id", "")
-    return existing
-
-
-def create_knowledge_base(token, name, description=""):
-    url = f"{OPENWEBUI_URL}/api/v1/knowledge/create"
-    payload = {"name": name, "description": description}
-    status, body = api_request(url, "POST", token, payload)
-    if 200 <= status < 300:
-        kb_id = body.get("id", "")
-        print(f"  CREATED knowledge: {name}")
-        return kb_id
-    print(f"  ERROR creating knowledge {name}: {status} {body}")
-    return None
-
-
-def wait_for_file_processing(token, file_id, max_wait=300, poll_interval=2):
-    status_url = f"{OPENWEBUI_URL}/api/v1/files/{file_id}/process/status"
-    waited = 0
-    while waited < max_wait:
-        status, body = api_request(status_url, "GET", token)
-        if status == 404:
-            print(f"    READY  file_id={file_id} (no process/status endpoint, assuming done)")
-            return True
-        if status != 200:
-            time.sleep(poll_interval)
-            waited += poll_interval
-            continue
-        file_status = body.get("status") if isinstance(body, dict) else None
-        if file_status == "completed":
-            print(f"    READY  file_id={file_id} after {waited}s")
-            return True
-        if file_status == "failed":
-            error_detail = body.get("detail") or body.get("error") or body.get("message") or ""
-            print(f"    FAIL   file_id={file_id} processing failed: status={file_status}, error={error_detail!r}, body={body}")
-            return False
-        time.sleep(poll_interval)
-        waited += poll_interval
-    print(f"    WARN   file_id={file_id} not processed after {max_wait}s, proceeding anyway")
-    return True
-
-
-def add_file_to_knowledge(token, knowledge_id, file_id, max_retries=3, delay=10):
-    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/file/add"
-    for attempt in range(1, max_retries + 1):
-        status, body = api_request(url, "POST", token, {"file_id": file_id}, timeout=120)
-        if 200 <= status < 300:
-            return True
-        if status == 400:
-            detail = ""
-            if isinstance(body, dict):
-                detail = str(body.get("detail", ""))
-            if "duplicate content" in detail.lower():
-                print(f"    SKIP   file_id={file_id} already in kb={knowledge_id} (duplicate content)")
-                return True
-            print(f"    ERROR  add file_id={file_id} to kb={knowledge_id}: {status} {body}")
-            return False
-        if status == 0:
-            print(f"    RETRY  add file_id={file_id} to kb={knowledge_id} (network error, attempt {attempt}/{max_retries}): {body}")
-            if attempt < max_retries:
-                time.sleep(delay)
-            continue
-        print(f"    ERROR  add file_id={file_id} to kb={knowledge_id}: {status} {body}")
-        return False
-    print(f"    FAIL   add file_id={file_id} to kb={knowledge_id} after {max_retries} network retries")
-    return False
-
-
-def get_knowledge_files(token, knowledge_id):
-    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}"
-    status, body = api_request(url, "GET", token)
-    if status != 200:
-        return {}
-    files = body.get("files") or []
-    return {f.get("filename", f.get("meta", {}).get("name", "")): f.get("id", "") for f in files}
-
-
-def remove_file_from_knowledge(token, knowledge_id, file_id):
-    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/file/remove"
-    status, body = api_request(url, "POST", token, {"file_id": file_id}, timeout=30)
-    if 200 <= status < 300:
-        print(f"    REMOVED old file_id={file_id} from kb={knowledge_id}")
-        return True
-    print(f"    WARN   remove file_id={file_id} from kb={knowledge_id}: {status} {body}")
-    return False
-
-
-def sync_file_to_knowledge(token, entry, kb_name, kb_id):
-    filename = entry.name
-    file_id = None
-    processed = False
-    for attempt in range(1, 4):
-        if not file_id:
-            file_id = upload_file(token, str(entry))
-            if not file_id:
-                print(f"    RETRY  {filename} upload failed (network, attempt {attempt}/3)")
-                time.sleep(3)
-                continue
-        if not processed:
-            processed = wait_for_file_processing(token, file_id)
-            if not processed:
-                print(f"    RETRY  {filename} processing failed (attempt {attempt}/3)")
-                time.sleep(3)
-                continue
-        if add_file_to_knowledge(token, kb_id, file_id):
-            print(f"    ADDED  {filename} -> knowledge/{kb_name}")
-            return True
-        print(f"    FAIL   {filename} -> knowledge/{kb_name}")
-        return False
-    print(f"    FAIL   {filename} -> knowledge/{kb_name} after 3 attempts")
-    return False
-
-
-def update_knowledge_access(token, knowledge_id, group_ids):
-    access_grants = [
-        {"grantee_type": "group", "grantee_id": gid, "permission": "read"}
-        for gid in group_ids
-    ]
-    if not access_grants:
-        return True
-    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/access/update"
-    status, body = api_request(url, "POST", token, {"access_grants": access_grants})
-    if 200 <= status < 300:
-        print(f"    ACCESS  grants set for kb={knowledge_id}")
-        return True
-    print(f"    ERROR   access update for kb={knowledge_id}: {status} {body}")
-    return False
-
-
-def load_knowledge_descriptions():
-    desc_path = Path(KNOWLEDGE_DIR) / "knowledge_descriptions.json"
-    if desc_path.is_file():
-        try:
-            with open(desc_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except (json.JSONDecodeError, OSError) as e:
-            print(f"  WARN    could not load {desc_path}: {e}")
-    return {}
-
-
-def update_knowledge_description(token, knowledge_id, name, description):
-    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{knowledge_id}/update"
-    status, body = api_request(url, "POST", token, {"name": name, "description": description})
-    if 200 <= status < 300:
-        print(f"    DESC    updated")
-        return True
-    print(f"    WARN    description update failed: {status} {body}")
-    return False
-
-
-def test_embedding_endpoint(token):
-    """Quick health-check for the RAG embedding endpoint"""
-    url = f"{OPENWEBUI_URL}/api/v1/embeddings"
-    payload = {"model": RAG_EMBEDDING_MODEL, "input": ["test"]}
-    try:
-        status, body = api_request(url, "POST", token, payload, timeout=30)
-        if status == 200:
-            emb_len = len(body.get("data", [{}])[0].get("embedding", []))
-            print(f"[OK] Embedding endpoint healthy — vector dim={emb_len}")
-            return True
-        print(f"[WARN] Embedding endpoint returned {status}: {body}")
-    except Exception as e:
-        print(f"[WARN] Embedding endpoint test failed: {e}")
-    return False
-
-
+# --- oikb-based knowledge sync ---
 def sync_rag_config(token):
     """Sync RAG embedding config via OpenWebUI API."""
     url = f"{OPENWEBUI_URL}/api/v1/retrieval/embedding/update"
-    
+
     # Determine effective API base URL
     effective_url = RAG_OPENAI_API_BASE_URL
     if not effective_url and RAG_EMBEDDING_ENGINE == "openai":
         effective_url = "http://litellm:4000/v1"
         print(f"[INFO] RAG_OPENAI_API_BASE_URL is empty; falling back to {effective_url}")
-    
+
     if not effective_url:
         print("[WARN] RAG_OPENAI_API_BASE_URL is empty and no fallback available — skipping RAG config sync to avoid overwriting working config")
         return True
-    
+
     payload = {
         "RAG_EMBEDDING_ENGINE": RAG_EMBEDDING_ENGINE,
         "RAG_EMBEDDING_MODEL": RAG_EMBEDDING_MODEL,
@@ -752,7 +529,7 @@ def sync_rag_config(token):
             "key": RAG_OPENAI_API_KEY,
         },
     }
-    
+
     status, body = api_request(url, "POST", token, payload)
     if 200 <= status < 300:
         print(f"[OK] RAG embedding config synced to {RAG_EMBEDDING_ENGINE}/{RAG_EMBEDDING_MODEL}")
@@ -761,117 +538,17 @@ def sync_rag_config(token):
     return False
 
 
-def _maybe_sleep():
-    """Rate-limit delay between uploads to avoid embedding API throttling (429)."""
-    if RAG_UPLOAD_DELAY_SECONDS > 0:
-        time.sleep(RAG_UPLOAD_DELAY_SECONDS)
-
-
-def sync_knowledge(token):
-    knowledge_path = Path(KNOWLEDGE_DIR)
-    if not knowledge_path.is_dir():
-        print("[SKIP] No knowledge directory found")
-        return True
-    test_embedding_endpoint(token)
-    existing_kbs = list_knowledge_bases(token)
-    # Collect KB IDs for linking to m3llm model
-    synced_kb_ids = []
-    groups = list_groups(token)
-    all_group_ids = [g["id"] for g in (groups or {}).values() if g.get("id")]
-    if not all_group_ids:
-        print("[WARN] No groups found — skipping knowledge access grants")
-    knowledge_descriptions = load_knowledge_descriptions()
-    errors = 0
-    for entry in sorted(knowledge_path.iterdir()):
-        if not entry.is_file():
-            continue
-        if entry.name.startswith("."):
-            continue
-        if entry.name == "knowledge_descriptions.json":
-            continue
-        suffix = entry.suffix.lower()
-        if suffix not in (".md", ".txt", ".pdf", ".csv", ".json"):
-            continue
-        kb_name = entry.stem
-        description = knowledge_descriptions.get(kb_name, f"Auto-synced from {entry.name}")
-        if kb_name in existing_kbs:
-            kb_id = existing_kbs[kb_name]
-            print(f"  EXISTS  knowledge: {kb_name}")
-        else:
-            kb_id = create_knowledge_base(token, kb_name, description)
-            if not kb_id:
-                errors += 1
-                continue
-        update_knowledge_description(token, kb_id, kb_name, description)
-        synced_kb_ids.append({"id": kb_id, "name": kb_name})
-        existing_files = get_knowledge_files(token, kb_id)
-        if entry.name in existing_files:
-            old_file_id = existing_files[entry.name]
-            print(f"    UPDATE {entry.name} (removing old version)")
-            remove_file_from_knowledge(token, kb_id, old_file_id)
-        if not sync_file_to_knowledge(token, entry, kb_name, kb_id):
-            errors += 1
-            continue
-        _maybe_sleep()
-        if all_group_ids:
-            update_knowledge_access(token, kb_id, all_group_ids)
-    return errors, synced_kb_ids
-
-
-def link_knowledge_to_model(token, kb_ids):
-    """Link synced knowledge bases to the m3llm workspace model."""
-    if not kb_ids:
-        print("[SKIP] No knowledge bases to link")
-        return True
-    
-    models = list_models(token)
-    if models is None:
-        print("[ERROR] Failed to list models — cannot link knowledge bases")
-        return False
-    if not models:
-        print("[WARN] No models found for KB linking")
-        return False
-    
-    target = get_model_by_id(token, M3LLM_MODEL_ID)
-    if not target:
-        print(f"[WARN] Model {M3LLM_MODEL_ID} not found — cannot link knowledge bases")
-        return False
-    
-    meta = target.get("meta") or {}
-    current_kbs = meta.get("knowledge") or []
-    # Build list of {id, name, type} objects
-    desired = []
-    for kb in kb_ids:
-        desired.append({"id": kb["id"], "name": kb["name"], "type": "knowledge"})
-    # Check if already matched
-    current_ids = {k.get("id") for k in current_kbs if isinstance(k, dict)}
-    desired_ids = {k["id"] for k in desired}
-    if current_ids == desired_ids:
-        print(f"[OK] Model {M3LLM_MODEL_ID} already linked to all synced knowledge bases")
-        return True
-    new_meta = dict(meta)
-    new_meta["knowledge"] = desired
-    update_payload = _full_model_payload(target, {"meta": new_meta})
-    s, b = update_model(token, M3LLM_MODEL_ID, update_payload)
-    if 200 <= s < 300:
-        print(f"[OK] Linked {len(desired)} knowledge base(s) to model {M3LLM_MODEL_ID}")
-        return True
-    print(f"[WARN] Failed to link knowledge to {M3LLM_MODEL_ID}: {s} {b}")
-    return False
-
-
-# --- oikb-based knowledge sync (OpenWebUI 0.9.6+) ---
 def sync_oikb_knowledge(token):
-    """Use oikb CLI to sync knowledge bases — requires OpenWebUI 0.9.6+.
-    
-    Falls back to legacy sync if oikb is unavailable or fails.
+    """Use oikb CLI to sync knowledge bases.
+
+    Falls back to a simple error if oikb is unavailable.
     """
     import shutil
     import tempfile
 
     if not shutil.which("oikb"):
-        log("[INFO] oikb not installed — falling back to legacy knowledge sync")
-        return None  # Signal fallback
+        log("[ERROR] oikb not installed — knowledge sync unavailable")
+        return None
 
     knowledge_path = Path(KNOWLEDGE_DIR)
     if not knowledge_path.is_dir():
@@ -880,14 +557,12 @@ def sync_oikb_knowledge(token):
 
     kb_id = ensure_oikb_kb(token, OIKB_KB_NAME)
     if not kb_id:
-        log("[WARN] Failed to ensure oikb KB — falling back to legacy knowledge sync")
+        log("[WARN] Failed to ensure oikb KB — knowledge sync unavailable")
         return None
 
     synced_kb_ids = [{"id": kb_id, "name": OIKB_KB_NAME}]
-    
+
     # Build oikb config inline for this sync run
-    # By default: sync all files under KNOWLEDGE_DIR
-    # oikb expects a source config; we use the local filesystem source.
     cfg_lines = [
         "sources:",
         "  - name: m3llm-knowledge",
@@ -918,7 +593,7 @@ def sync_oikb_knowledge(token):
         log(f"[WARN] oikb sync timed out after {OIKB_SYNC_TIMEOUT}s")
         return None
     except FileNotFoundError:
-        log("[WARN] oikb not found — falling back to legacy knowledge sync")
+        log("[WARN] oikb not found — knowledge sync unavailable")
         return None
     finally:
         try:
@@ -929,19 +604,34 @@ def sync_oikb_knowledge(token):
 
 def ensure_oikb_kb(token, name):
     """Ensure a knowledge base exists (by name), returning its ID."""
-    existing = list_knowledge_bases(token)
-    if existing is None:
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
         return None
-    # existing is a dict: name -> id
+    existing = {}
+    items = []
+    if isinstance(body, list):
+        items = body
+    elif isinstance(body, dict):
+        items = body.get("items", body.get("data", []))
+    for kb in items:
+        existing[kb.get("name", "")] = kb.get("id", "")
     if name in existing:
         return existing[name]
     # Create a single KB for oikb to manage
-    return create_knowledge_base(token, name, description="Auto-managed by oikb")
+    create_url = f"{OPENWEBUI_URL}/api/v1/knowledge/create"
+    payload = {"name": name, "description": "Auto-managed by oikb"}
+    status, body = api_request(create_url, "POST", token, payload)
+    if 200 <= status < 300:
+        kb_id = body.get("id", "")
+        print(f"  CREATED knowledge: {name}")
+        return kb_id
+    print(f"  ERROR creating knowledge {name}: {status} {body}")
+    return None
 
 
-def link_oikb_knowledge_to_model(token, kb_ids):
-    """Version of link_knowledge_to_model compatible with oikb-style single KB.
-    Uses the same workspace-model meta key (knowledge) as legacy."""
+def link_knowledge_to_model(token, kb_ids):
+    """Link synced knowledge bases to the m3llm workspace model."""
     if not kb_ids:
         print("[SKIP] No knowledge bases to link")
         return True
@@ -961,7 +651,11 @@ def link_oikb_knowledge_to_model(token, kb_ids):
 
     meta = target.get("meta") or {}
     current_kbs = meta.get("knowledge") or []
-    desired = [{"id": kb["id"], "name": kb["name"], "type": "knowledge"} for kb in kb_ids]
+    # Build list of {id, name, type} objects
+    desired = []
+    for kb in kb_ids:
+        desired.append({"id": kb["id"], "name": kb["name"], "type": "knowledge"})
+    # Check if already matched
     current_ids = {k.get("id") for k in current_kbs if isinstance(k, dict)}
     desired_ids = {k["id"] for k in desired}
     if current_ids == desired_ids:
@@ -1207,6 +901,15 @@ M3LLM_REQUIRED_FILTER_IDS = [
 
 M3LLM_REQUIRED_SKILL_IDS = [
     "conte-tunisien",
+    "echecs",
+    "jardinage",
+    "sciences",
+    "football",
+    "sante",
+    "cuisine",
+    "petites-annonces",
+    "code",
+    "emploi",
 ]
 
 
@@ -1635,26 +1338,11 @@ def main():
         errors += 1
     
     log("\n--- Knowledge ---")
-    if USE_OIKB_FOR_KNOWLEDGE:
-        log("[INFO] oikb mode enabled — using oikb for knowledge sync")
-        oikb_result = sync_oikb_knowledge(token)
-        if oikb_result is None:
-            log("[INFO] oikb failed or unavailable — falling back to legacy knowledge sync")
-            knowledge_errors, synced_kb_ids = sync_knowledge(token)
-            if knowledge_errors:
-                log(f"[WARN] Legacy knowledge sync had {knowledge_errors} error(s)")
-            log("\n--- Link Knowledge to Model ---")
-            if not link_knowledge_to_model(token, synced_kb_ids):
-                errors += 1
-        else:
-            ok_oikb, synced_kb_ids = oikb_result
-            log("\n--- Link Knowledge to Model ---")
-            if not link_oikb_knowledge_to_model(token, synced_kb_ids):
-                errors += 1
+    oikb_result = sync_oikb_knowledge(token)
+    if oikb_result is None:
+        log("[ERROR] oikb knowledge sync failed — knowledge bases may be out of date")
     else:
-        knowledge_errors, synced_kb_ids = sync_knowledge(token)
-        if knowledge_errors:
-            log(f"[WARN] Knowledge sync had {knowledge_errors} error(s) — files may still be processing on server side")
+        ok_oikb, synced_kb_ids = oikb_result
         log("\n--- Link Knowledge to Model ---")
         if not link_knowledge_to_model(token, synced_kb_ids):
             errors += 1
