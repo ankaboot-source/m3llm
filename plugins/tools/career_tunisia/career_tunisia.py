@@ -18731,8 +18731,13 @@ class Tools:
 
     class Valves(BaseModel):
         supabase_url: str = Field(
-            default="",
-            description="Supabase project URL (e.g. https://xxx.supabase.co)",
+            default="http://kong:8000",
+            description="Supabase project URL for API calls (Docker-internal: http://kong:8000)",
+        )
+        supabase_public_url: str = Field(
+            default="https://db.m3llm.cafe",
+            description="Public-facing Supabase URL for user-facing download links. "
+            "Leave empty to fall back to supabase_url.",
         )
         supabase_service_role_key: str = Field(
             default="",
@@ -18872,15 +18877,55 @@ class Tools:
                 lines.append(f"محترف متحمس لشغل منصب **{title}** في **{company}** {('في ' + location) if location else ''}.")
             lines.append("")
 
-        # Skills (intersection with required)
+        # Skills (intersection with required) — grouped by family
         if skills:
             lines.append(f"## {'Compétences' if lang == 'fr' else 'المهارات'}")
             matched = [s for s in skills if any(r.lower() in s.lower() or s.lower() in r.lower() for r in required_skills)]
             remaining = [s for s in skills if s not in matched]
+
+            # Categorise skills into families
+            _FAMILY_KEYWORDS = {
+                "Tech": ["python", "java", "javascript", "typescript", "c++", "c#", "go", "rust", "ruby", "php", "swift", "kotlin", "sql", "html", "css", "react", "vue", "angular", "node", "django", "flask", "fastapi", "spring", "docker", "kubernetes", "linux", "git", "api", "rest", "graphql", "microservice"],
+                "Data": ["sql", "postgresql", "mysql", "mongodb", "redis", "elasticsearch", "spark", "hadoop", "kafka", "etl", "data warehouse", "data lake", "pipeline", "dbt", "airflow", "tableau", "power bi", "looker", "metabase", "analytics", "statistique", "excel"],
+                "IA": ["machine learning", "deep learning", "nlp", "computer vision", "tensorflow", "pytorch", "keras", "scikit", "huggingface", "llm", "gpt", "bert", "transformer", "neural", "ia", "ai", "intelligence artificielle", "ml", "classification", "regression", "clustering", "embedding", "rag", "fine-tun", "prompt"],
+                "Outils": ["jira", "confluence", "slack", "figma", "notion", "trello", "asana", "ci/cd", "github actions", "jenkins", "terraform", "ansible", "aws", "azure", "gcp", "cloud", "devops", "agile", "scrum", "kanban", "postman", "vscode", "intellij"],
+            }
+
+            def _categorise(skill: str) -> str:
+                s_lower = skill.lower()
+                for family, keywords in _FAMILY_KEYWORDS.items():
+                    if any(kw in s_lower for kw in keywords):
+                        return family
+                return "Autres"
+
+            # Group matched skills
+            matched_groups: dict[str, list[str]] = {}
             for s in matched:
-                lines.append(f"- ✅ **{s}**")
+                fam = _categorise(s)
+                matched_groups.setdefault(fam, []).append(s)
+
+            # Group remaining skills
+            remaining_groups: dict[str, list[str]] = {}
             for s in remaining:
-                lines.append(f"- {s}")
+                fam = _categorise(s)
+                remaining_groups.setdefault(fam, []).append(s)
+
+            # Render: matched families first (with ✅), then remaining
+            for family, items in matched_groups.items():
+                lines.append(f"**{family}** : {', '.join('**' + s + '**' for s in items)}")
+            for family, items in remaining_groups.items():
+                if family in matched_groups:
+                    # Append to existing family line
+                    continue
+                lines.append(f"**{family}** : {', '.join(items)}")
+            # Merge remaining into already-seen families
+            for family, items in remaining_groups.items():
+                if family in matched_groups:
+                    # Find the line and append
+                    for idx, line in enumerate(lines):
+                        if line.startswith(f"**{family}**"):
+                            lines[idx] = line.rstrip() + f", {', '.join(items)}"
+                            break
             lines.append("")
 
         # Experience
@@ -19043,6 +19088,7 @@ class Tools:
 
         supabase_url = self.valves.supabase_url or os.environ.get("SUPABASE_URL") or os.environ.get("SH_SUPABASE_PROJECT_URL", "")
         supabase_key = self.valves.supabase_service_role_key or os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SH_SUPABASE_SERVICE_ROLE_KEY", "")
+        supabase_public_url = self.valves.supabase_public_url or os.environ.get("SUPABASE_PUBLIC_PROJECT_URL", "") or supabase_url
         bucket = self.valves.bucket_name
 
         has_supabase = bool(supabase_url and supabase_key)
@@ -19132,8 +19178,10 @@ class Tools:
                     f"Cover-letter upload failed: {cl_upload.status_code} — {cl_upload.text[:500]}"
                 )
 
-            cv_url = f"{storage_url}/{cv_filename}"
-            cl_url = f"{storage_url}/{cl_filename}"
+            # Build user-facing URLs with public host, internal URLs for API calls
+            public_storage_url = f"{supabase_public_url}/storage/v1/object/public/{bucket}"
+            cv_url = f"{public_storage_url}/{cv_filename}"
+            cl_url = f"{public_storage_url}/{cl_filename}"
 
             result = {
                 "cv_url": cv_url,
@@ -19488,6 +19536,14 @@ class Tools:
                     pdf.ln(6)
                     i += 1
                     continue
+
+            # ---- SKILL FAMILY LINE: **Family** : skill1, skill2 ----
+            if is_cv and stripped.startswith("**") and " : " in stripped:
+                pdf.set_x(margin)
+                _render_segments(_parse_inline(stripped), base_size=9.5)
+                pdf.ln(3)
+                i += 1
+                continue
 
             # ---- PARAGRAPH / BODY TEXT ----
             pdf.set_font("DejaVu", "", 10.5)

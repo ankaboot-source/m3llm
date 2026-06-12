@@ -104,6 +104,7 @@ jobs:
             DOCLING_API_KEY='${DOCLING_API_KEY:-${LITELLM_MASTER_KEY}}'
             SUPABASE_URL='${SUPABASE_URL}'
             SUPABASE_SERVICE_ROLE_KEY='${SUPABASE_SERVICE_ROLE_KEY}'
+            SUPABASE_PUBLIC_PROJECT_URL='${SUPABASE_PUBLIC_PROJECT_URL}'
             EOF
 
             # ---- Verify Supabase Storage access and bucket ----
