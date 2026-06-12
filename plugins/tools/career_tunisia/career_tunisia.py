@@ -19102,7 +19102,7 @@ class Tools:
         # Generate CV as Markdown then convert to PDF
         try:
             cv_markdown = await self.generate_cv(user_profile, job_offer)
-            cv_pdf_bytes = self._markdown_to_pdf(cv_markdown, title=f"CV - {name}")
+            cv_pdf_bytes = self._markdown_to_pdf(cv_markdown, title=f"CV - {name} — {offer.get('title', '')}")
         except Exception as e:
             return json.dumps({"error": f"Erreur lors de la génération du CV PDF: {str(e)}"})
 
