@@ -1,10 +1,50 @@
 [
   {
+    "title": ["♟️ Echecs", "مدرب الشطرنج"],
+    "content": "Propose-moi un puzzle de mat !"
+  },
+  {
+    "title": ["🌱 Jardinage", "طبيعة وفلاحة"],
+    "content": "Donne-moi des conseils de jardinage précis adaptés à ma localisation actuelle, à la météo du jour et au mois en cours."
+  },
+  {
+    "title": ["🎓 Sciences", "بحث علمي"],
+    "content": "Recherche et résume les articles scientifiques les plus récents publiés par des chercheurs tunisiens ou sur la Tunisie."
+  },
+  {
     "title": ["📿 Islam", "أوقات الصلاة، قران وسنة"],
     "content": "Donne-moi les horaires de prières exacts pour aujourd'hui à ma localisation actuelle, un verset du Coran avec son explication, et un Hadith authentique (sahih) du jour avec sa source. Évite toute pratique superstitieuse ou innovée (bid'a)"
   },
   {
+    "title": ["⚽ Football", "المعلق الرياضي"],
+    "content": "Donne-moi les dernières nouvelles du football tunisien : si le championnat ou la coupe est en cours, commente la dernière journée avec le classement ; sinon, parle-moi du mercato estival, des transferts des clubs tunisiens, ou des résultats des équipes nationales de Tunisie (A ou A')"
+  },
+  {
     "title": ["📰 Actualités", "أخبار تونس ودولي"],
     "content": "Donne-moi les actualités principales des 3 derniers jours : d'abord celles de ma région en Tunisie, puis les actualités nationales, et enfin les faits marquants internationaux qui concernent la Tunisie ou le monde arabe"
+  },
+  {
+    "title": ["🫀 Santé", "طب طبيعي"],
+    "content": "Propose-moi un conseil ou un remède préventif simple et naturel adapté à la saison actuelle et au moment de la journée (ex. tisane contre le froid en hiver, hydratation en été, digestion après le dîner, énergie au réveil…). Évite les traitements médicaux graves ; privilégie le bien-être quotidien et la prévention"
+  },
+  {
+    "title": ["🌚 Raconte-moi une histoire", "قصة الليل"],
+    "content": "Raconte une histoire pour [Prénom, X ans] en [quête / héroïque / rédemption] à [ville/région tunisienne]."
+  },
+  {
+    "title": ["🍽️ Cuisine", "طبخ تونسي"],
+    "content": "Propose-moi une recette tunisienne authentique et vérifiée, adaptée à la saison actuelle et au moment de la journée, pour une famille de 5 personnes."
+  },
+  {
+    "title": ["🚗 Petites Annonces", "بيع واشري"],
+    "content": "Trouve-moi une bonne affaire (voiture, téléphone, immobilier, electroménager…) près de ma localisation actuelle en Tunisie, avec des prix réalistes pour le marché local actuel."
+  },
+  {
+    "title": ["💻 Code", "برمج لي بالوشي"],
+    "content": "Aide-moi à développer une application web ou mobile : indique-moi le projet que tu as en tête, la technologie souhaitée et ton niveau en programmation, pour que je te guide étape par étape de manière personnalisée."
+  },
+  {
+    "title": ["👔 Emploi", "دبرلي خدمة"],
+    "content": "Je partage mon CV pour que tu construises mon profil, puis je copie-colle le texte d'une offre d'emploi. Tu me poses des questions ciblées pour compléter et affiner mon profil en fonction des exigences du poste, puis tu génères un CV et une lettre de motivation sur-mesure en PDF, reformulés pour maximiser l'adéquation avec l'offre et mes chances de décrocher l'emploi."
   }
 ]
