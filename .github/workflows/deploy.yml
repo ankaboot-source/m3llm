@@ -33,7 +33,7 @@ jobs:
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           command_timeout: 30m
-          envs: MISTRAL_API_KEY,SH_SUPABASE_STUDIO_BASICAUTH_USER,SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD,NIM_API_KEY,NIM_API_BASE,CLOUDFLARE_AUTH_TOKEN,CLOUDFLARE_API_BASE,LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN,ZERO_SSL_API_KEY,DOCLING_API_KEY,RAG_OPENAI_API_BASE_URL,SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY
+          envs: MISTRAL_API_KEY,SH_SUPABASE_STUDIO_BASICAUTH_USER,SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD,NIM_API_KEY,NIM_API_BASE,CLOUDFLARE_AUTH_TOKEN,CLOUDFLARE_API_BASE,LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN,ZERO_SSL_API_KEY,DOCLING_API_KEY,RAG_OPENAI_API_BASE_URL,SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,SUPABASE_PUBLIC_PROJECT_URL
           script: |
             set -e
             
@@ -107,19 +107,19 @@ jobs:
             EOF
 
             # ---- Verify Supabase Storage access and bucket ----
-            SUPABASE_URL=$(grep SUPABASE_URL .env | cut -d= -f2- | tr -d "'\"")
+            SUPABASE_CHECK_URL="${SUPABASE_PUBLIC_PROJECT_URL:-$(grep SUPABASE_URL .env | cut -d= -f2- | tr -d "'\"")}"
             SUPABASE_KEY=$(grep SUPABASE_SERVICE_ROLE_KEY .env | cut -d= -f2- | tr -d "'\"")
-            if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_KEY" ]; then
-              echo "=== Checking Supabase Storage access ==="
+            if [ -n "$SUPABASE_CHECK_URL" ] && [ -n "$SUPABASE_KEY" ]; then
+              echo "=== Checking Supabase Storage access (via $SUPABASE_CHECK_URL) ==="
               BUCKET_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
                 -H "Authorization: Bearer $SUPABASE_KEY" \
-                "$SUPABASE_URL/storage/v1/bucket/career" 2>/dev/null)
+                "$SUPABASE_CHECK_URL/storage/v1/bucket/career" 2>/dev/null)
               if [ "$BUCKET_STATUS" = "404" ]; then
                 CREATE_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
                   -H "Authorization: Bearer $SUPABASE_KEY" \
                   -H "Content-Type: application/json" \
                   -d '{"id":"career","name":"career","public":true}' \
-                  "$SUPABASE_URL/storage/v1/bucket" 2>/dev/null)
+                  "$SUPABASE_CHECK_URL/storage/v1/bucket" 2>/dev/null)
                 if [ "$CREATE_STATUS" = "200" ] || [ "$CREATE_STATUS" = "201" ]; then
                   echo "Bucket 'career' created successfully."
                 else
@@ -193,3 +193,4 @@ jobs:
           ZERO_SSL_API_KEY: ${{ secrets.ZERO_SSL_API_KEY }}
           SUPABASE_URL: ${{ vars.SH_SUPABASE_PROJECT_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SH_SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_PUBLIC_PROJECT_URL: ${{ vars.SUPABASE_PUBLIC_PROJECT_URL }}
