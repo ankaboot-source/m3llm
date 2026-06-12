@@ -400,7 +400,7 @@ def sync_system_prompt(token):
                         target = get_model_by_id(token, M3LLM_MODEL_ID)
                         if not target:
                             print(f"[WARN] Workspace wrapper created but model not visible — may need a moment to propagate")
-                    elif create_status == 400:
+                    elif create_status in (400, 401):
                         detail = str(create_body.get("detail", "")).lower() if isinstance(create_body, dict) else str(create_body).lower()
                         if "already registered" in detail or "id_taken" in detail or "already exists" in detail:
                             log(f"[INFO] Workspace model wrapper already exists for {M3LLM_MODEL_ID}")
