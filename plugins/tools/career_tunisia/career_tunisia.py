@@ -18753,8 +18753,14 @@ class Tools:
         return "".join(random.choices(string.ascii_letters + string.digits, k=length))
 
     def _sanitize_filename(self, text: str) -> str:
-        # Keep alphanumeric, spaces, underscores, dashes; strip the rest
-        return "".join(c for c in text if c.isalnum() or c in (" ", "_", "-")).strip()
+        """Return a Supabase-Storage-safe key: ASCII alphanumeric, underscores, dashes only."""
+        import unicodedata, re
+        # Normalize unicode → decompose accents, keep base letters
+        nfkd = unicodedata.normalize("NFKD", text)
+        ascii_only = nfkd.encode("ascii", "ignore").decode("ascii")
+        # Replace non-safe chars with underscore, collapse multiples
+        safe = re.sub(r"[^a-zA-Z0-9_-]+", "_", ascii_only)
+        return safe.strip("_-")
 
     def _detect_language(self, text: str) -> str:
         """Detect if text contains Arabic script; default to FR."""
