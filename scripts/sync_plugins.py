@@ -573,33 +573,29 @@ def sync_oikb_knowledge(token):
         '      exclude: ["knowledge_descriptions.json"]',
         "",
     ]
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as cfg:
-        cfg.write("\n".join(cfg_lines))
-        cfg_path = cfg.name
-    try:
-        print(f"[INFO] Running oikb sync (config={cfg_path} ...)")
-        result = subprocess.run(
-            ["oikb", "sync", cfg_path, "--kb-id", kb_id, "--token", token],
-            capture_output=True, text=True, timeout=OIKB_SYNC_TIMEOUT,
-            env={**os.environ, "OPEN_WEBUI_URL": OPENWEBUI_URL, "OPEN_WEBUI_API_KEY": token},
-        )
-        if result.returncode == 0:
-            print(f"[OK] oikb sync succeeded")
-            return True, synced_kb_ids
-        else:
-            log(f"[WARN] oikb failed: stdout={result.stdout.strip()}, stderr={result.stderr.strip()}")
-            return None
-    except subprocess.TimeoutExpired:
-        log(f"[WARN] oikb sync timed out after {OIKB_SYNC_TIMEOUT}s")
-        return None
-    except FileNotFoundError:
-        log("[WARN] oikb not found — knowledge sync unavailable")
-        return None
-    finally:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        cfg_path = Path(tmpdir) / ".oikb.yaml"
+        cfg_path.write_text("\n".join(cfg_lines), encoding="utf-8")
         try:
-            Path(cfg_path).unlink(missing_ok=True)
-        except Exception:
-            pass
+            print(f"[INFO] Running oikb sync (config={cfg_path} ...)")
+            result = subprocess.run(
+                ["oikb", "sync"],
+                capture_output=True, text=True, timeout=OIKB_SYNC_TIMEOUT,
+                env={**os.environ, "OPEN_WEBUI_URL": OPENWEBUI_URL, "OPEN_WEBUI_API_KEY": token},
+                cwd=tmpdir,
+            )
+            if result.returncode == 0:
+                print(f"[OK] oikb sync succeeded")
+                return True, synced_kb_ids
+            else:
+                log(f"[WARN] oikb failed: stdout={result.stdout.strip()}, stderr={result.stderr.strip()}")
+                return None
+        except subprocess.TimeoutExpired:
+            log(f"[WARN] oikb sync timed out after {OIKB_SYNC_TIMEOUT}s")
+            return None
+        except FileNotFoundError:
+            log("[WARN] oikb not found — knowledge sync unavailable")
+            return None
 
 
 def ensure_oikb_kb(token, name):
@@ -1351,6 +1347,9 @@ def main():
         errors += 1
     log("\n--- Skills ---")
     if not sync_skills(token):
+        errors += 1
+    log("\n--- Model Config ---")
+    if not sync_model_config(token):
         errors += 1
     if errors:
         log(f"\nDone with {errors} error(s)")
