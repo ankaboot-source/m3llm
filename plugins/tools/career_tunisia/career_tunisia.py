@@ -18868,9 +18868,8 @@ class Tools:
             lines.append(f"📞 {phone}")
         lines.append("")
 
-        # Objective
+        # Profile summary (no heading — reads as a natural intro)
         if title and company:
-            lines.append(f"## {'Objectif' if lang == 'fr' else 'الهدف'}")
             if lang == "fr":
                 lines.append(f"Professionnel(le) motivé(e) pour le poste de **{title}** chez **{company}** {('à ' + location) if location else ''}.")
             else:
