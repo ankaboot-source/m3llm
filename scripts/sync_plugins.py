@@ -96,12 +96,20 @@ def get_model_by_id(token, model_id):
     return None
 
 
-def get_model_by_id_with_retry(token, model_id, max_retries=3, delay=2):
+def get_model_by_id_with_retry(token, model_id, max_retries=15, delay=3):
     """Get a specific model by ID with retries for eventual consistency."""
     for attempt in range(max_retries + 1):
         model = get_model_by_id(token, model_id)
         if model:
             return model
+        # Log available IDs for debugging visibility issues
+        all_models = list_all_models(token)
+        if all_models is not None:
+            all_ids = [m.get("id") for m in all_models if isinstance(m, dict)]
+            if all_ids:
+                log(f"  Available model IDs (attempt {attempt + 1}): {all_ids}")
+            else:
+                log(f"  No models returned by list_models (attempt {attempt + 1})")
         if attempt < max_retries:
             log(f"  Model {model_id} not found, retrying ({attempt + 1}/{max_retries})...")
             time.sleep(delay)
@@ -109,18 +117,23 @@ def get_model_by_id_with_retry(token, model_id, max_retries=3, delay=2):
 
 
 def ensure_m3llm_workspace_model(token, system_prompt=None):
-    """Ensure the m3llm workspace model exists.
+    """Ensure the m3llm model is usable.
 
-    If the model already exists in workspace models, return it.
-    If not, check base models and auto-create a workspace wrapper.
-    If created with system_prompt, the prompt is set in params.
-    Returns the model dict or None.
+    1. Search workspace models via list_models.
+    2. If not found, search base models.
+    3. If found as base model but no workspace wrapper exists (or creation
+       fails with "already exists" but wrapper remains invisible), fall back
+       to using the base model directly — it already carries meta.* fields.
+    4. If a workspace wrapper can be created, prefer it (allows params.system).
+
+    Returns the model dict (workspace or base) or None.
     """
-    target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=3, delay=2)
+    # 1. Try workspace models first
+    target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=15, delay=3)
     if target:
         return target
 
-    # Models from LiteLLM are base models — check base list
+    # 2. Check base models
     base_models_url = f"{OPENWEBUI_URL}/api/v1/models/base"
     base_models = []
     for attempt in range(API_RETRY_ATTEMPTS + 1):
@@ -137,44 +150,53 @@ def ensure_m3llm_workspace_model(token, system_prompt=None):
             continue
 
     if not base_models:
-        log(f"[WARN] Failed to list base models or empty list — cannot ensure workspace model")
+        log(f"[WARN] Failed to list base models or empty list")
         return None
 
+    base_model = None
     for bm in base_models:
         if bm.get("id") == M3LLM_MODEL_ID:
-            log(f"[INFO] Found {M3LLM_MODEL_ID} as base model — auto-creating workspace wrapper")
-            wrapper_payload = {
-                "id": M3LLM_MODEL_ID,
-                "base_model_id": M3LLM_MODEL_ID,
-                "name": bm.get("name", M3LLM_MODEL_ID),
-                "meta": bm.get("meta") or {},
-                "params": {"system": system_prompt} if system_prompt else {},
-                "access_grants": [{"resource_type": "model", "resource_id": M3LLM_MODEL_ID, "principal_type": "user", "principal_id": "*", "permission": "read"}],
-                "is_active": True,
-            }
-            create_status, create_body = create_model(token, wrapper_payload)
-            if 200 <= create_status < 300:
-                log(f"[OK] Created workspace model wrapper for {M3LLM_MODEL_ID}")
-                # Refresh with retry
-                target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=3, delay=2)
-                if not target:
-                    log(f"[WARN] Workspace wrapper created but model not visible — may need a moment to propagate")
-                return target
-            elif create_status in (400, 401):
-                detail = str(create_body.get("detail", "")).lower() if isinstance(create_body, dict) else str(create_body).lower()
-                if "already registered" in detail or "id_taken" in detail or "already exists" in detail:
-                    log(f"[INFO] Workspace model wrapper already exists for {M3LLM_MODEL_ID}")
-                    target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=3, delay=2)
-                    return target
-                else:
-                    log(f"[WARN] Failed to create workspace model wrapper for {M3LLM_MODEL_ID}: {create_status} {create_body}")
-            else:
-                log(f"[WARN] Failed to create workspace model wrapper for {M3LLM_MODEL_ID}: {create_status} {create_body}")
+            base_model = bm
             break
-    else:
-        log(f"[WARN] Model {M3LLM_MODEL_ID} not found in base models either — cannot ensure workspace model")
 
-    return None
+    if not base_model:
+        log(f"[WARN] Model {M3LLM_MODEL_ID} not found in base models")
+        return None
+
+    # 3. Try to create a workspace wrapper (preferred for params.system support)
+    log(f"[INFO] Found {M3LLM_MODEL_ID} as base model — auto-creating workspace wrapper")
+    wrapper_payload = {
+        "id": M3LLM_MODEL_ID,
+        "base_model_id": M3LLM_MODEL_ID,
+        "name": base_model.get("name", M3LLM_MODEL_ID),
+        "meta": base_model.get("meta") or {},
+        "params": {"system": system_prompt} if system_prompt else {},
+        "access_grants": [{"resource_type": "model", "resource_id": M3LLM_MODEL_ID, "principal_type": "user", "principal_id": "*", "permission": "read"}],
+        "is_active": True,
+    }
+    create_status, create_body = create_model(token, wrapper_payload)
+    if 200 <= create_status < 300:
+        log(f"[OK] Created workspace model wrapper for {M3LLM_MODEL_ID}")
+        target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=15, delay=3)
+        if target:
+            return target
+        log(f"[WARN] Workspace wrapper created but not visible — falling back to base model")
+        return base_model
+    elif create_status in (400, 401):
+        detail = str(create_body.get("detail", "")).lower() if isinstance(create_body, dict) else str(create_body).lower()
+        if "already registered" in detail or "id_taken" in detail or "already exists" in detail:
+            log(f"[INFO] Workspace model wrapper already exists for {M3LLM_MODEL_ID}")
+            target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=15, delay=3)
+            if target:
+                return target
+            log(f"[WARN] Workspace wrapper reported as existing but not visible — falling back to base model")
+            return base_model
+        else:
+            log(f"[WARN] Failed to create workspace model wrapper: {create_status} {create_body}")
+            return base_model
+    else:
+        log(f"[WARN] Failed to create workspace model wrapper: {create_status} {create_body}")
+        return base_model
 
 
 def _model_params(model):
