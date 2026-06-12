@@ -10,7 +10,10 @@ requirements: openrouteservice, pygments
 import itertools
 import json
 import math
+import os
 import requests
+
+AGENT_NAME = "m3llm"
 
 from fastapi.responses import HTMLResponse
 from pygments import highlight
@@ -1682,12 +1685,11 @@ class OsmSearcher:
         return thing
 
     def create_headers(self) -> Optional[dict]:
-        if len(self.user_agent) == 0 or len(self.from_header) == 0:
-            return None
-
+        user_agent = self.user_agent or AGENT_NAME
+        from_header = self.from_header or os.environ.get("WEBUI_ADMIN_EMAIL", "openstreetmap-tool@localhost")
         return {
-            'User-Agent': self.user_agent,
-            'From': self.from_header
+            'User-Agent': user_agent,
+            'From': from_header
         }
 
     def calculate_navigation_distance(self, start, destination) -> float:

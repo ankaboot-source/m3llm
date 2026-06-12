@@ -936,6 +936,9 @@ M3LLM_REQUIRED_TOOL_IDS = [
     "career_tunisia",
     "weather",
     "openstreetmap",
+    "visuals_core",
+    "openui",
+    "sub_agent",
 ]
 
 M3LLM_REQUIRED_FILTER_IDS = [
