@@ -40,4 +40,6 @@ htmlcov/
 .env.local
 .worktrees/
 doc/
+.envsitter/
+*.bak
 
