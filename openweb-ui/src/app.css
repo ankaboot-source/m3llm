@@ -102,20 +102,20 @@ p,
 }
 
 /* Voice mode: outline variant */
-button[aria-label="Voice mode"] {
+button[aria-label="Voice mode"].bg-black {
   background-color: transparent !important;
   border: 2px solid #6d3b07 !important;
   color: #6d3b07 !important;
 }
-button[aria-label="Voice mode"]:hover {
+button[aria-label="Voice mode"].bg-black:hover {
   background-color: rgba(109, 59, 7, 0.08) !important;
 }
-.dark button[aria-label="Voice mode"] {
+.dark button[aria-label="Voice mode"].bg-black {
   background-color: transparent !important;
   border-color: var(--color-gray-400) !important;
   color: #ffffff !important;
 }
-.dark button[aria-label="Voice mode"]:hover {
+.dark button[aria-label="Voice mode"].bg-black:hover {
   background-color: rgba(255, 255, 255, 0.1) !important;
 }
 
@@ -185,9 +185,9 @@ div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 	background-color: #6b7280 !important;
 	color: #f3f4f6 !important;
 }
-/* Sidebar: unread dot gray instead of sky blue */
+/* Sidebar: unread dot Deep Mocha */
 .size-1\.5.bg-sky-500.rounded-full {
-	background-color: #d1d5db !important;
+	background-color: #4A3A30 !important;
 }
 /* Suggestions: card-style borders and backgrounds */
 .waterfall.flex.flex-col.flex-1.shrink-0 {

@@ -97,21 +97,21 @@ p,
 }
 
 /* Voice mode: soft linen */
-button[aria-label="Voice mode"] {
+button[aria-label="Voice mode"].bg-black {
 	background-color: #FFF8ED !important;
 	border: 2px solid #FFF8ED !important;
 	color: #3D2B20 !important;
 }
-button[aria-label="Voice mode"]:hover {
+button[aria-label="Voice mode"].bg-black:hover {
 	background-color: #EBE4DA !important;
 	border-color: #EBE4DA !important;
 }
-.dark button[aria-label="Voice mode"] {
+.dark button[aria-label="Voice mode"].bg-black {
 	background-color: rgba(61, 43, 32, 0.15) !important;
 	border-color: rgba(61, 43, 32, 0.15) !important;
 	color: #D4C4B4 !important;
 }
-.dark button[aria-label="Voice mode"]:hover {
+.dark button[aria-label="Voice mode"].bg-black:hover {
 	background-color: rgba(61, 43, 32, 0.3) !important;
 }
 
