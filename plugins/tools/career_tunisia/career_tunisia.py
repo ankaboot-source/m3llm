@@ -2,20 +2,31 @@
 title: Career Tunisia
 author: M3LLM Team
 description: Tunisia career assistant — builds user profiles from CV text, parses job offers, generates tailored CVs and cover letters as PDFs uploaded to Supabase Storage
-requirements: requests, supabase, fpdf2
+requirements: requests, supabase, fpdf2, curl-cffi, beautifulsoup4, python-dateutil
 version: 1.0.0
 """
 
+import asyncio
 import json
+import logging
 import random
+import re
 import string
 import base64
+import time
 from datetime import datetime, timezone
 from typing import Optional
+from urllib.parse import urljoin, quote_plus
 import os
 
+from curl_cffi import requests as cffi_requests
+from bs4 import BeautifulSoup
+from dateutil import parser as dateutil_parser
+from dateutil.relativedelta import relativedelta
 import requests
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger("career_tunisia")
 
 from fpdf import FPDF
 
@@ -18752,6 +18763,40 @@ class Tools:
             description="Number of days after which PDFs should be purged",
         )
 
+        # ---- Job Scraper Valves ----
+        scrape_enabled: bool = Field(
+            default=True,
+            description="Enable/disable job scraping across Tunisian job boards",
+        )
+        tanitjobs_enabled: bool = Field(
+            default=True,
+            description="Enable scraping from TanitJobs.com",
+        )
+        keejob_enabled: bool = Field(
+            default=True,
+            description="Enable scraping from Keejob.com",
+        )
+        farojob_enabled: bool = Field(
+            default=True,
+            description="Enable scraping from Farojob.net",
+        )
+        aneti_enabled: bool = Field(
+            default=True,
+            description="Enable scraping from ANETI (emploi.nat.tn)",
+        )
+        max_pages_per_site: int = Field(
+            default=3,
+            description="Maximum number of pages to scrape per site",
+        )
+        request_delay: float = Field(
+            default=1.5,
+            description="Delay in seconds between HTTP requests to avoid rate limiting",
+        )
+        use_camoufox_for_js: bool = Field(
+            default=False,
+            description="Use camoufox for JS-heavy sites (requires camoufox installed)",
+        )
+
     # ---- Helpers ----
 
     def _random_suffix(self, length: int = 5) -> str:
@@ -18773,6 +18818,583 @@ class Tools:
             if "\u0600" <= ch <= "\u06ff":
                 return "ar"
         return "fr"
+
+    # ---- Job Scrapers ----
+
+    def _get_cffi_session(self):
+        """Create a curl_cffi session with mobile Chrome impersonation."""
+        session = cffi_requests.Session(impersonate="chrome120")
+        session.headers.update({
+            "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "fr-TN,fr;q=0.9,ar;q=0.8,en;q=0.7",
+            "Accept-Encoding": "gzip, deflate, br",
+        })
+        return session
+
+    def _parse_relative_date(self, date_str: str) -> Optional[str]:
+        """Parse relative French date strings like 'Il y a 2 jours', 'Aujourd'hui', 'Hier'."""
+        if not date_str:
+            return None
+        date_str = date_str.strip().lower()
+        now = datetime.now()
+        if "aujourd'hui" in date_str or "aujourdhui" in date_str:
+            return now.strftime("%Y-%m-%d")
+        if "hier" in date_str:
+            return (now - relativedelta(days=1)).strftime("%Y-%m-%d")
+        # "Il y a X jours/heures/semaines/mois"
+        match = re.search(r"il\s*y\s*a\s+(\d+)\s+(jour|heure|semaine|mois)", date_str)
+        if match:
+            amount = int(match.group(1))
+            unit = match.group(2)
+            if unit == "jour":
+                return (now - relativedelta(days=amount)).strftime("%Y-%m-%d")
+            elif unit == "heure":
+                return (now - relativedelta(hours=amount)).strftime("%Y-%m-%d")
+            elif unit == "semaine":
+                return (now - relativedelta(weeks=amount)).strftime("%Y-%m-%d")
+            elif unit == "mois":
+                return (now - relativedelta(months=amount)).strftime("%Y-%m-%d")
+        # Try dateutil parser as fallback
+        try:
+            parsed = dateutil_parser.parse(date_str, dayfirst=True)
+            return parsed.strftime("%Y-%m-%d")
+        except (ValueError, TypeError):
+            return None
+
+    def _scrape_tanitjobs(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+        """Scrape job listings from TanitJobs.com."""
+        jobs = []
+        session = self._get_cffi_session()
+        base_url = "https://www.tanitjobs.com/jobs/"
+
+        for page in range(1, max_pages + 1):
+            try:
+                params = {
+                    "action": "search",
+                    "page": str(page),
+                }
+                if keywords:
+                    params["keyword"] = keywords
+                if location:
+                    params["location"] = location
+
+                response = session.get(base_url, params=params, timeout=15)
+                if response.status_code != 200:
+                    logger.warning(f"TanitJobs page {page} returned status {response.status_code}")
+                    break
+
+                soup = BeautifulSoup(response.text, "html.parser")
+                job_cards = soup.select(".job-listing, .job-card, .job-item, article.job")
+
+                if not job_cards:
+                    # Try alternative selectors
+                    job_cards = soup.select("[class*='job']")
+                    job_cards = [c for c in job_cards if c.select_one("a[href*='/job/']")]
+
+                if not job_cards:
+                    logger.info(f"TanitJobs: no job cards found on page {page}")
+                    break
+
+                for card in job_cards:
+                    try:
+                        title_el = card.select_one(".job-title, h2, h3, a[href*='/job/']")
+                        company_el = card.select_one(".company-name, .company, [class*='company']")
+                        location_el = card.select_one(".location, .city, [class*='location']")
+                        date_el = card.select_one(".date, .posted-date, time, [class*='date']")
+                        type_el = card.select_one(".type, .contract, [class*='type']")
+                        link_el = card.select_one("a[href*='/job/']")
+
+                        if not title_el:
+                            continue
+
+                        job_url = ""
+                        if link_el and link_el.get("href"):
+                            job_url = urljoin("https://www.tanitjobs.com", link_el["href"])
+
+                        posted_date = ""
+                        if date_el:
+                            posted_date = self._parse_relative_date(date_el.get_text(strip=True)) or ""
+
+                        jobs.append({
+                            "source": "tanitjobs",
+                            "title": title_el.get_text(strip=True),
+                            "company": company_el.get_text(strip=True) if company_el else "",
+                            "location": location_el.get_text(strip=True) if location_el else "",
+                            "contract_type": type_el.get_text(strip=True) if type_el else "",
+                            "posted_date": posted_date,
+                            "url": job_url,
+                            "description": "",
+                        })
+                    except Exception as e:
+                        logger.debug(f"TanitJobs: error parsing card: {e}")
+                        continue
+
+                time.sleep(self.valves.request_delay)
+            except Exception as e:
+                logger.error(f"TanitJobs: error on page {page}: {e}")
+                break
+
+        logger.info(f"TanitJobs: found {len(jobs)} jobs")
+        return jobs
+
+    def _scrape_keejob(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+        """Scrape job listings from Keejob.com."""
+        jobs = []
+        session = self._get_cffi_session()
+        base_url = "https://www.keejob.com/offres-emploi/"
+
+        for page in range(1, max_pages + 1):
+            try:
+                params = {}
+                if keywords:
+                    params["q"] = keywords
+                if location:
+                    params["l"] = location
+                if page > 1:
+                    params["page"] = str(page)
+
+                response = session.get(base_url, params=params, timeout=15)
+                if response.status_code != 200:
+                    logger.warning(f"Keejob page {page} returned status {response.status_code}")
+                    break
+
+                soup = BeautifulSoup(response.text, "html.parser")
+                job_cards = soup.select(".job-offer, .job-card, .offer-item, article, .job-listing")
+
+                if not job_cards:
+                    job_cards = soup.select("[class*='job'], [class*='offer']")
+                    job_cards = [c for c in job_cards if c.select_one("a[href*='/offres-emploi/']")]
+
+                if not job_cards:
+                    logger.info(f"Keejob: no job cards found on page {page}")
+                    break
+
+                for card in job_cards:
+                    try:
+                        title_el = card.select_one(".job-title, h5, h2, h3, a[href*='/offres-emploi/']")
+                        company_el = card.select_one(".company-name, .company, [class*='company'], .employer")
+                        location_el = card.select_one(".location, .city, [class*='location'], .lieu")
+                        date_el = card.select_one(".date, .posted-date, time, [class*='date']")
+                        type_el = card.select_one(".type, .contract, [class*='type'], .salary")
+                        link_el = card.select_one("a[href*='/offres-emploi/']")
+
+                        if not title_el:
+                            continue
+
+                        job_url = ""
+                        if link_el and link_el.get("href"):
+                            job_url = urljoin("https://www.keejob.com", link_el["href"])
+
+                        posted_date = ""
+                        if date_el:
+                            posted_date = self._parse_relative_date(date_el.get_text(strip=True)) or ""
+
+                        jobs.append({
+                            "source": "keejob",
+                            "title": title_el.get_text(strip=True),
+                            "company": company_el.get_text(strip=True) if company_el else "",
+                            "location": location_el.get_text(strip=True) if location_el else "",
+                            "contract_type": type_el.get_text(strip=True) if type_el else "",
+                            "posted_date": posted_date,
+                            "url": job_url,
+                            "description": "",
+                        })
+                    except Exception as e:
+                        logger.debug(f"Keejob: error parsing card: {e}")
+                        continue
+
+                time.sleep(self.valves.request_delay)
+            except Exception as e:
+                logger.error(f"Keejob: error on page {page}: {e}")
+                break
+
+        logger.info(f"Keejob: found {len(jobs)} jobs")
+        return jobs
+
+    def _scrape_farojob(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+        """Scrape job listings from Farojob.net (WordPress-based)."""
+        jobs = []
+        session = self._get_cffi_session()
+        base_url = "https://www.farojob.net/jobs/"
+
+        for page in range(1, max_pages + 1):
+            try:
+                params = {}
+                if keywords:
+                    params["s"] = keywords
+                if location:
+                    params["location"] = location
+                if page > 1:
+                    params["paged"] = str(page)
+
+                response = session.get(base_url, params=params, timeout=15)
+                if response.status_code != 200:
+                    logger.warning(f"Farojob page {page} returned status {response.status_code}")
+                    break
+
+                soup = BeautifulSoup(response.text, "html.parser")
+                # WordPress job listings
+                job_cards = soup.select("article, .job-listing, .job-card, .type-job_listing")
+
+                if not job_cards:
+                    job_cards = soup.select("[class*='job'], .post")
+                    job_cards = [c for c in job_cards if c.select_one("a[href*='/jobs/']")]
+
+                if not job_cards:
+                    logger.info(f"Farojob: no job cards found on page {page}")
+                    break
+
+                for card in job_cards:
+                    try:
+                        title_el = card.select_one("h1, h2, h3, .job-title, a[href*='/jobs/']")
+                        company_el = card.select_one(".company, .employer, [class*='company']")
+                        location_el = card.select_one(".location, .job-location, [class*='location']")
+                        date_el = card.select_one(".date, .posted-date, time, [class*='date'], .entry-date")
+                        type_el = card.select_one(".job-type, .type, [class*='type']")
+                        link_el = card.select_one("a[href*='/jobs/']")
+
+                        if not title_el:
+                            continue
+
+                        job_url = ""
+                        if link_el and link_el.get("href"):
+                            job_url = urljoin("https://www.farojob.net", link_el["href"])
+
+                        posted_date = ""
+                        if date_el:
+                            date_text = date_el.get_text(strip=True)
+                            # Farojob uses human-readable dates like "22 mai 2026"
+                            try:
+                                parsed = dateutil_parser.parse(date_text, dayfirst=True)
+                                posted_date = parsed.strftime("%Y-%m-%d")
+                            except (ValueError, TypeError):
+                                posted_date = self._parse_relative_date(date_text) or ""
+
+                        jobs.append({
+                            "source": "farojob",
+                            "title": title_el.get_text(strip=True),
+                            "company": company_el.get_text(strip=True) if company_el else "",
+                            "location": location_el.get_text(strip=True) if location_el else "",
+                            "contract_type": type_el.get_text(strip=True) if type_el else "",
+                            "posted_date": posted_date,
+                            "url": job_url,
+                            "description": "",
+                        })
+                    except Exception as e:
+                        logger.debug(f"Farojob: error parsing card: {e}")
+                        continue
+
+                time.sleep(self.valves.request_delay)
+            except Exception as e:
+                logger.error(f"Farojob: error on page {page}: {e}")
+                break
+
+        logger.info(f"Farojob: found {len(jobs)} jobs")
+        return jobs
+
+    def _scrape_aneti(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+        """Scrape job listings from ANETI (emploi.nat.tn) — government portal."""
+        jobs = []
+        session = self._get_cffi_session()
+        base_url = "https://www.emploi.nat.tn/fo/Fr/global.php"
+
+        for page in range(1, max_pages + 1):
+            try:
+                params = {
+                    "page": "147",
+                    "menu1": "1",
+                }
+                if page > 1:
+                    params["p"] = str(page)
+
+                # ANETI uses form POST for search
+                form_data = {}
+                if keywords:
+                    form_data["mot_cle"] = keywords
+                if location:
+                    form_data["gouvernorat"] = location
+
+                if form_data:
+                    response = session.post(base_url, params=params, data=form_data, timeout=15)
+                else:
+                    response = session.get(base_url, params=params, timeout=15)
+
+                if response.status_code != 200:
+                    logger.warning(f"ANETI page {page} returned status {response.status_code}")
+                    break
+
+                soup = BeautifulSoup(response.text, "html.parser")
+                # ANETI uses tables or old-style HTML
+                job_rows = soup.select("table tr, .offre-emploi, .job-item, .resultat")
+
+                if not job_rows:
+                    job_rows = soup.select("tr[class], .ligne")
+
+                if not job_rows:
+                    logger.info(f"ANETI: no job rows found on page {page}")
+                    break
+
+                for row in job_rows:
+                    try:
+                        cells = row.select("td")
+                        if len(cells) < 2:
+                            continue
+
+                        title_el = row.select_one("a, .titre, .intitule, td:first-child")
+                        company_el = row.select_one(".entreprise, .societe, td:nth-child(2)")
+                        location_el = row.select_one(".lieu, .gouvernorat, td:nth-child(3)")
+                        date_el = row.select_one(".date, td:last-child, td:nth-child(4)")
+                        link_el = row.select_one("a[href]")
+
+                        if not title_el:
+                            continue
+
+                        job_url = ""
+                        if link_el and link_el.get("href"):
+                            job_url = urljoin("https://www.emploi.nat.tn", link_el["href"])
+
+                        posted_date = ""
+                        if date_el:
+                            posted_date = self._parse_relative_date(date_el.get_text(strip=True)) or ""
+
+                        jobs.append({
+                            "source": "aneti",
+                            "title": title_el.get_text(strip=True),
+                            "company": company_el.get_text(strip=True) if company_el else "",
+                            "location": location_el.get_text(strip=True) if location_el else "",
+                            "contract_type": "",
+                            "posted_date": posted_date,
+                            "url": job_url,
+                            "description": "",
+                        })
+                    except Exception as e:
+                        logger.debug(f"ANETI: error parsing row: {e}")
+                        continue
+
+                time.sleep(self.valves.request_delay)
+            except Exception as e:
+                logger.error(f"ANETI: error on page {page}: {e}")
+                break
+
+        logger.info(f"ANETI: found {len(jobs)} jobs")
+        return jobs
+
+    def _match_job_to_profile(self, job: dict, user_profile: dict) -> float:
+        """Score a job against user profile (0.0 to 1.0). Higher = better match."""
+        score = 0.0
+        max_score = 0.0
+
+        user_skills = [s.lower() for s in user_profile.get("skills", [])]
+        user_city = user_profile.get("city", "").lower()
+        user_experience = user_profile.get("experience", [])
+
+        job_title = job.get("title", "").lower()
+        job_desc = job.get("description", "").lower()
+        job_location = job.get("location", "").lower()
+        job_text = f"{job_title} {job_desc}"
+
+        # Skill matching (weight: 50%)
+        if user_skills:
+            max_score += 50
+            matched_skills = sum(1 for skill in user_skills if skill in job_text)
+            if user_skills:
+                score += 50 * (matched_skills / len(user_skills))
+
+        # Location matching (weight: 20%)
+        if user_city:
+            max_score += 20
+            if user_city in job_location:
+                score += 20
+            elif not job_location:
+                score += 10  # partial credit for unspecified location
+
+        # Experience level heuristic (weight: 15%)
+        if user_experience:
+            max_score += 15
+            years = len(user_experience)
+            senior_keywords = ["senior", "lead", "manager", "directeur", "chef", "head"]
+            junior_keywords = ["junior", "stagiaire", "stage", "débutant", "intern"]
+            is_senior_job = any(k in job_title for k in senior_keywords)
+            is_junior_job = any(k in job_title for k in junior_keywords)
+            if years >= 5 and is_senior_job:
+                score += 15
+            elif years >= 5 and not is_junior_job:
+                score += 10
+            elif years < 3 and is_junior_job:
+                score += 15
+            elif years < 3 and not is_senior_job:
+                score += 10
+            else:
+                score += 5
+        else:
+            max_score += 15
+            score += 7  # neutral if no experience info
+
+        # Job has a URL (weight: 15%) — ensures we can actually apply
+        max_score += 15
+        if job.get("url"):
+            score += 15
+
+        return round(score / max_score, 2) if max_score > 0 else 0.0
+
+    async def search_jobs(
+        self,
+        user_profile: str,
+        keywords: str = "",
+        location: str = "",
+        contract_type: str = "",
+        experience_level: str = "",
+        max_results: int = 10,
+        days_old: int = 30,
+    ) -> str:
+        """
+        Search Tunisian job boards for matching positions and generate tailored CV/cover letter PDFs.
+
+        Scrapes TanitJobs, Keejob, Farojob, and ANETI concurrently, scores results against
+        the user profile, and returns the top matches with download links for tailored CV
+        and cover letter PDFs.
+
+        Args:
+            user_profile: JSON string of user profile (from build_user_profile)
+            keywords: Job search keywords (e.g., "développeur python", "comptable")
+            location: Preferred city/region in Tunisia (e.g., "Tunis", "Sousse")
+            contract_type: Contract type filter (CDI, CDD, SIVP, Stage, Freelance)
+            experience_level: Experience level (junior, mid, senior)
+            max_results: Maximum number of results to return (3-10, default 10)
+            days_old: Only include jobs posted within this many days (default 30)
+
+        Returns:
+            JSON string with: jobs (list of matched jobs with scores and PDF links),
+            total_scraped (total jobs found across all sites), sources_used (list of sites scraped)
+        """
+        if not self.valves.scrape_enabled:
+            return json.dumps({"error": "Le scraping d'emplois est désactivé. Activez-le dans les paramètres."})
+
+        # Parse user profile
+        try:
+            profile = json.loads(user_profile) if isinstance(user_profile, str) else user_profile
+        except json.JSONDecodeError:
+            return json.dumps({"error": "Profil utilisateur invalide. Utilisez d'abord build_user_profile."})
+
+        max_results = max(3, min(max_results, 10))
+        max_pages = self.valves.max_pages_per_site
+
+        # Collect enabled scrapers
+        scrapers = []
+        if self.valves.tanitjobs_enabled:
+            scrapers.append(("tanitjobs", self._scrape_tanitjobs))
+        if self.valves.keejob_enabled:
+            scrapers.append(("keejob", self._scrape_keejob))
+        if self.valves.farojob_enabled:
+            scrapers.append(("farojob", self._scrape_farojob))
+        if self.valves.aneti_enabled:
+            scrapers.append(("aneti", self._scrape_aneti))
+
+        if not scrapers:
+            return json.dumps({"error": "Aucun site de scraping n'est activé. Activez au moins un site dans les paramètres."})
+
+        # Run scrapers concurrently
+        loop = asyncio.get_event_loop()
+        tasks = [
+            loop.run_in_executor(None, scraper_fn, keywords, location, max_pages)
+            for _, scraper_fn in scrapers
+        ]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        # Merge results
+        all_jobs = []
+        sources_used = []
+        for (source_name, _), result in zip(scrapers, results):
+            if isinstance(result, Exception):
+                logger.error(f"Scraper {source_name} failed: {result}")
+                continue
+            if result:
+                all_jobs.extend(result)
+                sources_used.append(source_name)
+
+        total_scraped = len(all_jobs)
+
+        # Filter by date if days_old specified
+        if days_old and days_old > 0:
+            cutoff = (datetime.now() - relativedelta(days=days_old)).strftime("%Y-%m-%d")
+            all_jobs = [
+                j for j in all_jobs
+                if not j.get("posted_date") or j["posted_date"] >= cutoff
+            ]
+
+        # Filter by contract type if specified
+        if contract_type:
+            ct_lower = contract_type.lower()
+            all_jobs = [
+                j for j in all_jobs
+                if not j.get("contract_type") or ct_lower in j["contract_type"].lower()
+            ]
+
+        # Deduplicate by URL (keep first occurrence)
+        seen_urls = set()
+        unique_jobs = []
+        for job in all_jobs:
+            url = job.get("url", "")
+            if url and url not in seen_urls:
+                seen_urls.add(url)
+                unique_jobs.append(job)
+            elif not url:
+                unique_jobs.append(job)
+
+        # Score and rank
+        for job in unique_jobs:
+            job["match_score"] = self._match_job_to_profile(job, profile)
+
+        unique_jobs.sort(key=lambda j: j.get("match_score", 0), reverse=True)
+        top_jobs = unique_jobs[:max_results]
+
+        # Generate PDFs for top matches
+        for job in top_jobs:
+            try:
+                job_offer_json = json.dumps({
+                    "title": job.get("title", ""),
+                    "company": job.get("company", ""),
+                    "location": job.get("location", ""),
+                    "description": job.get("description", ""),
+                    "required_skills": [],
+                    "contract_type": job.get("contract_type", ""),
+                    "language": "fr",
+                })
+                pdf_result = await self.create_pdf_documents(user_profile, job_offer_json)
+                pdf_data = json.loads(pdf_result)
+                if "cv_url" in pdf_data:
+                    job["cv_url"] = pdf_data["cv_url"]
+                if "cover_letter_url" in pdf_data:
+                    job["cover_letter_url"] = pdf_data["cover_letter_url"]
+            except Exception as e:
+                logger.error(f"PDF generation failed for job '{job.get('title', '')}': {e}")
+                job["cv_url"] = ""
+                job["cover_letter_url"] = ""
+
+        # Build response
+        response = {
+            "total_scraped": total_scraped,
+            "total_after_filter": len(unique_jobs),
+            "sources_used": sources_used,
+            "jobs": [
+                {
+                    "title": j.get("title", ""),
+                    "company": j.get("company", ""),
+                    "location": j.get("location", ""),
+                    "contract_type": j.get("contract_type", ""),
+                    "posted_date": j.get("posted_date", ""),
+                    "source": j.get("source", ""),
+                    "url": j.get("url", ""),
+                    "match_score": j.get("match_score", 0),
+                    "cv_url": j.get("cv_url", ""),
+                    "cover_letter_url": j.get("cover_letter_url", ""),
+                }
+                for j in top_jobs
+            ],
+        }
+
+        return json.dumps(response, indent=2, ensure_ascii=False)
 
     # ---- Public methods ----
 
