@@ -88,6 +88,19 @@ background-color: #6d3b07;
 
 > **Why:** Changes the default blue progress bar to M3LLM mocha brown.
 
+#### E. No system-following theme (explicit toggle only)
+
+**Location:** inside the inline `<script>` in `<head>` (the theme-setup IIFE).
+
+The upstream IIFE defaults `localStorage.theme` to `'system'` and registers a `matchMedia('(prefers-color-scheme: dark)')` listener that toggles `.dark`/`.light` on `<html>` whenever the OS theme changes. M3LLM removes both so the theme is an **explicit user choice** via the OpenWebUI settings toggle, never the OS:
+
+- Default `localStorage.theme` is `'light'` (not `'system'`).
+- The `matchMedia('(prefers-color-scheme: dark)')` listener block is deleted entirely.
+- The `prefersDarkTheme` variable is removed (no longer referenced).
+
+> **Why:** Users found the UI flipping between dark/light when their OS theme changed, which clashed with the M3LLM mocha palette. The OpenWebUI settings theme selector remains the only way to switch themes.
+> **Note:** `src/app.css` still contains one harmless `@media (prefers-color-scheme: dark)` rule (ProseMirror placeholder colour). It is cosmetic and left as-is to keep `app.css` vanilla.
+
 ---
 
 ### 2. `src/app.css` — Keep It Vanilla
@@ -126,7 +139,7 @@ The following assets live under `openweb-ui/static/static/` and are copied into 
 
 1. [ ] Bump `TAG` in `scripts/build_openwebui.sh`.
 2. [ ] Run `scripts/build_openwebui.sh` on a staging machine.
-3. [ ] Verify `src/app.html` still contains the **4 patches** listed in section 1 above.
+3. [ ] Verify `src/app.html` still contains the **5 patches** listed in section 1 above.
 4. [ ] Verify `src/app.css` has **no M3LLM overrides** leaked back in (diff against upstream).
 5. [ ] Verify `static/static/custom.css` is still loaded via `<link>` in `app.html`.
 6. [ ] Run smoke tests (login, chat, splash screen, dark mode).

@@ -354,6 +354,16 @@ button[id^="speak-button"]:hover {
 
 /* === M3LLM Global Gray → Moka Override === */
 
+/* Neutralize app.css @media (prefers-color-scheme: dark) ProseMirror placeholder.
+   Theme is an explicit user choice (.light/.dark class on <html>), never OS-driven,
+   so the placeholder colour must follow the class, not the OS preference. */
+.ProseMirror p.is-editor-empty:first-child::before {
+	color: #9ca3af !important;
+}
+.dark .ProseMirror p.is-editor-empty:first-child::before {
+	color: #757575 !important;
+}
+
 /* --- Backgrounds light --- */
 .bg-gray-50 { background-color: #F5EFE6 !important; }
 .bg-gray-100 { background-color: #EBE4DA !important; }
