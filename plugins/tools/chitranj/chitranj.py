@@ -1007,7 +1007,6 @@ def _board_to_html_response(
     # ratio when height:auto is used on an SVG without inline height.
     svg_data = re.sub(r'(<svg[^>]*?)\s+width="[^"]*"', r'\1 width="100%"', svg_data, count=1)
     svg_data = re.sub(r'(<svg[^>]*?)\s+height="[^"]*"', r'\1', svg_data, count=1)
-    desktop_max = int(size * 0.6)
     html = (
         '<!DOCTYPE html>\n'
         '<html lang="fr">\n'
@@ -1015,12 +1014,18 @@ def _board_to_html_response(
         '<meta charset="UTF-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
         '<style>\n'
-            'body{margin:0;padding:20px;text-align:center;font-family:system-ui,'
-            '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f3f4f6;min-height:100dvh;}\n'
+            # No min-height:100dvh — it inflates the iframe's reported height
+            # (100dvh inside an auto-sized iframe locks body to the iframe's
+            # current viewport, causing a feedback loop and excess height).
+            # Tight 8px padding keeps the card snug inside the iframe.
+            'body{margin:0;padding:8px;text-align:center;font-family:system-ui,'
+            '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f3f4f6;}\n'
         f'.board-wrapper{{padding:12px;background:#fff;border-radius:8px;'
         f'box-shadow:0 1px 3px rgba(0,0,0,0.1);max-width:{size}px;margin:0 auto;'
         f'width:100%;box-sizing:border-box;}}\n'
-        f'@media(min-width:768px){{.board-wrapper{{max-width:{desktop_max}px}}}}\n'
+        # Desktop previously shrank the board to 60% of size via a media query,
+        # which made it too small. The base max-width:{size}px now applies on
+        # all viewports, so desktop gets the full valve size (>= mobile).
         f'.board-wrapper svg{{display:block;width:100%;height:auto;'
         f'aspect-ratio:1/1;max-width:100%;}}\n'
         '.status-text{margin-top:12px;font-size:15px;color:#1f2937;text-align:center;'
