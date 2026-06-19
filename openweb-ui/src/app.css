@@ -101,14 +101,14 @@ p,
 	transform: translateY(-1rem) !important;
 }
 
-/* Voice mode: outline variant */
+/* Voice mode: outline variant (brand Deep Mocha in light, neutral in dark) */
 button[aria-label="Voice mode"].bg-black {
   background-color: transparent !important;
-  border: 2px solid #6d3b07 !important;
-  color: #6d3b07 !important;
+  border: 2px solid #4a3a30 !important; /* Deep Mocha */
+  color: #4a3a30 !important;
 }
 button[aria-label="Voice mode"].bg-black:hover {
-  background-color: rgba(109, 59, 7, 0.08) !important;
+  background-color: rgba(74, 58, 48, 0.08) !important;
 }
 .dark button[aria-label="Voice mode"].bg-black {
   background-color: transparent !important;
@@ -119,32 +119,52 @@ button[aria-label="Voice mode"].bg-black:hover {
   background-color: rgba(255, 255, 255, 0.1) !important;
 }
 
-/* 1. Primary Buttons: Mocha Color (#6D3B07) */
-button.bg-black,
-button.bg-gray-800,
-button.bg-gray-900,
-button.bg-blue-500,
-button.bg-gray-700\/5,
-button.bg-gray-100\/5,
+/* 1. Primary action buttons: brand palette.
+   Light = Deep Mocha bg + Floral White text (on cream surfaces).
+   Dark  = INVERTED: Pale Oak bg + Dark Coffee text (cream button on dark bg). */
 button#send-message-button,
-#auth-page button[type='submit'],
-.dark button.bg-white,
-.dark button.bg-gray-100,
-.dark button.bg-gray-200 {
-	background-color: #6d3b07 !important;
-	color: #ffffff !important;
+#auth-page button[type='submit'] {
+	background-color: #4a3a30 !important; /* Deep Mocha */
+	color: #fff8ed !important; /* Floral White */
 	opacity: 1 !important;
 }
-button.bg-black:hover,
-button.bg-gray-800:hover,
-button.bg-gray-900:hover,
-button.bg-blue-500:hover,
 button#send-message-button:hover,
-#auth-page button[type='submit']:hover,
-.dark button.bg-white:hover,
-.dark button.bg-gray-100:hover,
-.dark button.bg-gray-200:hover {
-	background-color: #5a2e05 !important;
+#auth-page button[type='submit']:hover {
+	background-color: #3d2b20 !important; /* Dark Coffee */
+}
+.dark button#send-message-button,
+.dark #auth-page button[type='submit'] {
+	background-color: #d4c4b4 !important; /* Pale Oak */
+	color: #3d2b20 !important; /* Dark Coffee */
+}
+.dark button#send-message-button:hover,
+.dark #auth-page button[type='submit']:hover {
+	background-color: #ebe4da !important; /* Soft Linen */
+}
+
+/* 2. Secondary icon buttons (new-chat +, tool selectors, mic, etc.):
+   brand Deep Mocha in light; NEUTRAL gray in dark (never mocha on black). */
+button.bg-black:not(#send-message-button):not([aria-label="Voice mode"]),
+button.bg-gray-900:not(#send-message-button),
+button.bg-gray-800:not(#send-message-button) {
+	background-color: #4a3a30 !important; /* Deep Mocha */
+	color: #fff8ed !important; /* Floral White */
+}
+button.bg-black:not(#send-message-button):not([aria-label="Voice mode"]):hover,
+button.bg-gray-900:not(#send-message-button):hover,
+button.bg-gray-800:not(#send-message-button):hover {
+	background-color: #3d2b20 !important; /* Dark Coffee */
+}
+.dark button.bg-black:not(#send-message-button):not([aria-label="Voice mode"]),
+.dark button.bg-gray-900:not(#send-message-button),
+.dark button.bg-gray-800:not(#send-message-button) {
+	background-color: rgba(255, 255, 255, 0.08) !important;
+	color: #e5e5e5 !important;
+}
+.dark button.bg-black:not(#send-message-button):not([aria-label="Voice mode"]):hover,
+.dark button.bg-gray-900:not(#send-message-button):hover,
+.dark button.bg-gray-800:not(#send-message-button):hover {
+	background-color: rgba(255, 255, 255, 0.15) !important;
 }
 /* Voice recording: neutral gray over indigo tones */
 div.rounded-full.flex.justify-between:has(#confirm-recording-button) {
@@ -171,14 +191,14 @@ div.rounded-full.flex.justify-between:has(#confirm-recording-button) .text-indig
 }
 div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 	button#confirm-recording-button {
-	background-color: #6d3b07 !important;
-	color: #ffffff !important;
+	background-color: #4a3a30 !important; /* Deep Mocha */
+	color: #fff8ed !important; /* Floral White */
 }
 .dark
 	div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 	button#confirm-recording-button {
-	background-color: #6d3b07 !important;
-	color: #ffffff !important;
+	background-color: #d4c4b4 !important; /* Pale Oak */
+	color: #3d2b20 !important; /* Dark Coffee */
 }
 /* Calendar: today indicator gray instead of blue */
 .grid.grid-cols-7 .bg-blue-500.text-white.rounded-full {
@@ -211,6 +231,50 @@ div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 div.ml-1.flex.gap-1\.5:not(:has(#model-valves-button)) {
 	display: none !important;
 }
+/* Dark-mode readability fixes for home suggestion cards (long description text). */
+.dark .waterfall.flex.flex-col.flex-1.shrink-0,
+.dark .waterfall.flex.flex-col.flex-1.shrink-0 * {
+	color: #e5e5e5 !important;
+}
+.dark .waterfall.flex.flex-col.flex-1.shrink-0 button,
+.dark .waterfall.flex.flex-col.flex-1.shrink-0 a {
+	color: #d4c4b4 !important; /* Pale Oak accent for interactive bits */
+}
+
+/* Home greeting text ("3asslema ... tfadhel"): ensure light, readable in dark. */
+.dark #chat-container .text-3xl,
+.dark #chat-container .text-2xl,
+.dark #chat-container .text-xl,
+.dark #chat-container h1,
+.dark #chat-container h2 {
+	color: #f5efe6 !important; /* Linen */
+}
+
+/* Settings panel: tabs/headers stay neutral in dark, never mocha. */
+.dark [id^='settings-'] button:not(#send-message-button),
+.dark [aria-controls^='tab-'] {
+	background-color: transparent !important;
+	color: #e5e5e5 !important;
+}
+.dark [id^='settings-'] button:not(#send-message-button):hover,
+.dark [aria-controls^='tab-']:hover {
+	background-color: rgba(255, 255, 255, 0.08) !important;
+}
+.dark [id^='settings-'] button[aria-selected='true'],
+.dark [aria-controls^='tab-'][aria-selected='true'] {
+	color: #d4c4b4 !important; /* Pale Oak accent for active tab */
+}
+
+/* Sidebar chat folders/items: neutral with readable contrast in dark. */
+.dark #sidebar-chat-item,
+.dark #sidebar-chat-item a,
+.dark #sidebar-chat-item span {
+	color: #e5e5e5 !important;
+}
+.dark #sidebar-chat-item:hover {
+	background-color: rgba(255, 255, 255, 0.06) !important;
+}
+
 /* settings */
 #settings-search,
 [aria-controls='tab-general'],
@@ -451,6 +515,12 @@ select {
 
 .katex-mathml {
 	display: none;
+}
+
+/* Fix assistant avatar: remove forced width and rounded clipping */
+.assistant-message-profile-image {
+	width: unset !important;
+	border-radius: 0 !important;
 }
 
 /* Hide leaked Mermaid temp containers if render cleanup misses.

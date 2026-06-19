@@ -28,6 +28,24 @@
 - All user-facing errors must route through `plugins/functions/error_handler/error_handler.py`.
 - No new files unless explicitly requested; modify existing plugin files.
 
+## Brand Identity
+The m3llm brand uses a warm cream/mocha palette (lightest → darkest):
+
+| Name | Hex | Usage |
+|---|---|---|
+| Floral White | `#fff8ed` | Light bg / primary button text (light mode) |
+| Linen | `#f5efe6` | Light surface |
+| Soft Linen | `#ebe4da` | Light surface alt |
+| Pale Oak | `#d4c4b4` | Dark-mode primary button bg (cream on dark) |
+| Deep Mocha | `#4a3a30` | Light-mode primary button bg / dark accents |
+| Dark Coffee | `#3d2b20` | Darkest brand tone |
+
+**Color rules:**
+- Light mode: primary buttons = Deep Mocha `#4a3a30` bg + Floral White `#fff8ed` text (on cream surfaces).
+- Dark mode: **invert** — primary buttons = Pale Oak `#d4c4b4` bg + Dark Coffee `#3d2b20` text (cream button on dark bg). Never use Deep Mocha/Dark Coffee as a button bg in dark mode (low contrast on `#171717`).
+- Secondary/icon buttons stay neutral gray, never mocha.
+- The off-brand `#6d3b07` is deprecated — do not reintroduce it.
+
 ## API Keys (.env)
 - `LITELLM_API_KEY`, `OPENALEX_API_KEY`, `TREFLE_API_KEY`, `OPENWEATHER_API_KEY`
 - Sci-Hub mirror configurable via `scihub_mirror` valve in scisearch.
