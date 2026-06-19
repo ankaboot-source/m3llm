@@ -247,6 +247,17 @@ html {
 	padding-block: calc(6px * var(--app-text-scale, 1));
 }
 
+/* Dark mode: dark cards + light text (cream-on-dark-coffee was unreadable). */
+.dark #sidebar-chat-item {
+	background-color: transparent !important;
+	color: #F5EFE6 !important; /* Linen */
+}
+.dark #sidebar-chat-item div[dir='auto'],
+.dark #sidebar-chat-item a,
+.dark #sidebar-chat-item span {
+	color: #F5EFE6 !important;
+}
+
 #sidebar-chat-item div[dir='auto'] {
 	height: calc(20px * var(--app-text-scale, 1));
 	line-height: calc(20px * var(--app-text-scale, 1));
@@ -260,23 +271,46 @@ html {
 	background-color: #FFF8ED !important;
 	background-image: none !important;
 }
+.dark #sidebar-chat-item-menu {
+	background-color: transparent !important;
+	background-image: none !important;
+	color: #F5EFE6 !important;
+}
+.dark #sidebar-chat-item-menu svg,
+.dark #sidebar-chat-item-menu button {
+	color: #F5EFE6 !important;
+}
 
 #sidebar-chat-group:hover #sidebar-chat-item-menu {
 	background-color: #EBE4DA !important;
 }
 .dark #sidebar-chat-group:hover #sidebar-chat-item-menu {
-	background-color: #3D2B20 !important;
+	background-color: #4A3A30 !important; /* Deep Mocha — lighter than sidebar bg */
+	color: #F5EFE6 !important;
+}
+.dark #sidebar-chat-group:hover #sidebar-chat-item-menu svg,
+.dark #sidebar-chat-group:hover #sidebar-chat-item-menu button {
+	color: #F5EFE6 !important;
 }
 
 #sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item {
 	background-color: #EBE4DA !important;
 }
 .dark #sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item {
-	background-color: #3D2B20 !important;
+	background-color: #4A3A30 !important; /* Deep Mocha — lighter than sidebar bg */
+	color: #F5EFE6 !important;
+}
+.dark #sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item div[dir='auto'],
+.dark #sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item a,
+.dark #sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item span {
+	color: #F5EFE6 !important;
 }
 
 button[aria-label="User menu"]:hover {
 	background-color: #EBE4DA !important;
+}
+.dark button[aria-label="User menu"]:hover {
+	background-color: #4A3A30 !important;
 }
 
 /* Force minimum height for Rich UI embed iframes */
@@ -677,7 +711,7 @@ img.sidebar-new-chat-icon.rounded-full {
 .dark #sidebar-chat-item-menu.selected,
 .dark #sidebar-chat-item-menu .selected,
 .dark #sidebar-chat-item-menu [class*="selected"] {
-	background-color: #3D2B20 !important;
+	background-color: #4A3A30 !important; /* Deep Mocha — stands out from sidebar bg */
 	color: #F5EFE6 !important;
 }
 

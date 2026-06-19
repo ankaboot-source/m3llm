@@ -265,16 +265,6 @@ div.ml-1.flex.gap-1\.5:not(:has(#model-valves-button)) {
 	color: #d4c4b4 !important; /* Pale Oak accent for active tab */
 }
 
-/* Sidebar chat folders/items: neutral with readable contrast in dark. */
-.dark #sidebar-chat-item,
-.dark #sidebar-chat-item a,
-.dark #sidebar-chat-item span {
-	color: #e5e5e5 !important;
-}
-.dark #sidebar-chat-item:hover {
-	background-color: rgba(255, 255, 255, 0.06) !important;
-}
-
 /* settings */
 #settings-search,
 [aria-controls='tab-general'],
