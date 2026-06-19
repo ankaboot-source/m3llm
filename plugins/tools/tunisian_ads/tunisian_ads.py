@@ -193,6 +193,16 @@ class Tools:
                 .get("newHits", [])
             )
 
+            # Tayara ad URLs follow /item/{subcategory}/{governorate?}/{delegation?}/{title-slug}/{id}/
+            # but __NEXT_DATA__ only exposes `id` (no slug/subcategory), so the old
+            # /ad/{id}/{slug}/ construction 404'd. The real hrefs are server-rendered
+            # in the HTML, so build an id -> href map and look the URL up by id.
+            href_map = {}
+            for href in re.findall(r'href="(/item/[^"]+)"', resp.text):
+                parts = href.strip("/").split("/")
+                if len(parts) >= 2:
+                    href_map[parts[-1]] = href
+
             for item in listings[:self.valves.max_results_per_site]:
                 try:
                     title = item.get("title", "Sans titre")
@@ -205,11 +215,11 @@ class Tools:
                     city = location.get("governorate", "-")
                     date_text = item.get("metadata", {}).get("publishedOn", "")
                     item_id = item.get("id", "")
-                    item_slug = item.get("slug", "")
-                    if item_slug:
-                        link = f"{SITES['tayara']['base_url']}/ad/{item_id}/{item_slug}/"
+                    href = href_map.get(item_id)
+                    if href:
+                        link = f"{SITES['tayara']['base_url']}{href}"
                     elif item_id:
-                        link = f"{SITES['tayara']['base_url']}/ad/{item_id}/"
+                        link = f"{SITES['tayara']['base_url']}/item/{item_id}/"
                     else:
                         link = ""
 
