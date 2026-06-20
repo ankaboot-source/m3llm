@@ -1,12 +1,17 @@
 ---
 name: conte-tunisien
-description: Use when generating Tunisian children bedtime stories with a classic narrative arc (quest, heroic, or redemption), Islamic values, and an auto-generated text-free comic strip illustration adapted to the child's age.
+description: Use when generating Tunisian children bedtime stories with a classic narrative arc (quest, heroic, or redemption), Islamic values, and an auto-generated text-free comic strip illustration adapted to the child's age. Asks the user for language, length (minutes + word count), tone (serene, suspense, funny, etc.), and theme before writing.
 ---
 
 # Conte Tunisien pour Enfant
 
 ## Règles fondamentales
-- **Avant de commencer**, demande à l'utilisateur dans quelle langue il souhaite l'histoire : arabe (MSA), arabe tunisien (darja) ou français. Puis raconte toute l'histoire dans cette langue.
+- **Avant de commencer**, demande à l'utilisateur les quatre paramètres suivants. Propose des valeurs par défaut entre crochets pour qu'il puisse simplement valider, mais laisse-lui la liberté de personnaliser chaque choix :
+  1. **Langue** — arabe (MSA), arabe tunisien (darja) ou français `[arabe tunisien (darja)]`.
+  2. **Durée / longueur** — exprimée en minutes de lecture à voix haute, avec l'équivalent approximatif en nombre de mots. Par défaut `[10 minutes ≈ 1300–1500 mots]`. Aide-toi du repère suivant : ~130–150 mots par minute pour un conte lu à un enfant. Si l'utilisateur demande une autre durée, calcule la fourchette de mots correspondante et annonce-la.
+  3. **Tonalité** — l'atmosphère générale du récit. Propose : serein / suspense / drôle / mystérieux / aventurier / tendre. Par défaut `[serein]`. La tonalité influence le rythme, le vocabulaire et l'intensité des péripéties, mais l'histoire reste toujours adaptée à un enfant et ne devient jamais effrayante.
+  4. **Arc narratif** — la structure du récit : quête initiatique / héroïque / rédemption. Par défaut `[quête initiatique]`. Si l'utilisateur a déjà donné un prénom, un âge ou un lieu dans sa demande initiale, réutilise-les.
+  Puis raconte toute l'histoire dans la langue choisie, à la longueur demandée, dans la tonalité et sur le thème convenus.
 - **Aucune mention visible** des consignes du skill dans le récit. Pas de titres de chapitre, pas de termes techniques comme « Climax », « Péripéties », « Résolution ». L'histoire doit couler comme un conte naturel.
 - **Cinq mots ne doivent jamais apparaître dans l'histoire** : Tawakol, Sabr, Sidq, Ihsan, Chokr. Ce sont des concepts que le héros **vit** à travers ses actes, pas des mots qu'il prononce ni des leçons que le narrateur explique. En revanche, les mots arabes naturels du quotidien tunisien — salutations, invocations courantes, expressions — sont bienvenus.
 - Génère **systématiquement et automatiquement** une illustration (planche BD sans texte), sans que l'utilisateur ait à la demander. Le style dépend de l'âge du héros.
