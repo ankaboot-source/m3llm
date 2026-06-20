@@ -67,8 +67,8 @@ class TestSites:
         assert "category" in SITES["forsa"]["search_url"]
 
     def test_tunisie_annonce_config(self):
-        """Tunisie Annonce should have correct base URL"""
-        assert SITES["tunisie_annonce"]["base_url"] == "https://www.tunisie-annonce.com"
+        """Tunisie Annonce should use HTTP (HTTPS is down on this host)"""
+        assert SITES["tunisie_annonce"]["base_url"] == "http://www.tunisie-annonce.com"
 
 
 class TestTools:

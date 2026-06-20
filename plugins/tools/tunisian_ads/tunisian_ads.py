@@ -20,49 +20,51 @@ CATEGORIES = {
         "tayara": "immobilier",
         "affare": "immobilier",
         "forsa": "immobilier",
-        "tunisie_annonce": "immobilier"
+        "tunisie_annonce": "AnnoncesImmobilier.asp"
     },
     "véhicules": {
         "tayara": "véhicules",
         "affare": "voiture-neuve-occassion-prix-tayara-a-vendre",
         "forsa": "vehicules",
-        "tunisie_annonce": "vehicules"
+        "tunisie_annonce": "AnnoncesAuto.asp"
     },
     "multimédia": {
         "tayara": "informatique-et-multimedias",
         "affare": "multimedia-high-tech-a-vendre",
         "forsa": "multimedia",
-        "tunisie_annonce": "multimedia"
+        "tunisie_annonce": "AnnoncesInformatique.asp"
     },
     "maison": {
         "tayara": "pour-la-maison-et-jardin",
         "affare": "equipements-maison-a-vendre",
         "forsa": "pour-la-maison",
-        "tunisie_annonce": "pour-la-maison"
+        "tunisie_annonce": "AnnoncesElectromenager.asp"
     },
     "mode": {
         "tayara": "habillement-et-bien-etre",
         "affare": "vetements-objets-a-vendre",
         "forsa": "mode",
-        "tunisie_annonce": "mode"
+        # Tunisie Annonce has no equivalent category.
+        "tunisie_annonce": ""
     },
     "emploi": {
         "tayara": "emploi-et-services",
         "affare": "emploi-formation-service",
         "forsa": "emploi",
-        "tunisie_annonce": "emploi"
+        "tunisie_annonce": "AnnoncesEmploi.asp"
     },
     "loisirs": {
         "tayara": "loisirs-et-divertissement",
         "affare": "loisir",
         "forsa": "loisirs",
-        "tunisie_annonce": "loisirs"
+        # Tunisie Annonce has no equivalent category.
+        "tunisie_annonce": ""
     },
     "autres": {
         "tayara": "autres",
         "affare": "autres",
         "forsa": "autres",
-        "tunisie_annonce": "autres"
+        "tunisie_annonce": "AnnoncesAffaire.asp"
     }
 }
 
@@ -88,8 +90,9 @@ SITES = {
     },
     "tunisie_annonce": {
         "name": "Tunisie Annonce",
-        "base_url": "https://www.tunisie-annonce.com",
-        "search_url": "https://www.tunisie-annonce.com/{category}",
+        # HTTPS (443) is down on this host; only HTTP (80) responds.
+        "base_url": "http://www.tunisie-annonce.com",
+        "search_url": "http://www.tunisie-annonce.com/{category}",
         "date_filter": ""
     }
 }
@@ -109,7 +112,8 @@ class Tools:
         max_results_per_site: int = Field(default=10, description="Max results per site")
         timeout_seconds: int = Field(default=15, description="Request timeout")
         enabled_sites: List[str] = Field(
-            default=["tayara", "affare", "forsa", "tunisie_annonce"],
+            # forsa.tn domain no longer resolves (dead); excluded from defaults.
+            default=["tayara", "affare", "tunisie_annonce"],
             description="Sites to search"
         )
 
@@ -167,7 +171,7 @@ class Tools:
 
         return header + separator + "\n".join(rows)
 
-    def _search_tayara(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> List[Dict]:
+    def _search_tayara(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
         results = []
         errors = []
         cat_slug = CATEGORIES.get(category, {}).get("tayara", "autres")
@@ -183,7 +187,7 @@ class Tools:
             )
             if not next_data_match:
                 errors.append({"site": "Tayara", "error": "No __NEXT_DATA__ found in response"})
-                return results
+                return results, errors
 
             data = json.loads(next_data_match.group(1))
             listings = (
@@ -243,7 +247,7 @@ class Tools:
 
         return results, errors
 
-    def _search_affare(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None):
+    def _search_affare(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
         results = []
         errors = []
         cat_slug = CATEGORIES.get(category, {}).get("affare", "autres")
@@ -254,19 +258,36 @@ class Tools:
             resp.raise_for_status()
             soup = BeautifulSoup(resp.content, "html.parser")
 
-            for item in soup.select("div.listing-card, article.ad-card, a[href*='/annonce/']")[:self.valves.max_results_per_site]:
+            # Affare migrated to Next.js with CSS-module hashed class names
+            # (e.g. AnnoncesList_article__o74ul). Match on the stable prefix.
+            for card in soup.select("div[class*=AnnoncesList_article]")[:self.valves.max_results_per_site]:
                 try:
-                    parent = item if item.name == "a" else (item.find_parent("a") or item)
+                    title_elem = card.select_one("h2[class*=AnnoncesList_annonceTitle]")
+                    price_elem = card.select_one("span[class*=AnnoncesList_price]")
+                    # bottomAnnonce holds two <p>: category, then "city, date".
+                    bottom = card.select_one("div[class*=AnnoncesList_bottomAnnonce]")
+                    bottom_ps = bottom.find_all("p") if bottom else []
 
-                    title = item.select_one("h3, h4, .title").text.strip() if item.select_one("h3, h4, .title") else "Sans titre"
-                    price_elem = item.select_one(".price, .price-tag")
-                    city_elem = item.select_one(".location, .city")
-                    date_elem = item.select_one(".date, time")
+                    title = title_elem.get_text(strip=True) if title_elem else "Sans titre"
+                    price = price_elem.get_text(strip=True) if price_elem else "-"
+                    city = "-"
+                    date_text = ""
+                    if len(bottom_ps) >= 2:
+                        loc_date = bottom_ps[1].get_text(strip=True)
+                        # Format: "Ariana, aujourd'hui" -> split on last ", ".
+                        if ", " in loc_date:
+                            city, date_text = loc_date.rsplit(", ", 1)
+                        else:
+                            city = loc_date
 
-                    price = price_elem.text.strip() if price_elem else "-"
-                    city = city_elem.text.strip() if city_elem else "-"
-                    date_text = date_elem.text.strip() if date_elem else ""
-                    link = SITES["affare"]["base_url"] + parent.get("href", "") if parent.get("href") else ""
+                    # The link is on an <a href="/annonce/..."> inside the card
+                    # (it wraps the image, not the whole card).
+                    link = ""
+                    anchor = card.select_one("a[href*='/annonce/']")
+                    if anchor and anchor.get("href"):
+                        link = str(anchor.get("href"))
+                        if not link.startswith("http"):
+                            link = SITES["affare"]["base_url"] + link
 
                     if link and self._filter_by_date(date_text, target_date) and self._filter_by_keyword(title, keyword):
                         results.append({
@@ -309,10 +330,10 @@ class Tools:
                     price = price_elem.text.strip() if price_elem else "-"
                     city = city_elem.text.strip() if city_elem else "-"
                     date_text = date_elem.text.strip() if date_elem else ""
-                    link = link_elem.get("href", "") if link_elem else ""
+                    link = str(link_elem.get("href", "")) if link_elem else ""
 
                     if link and not link.startswith("http"):
-                        link = SITES["forsa"]["base_url"] + link_elem.get("href", "")
+                        link = SITES["forsa"]["base_url"] + link
 
                     if link and self._filter_by_date(date_text, target_date) and self._filter_by_keyword(title, keyword):
                         results.append({
@@ -332,35 +353,44 @@ class Tools:
 
         return results, errors
 
-    def _search_tunisie_annonce(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None):
+    def _search_tunisie_annonce(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
         results = []
         errors = []
         cat_slug = CATEGORIES.get(category, {}).get("tunisie_annonce", "autres")
+        # Some m3llm categories have no equivalent on Tunisie Annonce.
+        if not cat_slug:
+            return results, errors
         url = SITES["tunisie_annonce"]["search_url"].format(category=cat_slug)
 
         try:
             resp = self.session.get(url, timeout=self.valves.timeout_seconds)
             resp.raise_for_status()
-            soup = BeautifulSoup(resp.content, "html.parser")
+            # Site is served as ISO-8859-1; decode bytes explicitly.
+            soup = BeautifulSoup(resp.content, "html.parser", from_encoding="iso-8859-1")
 
-            for item in soup.select("div.annonce, article.annonce, a[href*='/annonce']")[:self.valves.max_results_per_site]:
+            # Listings are <tr> rows containing a link to Details_Annonces*.asp.
+            # Row layout (13 <td>): [1]=city [3]=category [5]=subcategory
+            # [7]=title [9]=price [11]=date.
+            seen_links = set()
+            for anchor in soup.select("a[href*=Details_Annonces]")[:self.valves.max_results_per_site]:
                 try:
-                    title_elem = item.select_one("h3, h2, .titre, .title")
-                    price_elem = item.select_one(".prix, .price, .price-tag")
-                    city_elem = item.select_one(".ville, .city, .location")
-                    date_elem = item.select_one(".date, time, .date-publication")
-                    link_elem = item.select_one("a[href]")
+                    href = str(anchor.get("href", ""))
+                    if href in seen_links:
+                        continue
+                    seen_links.add(href)
 
-                    title = title_elem.text.strip() if title_elem else "Sans titre"
-                    price = price_elem.text.strip() if price_elem else "-"
-                    city = city_elem.text.strip() if city_elem else "-"
-                    date_text = date_elem.text.strip() if date_elem else ""
-                    link = link_elem.get("href", "") if link_elem else ""
+                    row = anchor.find_parent("tr")
+                    tds = row.find_all("td") if row else []
+                    if len(tds) < 12:
+                        continue
 
-                    if link and not link.startswith("http"):
-                        link = SITES["tunisie_annonce"]["base_url"] + link
+                    city = tds[1].get_text(strip=True) or "-"
+                    title = tds[7].get_text(strip=True) or "Sans titre"
+                    price = tds[9].get_text(strip=True) or "-"
+                    date_text = tds[11].get_text(strip=True)
+                    link = href if href.startswith("http") else SITES["tunisie_annonce"]["base_url"] + "/" + href
 
-                    if link and self._filter_by_date(date_text, target_date) and self._filter_by_keyword(title, keyword):
+                    if self._filter_by_date(date_text, target_date) and self._filter_by_keyword(title, keyword):
                         results.append({
                             "site": "Tunisie Annonce",
                             "title": title[:60],
