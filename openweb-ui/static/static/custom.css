@@ -112,10 +112,12 @@ button[aria-label="Voice mode"].bg-black:hover {
 	color: #D4C4B4 !important;
 }
 .dark button[aria-label="Voice mode"].bg-black:hover {
-	background-color: rgba(61, 43, 32, 0.3) !important;
+	background-color: #D4C4B4 !important; /* Pale Oak — light */
+	border-color: #D4C4B4 !important;
+	color: #3D2B20 !important; /* Dark Coffee — brown */
 }
 
-/* Primary Buttons: Mocha */
+/* Primary Buttons: Deep Mocha (light) / Deep Mocha + light text (dark) */
 button.bg-black,
 button.bg-gray-800,
 button.bg-gray-900,
@@ -123,12 +125,9 @@ button.bg-blue-500,
 button.bg-gray-700\/5,
 button.bg-gray-100\/5,
 button#send-message-button,
-#auth-page button[type='submit'],
-.dark button.bg-white,
-.dark button.bg-gray-100,
-.dark button.bg-gray-200 {
-	background-color: #6d3b07 !important;
-	color: #ffffff !important;
+#auth-page button[type='submit'] {
+	background-color: #4A3A30 !important; /* Deep Mocha */
+	color: #FFF8ED !important; /* Floral White */
 	opacity: 1 !important;
 }
 button.bg-black:hover,
@@ -136,11 +135,42 @@ button.bg-gray-800:hover,
 button.bg-gray-900:hover,
 button.bg-blue-500:hover,
 button#send-message-button:hover,
-#auth-page button[type='submit']:hover,
+#auth-page button[type='submit']:hover {
+	background-color: #3D2B20 !important; /* Dark Coffee */
+}
+
+/* Dark mode: dark bg + light text by default; hover = light bg + brown text */
+.dark button.bg-black:not(#send-message-button):not([aria-label="Voice mode"]),
+.dark button.bg-gray-800:not(#send-message-button),
+.dark button.bg-gray-900:not(#send-message-button),
+.dark button.bg-blue-500,
+.dark button.bg-white,
+.dark button.bg-gray-100,
+.dark button.bg-gray-200 {
+	background-color: #4A3A30 !important; /* Deep Mocha — dark */
+	color: #F5EFE6 !important; /* Linen — light */
+}
+.dark button.bg-black:not(#send-message-button):not([aria-label="Voice mode"]):hover,
+.dark button.bg-gray-800:not(#send-message-button):hover,
+.dark button.bg-gray-900:not(#send-message-button):hover,
+.dark button.bg-blue-500:hover,
 .dark button.bg-white:hover,
 .dark button.bg-gray-100:hover,
 .dark button.bg-gray-200:hover {
-	background-color: #5a2e05 !important;
+	background-color: #D4C4B4 !important; /* Pale Oak — light */
+	color: #3D2B20 !important; /* Dark Coffee — brown */
+}
+
+/* Send-message + auth submit: dark bg + light text; hover = light bg + brown text */
+.dark button#send-message-button,
+.dark #auth-page button[type='submit'] {
+	background-color: #4A3A30 !important; /* Deep Mocha — dark */
+	color: #F5EFE6 !important; /* Linen — light */
+}
+.dark button#send-message-button:hover,
+.dark #auth-page button[type='submit']:hover {
+	background-color: #D4C4B4 !important; /* Pale Oak — light */
+	color: #3D2B20 !important; /* Dark Coffee — brown */
 }
 
 /* Voice recording: neutral gray */
@@ -168,14 +198,20 @@ div.rounded-full.flex.justify-between:has(#confirm-recording-button) .text-indig
 }
 div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 	button#confirm-recording-button {
-	background-color: #6d3b07 !important;
-	color: #ffffff !important;
+	background-color: #4A3A30 !important; /* Deep Mocha */
+	color: #FFF8ED !important; /* Floral White */
 }
 .dark
 	div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 	button#confirm-recording-button {
-	background-color: #6d3b07 !important;
-	color: #ffffff !important;
+	background-color: #4A3A30 !important; /* Deep Mocha — dark */
+	color: #F5EFE6 !important; /* Linen — light */
+}
+.dark
+	div.rounded-full.flex.justify-between:has(#confirm-recording-button)
+	button#confirm-recording-button:hover {
+	background-color: #D4C4B4 !important; /* Pale Oak — light */
+	color: #3D2B20 !important; /* Dark Coffee — brown */
 }
 
 /* Calendar: today indicator gray */
@@ -199,6 +235,11 @@ div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 .dark .waterfall.flex.flex-col.flex-1.shrink-0 {
 	border-color: rgba(255, 255, 255, 0.08) !important;
 	background-color: rgba(30, 30, 30, 0.9) !important;
+}
+.dark .waterfall.flex.flex-col.flex-1.shrink-0 button:hover,
+.dark .waterfall.flex.flex-col.flex-1.shrink-0 a:hover {
+	background-color: #D4C4B4 !important; /* Pale Oak — light */
+	color: #3D2B20 !important; /* Dark Coffee — brown */
 }
 
 /* Remove legacy border/background from suggestions container */
@@ -285,32 +326,33 @@ html {
 	background-color: #EBE4DA !important;
 }
 .dark #sidebar-chat-group:hover #sidebar-chat-item-menu {
-	background-color: #4A3A30 !important; /* Deep Mocha — lighter than sidebar bg */
-	color: #F5EFE6 !important;
+	background-color: #D4C4B4 !important; /* Pale Oak — light */
+	color: #3D2B20 !important; /* Dark Coffee — brown */
 }
 .dark #sidebar-chat-group:hover #sidebar-chat-item-menu svg,
 .dark #sidebar-chat-group:hover #sidebar-chat-item-menu button {
-	color: #F5EFE6 !important;
+	color: #3D2B20 !important;
 }
 
 #sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item {
 	background-color: #EBE4DA !important;
 }
 .dark #sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item {
-	background-color: #4A3A30 !important; /* Deep Mocha — lighter than sidebar bg */
-	color: #F5EFE6 !important;
+	background-color: #D4C4B4 !important; /* Pale Oak — light */
+	color: #3D2B20 !important; /* Dark Coffee — brown */
 }
 .dark #sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item div[dir='auto'],
 .dark #sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item a,
 .dark #sidebar-chat-group:hover #sidebar-chat-item#sidebar-chat-item span {
-	color: #F5EFE6 !important;
+	color: #3D2B20 !important;
 }
 
 button[aria-label="User menu"]:hover {
 	background-color: #EBE4DA !important;
 }
 .dark button[aria-label="User menu"]:hover {
-	background-color: #4A3A30 !important;
+	background-color: #D4C4B4 !important; /* Pale Oak — light */
+	color: #3D2B20 !important; /* Dark Coffee — brown */
 }
 
 /* Force minimum height for Rich UI embed iframes */
@@ -382,6 +424,28 @@ button[id^="speak-button"]:hover {
 	background-color: #D4C4B4 !important;
 }
 
+/* Dark mode: dark bg + light text; hover = light bg + brown text */
+.dark button[aria-label="Read Aloud"],
+.dark button[id^="speak-button"] {
+	background-color: #4A3A30 !important; /* Deep Mocha — dark */
+	color: #F5EFE6 !important; /* Linen — light */
+	border-color: #4A3A30 !important;
+	box-shadow: 0 3px 14px rgba(0, 0, 0, 0.4) !important;
+}
+.dark button[aria-label="Read Aloud"]::after,
+.dark button[id^="speak-button"]::after {
+	color: #F5EFE6 !important;
+}
+.dark button[aria-label="Read Aloud"]:hover,
+.dark button[id^="speak-button"]:hover {
+	background-color: #D4C4B4 !important; /* Pale Oak — light */
+	color: #3D2B20 !important; /* Dark Coffee — brown */
+}
+.dark button[aria-label="Read Aloud"]:hover::after,
+.dark button[id^="speak-button"]:hover::after {
+	color: #3D2B20 !important;
+}
+
 .invisible.group-hover\:visible {
 	visibility: visible !important;
 }
@@ -442,6 +506,8 @@ button[id^="speak-button"]:hover {
 /* --- Text dark --- */
 .dark .text-gray-100, .dark .text-gray-200 { color: #F5EFE6 !important; }
 .dark .text-gray-300, .dark .text-gray-400, .dark .text-gray-500 { color: #D4C4B4 !important; }
+.dark .text-gray-600 { color: #D4C4B4 !important; }
+.dark .text-gray-700, .dark .text-gray-800, .dark .text-gray-850, .dark .text-gray-900 { color: #F5EFE6 !important; }
 
 /* --- Borders light --- */
 .border-gray-50,
@@ -576,56 +642,64 @@ img.sidebar-new-chat-icon.rounded-full {
 	background-color: rgba(235, 228, 218, 0.5) !important;
 }
 
-/* Dark mode hover grays → moka dark */
+/* Dark mode hover → LIGHT bg + BROWN text (per brand: hover = brown on light) */
 .dark .hover\:bg-gray-700:hover,
 .dark .group-hover\:bg-gray-700 {
-	background-color: #4A3A30 !important;
+	background-color: #D4C4B4 !important; /* Pale Oak — light */
+	color: #3D2B20 !important; /* Dark Coffee — brown */
 }
 
 .dark .hover\:bg-gray-800:hover,
 .dark .group-hover\:bg-gray-800 {
-	background-color: #3D2B20 !important;
+	background-color: #D4C4B4 !important;
+	color: #3D2B20 !important;
 }
 
 .dark .hover\:bg-gray-850:hover,
 .dark .group-hover\:bg-gray-850 {
-	background-color: #4A3A30 !important;
+	background-color: #D4C4B4 !important;
+	color: #3D2B20 !important;
 }
 
 .dark .hover\:bg-gray-900:hover,
 .dark .group-hover\:bg-gray-900 {
-	background-color: #3D2B20 !important;
+	background-color: #D4C4B4 !important;
+	color: #3D2B20 !important;
 }
 
 .dark .hover\:bg-gray-950:hover,
 .dark .group-hover\:bg-gray-950 {
-	background-color: #3D2B20 !important;
+	background-color: #D4C4B4 !important;
+	color: #3D2B20 !important;
 }
 
-/* Dark mode opacity variants */
+/* Dark mode opacity variants — light tint */
 .dark .hover\:bg-gray-700\/10:hover,
 .dark .group-hover\:bg-gray-700\/10 {
-	background-color: rgba(74, 58, 48, 0.1) !important;
+	background-color: rgba(212, 196, 180, 0.1) !important;
 }
 
 .dark .hover\:bg-gray-800\/50:hover,
 .dark .group-hover\:bg-gray-800\/50 {
-	background-color: rgba(61, 43, 32, 0.5) !important;
+	background-color: rgba(212, 196, 180, 0.5) !important;
+	color: #3D2B20 !important;
 }
 
 .dark .hover\:bg-gray-850\/20:hover,
 .dark .group-hover\:bg-gray-850\/20 {
-	background-color: rgba(74, 58, 48, 0.2) !important;
+	background-color: rgba(212, 196, 180, 0.2) !important;
 }
 
 .dark .hover\:bg-gray-850\/50:hover,
 .dark .group-hover\:bg-gray-850\/50 {
-	background-color: rgba(74, 58, 48, 0.5) !important;
+	background-color: rgba(212, 196, 180, 0.5) !important;
+	color: #3D2B20 !important;
 }
 
 .dark .hover\:bg-gray-900\/50:hover,
 .dark .group-hover\:bg-gray-900\/50 {
-	background-color: rgba(61, 43, 32, 0.5) !important;
+	background-color: rgba(212, 196, 180, 0.5) !important;
+	color: #3D2B20 !important;
 }
 
 /* Subtle black/white hover → moka tinted */
@@ -638,11 +712,50 @@ img.sidebar-new-chat-icon.rounded-full {
 }
 
 .dark .hover\:bg-white\/5:hover {
-	background-color: rgba(255, 248, 237, 0.05) !important;
+	background-color: rgba(212, 196, 180, 0.05) !important;
 }
 
 .dark .hover\:bg-white\/10:hover {
-	background-color: rgba(255, 248, 237, 0.1) !important;
+	background-color: rgba(212, 196, 180, 0.1) !important;
+}
+
+/* === Dark mode: hover = brown text on light background ===
+   Applies to interactive elements and their descendants so that
+   child text (which may carry .text-gray-* utility classes overridden
+   to light by the rules above) also turns brown on hover. */
+.dark a:hover,
+.dark a:hover *,
+.dark button:hover,
+.dark button:hover *,
+.dark [role="button"]:hover,
+.dark [role="button"]:hover *,
+.dark [role="listitem"]:hover,
+.dark [role="listitem"]:hover *,
+.dark [role="option"]:hover,
+.dark [role="option"]:hover *,
+.dark [role="menuitem"]:hover,
+.dark [role="menuitem"]:hover *,
+.dark [aria-controls^="tab-"]:hover,
+.dark [aria-controls^="tab-"]:hover *,
+.dark #sidebar-chat-item:hover,
+.dark #sidebar-chat-item:hover *,
+.dark .hover\:bg-gray-700:hover,
+.dark .hover\:bg-gray-700:hover *,
+.dark .hover\:bg-gray-800:hover,
+.dark .hover\:bg-gray-800:hover *,
+.dark .hover\:bg-gray-850:hover,
+.dark .hover\:bg-gray-850:hover *,
+.dark .hover\:bg-gray-900:hover,
+.dark .hover\:bg-gray-900:hover *,
+.dark .hover\:bg-gray-950:hover,
+.dark .hover\:bg-gray-950:hover * {
+	color: #3D2B20 !important; /* Dark Coffee — brown */
+}
+
+/* Settings tabs hover: light bg + brown text in dark mode */
+.dark [id^='settings-'] button:not(#send-message-button):hover,
+.dark [aria-controls^='tab-']:hover {
+	background-color: #D4C4B4 !important; /* Pale Oak — light */
 }
 
 /* --- Loading interstitial fixes --- */
@@ -711,8 +824,8 @@ img.sidebar-new-chat-icon.rounded-full {
 .dark #sidebar-chat-item-menu.selected,
 .dark #sidebar-chat-item-menu .selected,
 .dark #sidebar-chat-item-menu [class*="selected"] {
-	background-color: #4A3A30 !important; /* Deep Mocha — stands out from sidebar bg */
-	color: #F5EFE6 !important;
+	background-color: #D4C4B4 !important; /* Pale Oak — light */
+	color: #3D2B20 !important; /* Dark Coffee — brown */
 }
 
 /* === Read Aloud — responsive mobile-only === */
