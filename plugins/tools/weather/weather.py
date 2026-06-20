@@ -860,13 +860,88 @@ class Tools:
                 self.valves.swim_wind_max,
             )
 
+            if __event_emitter__:
+                await __event_emitter__(
+                    {
+                        "type": "message",
+                        "data": {"content": html},
+                    }
+                )
+
             await _emit(
                 __event_emitter__,
                 f"✅ Météo chargée pour {geo['name']}.",
                 done=True,
             )
 
-            return html
+            # Compact plain-text summary for the LLM (never return HTML)
+            c = weather["current"]
+            daily = weather["daily"]
+            tz = weather.get("timezone_abbreviation", "")
+            temp_unit = "°C" if u == "celsius" else "°F"
+
+            if lcl == "tun_ar":
+                wmo_label = _wmo(c["weather_code"])[1]
+                wind_dir_str = _wind_dir_ar(c["wind_direction_10m"])
+                loc_fmt = "الموقع: {name}, {admin1}, {country} ({lat}, {lon})"
+                current_fmt = "— {label}: {temp}{unit}, الشعور {apparent}{unit}, الرطوبة {humidity}%, الرياح {wind} كم/س {dir}, الهطول {precip} مم, الأشعة UV {uv}, الرؤية {vis} كم"
+                forecast_header = "توقعات 3 أيام:"
+                forecast_fmt = "{date} {label} {tmax}/{tmin}{unit} مطر {prob}%"
+                sun_fmt = "الشروق/الغروب: {sunrise}/{sunset}. المنطقة الزمنية: {tz}"
+            else:
+                wmo_label = _wmo(c["weather_code"])[0]
+                wind_dir_str = _wind_dir(c["wind_direction_10m"])
+                loc_fmt = "Météo actuelle pour {name}, {admin1}, {country} ({lat}, {lon})"
+                current_fmt = "— {label}: {temp}{unit}, ressenti {apparent}{unit}, humidité {humidity}%, vent {wind} km/h {dir}, précip {precip} mm, UV {uv}, visibilité {vis} km"
+                forecast_header = "Prévisions 3 jours:"
+                forecast_fmt = "{date} {label} {tmax}/{tmin}{unit} pluie {prob}%"
+                sun_fmt = "Lever/coucher: {sunrise}/{sunset}. Fuseau: {tz}"
+
+            loc_part = loc_fmt.format(
+                name=geo.get("name", ""),
+                admin1=geo.get("admin1", ""),
+                country=geo.get("country", ""),
+                lat=round(geo.get("latitude", 0), 2),
+                lon=round(geo.get("longitude", 0), 2),
+            )
+            current_part = current_fmt.format(
+                label=wmo_label,
+                temp=round(c.get("temperature_2m", 0)),
+                unit=temp_unit,
+                apparent=round(c.get("apparent_temperature", 0)),
+                humidity=c.get("relative_humidity_2m", 0),
+                wind=round(c.get("wind_speed_10m", 0)),
+                dir=wind_dir_str,
+                precip=round(c.get("precipitation", 0), 1),
+                uv=c.get("uv_index", 0),
+                vis=round(c.get("visibility", 0) / 1000, 1),
+            )
+
+            forecast_parts = []
+            for i in range(min(3, len(daily.get("time", [])))):
+                f_label = _wmo(daily["weather_code"][i])[0 if lcl != "tun_ar" else 1]
+                forecast_parts.append(
+                    forecast_fmt.format(
+                        date=daily["time"][i],
+                        label=f_label,
+                        tmax=round(daily["temperature_2m_max"][i]),
+                        tmin=round(daily["temperature_2m_min"][i]),
+                        unit=temp_unit,
+                        prob=daily.get("precipitation_probability_max", [0] * 7)[i],
+                    )
+                )
+            forecast_str = "; ".join(forecast_parts)
+
+            sunrise = daily.get("sunrise", [""] * 7)[0]
+            sunset = daily.get("sunset", [""] * 7)[0]
+            sun_part = sun_fmt.format(
+                sunrise=sunrise[11:16] if sunrise else "",
+                sunset=sunset[11:16] if sunset else "",
+                tz=tz,
+            )
+
+            summary = f"{loc_part} {current_part}. {forecast_header} [{forecast_str}]. {sun_part}"
+            return summary
 
         except ValueError as ve:
             if lcl == "fr":
