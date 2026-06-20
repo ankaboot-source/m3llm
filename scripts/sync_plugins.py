@@ -75,6 +75,35 @@ def list_all_models(token):
     return all_models
 
 
+def get_base_models(token):
+    """List DB base models via /api/v1/models/base (admin-only).
+
+    Base models are DB rows where base_model_id IS NULL. Proxy models
+    from LiteLLM/Ollama are fetched live by /api/v1/models, NOT stored
+    in the model DB table. This endpoint returns only DB-stored base
+    entries (e.g. a manually-created m3llm entry).
+
+    Returns:
+        list: Base models on success (may be empty)
+        None: If the API call failed (network error or non-200 status)
+    """
+    url = f"{OPENWEBUI_URL}/api/v1/models/base"
+    for attempt in range(API_RETRY_ATTEMPTS + 1):
+        status, body = api_request(url, "GET", token)
+        if status == 200:
+            if isinstance(body, dict):
+                return body.get("items", body.get("data", []))
+            elif isinstance(body, list):
+                return body
+            return []
+        if status in (500, 502, 503, 504) and attempt < API_RETRY_ATTEMPTS:
+            log(f"  Transient error {status} listing base models, retrying ({attempt + 1}/{API_RETRY_ATTEMPTS})...")
+            time.sleep(API_RETRY_DELAY)
+            continue
+        return None
+    return None
+
+
 def create_model(token, payload):
     """Create a workspace model via POST /api/v1/models/create.
     
@@ -119,84 +148,39 @@ def get_model_by_id_with_retry(token, model_id, max_retries=15, delay=3):
 def ensure_m3llm_workspace_model(token, system_prompt=None):
     """Ensure the m3llm model is usable.
 
-    1. Search workspace models via list_models.
-    2. If not found, search base models.
-    3. If found as base model but no workspace wrapper exists (or creation
-       fails with "already exists" but wrapper remains invisible), fall back
-       to using the base model directly — it already carries meta.* fields.
-    4. If a workspace wrapper can be created, prefer it (allows params.system).
+    Lookup order (fast path first):
+    1. Check DB base models via /api/v1/models/base. If m3llm is found
+       there, return it directly — base models support params.system
+       and meta.knowledge, so no workspace wrapper is needed. This is
+       the normal case when m3llm was created via Admin Settings.
+    2. Check workspace models via /api/v1/models/list. If m3llm is found
+       there (a wrapper with base_model_id set), return it.
+    3. If m3llm exists as a base model but no workspace wrapper exists,
+       do NOT try to create one with the same id — that always fails
+       "already exists" because the base model DB row already owns that
+       id. Just return the base model.
+    4. If m3llm is not found anywhere, return None.
 
-    Returns the model dict (workspace or base) or None.
+    Returns the model dict (base or workspace) or None.
     """
-    # 1. Try workspace models first
-    target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=15, delay=3)
+    # 1. Base models first (fast path — the common case)
+    base_models = get_base_models(token)
+    if base_models is None:
+        log(f"[WARN] Failed to list base models")
+        return None
+    for bm in base_models:
+        if isinstance(bm, dict) and bm.get("id") == M3LLM_MODEL_ID:
+            return bm
+    log(f"[INFO] {M3LLM_MODEL_ID} not found in base models — checking workspace models")
+
+    # 2. Workspace models (wrappers with base_model_id set)
+    target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=3, delay=3)
     if target:
         return target
 
-    # 2. Check base models
-    base_models_url = f"{OPENWEBUI_URL}/api/v1/models/base"
-    base_models = []
-    for attempt in range(API_RETRY_ATTEMPTS + 1):
-        s, b = api_request(base_models_url, "GET", token)
-        if s == 200:
-            if isinstance(b, dict):
-                base_models = b.get("items", b.get("data", []))
-            elif isinstance(b, list):
-                base_models = b
-            break
-        if s in (500, 502, 503, 504) and attempt < API_RETRY_ATTEMPTS:
-            log(f"  Transient error {s} listing base models, retrying ({attempt + 1}/{API_RETRY_ATTEMPTS})...")
-            time.sleep(API_RETRY_DELAY)
-            continue
-
-    if not base_models:
-        log(f"[WARN] Failed to list base models or empty list")
-        return None
-
-    base_model = None
-    for bm in base_models:
-        if bm.get("id") == M3LLM_MODEL_ID:
-            base_model = bm
-            break
-
-    if not base_model:
-        log(f"[WARN] Model {M3LLM_MODEL_ID} not found in base models")
-        return None
-
-    # 3. Try to create a workspace wrapper (preferred for params.system support)
-    log(f"[INFO] Found {M3LLM_MODEL_ID} as base model — auto-creating workspace wrapper")
-    wrapper_payload = {
-        "id": M3LLM_MODEL_ID,
-        "base_model_id": M3LLM_MODEL_ID,
-        "name": base_model.get("name", M3LLM_MODEL_ID),
-        "meta": base_model.get("meta") or {},
-        "params": {"system": system_prompt} if system_prompt else {},
-        "access_grants": [{"resource_type": "model", "resource_id": M3LLM_MODEL_ID, "principal_type": "user", "principal_id": "*", "permission": "read"}],
-        "is_active": True,
-    }
-    create_status, create_body = create_model(token, wrapper_payload)
-    if 200 <= create_status < 300:
-        log(f"[OK] Created workspace model wrapper for {M3LLM_MODEL_ID}")
-        target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=15, delay=3)
-        if target:
-            return target
-        log(f"[WARN] Workspace wrapper created but not visible — falling back to base model")
-        return base_model
-    elif create_status in (400, 401):
-        detail = str(create_body.get("detail", "")).lower() if isinstance(create_body, dict) else str(create_body).lower()
-        if "already registered" in detail or "id_taken" in detail or "already exists" in detail:
-            log(f"[INFO] Workspace model wrapper already exists for {M3LLM_MODEL_ID}")
-            target = get_model_by_id_with_retry(token, M3LLM_MODEL_ID, max_retries=15, delay=3)
-            if target:
-                return target
-            log(f"[WARN] Workspace wrapper reported as existing but not visible — falling back to base model")
-            return base_model
-        else:
-            log(f"[WARN] Failed to create workspace model wrapper: {create_status} {create_body}")
-            return base_model
-    else:
-        log(f"[WARN] Failed to create workspace model wrapper: {create_status} {create_body}")
-        return base_model
+    # 3. Not found in base or workspace models
+    log(f"[WARN] Model {M3LLM_MODEL_ID} not found in base or workspace models")
+    return None
 
 
 def _model_params(model):
@@ -491,11 +475,14 @@ def sync_system_prompt(token):
             s, b = update_model(token, M3LLM_MODEL_ID, update_payload)
             if 200 <= s < 300:
                 print(f"[OK] Linked system prompt to model {M3LLM_MODEL_ID}")
-                # Verify the update worked
-                verify_models = list_models(token)
+                # Verify the update worked — check base models (where m3llm
+                # lives) plus workspace models as a fallback.
+                verify_models = get_base_models(token)
+                if verify_models is None:
+                    verify_models = list_models(token)
                 if verify_models is not None:
                     for m in verify_models:
-                        if m.get("id") == M3LLM_MODEL_ID:
+                        if isinstance(m, dict) and m.get("id") == M3LLM_MODEL_ID:
                             v_params = _model_params(m)
                             v_system = v_params.get("system", "")
                             if v_system == system_prompt:
@@ -713,6 +700,32 @@ def link_knowledge_to_model(token, kb_ids):
         print(f"[OK] Linked {len(desired)} knowledge base(s) to model {M3LLM_MODEL_ID}")
         return True
     print(f"[WARN] Failed to link knowledge to {M3LLM_MODEL_ID}: {s} {b}")
+    return False
+
+
+def refresh_models_cache(token):
+    """Refresh OpenWebUI's in-memory MODELS cache.
+
+    OWUI v0.9.6's `POST /api/v1/models/model/update` (used by update_model(),
+    sync_system_prompt(), sync_model_config(), and link_knowledge_to_model())
+    only writes to the DB — it does NOT refresh `app.state.MODELS`. The chat
+    completion path reads model dicts from that in-memory cache (refreshed only
+    when empty), so stale cache means `model.info.meta.knowledge` is missing at
+    request time. This makes OWUI's `get_builtin_tools()` register
+    `list_knowledge_bases` (plural) instead of `list_knowledge` (singular),
+    causing `Tool 'list_knowledge' not found` in the Sub Agent plugin.
+
+    `GET /api/v1/models?refresh=true` triggers `get_all_models()` which
+    repopulates `app.state.MODELS` from the DB. Call this after any model
+    update so the next chat request sees fresh `meta.knowledge`.
+    """
+    url = f"{OPENWEBUI_URL}/api/v1/models?refresh=true"
+    status, body = api_request(url, "GET", token)
+    if 200 <= status < 300:
+        count = len(body) if isinstance(body, list) else "?"
+        print(f"[OK] Refreshed OpenWebUI in-memory MODELS cache ({count} model(s))")
+        return True
+    print(f"[WARN] Failed to refresh MODELS cache: {status} {body}")
     return False
 
 
@@ -1337,11 +1350,14 @@ def main():
         sys.exit(1)
     log("Authenticated successfully")
     log("Verifying OpenWebUI API health...")
-    health_check_models = list_models(token)
-    if health_check_models is None:
-        log("ERROR: Core OpenWebUI API is broken — list_models() failed")
+    health_workspace = list_models(token)
+    health_base = get_base_models(token)
+    if health_workspace is None and health_base is None:
+        log("ERROR: Core OpenWebUI API is broken — both list_models() and get_base_models() failed")
         sys.exit(1)
-    log(f"OpenWebUI API healthy ({len(health_check_models)} models found)")
+    workspace_count = len(health_workspace) if health_workspace else 0
+    base_count = len(health_base) if health_base else 0
+    log(f"OpenWebUI API healthy ({base_count} base model(s), {workspace_count} workspace model(s))")
     errors = 0
     if not sync_groups_and_config(token):
         errors += 1
@@ -1396,6 +1412,17 @@ def main():
     log("\n--- Model Config ---")
     if not sync_model_config(token):
         errors += 1
+
+    # Refresh OWUI's in-memory MODELS cache as the final step. All model
+    # mutations above (knowledge link, system prompt, model config) go through
+    # POST /api/v1/models/model/update, which only writes to the DB and leaves
+    # app.state.MODELS stale. Without this, the next chat request reads a
+    # cached model missing meta.knowledge and the Sub Agent plugin fails with
+    # `Tool 'list_knowledge' not found`.
+    log("\n--- Refresh Models Cache ---")
+    if not refresh_models_cache(token):
+        errors += 1
+
     if errors:
         log(f"\nDone with {errors} error(s)")
         sys.exit(1)
