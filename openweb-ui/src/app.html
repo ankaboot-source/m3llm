@@ -66,8 +66,10 @@
 					document.documentElement.classList.add('her');
 					metaThemeColorTag.setAttribute('content', '#983724');
 				} else {
-					document.documentElement.classList.add('dark');
-					metaThemeColorTag.setAttribute('content', '#171717');
+					// M3LLM: 'system' and any unrecognized value default to LIGHT,
+					// never dark. Dark is an explicit opt-in via the settings toggle.
+					document.documentElement.classList.add('light');
+					metaThemeColorTag.setAttribute('content', '#ffffff');
 				}
 
 				const preloadHref = document.documentElement.classList.contains('dark')
