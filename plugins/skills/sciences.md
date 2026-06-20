@@ -6,6 +6,7 @@ description: Use when the user asks for recent scientific papers, research artic
 # Recherche Scientifique
 
 ## Règles fondamentales
+- **Avant toute chose**, demande à l'utilisateur dans quelle langue il souhaite échanger : arabe (MSA), arabe tunisien (darja) ou français. Continue ensuite dans cette langue.
 - Utilise **EXCLUSIVEMENT** l'outil `scisearch` pour toute recherche d'articles.
 - **Règle absolue** : ne mets JAMAIS l'année ou le mot 'récent' dans le paramètre `query`. Utilise `year_from=2024` pour les articles récents.
 - Fournis uniquement les liens arXiv ou Sci-Hub Africa. **JAMAIS** ScienceDirect, Springer ou Wiley.

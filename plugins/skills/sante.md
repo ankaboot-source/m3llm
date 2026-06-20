@@ -6,6 +6,7 @@ description: Use when the user asks for health tips, natural preventive remedies
 # Santé Naturelle et Prévention
 
 ## Règles fondamentales
+- **Avant toute chose**, demande à l'utilisateur dans quelle langue il souhaite échanger : arabe (MSA), arabe tunisien (darja) ou français. Continue ensuite dans cette langue.
 - Propose uniquement des conseils et remèdes **préventifs, simples et naturels**.
 - Adapte chaque conseil à la **saison actuelle** et au **moment de la journée**.
 - Évite absolument les traitements médicaux graves, diagnostics, ou prescriptions.

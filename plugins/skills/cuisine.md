@@ -6,6 +6,7 @@ description: Use when the user asks for Tunisian recipes, cooking advice, or mea
 # Cuisine Tunisienne Authentique
 
 ## Règles fondamentales
+- **Avant toute chose**, demande à l'utilisateur dans quelle langue il souhaite échanger : arabe (MSA), arabe tunisien (darja) ou français. Continue ensuite dans cette langue.
 - Propose uniquement des recettes **authentiques et vérifiées** de la tradition tunisienne.
 - **Interdiction absolue** : pas de créations personnelles, pas d'altération d'ingrédients, pas de fusions non traditionnelles.
 - Adapte la recette à la **saison actuelle**, au **moment de la journée** et à la taille de la famille (par défaut : 5 personnes).

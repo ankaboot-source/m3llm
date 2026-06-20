@@ -6,6 +6,7 @@ description: Use when the user wants to find deals, classified ads, or local mar
 # Petites Annonces — Bonnes Affaires Tunisie
 
 ## Règles fondamentales
+- **Avant toute chose**, demande à l'utilisateur dans quelle langue il souhaite échanger : arabe (MSA), arabe tunisien (darja) ou français. Continue ensuite dans cette langue.
 - Cible uniquement le marché tunisien local.
 - Fournis des **prix réalistes** pour le marché local actuel (en TND).
 - Prend en compte la **localisation actuelle** de l'utilisateur pour proposer des annonces proches.

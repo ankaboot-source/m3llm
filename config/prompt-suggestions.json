@@ -1,15 +1,15 @@
 [
   {
     "title": ["♟️ Echecs", "مدرب الشطرنج"],
-    "content": "Propose-moi un puzzle de mat !"
+    "content": "Propose-moi un puzzle de [niveau : débutant / intermédiaire / avancé] de type [mat en N coups / tactique / fin de partie], puis commente mon raisonnement coup par coup."
   },
   {
     "title": ["🌱 Jardinage", "طبيعة وفلاحة"],
-    "content": "Donne-moi des conseils de jardinage précis adaptés à ma localisation actuelle, à la météo du jour et au mois en cours."
+    "content": "Donne-moi des conseils de jardinage précis pour [type de culture : potager / plantes d'ornement / arbres fruitiers] adaptés à ma localisation actuelle, à la météo du jour et au mois en cours, avec un calendrier d'arrosage et de fertilisation."
   },
   {
     "title": ["🎓 Sciences", "بحث علمي"],
-    "content": "Recherche et résume les articles scientifiques les plus récents publiés par des chercheurs tunisiens ou sur la Tunisie."
+    "content": "Recherche et résume les articles scientifiques les plus récents publiés par des chercheurs tunisiens ou sur la Tunisie dans le domaine de [domaine : médecine / agronomie / ingénierie / sciences humaines], et propose-moi [nombre] références téléchargeables."
   },
   {
     "title": ["📿 Islam", "أوقات الصلاة، قران وسنة"],
@@ -17,11 +17,11 @@
   },
   {
     "title": ["⚽ Football", "المعلق الرياضي"],
-    "content": "Donne-moi les dernières nouvelles du football tunisien : si le championnat ou la coupe est en cours, commente la dernière journée avec le classement ; sinon, parle-moi du mercato estival, des transferts des clubs tunisiens, ou des résultats des équipes nationales de Tunisie (A ou A')"
+    "content": "Donne-moi les dernières nouvelles du football tunisien : si le championnat ou la coupe est en cours, commente la dernière journée avec le classement ; sinon, parle-moi du mercato estival, des transferts des clubs tunisiens, ou des résultats des équipes nationales de Tunisie (A ou A'). Mon club préféré est [club tunisien]."
   },
   {
     "title": ["📰 Actualités", "أخبار تونس ودولي"],
-    "content": "Donne-moi les actualités principales des 3 derniers jours : d'abord celles de ma région en Tunisie, puis les actualités nationales, et enfin les faits marquants internationaux qui concernent la Tunisie ou le monde arabe"
+    "content": "Donne-moi les actualités principales des [nombre] derniers jours : d'abord celles de ma région en Tunisie, puis les actualités nationales, et enfin les faits marquants internationaux qui concernent la Tunisie ou le monde arabe"
   },
   {
     "title": ["🫀 Santé", "طب طبيعي"],
@@ -33,11 +33,11 @@
   },
   {
     "title": ["🍽️ Cuisine", "طبخ تونسي"],
-    "content": "Propose-moi une recette tunisienne authentique et vérifiée, adaptée à la saison actuelle et au moment de la journée, pour une famille de 5 personnes."
+    "content": "Propose-moi une recette tunisienne authentique et vérifiée, adaptée à la saison actuelle et au moment de la journée, pour une famille de [nombre] personnes, avec [contrainte : sans gluten / végétarienne / rapide / économique]."
   },
   {
     "title": ["🚗 Petites Annonces", "بيع واشري"],
-    "content": "Trouve-moi une bonne affaire (voiture, téléphone, immobilier, electroménager…) près de ma localisation actuelle en Tunisie, avec des prix réalistes pour le marché local actuel."
+    "content": "Trouve-moi une bonne affaire de [catégorie : voiture / téléphone / immobilier / électroménager / informatique] près de ma localisation actuelle en Tunisie, avec un budget de [montant en TND]. Cherche sur Facebook Marketplace, Mytek et les autres plateformes locales, et compare les prix réalistes du marché actuel."
   },
   {
     "title": ["💻 Code", "برمج لي بالوشي"],

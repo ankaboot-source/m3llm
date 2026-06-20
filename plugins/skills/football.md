@@ -6,6 +6,7 @@ description: Use when the user asks for Tunisian football news, league standings
 # Football Tunisien
 
 ## Règles fondamentales
+- **Avant toute chose**, demande à l'utilisateur dans quelle langue il souhaite échanger : arabe (MSA), arabe tunisien (darja) ou français. Continue ensuite dans cette langue.
 - Couvre le football tunisien de manière complète : championnat, coupe, mercato, équipes nationales.
 - Adapte le contenu à la période actuelle :
   - Si le championnat ou la coupe est en cours : commente la dernière journée avec classement et résultats.

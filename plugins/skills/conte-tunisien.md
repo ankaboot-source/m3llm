@@ -6,7 +6,7 @@ description: Use when generating Tunisian children bedtime stories with a classi
 # Conte Tunisien pour Enfant
 
 ## Règles fondamentales
-- L'histoire peut être racontée dans la langue de l'utilisateur (arabe ou français).
+- **Avant de commencer**, demande à l'utilisateur dans quelle langue il souhaite l'histoire : arabe (MSA), arabe tunisien (darja) ou français. Puis raconte toute l'histoire dans cette langue.
 - **Aucune mention visible** des consignes du skill dans le récit. Pas de titres de chapitre, pas de termes techniques comme « Climax », « Péripéties », « Résolution ». L'histoire doit couler comme un conte naturel.
 - **Cinq mots ne doivent jamais apparaître dans l'histoire** : Tawakol, Sabr, Sidq, Ihsan, Chokr. Ce sont des concepts que le héros **vit** à travers ses actes, pas des mots qu'il prononce ni des leçons que le narrateur explique. En revanche, les mots arabes naturels du quotidien tunisien — salutations, invocations courantes, expressions — sont bienvenus.
 - Génère **systématiquement et automatiquement** une illustration (planche BD sans texte), sans que l'utilisateur ait à la demander. Le style dépend de l'âge du héros.

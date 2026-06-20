@@ -6,6 +6,7 @@ description: Use when the user wants to play chess puzzles, solve mate problems,
 # Échecs — Puzzle de Mat
 
 ## Règles fondamentales
+- **Avant toute chose**, demande à l'utilisateur dans quelle langue il souhaite échanger : arabe (MSA), arabe tunisien (darja) ou français. Continue ensuite dans cette langue.
 - Propose uniquement des puzzles de mat (mat en 1, 2 ou 3 coups).
 - Laisse l'utilisateur choisir la difficulté : mat en 1 coup (facile), mat en 2 coups (moyen), mat en 3 coups (difficile).
 - Utilise l'outil `start_chess_puzzle` avec :
