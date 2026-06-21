@@ -729,6 +729,55 @@ def refresh_models_cache(token):
     return False
 
 
+def verify_knowledge_link(token, expected_kb_ids=None):
+    """Verify that m3llm has knowledge bases linked after cache refresh.
+
+    Reads the model from the refreshed cache and checks that meta.knowledge
+    is present and non-empty. If it's missing, attempts a second refresh
+    with a short delay to handle eventual consistency.
+
+    Returns True if verified, False if knowledge link is missing/broken.
+    """
+    kb_ids_info = ""
+    if expected_kb_ids:
+        kb_ids_info = f" (expected: {[kb.get('id') for kb in expected_kb_ids]})"
+
+    # Read model from cache (should be fresh after refresh_models_cache)
+    model = get_model_by_id(token, M3LLM_MODEL_ID)
+    if not model:
+        print(f"[WARN] verify_knowledge_link: model {M3LLM_MODEL_ID} not found in cache")
+        return False
+
+    meta = model.get("meta") or {}
+    knowledge = meta.get("knowledge") or []
+
+    if knowledge:
+        kb_ids = [k.get("id") for k in knowledge if isinstance(k, dict)]
+        print(f"[OK] verify_knowledge_link: {M3LLM_MODEL_ID} has {len(knowledge)} KB(s) linked: {kb_ids}")
+        return True
+
+    # Knowledge missing — try a second refresh with delay (eventual consistency)
+    print(f"[WARN] verify_knowledge_link: {M3LLM_MODEL_ID} has NO knowledge linked{kb_ids_info}")
+    print("  Retrying refresh with 3s delay (eventual consistency)...")
+    time.sleep(3)
+    refresh_models_cache(token)
+    time.sleep(2)
+
+    model = get_model_by_id(token, M3LLM_MODEL_ID)
+    if model:
+        meta = model.get("meta") or {}
+        knowledge = meta.get("knowledge") or []
+        if knowledge:
+            kb_ids = [k.get("id") for k in knowledge if isinstance(k, dict)]
+            print(f"[OK] verify_knowledge_link (retry): {M3LLM_MODEL_ID} now has {len(knowledge)} KB(s): {kb_ids}")
+            return True
+
+    print(f"[ERROR] verify_knowledge_link: {M3LLM_MODEL_ID} knowledge link is MISSING after retry")
+    print(f"  This will cause 'Tool list_knowledge not found' in chat.")
+    print(f"  Fix: re-run sync_plugins.py or call GET /api/v1/models?refresh=true")
+    return False
+
+
 RESTRICTED_GROUP_PERMISSIONS = {
     "chat": {
         "controls": False,
@@ -1100,6 +1149,113 @@ def sync_prompt_suggestions(token):
 
 
 
+def sync_workspace_prompts(token):
+    """Sync workspace prompts from config/prompts/*.md to OpenWebUI."""
+    prompts_dir = Path(CONFIG_DIR) / "prompts"
+    if not prompts_dir.is_dir():
+        log("[SKIP] No prompts directory found")
+        return True
+    prompt_files = sorted(
+        f for f in prompts_dir.iterdir()
+        if f.is_file() and f.suffix.lower() == ".md" and f.name != "README.md"
+    )
+    if not prompt_files:
+        log("[SKIP] No prompt markdown files found in prompts directory")
+        return True
+
+    # Fetch existing prompts
+    list_url = f"{OPENWEBUI_URL}/api/v1/prompts/"
+    list_status, list_body = api_request(list_url, "GET", token)
+    existing_prompts = {}
+    if list_status == 200 and isinstance(list_body, list):
+        for p in list_body:
+            cmd = p.get("command", "")
+            if cmd:
+                existing_prompts[cmd] = p
+    elif list_status == 200 and isinstance(list_body, dict):
+        items = list_body.get("items", list_body.get("prompts", []))
+        for p in items:
+            cmd = p.get("command", "")
+            if cmd:
+                existing_prompts[cmd] = p
+
+    errors = 0
+    for pf in prompt_files:
+        try:
+            content = pf.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            log(f"  ERROR   {pf.name}: {e}")
+            errors += 1
+            continue
+
+        # Parse YAML frontmatter
+        if not content.startswith("---"):
+            log(f"  ERROR   {pf.name}: missing YAML frontmatter")
+            errors += 1
+            continue
+        parts = content.split("---", 2)
+        if len(parts) < 3:
+            log(f"  ERROR   {pf.name}: invalid frontmatter format")
+            errors += 1
+            continue
+        frontmatter = parts[1].strip()
+        body = parts[2].strip()
+
+        fm = {}
+        for line in frontmatter.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if ":" not in line:
+                continue
+            key, _, value = line.partition(":")
+            key = key.strip()
+            value = value.strip()
+            if not key:
+                continue
+            # Handle null literal
+            if value.lower() == "null":
+                fm[key] = None
+            else:
+                fm[key] = value
+
+        command = fm.get("command", "")
+        title = fm.get("title", "")
+        access_control = fm.get("access_control")
+
+        if not command:
+            log(f"  ERROR   {pf.name}: missing 'command' in frontmatter")
+            errors += 1
+            continue
+
+        payload = {
+            "command": command,
+            "title": title,
+            "content": body,
+            "access_control": access_control,
+        }
+
+        if command in existing_prompts:
+            update_url = f"{OPENWEBUI_URL}/api/v1/prompts/{command}/update"
+            status, resp = api_request(update_url, "POST", token, payload)
+            if 200 <= status < 300:
+                log(f"  UPDATED prompt /{command}")
+            else:
+                log(f"  ERROR   {pf.name}: update failed ({status}) {resp}")
+                errors += 1
+        else:
+            create_url = f"{OPENWEBUI_URL}/api/v1/prompts/create"
+            status, resp = api_request(create_url, "POST", token, payload)
+            if 200 <= status < 300:
+                log(f"  CREATED prompt /{command}")
+            else:
+                log(f"  ERROR   {pf.name}: create failed ({status}) {resp}")
+                errors += 1
+
+    log(f"[OK] Synced {len(prompt_files) - errors}/{len(prompt_files)} workspace prompts")
+    return errors == 0
+
+
 def sync_skills(token):
     """Sync skills from /plugins/skills/*.md to OpenWebUI."""
     skills_path = Path(SKILLS_DIR)
@@ -1394,6 +1550,7 @@ def main():
     if not sync_system_prompt(token):
         errors += 1
     
+    synced_kb_ids = []
     log("\n--- Knowledge ---")
     oikb_result = sync_oikb_knowledge(token)
     if oikb_result is None:
@@ -1405,6 +1562,9 @@ def main():
             errors += 1
     log("\n--- Prompt Suggestions ---")
     if not sync_prompt_suggestions(token):
+        errors += 1
+    log("\n--- Workspace Prompts ---")
+    if not sync_workspace_prompts(token):
         errors += 1
     log("\n--- Skills ---")
     if not sync_skills(token):
@@ -1422,6 +1582,14 @@ def main():
     log("\n--- Refresh Models Cache ---")
     if not refresh_models_cache(token):
         errors += 1
+
+    # Verify the knowledge link is visible in the refreshed cache.
+    # If meta.knowledge is still missing after refresh, the next chat
+    # request will fail with 'Tool list_knowledge not found'.
+    if synced_kb_ids:
+        log("\n--- Verify Knowledge Link ---")
+        if not verify_knowledge_link(token, synced_kb_ids):
+            errors += 1
 
     if errors:
         log(f"\nDone with {errors} error(s)")

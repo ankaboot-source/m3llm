@@ -33,7 +33,7 @@
   },
   {
     "title": ["🍽️ Cuisine", "طبخ تونسي"],
-    "content": "Propose-moi une recette tunisienne authentique et vérifiée, adaptée à la saison actuelle et au moment de la journée, pour une famille de [nombre] personnes, avec [contrainte : sans gluten / végétarienne / rapide / économique]."
+    "content": "Je veux cuisiner tunisien. Pose-moi les bonnes questions (nombre de personnes, moment de la journée, ingrédients disponibles, type de repas, contraintes alimentaires) puis propose-moi une recette authentique adaptée."
   },
   {
     "title": ["🚗 Petites Annonces", "بيع واشري"],
