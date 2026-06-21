@@ -28,14 +28,33 @@ TUNIS_COORDS = (36.8065, 10.1815)  # latitude, longitude
 
 TUNISIAN_HOLIDAYS: Dict[date, Tuple[str, str]] = {
     date(1, 1, 1): ("Nouvel An", "رأس سنة إدارية"),
-    date(1, 3, 14): ("Fête de la Révolution", "عيد الثورة"),
+    date(1, 1, 14): ("Fête de la Révolution et de la Jeunesse", "عيد الثورة والشباب"),
     date(1, 3, 20): ("Fête de l'Indépendance", "عيد الاستقلال"),
-    date(1, 4, 9): ("Fête des Martyrs", "عيد الشهداء"),
+    date(1, 4, 9): ("Commémoration des Martyrs", "عيد الشهداء"),
     date(1, 5, 1): ("Fête du Travail", "عيد الشغل"),
-    date(1, 6, 20): ("Fête du Retrait de la Colonisation", "عيد الجلاء"),
     date(1, 7, 25): ("Fête de la République", "عيد الجمهورية"),
     date(1, 8, 13): ("Fête de la Femme", "عيد المرأة"),
-    date(1, 9, 15): ("Fête de la Jeunesse", "عيد الشباب"),
+    date(1, 9, 11): ("Fête nationale de l'Arbre", "عيد الشجرة"),
+    date(1, 10, 15): ("Fête de l'Évacuation", "عيد الجلاء"),
+    date(1, 12, 17): ("Fête de la Révolution", "عيد الثورة"),
+}
+
+# Journées internationales faisant consensus en Tunisie (commémorations, non fériées).
+INTERNATIONAL_DAYS: Dict[date, Tuple[str, str]] = {
+    date(1, 2, 11): ("Journée internationale des femmes et des filles scientifiques", "اليوم الدولي للمرأة والفتاة في العلم"),
+    date(1, 3, 8): ("Journée internationale des droits des femmes", "اليوم العالمي للمرأة"),
+    date(1, 3, 22): ("Journée mondiale de l'eau", "اليوم العالمي للمياه"),
+    date(1, 4, 7): ("Journée mondiale de la santé", "اليوم العالمي للصحة"),
+    date(1, 5, 17): ("Journée mondiale des télécommunications", "اليوم العالمي للاتصالات"),
+    date(1, 6, 5): ("Journée mondiale de l'environnement", "اليوم العالمي للبيئة"),
+    date(1, 8, 12): ("Journée internationale de la jeunesse", "اليوم الدولي للشباب"),
+    date(1, 9, 8): ("Journée internationale de l'alphabétisation", "اليوم الدولي لمحو الأمية"),
+    date(1, 9, 21): ("Journée internationale de la paix", "اليوم الدولي للسلام"),
+    date(1, 10, 16): ("Journée mondiale de l'alimentation", "اليوم العالمي للغذاء"),
+    date(1, 10, 24): ("Journée des Nations Unies", "يوم الأمم المتحدة"),
+    date(1, 11, 16): ("Journée internationale de la tolérance", "اليوم الدولي للتسامح"),
+    date(1, 11, 25): ("Journée internationale pour l'élimination de la violence à l'égard des femmes", "اليوم الدولي للقضاء على العنف ضد المرأة"),
+    date(1, 12, 10): ("Journée des droits de l'homme", "يوم حقوق الإنسان"),
 }
 
 RELIGIOUS_HOLIDAYS_HIJRI: Dict[Tuple[int, int], Tuple[str, str]] = {
@@ -55,6 +74,7 @@ HOLIDAY_EMOJI = {
 class Valves(BaseModel):
     enabled: bool = Field(default=True, description="Activer les vœux de fête nationale")
     wish_islamic_holidays: bool = Field(default=True, description="Souhaiter les fêtes islamiques (Aïd)")
+    wish_international_days: bool = Field(default=True, description="Souhaiter les journées internationales (femmes, santé, environnement, droits humains...)")
     wish_morning_greeting: bool = Field(default=True, description="Souhaiter Sabah el Kheyr et Bon weekend")
     wish_friday_greeting: bool = Field(default=True, description="Souhaiter Joumou3a Moubarak le vendredi")
     wish_weekend_greeting: bool = Field(default=True, description="Souhaiter Bon weekend le vendredi soir et samedi")
@@ -149,6 +169,13 @@ class Filter:
                 fr_name, ar_name = holiday_name
                 greeting_parts.append(f"🎉 {fr_name} - {ar_name}! Joyeuse fête à la Tunisie! 🎉")
                 break
+
+        if self.valves.wish_international_days:
+            for day_date, day_name in INTERNATIONAL_DAYS.items():
+                if today.month == day_date.month and today.day == day_date.day:
+                    fr_name, ar_name = day_name
+                    greeting_parts.append(f"🌍 {fr_name} - {ar_name} 🌍")
+                    break
 
         if self.valves.wish_islamic_holidays:
             hijri_key = self._get_hijri_date()

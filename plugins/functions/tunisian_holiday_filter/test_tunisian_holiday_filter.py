@@ -12,6 +12,7 @@ from tunisian_holiday_filter import (
     Filter,
     Valves,
     TUNISIAN_HOLIDAYS,
+    INTERNATIONAL_DAYS,
     RELIGIOUS_HOLIDAYS_HIJRI,
     SUNRISE_HOUR,
     HIJRIDATE_AVAILABLE,
