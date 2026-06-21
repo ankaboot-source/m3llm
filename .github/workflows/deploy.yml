@@ -163,6 +163,13 @@ jobs:
             done
             docker compose --profile sync run --rm plugin-sync || true
 
+            # ---- Verify KB link is present in refreshed cache ----
+            # The sync script runs refresh_models_cache() + verify_knowledge_link(),
+            # but this external check catches cases where the in-memory cache
+            # is still stale (OWUI bug: list_knowledge not found after deploy).
+            echo "Verifying knowledge base link..."
+            bash scripts/verify_kb_link.sh || true
+
             # Sync Budgets
             echo "Syncing LiteLLM budgets..."
             # Wait for LiteLLM to be ready

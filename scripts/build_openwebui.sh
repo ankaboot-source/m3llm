@@ -44,6 +44,15 @@ else
   echo "  No patches found (openweb-ui/ is missing or empty)"
 fi
 
+echo "=== Downloading OpenUI browser bundle ==="
+OPENUI_DIR="$SRC/static/static/openui/dist"
+mkdir -p "$OPENUI_DIR"
+curl -sL -o "$OPENUI_DIR/openui-bundle.min.js" \
+  "https://cdn.jsdelivr.net/npm/@openuidev/browser-bundle@latest/dist/openui-bundle.min.js"
+curl -sL -o "$OPENUI_DIR/openui-styles.css" \
+  "https://cdn.jsdelivr.net/npm/@openuidev/browser-bundle@latest/dist/openui-styles.css"
+echo "  OpenUI bundle downloaded ($(du -sh "$OPENUI_DIR" | cut -f1))"
+
 echo "=== Building Docker image ==="
 docker build -t m3llm-prod-open-webui "$SRC"
 

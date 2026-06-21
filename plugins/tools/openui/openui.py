@@ -122,7 +122,8 @@ function postToParent(message) {
   parent.postMessage(message, _parentOrigin);
 }
 </script>"""
-_CDN_BASE = "https://cdn.jsdelivr.net/npm/@openuidev/browser-bundle@latest"
+_CDN_BASE = "/static/openui"
+_CDN_FALLBACK = "https://cdn.jsdelivr.net/npm/@openuidev/browser-bundle@latest"
 _LOCALHOSTS = {"localhost", "127.0.0.1", "::1"}
 _OPENUI_THEME_OVERRIDES = """
 /* The bundled OpenUI stylesheet uses @media(prefers-color-scheme: dark).
@@ -216,7 +217,13 @@ def _json_for_script(value: str) -> str:
     )
 
 def _normalize_cdn_base(cdn_base: str) -> str:
-    parsed = urlparse(str(cdn_base or "").strip())
+    raw = str(cdn_base or "").strip()
+    if not raw:
+        return _CDN_BASE
+    # Allow relative paths (starting with /) — serve locally
+    if raw.startswith("/"):
+        return raw.rstrip("/")
+    parsed = urlparse(raw)
     if parsed.scheme != "https" and not (
         parsed.scheme == "http" and parsed.hostname in _LOCALHOSTS
     ):
@@ -226,7 +233,12 @@ def _normalize_cdn_base(cdn_base: str) -> str:
     return parsed._replace(query="", fragment="").geturl().rstrip("/")
 
 def _csp_source_for(url: str) -> str:
+    # Relative path — same origin
+    if url.startswith("/"):
+        return "'self'"
     parsed = urlparse(url)
+    if not parsed.scheme or not parsed.netloc:
+        return "'self'"
     return f"{parsed.scheme}://{parsed.netloc}"
 
 def _normalize_theme(theme: str | None) -> str:

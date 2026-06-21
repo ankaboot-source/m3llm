@@ -61,4 +61,8 @@ jobs:
             nohup bash -c '
               docker compose --profile sync run --rm plugin-sync &&
               docker compose restart open-webui
+
+              # Verify KB link after restart (non-blocking, logged only)
+              sleep 10
+              bash scripts/verify_kb_link.sh || true
             ' > /var/log/plugin-sync.log 2>&1 < /dev/null &

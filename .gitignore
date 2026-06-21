@@ -42,4 +42,6 @@ htmlcov/
 doc/
 .envsitter/
 *.bak
+# OpenUI bundle — downloaded by build_openwebui.sh
+openweb-ui/static/static/openui/dist/
 
