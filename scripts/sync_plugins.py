@@ -1130,6 +1130,7 @@ M3LLM_REQUIRED_FILTER_IDS = [
     "tunisian_holiday_filter",
     "msa_tunisien_filter",
     "wisdom",
+    "error_handler",
 ]
 
 M3LLM_REQUIRED_SKILL_IDS = [
