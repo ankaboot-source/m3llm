@@ -10,8 +10,13 @@ Loaded via  general_settings.custom_callback_path  in config-litellm.yaml.
 import json
 import logging
 import re
+from datetime import datetime
+from typing import Any, Optional
 
 logger = logging.getLogger("m3llm.custom_callbacks")
+
+SUSPICIOUS_FINISH_REASONS = {None, "length"}
+SUSPICIOUS_MAX_TOKENS = 20
 
 RATE_LIMIT_MESSAGE = (
     "Désolé, ma journée de travail avec vous est terminée pour aujourd'hui. "
@@ -44,53 +49,52 @@ PROVIDER_UNAVAILABLE_PATTERNS = [
 ]
 
 
-def _is_rate_limit_error(text: str) -> bool:
-    t = text.lower()
-    return any(re.search(p, t) for p in RATE_LIMIT_PATTERNS)
+def _compile(patterns):
+    return [re.compile(p, re.IGNORECASE) for p in patterns]
 
 
-def _is_provider_unavailable_error(text: str) -> bool:
-    t = text.lower()
-    return any(re.search(p, t) for p in PROVIDER_UNAVAILABLE_PATTERNS)
+_RATE_LIMIT_RE = _compile(RATE_LIMIT_PATTERNS)
+_PROVIDER_UNAVAILABLE_RE = _compile(PROVIDER_UNAVAILABLE_PATTERNS)
+
+
+def _match_any(text, compiled_patterns):
+    return any(p.search(text) for p in compiled_patterns)
+
+
+def _is_rate_limit_error(error_text: str) -> bool:
+    return _match_any(error_text, _RATE_LIMIT_RE)
+
+
+def _is_provider_unavailable_error(error_text: str) -> bool:
+    return _match_any(error_text, _PROVIDER_UNAVAILABLE_RE)
 
 
 def _rewrite_error_body(body: bytes) -> bytes:
+    """Rewrite JSON error bodies from LiteLLM with friendly bilingual text."""
     try:
-        data = json.loads(body)
-    except (json.JSONDecodeError, TypeError):
+        data = json.loads(body.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return body
 
-    error = data.get("error")
-    if not isinstance(error, dict):
+    if not isinstance(data, dict):
         return body
 
-    msg = error.get("message", "")
-    if not msg:
-        return body
+    detail = data.get("detail") or data.get("error", {})
+    if isinstance(detail, dict):
+        message = detail.get("message") or detail.get("error", "")
+    else:
+        message = str(detail)
 
-    if _is_rate_limit_error(msg):
-        data = dict(data)
-        data["error"] = dict(error)
-        data["error"]["message"] = RATE_LIMIT_MESSAGE
-        data["error"]["type"] = "rate_limit_error"
-        return json.dumps(data).encode()
+    if _is_rate_limit_error(message):
+        data["detail"] = {"message": RATE_LIMIT_MESSAGE}
+    elif _is_provider_unavailable_error(message):
+        data["detail"] = {"message": PROVIDER_UNAVAILABLE_MESSAGE}
 
-    if _is_provider_unavailable_error(msg):
-        data = dict(data)
-        data["error"] = dict(error)
-        data["error"]["message"] = PROVIDER_UNAVAILABLE_MESSAGE
-        return json.dumps(data).encode()
-
-    return body
+    return json.dumps(data, ensure_ascii=False).encode("utf-8")
 
 
 class RateLimitMiddleware:
-    """
-    Pure-ASGI middleware that rewrites 429/502/503 error bodies.
-
-    Non-error responses (including streaming SSE) pass through untouched
-    with zero buffering overhead.
-    """
+    """ASGI middleware that intercepts outgoing error responses and rewrites them."""
 
     def __init__(self, app):
         self.app = app
@@ -100,22 +104,23 @@ class RateLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        buffering = False
         start_msg = None
-        parts: list[bytes] = []
+        parts = []
+        buffering = False
 
         async def _send(message):
-            nonlocal buffering, start_msg
+            nonlocal start_msg, parts, buffering
 
             if message["type"] == "http.response.start":
-                code = message.get("status", 200)
+                status = message.get("status", 200)
                 is_json = any(
                     h_name.lower() == b"content-type" and b"application/json" in h_val.lower()
                     for h_name, h_val in message.get("headers", [])
                 )
-                if code >= 400 or (code == 200 and is_json):
-                    buffering = True
+                if status >= 400 or (status == 200 and is_json):
                     start_msg = message
+                    parts = []
+                    buffering = True
                     return
                 await send(message)
                 return
@@ -132,14 +137,14 @@ class RateLimitMiddleware:
             body = _rewrite_error_body(body)
 
             headers = []
-            for h_name, h_val in start_msg.get("headers", []):
+            for h_name, h_val in (start_msg or {}).get("headers", []):
                 if h_name.lower() != b"content-length":
                     headers.append((h_name, h_val))
             headers.append((b"content-length", str(len(body)).encode()))
 
             await send({
                 "type": "http.response.start",
-                "status": start_msg.get("status", 200),
+                "status": start_msg.get("status", 200) if start_msg else 200,
                 "headers": headers,
             })
             await send({"type": "http.response.body", "body": body})
@@ -152,7 +157,7 @@ class RateLimitMiddleware:
 
 
 class M3LLMCallback:
-    """LiteLLM custom callback — logs rate-limit / provider events."""
+    """LiteLLM custom callback — logs response metadata for observability."""
 
     async def async_post_call_failure_hook(
         self, kwargs, user_api_key_dict, original_exception
@@ -170,6 +175,132 @@ class M3LLMCallback:
                 user_api_key_dict.get("user", "?"),
                 err[:200],
             )
+
+    async def async_log_success_event(
+        self, kwargs: dict, response_obj: Any, start_time: datetime, end_time: datetime
+    ):
+        """Log structured response metadata for Grafana/Loki."""
+        try:
+            payload = _build_response_payload(
+                kwargs=kwargs,
+                response_obj=response_obj,
+                start_time=start_time,
+                end_time=end_time,
+                status="success",
+            )
+            logger.info(json.dumps(payload, ensure_ascii=False, default=str))
+        except Exception as e:
+            logger.warning("failed to log success event: %s", e)
+
+    async def async_log_failure_event(
+        self, kwargs: dict, original_exception: Exception, start_time: datetime, end_time: datetime
+    ):
+        """Log structured failure metadata for Grafana/Loki."""
+        try:
+            payload = _build_response_payload(
+                kwargs=kwargs,
+                response_obj=None,
+                start_time=start_time,
+                end_time=end_time,
+                status="failure",
+            )
+            payload["error"] = str(original_exception)[:500] if original_exception else None
+            logger.warning(json.dumps(payload, ensure_ascii=False, default=str))
+        except Exception as e:
+            logger.warning("failed to log failure event: %s", e)
+
+
+def _resolve_actual_model(kwargs: dict, response_obj: Any) -> Optional[str]:
+    """Return the model that actually served the request."""
+    if response_obj is not None:
+        actual = getattr(response_obj, "model", None)
+        if actual:
+            return actual
+        hidden = getattr(response_obj, "_hidden_params", None) or {}
+        if hidden.get("model_id"):
+            return hidden["model_id"]
+        if hidden.get("custom_llm_provider"):
+            return f"{hidden['custom_llm_provider']}/{kwargs.get('model', '?')}"
+    litellm_params = kwargs.get("litellm_params", {}) or {}
+    return litellm_params.get("model") or kwargs.get("model")
+
+
+def _resolve_provider(kwargs: dict, response_obj: Any) -> Optional[str]:
+    """Return the LLM provider that served the request."""
+    if response_obj is not None:
+        hidden = getattr(response_obj, "_hidden_params", None) or {}
+        if hidden.get("custom_llm_provider"):
+            return hidden["custom_llm_provider"]
+    litellm_params = kwargs.get("litellm_params", {}) or {}
+    return litellm_params.get("custom_llm_provider")
+
+
+def _resolve_finish_reason(response_obj: Any) -> Optional[str]:
+    if response_obj is None:
+        return None
+    choices = getattr(response_obj, "choices", None)
+    if choices and len(choices) > 0:
+        finish_reason = getattr(choices[0], "finish_reason", None)
+        if finish_reason is not None:
+            return finish_reason
+    return getattr(response_obj, "finish_reason", None)
+
+
+def _resolve_usage(response_obj: Any) -> dict:
+    if response_obj is None:
+        return {}
+    usage = getattr(response_obj, "usage", None)
+    if usage is None:
+        return {}
+    return {
+        "prompt_tokens": getattr(usage, "prompt_tokens", None),
+        "completion_tokens": getattr(usage, "completion_tokens", None),
+        "total_tokens": getattr(usage, "total_tokens", None),
+    }
+
+
+def _is_suspicious(finish_reason: Optional[str], usage: dict) -> bool:
+    if finish_reason in SUSPICIOUS_FINISH_REASONS:
+        return True
+    completion_tokens = usage.get("completion_tokens") or 0
+    if isinstance(completion_tokens, int) and completion_tokens < SUSPICIOUS_MAX_TOKENS:
+        return True
+    return False
+
+
+def _build_response_payload(
+    kwargs: dict,
+    response_obj: Any,
+    start_time: datetime,
+    end_time: datetime,
+    status: str,
+) -> dict:
+    requested_model = kwargs.get("model")
+    actual_model = _resolve_actual_model(kwargs, response_obj)
+    provider = _resolve_provider(kwargs, response_obj)
+    finish_reason = _resolve_finish_reason(response_obj)
+    usage = _resolve_usage(response_obj)
+    duration_ms = _duration_ms(start_time, end_time)
+
+    return {
+        "event": "litellm.response",
+        "status": status,
+        "requested_model": requested_model,
+        "actual_model": actual_model,
+        "provider": provider,
+        "finish_reason": finish_reason,
+        "usage": usage,
+        "suspicious": _is_suspicious(finish_reason, usage),
+        "duration_ms": duration_ms,
+        "user": kwargs.get("user", "?"),
+    }
+
+
+def _duration_ms(start_time: datetime, end_time: datetime) -> Optional[float]:
+    try:
+        return (end_time - start_time).total_seconds() * 1000
+    except Exception:
+        return None
 
 
 try:
