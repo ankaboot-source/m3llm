@@ -1,6 +1,6 @@
 ---
 name: emploi
-description: Use when the user wants help with job searching, CV building, cover letter writing, or interview preparation in Tunisia. Provides personalized, targeted application materials.
+description: Use when the user wants help with job searching, CV building, cover letter writing, or interview preparation in Tunisia. Searches 7 Tunisian job sites for matching offers as soon as the profile is built, then generates personalized, targeted application materials.
 ---
 
 # Emploi — "Débrouille-moi un boulot"
@@ -14,15 +14,22 @@ description: Use when the user wants help with job searching, CV building, cover
 ## Déroulement
 1. **Phase 1 — Construction du profil**
    - Demande à l'utilisateur de copier-coller son CV en texte brut.
+   - Appelle `build_user_profile(cv_text)` pour parser le profil structuré.
    - Pose des questions ciblées pour compléter les lacunes (compétences techniques, soft skills, langues, expériences clés).
-2. **Phase 2 — Analyse de l'offre**
-   - Demande le texte de l'offre d'emploi visée.
+2. **Phase 2 — Recherche d'offres adaptées au profil**
+   - **Dès que le profil est construit**, appelle `search_jobs(user_profile, keywords, location, ...)` pour scraper les sites tunisiens (TanitJobs, Keejob, Farojob, ANETI, TunisieTravail, EmploiTunisie, Tunisie-Emploi) et trouver les offres les plus pertinentes.
+   - Les mots-clés et la localisation sont déduits du profil (titre actuel, compétences clés, ville).
+   - Présente les résultats triés par score de pertinence dans un tableau Markdown (Titre | Entreprise | Lieu | Source | Date | Score | Lien).
+   - Demande à l'utilisateur s'il veut postuler à l'une des offres trouvées, ou s'il a déjà une offre spécifique en tête.
+3. **Phase 3 — Analyse de l'offre**
+   - Si l'utilisateur choisit une offre trouvée → utilise les données scrapées.
+   - Si l'utilisateur colle sa propre offre → appelle `parse_job_offer(offer_text)`.
    - Identifie les mots-clés, compétences requises et valeurs de l'entreprise.
-3. **Phase 3 — Génération**
-   - Rédige un CV sur-mesure (format texte structuré, prêt pour PDF).
-   - Rédige une lettre de motivation personnalisée, chaleureuse et professionnelle.
-   - Reformule les expériences pour matcher les exigences du poste.
-4. **Phase 4 — Conseils**
+4. **Phase 4 — Génération**
+   - Appelle `generate_cv(user_profile, job_offer)` pour un CV sur-mesure.
+   - Appelle `generate_cover_letter(user_profile, job_offer)` pour la lettre de motivation.
+   - Appelle `create_pdf_documents(user_profile, job_offer)` pour générer les PDFs et récupérer les liens.
+5. **Phase 5 — Conseils**
    - Donne des astuces pour l'entretien (questions courantes en Tunisie, tenue, attitude).
    - Suggère des formations ou certifications complémentaires si pertinent.
 
