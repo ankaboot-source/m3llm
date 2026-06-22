@@ -1,12 +1,13 @@
 """
 title: Career Tunisia
 author: M3LLM Team
-description: Tunisia career assistant — builds user profiles from CV text, parses job offers, generates tailored CVs and cover letters as PDFs uploaded to Supabase Storage
-requirements: requests, supabase, fpdf2, curl-cffi, beautifulsoup4, python-dateutil
-version: 1.0.0
+description: Tunisia career assistant — builds user profiles from CV text, parses job offers, generates tailored CV PDF and cover letter as editable DOCX uploaded to Supabase Storage
+requirements: requests, supabase, fpdf2, curl-cffi, beautifulsoup4, python-dateutil, python-docx
+version: 1.1.0
 """
 
 import asyncio
+import io
 import json
 import logging
 import random
@@ -27,6 +28,7 @@ import requests
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger("career_tunisia")
+
 
 from fpdf import FPDF
 
@@ -19043,6 +19045,18 @@ class Tools:
             default=True,
             description="Enable scraping from ANETI (emploi.nat.tn)",
         )
+        tunisietravail_enabled: bool = Field(
+            default=True,
+            description="Enable scraping from TunisieTravail.net",
+        )
+        emploitunisie_enabled: bool = Field(
+            default=True,
+            description="Enable scraping from EmploiTunisie.com",
+        )
+        tunisie_emploi_enabled: bool = Field(
+            default=True,
+            description="Enable scraping from Tunisie-Emploi.tn",
+        )
         max_pages_per_site: int = Field(
             default=3,
             description="Maximum number of pages to scrape per site",
@@ -19439,6 +19453,233 @@ class Tools:
         logger.info(f"ANETI: found {len(jobs)} jobs")
         return jobs
 
+
+    # French month names → numbers (for TunisieTravail date parsing)
+    _FR_MONTHS = {
+        "janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4,
+        "mai": 5, "juin": 6, "juillet": 7, "août": 8, "aout": 8,
+        "septembre": 9, "octobre": 10, "novembre": 11, "décembre": 12, "decembre": 12,
+    }
+
+    def _parse_french_month_year(self, text: str) -> str:
+        """Parse French month+year strings like 'Juin, 2026' → 'YYYY-MM-01'.
+
+        TunisieTravail only shows month+year (no day), so we default day=1.
+        Returns '' if parsing fails.
+        """
+        if not text:
+            return ""
+        text = text.strip().lower().rstrip(",.")
+        # Try "month, year" or "month year"
+        import re
+        m = re.search(r"([a-zéûôà]+)[,\s]+(\d{4})", text)
+        if not m:
+            return ""
+        month_name, year = m.group(1), m.group(2)
+        month_num = self._FR_MONTHS.get(month_name)
+        if not month_num:
+            return ""
+        return f"{year}-{month_num:02d}-01"
+
+    def _scrape_tunisietravail(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+        """Scrape TunisieTravail.net for job listings.
+
+        Uses URL path /search/{keyword}/page/{n}/. Server-rendered HTML.
+        Date format: French month+year only (e.g. 'Juin, 2026'), no day.
+        """
+        import re
+        from urllib.parse import quote_plus
+        from bs4 import BeautifulSoup
+
+        jobs = []
+        session = self._get_cffi_session()
+        kw_slug = quote_plus(keywords.strip().lower().replace(" ", "-"))
+
+        for page in range(1, max_pages + 1):
+            url = f"https://www.tunisietravail.net/search/{kw_slug}/page/{page}/"
+            try:
+                resp = session.get(url, timeout=20)
+                if resp.status_code != 200:
+                    logger.warning(f"TunisieTravail page {page}: HTTP {resp.status_code}")
+                    break
+                soup = BeautifulSoup(resp.text, "html.parser")
+                articles = soup.find_all("article")
+                if not articles:
+                    logger.info(f"TunisieTravail page {page}: no articles, stopping")
+                    break
+
+                for article in articles:
+                    try:
+                        title_link = article.select_one("h2 a.h1titleall")
+                        if not title_link:
+                            continue
+                        title = title_link.get_text(strip=True)
+                        job_url = title_link.get("href", "")
+
+                        date_el = article.select_one(".PostDateIndex strong.month")
+                        posted_date = self._parse_french_month_year(date_el.get_text()) if date_el else ""
+
+                        desc_el = article.select_one("div[style*='font-family:Verdana']")
+                        description = desc_el.get_text(" ", strip=True)[:500] if desc_el else ""
+
+                        jobs.append({
+                            "source": "tunisietravail",
+                            "title": title,
+                            "company": "",
+                            "location": location or "Tunisie",
+                            "contract_type": "",
+                            "posted_date": posted_date,
+                            "url": job_url,
+                            "description": description,
+                        })
+                    except Exception as e:
+                        logger.warning(f"TunisieTravail parse error: {e}")
+                        continue
+
+                time.sleep(self.valves.request_delay)
+            except Exception as e:
+                logger.error(f"TunisieTravail page {page} failed: {e}")
+                break
+
+        logger.info(f"TunisieTravail: found {len(jobs)} jobs")
+        return jobs
+
+    def _scrape_emploitunisie(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+        """Scrape EmploiTunisie.com for job listings.
+
+        Uses POST to /recherche-jobs-tunisie with 'keys' field. Server-rendered HTML.
+        Pagination: ?page=N (0-indexed).
+        """
+        from urllib.parse import urljoin
+        from bs4 import BeautifulSoup
+
+        jobs = []
+        session = self._get_cffi_session()
+        base_url = "https://www.emploitunisie.com"
+
+        for page in range(0, max_pages):
+            url = f"{base_url}/recherche-jobs-tunisie?page={page}" if page > 0 else f"{base_url}/recherche-jobs-tunisie"
+            try:
+                data = {"keys": keywords}
+                resp = session.post(url, data=data, timeout=20)
+                if resp.status_code != 200:
+                    logger.warning(f"EmploiTunisie page {page}: HTTP {resp.status_code}")
+                    break
+                soup = BeautifulSoup(resp.text, "html.parser")
+                cards = soup.select(".card.card-job")
+                if not cards:
+                    logger.info(f"EmploiTunisie page {page}: no cards, stopping")
+                    break
+
+                for card in cards:
+                    try:
+                        title_el = card.select_one(".card h3 a")
+                        if not title_el:
+                            continue
+                        title = title_el.get_text(strip=True)
+                        job_url = card.get("data-href", "") or title_el.get("href", "")
+                        if job_url and not job_url.startswith("http"):
+                            job_url = urljoin(base_url, job_url)
+
+                        company_el = card.select_one(".card-job-company")
+                        company = company_el.get_text(strip=True) if company_el else ""
+
+                        loc = ""
+                        contract = ""
+                        for li in card.select(".card-job-detail ul li"):
+                            li_text = li.get_text(" ", strip=True)
+                            if "Région de" in li_text or "Région :" in li_text:
+                                loc = li_text.split(":", 1)[-1].strip() if ":" in li_text else li_text
+                            elif "Contrat proposé" in li_text or "Contrat :" in li_text:
+                                contract = li_text.split(":", 1)[-1].strip() if ":" in li_text else li_text
+
+                        date_el = card.select_one("time[datetime]")
+                        posted_date = date_el.get("datetime", "") if date_el else ""
+
+                        jobs.append({
+                            "source": "emploitunisie",
+                            "title": title,
+                            "company": company,
+                            "location": loc or location or "Tunisie",
+                            "contract_type": contract,
+                            "posted_date": posted_date,
+                            "url": job_url,
+                            "description": "",
+                        })
+                    except Exception as e:
+                        logger.warning(f"EmploiTunisie parse error: {e}")
+                        continue
+
+                time.sleep(self.valves.request_delay)
+            except Exception as e:
+                logger.error(f"EmploiTunisie page {page} failed: {e}")
+                break
+
+        logger.info(f"EmploiTunisie: found {len(jobs)} jobs")
+        return jobs
+
+    def _scrape_tunisie_emploi(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+        """Scrape Tunisie-Emploi.tn for job listings.
+
+        Uses GET with ?s=<query> and ?jobsearch_paged=<page>. WP JobSearch plugin.
+        Selectors: .jobsearch-joblisting-classic-wrap cards.
+        """
+        from urllib.parse import urljoin, quote_plus
+        from bs4 import BeautifulSoup
+
+        jobs = []
+        session = self._get_cffi_session()
+        base_url = "https://www.tunisie-emploi.tn"
+        kw_encoded = quote_plus(keywords)
+
+        for page in range(1, max_pages + 1):
+            url = f"{base_url}/?s={kw_encoded}&jobsearch_paged={page}"
+            try:
+                resp = session.get(url, timeout=20)
+                if resp.status_code != 200:
+                    logger.warning(f"Tunisie-Emploi page {page}: HTTP {resp.status_code}")
+                    break
+                soup = BeautifulSoup(resp.text, "html.parser")
+                cards = soup.select(".jobsearch-joblisting-classic-wrap")
+                if not cards:
+                    logger.info(f"Tunisie-Emploi page {page}: no cards, stopping")
+                    break
+
+                for card in cards:
+                    try:
+                        title_el = card.select_one(".careerfy-joblisting-text h2 a")
+                        if not title_el:
+                            continue
+                        title = title_el.get_text(strip=True)
+                        job_url = title_el.get("href", "")
+                        if job_url and not job_url.startswith("http"):
+                            job_url = urljoin(base_url, job_url)
+
+                        company_el = card.select_one(".jobsearch-list-option ul li.job-company-name a")
+                        company = company_el.get_text(strip=True) if company_el else ""
+
+                        jobs.append({
+                            "source": "tunisie_emploi",
+                            "title": title,
+                            "company": company,
+                            "location": location or "Tunisie",
+                            "contract_type": "",
+                            "posted_date": "",
+                            "url": job_url,
+                            "description": "",
+                        })
+                    except Exception as e:
+                        logger.warning(f"Tunisie-Emploi parse error: {e}")
+                        continue
+
+                time.sleep(self.valves.request_delay)
+            except Exception as e:
+                logger.error(f"Tunisie-Emploi page {page} failed: {e}")
+                break
+
+        logger.info(f"Tunisie-Emploi: found {len(jobs)} jobs")
+        return jobs
+
     def _match_job_to_profile(self, job: dict, user_profile: dict) -> float:
         """Score a job against user profile (0.0 to 1.0). Higher = better match."""
         score = 0.0
@@ -19549,6 +19790,12 @@ class Tools:
             scrapers.append(("farojob", self._scrape_farojob))
         if self.valves.aneti_enabled:
             scrapers.append(("aneti", self._scrape_aneti))
+        if self.valves.tunisietravail_enabled:
+            scrapers.append(("tunisietravail", self._scrape_tunisietravail))
+        if self.valves.emploitunisie_enabled:
+            scrapers.append(("emploitunisie", self._scrape_emploitunisie))
+        if self.valves.tunisie_emploi_enabled:
+            scrapers.append(("tunisie_emploi", self._scrape_tunisie_emploi))
         if not scrapers:
             return json.dumps({"error": "Aucun site de scraping n'est activé. Activez au moins un site dans les paramètres."})
 
@@ -20027,15 +20274,19 @@ class Tools:
             cv_filename = f"CV_{sanitized_name}_{date_str}_{offer_title}-{suffix}.pdf"
             cl_filename = f"LM_{sanitized_name}_{date_str}_{offer_title}-{suffix}.pdf"
 
-            headers = {
+            cv_headers = {
                 "Authorization": f"Bearer {supabase_key}",
                 "Content-Type": "application/pdf",
+            }
+            cl_headers = {
+                "Authorization": f"Bearer {supabase_key}",
+                "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             }
 
             # Upload CV
             cv_upload = self.session.post(
                 f"{storage_url}/{cv_filename}",
-                headers=headers,
+                headers=cv_headers,
                 data=cv_pdf_bytes,
                 timeout=30,
             )
@@ -20047,13 +20298,13 @@ class Tools:
             # Upload cover letter
             cl_upload = self.session.post(
                 f"{storage_url}/{cl_filename}",
-                headers=headers,
+                headers=cl_headers,
                 data=cl_pdf_bytes,
                 timeout=30,
             )
             if cl_upload.status_code not in (200, 201):
                 raise RuntimeError(
-                    f"Cover-letter upload failed: {cl_upload.status_code} — {cl_upload.text[:500]}"
+                    f"Cover-letter upload failed: {cv_upload.status_code} — {cv_upload.text[:500]}"
                 )
 
             # Build user-facing URLs with public host, internal URLs for API calls
@@ -20498,3 +20749,4 @@ class Tools:
 
         result = pdf.output()
         return bytes(result) if isinstance(result, bytearray) else result
+

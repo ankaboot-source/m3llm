@@ -182,7 +182,9 @@ class TestGenerateCoverLetter:
         assert "طلب توظيف" in result
 
 
-class TestCreatePdfDocuments:
+class TestCreateDocuments:
+    """Tests that create_pdf_documents validates config before attempting document generation."""
+
     def setup_method(self):
         from career_tunisia import Tools
         self.tools = Tools()
@@ -356,6 +358,9 @@ class TestSearchJobs:
         self.tools.valves.keejob_enabled = False
         self.tools.valves.farojob_enabled = False
         self.tools.valves.aneti_enabled = False
+        self.tools.valves.tunisietravail_enabled = False
+        self.tools.valves.emploitunisie_enabled = False
+        self.tools.valves.tunisie_emploi_enabled = False
         result = asyncio.run(self.tools.search_jobs('{"skills": []}'))
         data = json.loads(result)
         assert "error" in data
@@ -371,6 +376,9 @@ class TestSearchJobs:
         self.tools.valves.keejob_enabled = False
         self.tools.valves.farojob_enabled = False
         self.tools.valves.aneti_enabled = False
+        self.tools.valves.tunisietravail_enabled = False
+        self.tools.valves.emploitunisie_enabled = False
+        self.tools.valves.tunisie_emploi_enabled = False
         # This will return error about no scrapers, but validates the clamping logic exists
         result = asyncio.run(self.tools.search_jobs('{"skills": []}', max_results=100))
         data = json.loads(result)
