@@ -1,6 +1,6 @@
 # Career Tunisia
 
-Assistant de candidature pour la Tunisie — génération de CV et lettres de motivation sur mesure en PDF.
+Assistant de candidature pour la Tunisie — génération de CV en PDF et lettres de motivation en DOCX modifiable.
 
 ## Fonctionnalités
 
@@ -8,7 +8,7 @@ Assistant de candidature pour la Tunisie — génération de CV et lettres de mo
 - **parse_job_offer** — Parse le texte d'une offre d'emploi copiée-collée
 - **generate_cv** — Génère un CV Markdown adapté à l'offre
 - **generate_cover_letter** — Génère une lettre de motivation (FR ou AR selon l'offre)
-- **create_pdf_documents** — Génère les PDFs (CV + lettre) et les upload sur Supabase Storage
+- **create_pdf_documents** — Génère le CV (PDF) + la lettre de motivation (DOCX modifiable) et les upload sur Supabase Storage
 
 ## Configuration
 
@@ -28,4 +28,4 @@ Les valves suivantes doivent être configurées :
 3. L'utilisateur copie-colle une offre d'emploi
 4. `parse_job_offer` → offre structurée
 5. `generate_cv` / `generate_cover_letter` → contenu Markdown
-6. `create_pdf_documents` → PDFs uploadés sur Supabase, URLs retournées
+6. `create_pdf_documents` → CV (PDF) + lettre de motivation (DOCX) uploadés sur Supabase, URLs retournées

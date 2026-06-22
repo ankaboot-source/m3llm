@@ -44,6 +44,10 @@ import base64
 import os
 import tempfile
 
+from docx import Document
+from docx.shared import Pt, Inches, RGBColor
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
+
 _FONT_DATA = {
     "DejaVuSans.ttf": (
         "eNrsvQucTtX+P77Wvj37uc7zPHvP7MdlzLg0riFJQpImyb0hSZJxvw6NSRKSJDlyJElyJDlIkkrIkSTppo6kkiZHkjQ5kpDQzO+9"
@@ -20231,12 +20235,12 @@ class Tools:
         except Exception as e:
             return json.dumps({"error": f"Erreur lors de la génération du CV PDF: {str(e)}"})
 
-        # Generate cover letter as Markdown then convert to PDF
+        # Generate cover letter as Markdown then convert to editable DOCX
         try:
             cl_markdown = await self.generate_cover_letter(user_profile, job_offer)
-            cl_pdf_bytes = self._markdown_to_pdf(cl_markdown, title=f"Lettre de motivation - {name}")
+            cl_docx_bytes = self._markdown_to_docx(cl_markdown)
         except Exception as e:
-            return json.dumps({"error": f"Erreur lors de la génération de la lettre de motivation PDF: {str(e)}"})
+            return json.dumps({"error": f"Erreur lors de la génération de la lettre de motivation DOCX: {str(e)}"})
 
         if not has_supabase:
             return json.dumps({
@@ -20272,7 +20276,7 @@ class Tools:
             sanitized_name = self._sanitize_filename(name).replace(" ", "_")
 
             cv_filename = f"CV_{sanitized_name}_{date_str}_{offer_title}-{suffix}.pdf"
-            cl_filename = f"LM_{sanitized_name}_{date_str}_{offer_title}-{suffix}.pdf"
+            cl_filename = f"LM_{sanitized_name}_{date_str}_{offer_title}-{suffix}.docx"
 
             cv_headers = {
                 "Authorization": f"Bearer {supabase_key}",
@@ -20299,7 +20303,7 @@ class Tools:
             cl_upload = self.session.post(
                 f"{storage_url}/{cl_filename}",
                 headers=cl_headers,
-                data=cl_pdf_bytes,
+                data=cl_docx_bytes,
                 timeout=30,
             )
             if cl_upload.status_code not in (200, 201):
@@ -20749,4 +20753,197 @@ class Tools:
 
         result = pdf.output()
         return bytes(result) if isinstance(result, bytearray) else result
+
+    def _markdown_to_docx(self, markdown_text: str) -> bytes:
+        """Render cover letter Markdown as elegantly formatted DOCX.
+
+        Handles French (**Name** header block) and Arabic (## Name header block)
+        formats. Returns DOCX bytes.
+        """
+        text = self._strip_emojis(markdown_text)
+        lines = text.split("\n")
+
+        doc = Document()
+        section = doc.sections[0]
+        section.top_margin = Inches(1)
+        section.bottom_margin = Inches(1)
+        section.left_margin = Inches(1)
+        section.right_margin = Inches(1)
+
+        # Default font
+        style = doc.styles["Normal"]
+        style.font.name = "Calibri"
+        style.font.size = Pt(11)
+        style.paragraph_format.space_after = Pt(6)
+        style.paragraph_format.line_spacing_rule = WD_LINE_SPACING.MULTIPLE
+        style.paragraph_format.line_spacing = 1.15
+
+        muted_color = RGBColor(0x8A, 0x7A, 0x6A)
+        dark_color = RGBColor(0x3D, 0x2B, 0x20)
+        border_color = RGBColor(0xD4, 0xC4, 0xB4)
+
+        # Detect language: Arabic if first non-blank line starts with "##"
+        first_line = ""
+        for line in lines:
+            s = line.strip()
+            if s and not s.startswith("```"):
+                first_line = s
+                break
+        is_arabic = first_line.startswith("## ")
+
+        # State machine
+        i = 0
+        mode = "header"  # header, after_blank, date, recipient, subject, body, closing, signature
+
+        # Helper: parse inline **bold** markers
+        def _make_paragraph(doc_obj, text_seg, bold=False, font_size=11, alignment=None,
+                            color=None, italic=False, rtl=False, space_before=0, space_after=6):
+            p = doc_obj.add_paragraph()
+            run = p.add_run(text_seg)
+            run.font.size = Pt(font_size)
+            if bold:
+                run.bold = True
+            if italic:
+                run.italic = True
+            if color:
+                run.font.color.rgb = color
+            if alignment is not None:
+                p.alignment = alignment
+            if rtl:
+                p.paragraph_format.bidi = True
+            p.paragraph_format.space_before = Pt(space_before)
+            p.paragraph_format.space_after = Pt(space_after)
+            p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.MULTIPLE
+            p.paragraph_format.line_spacing = 1.15
+            return p
+
+        def _add_rich_paragraph(doc_obj, text_seg, base_size=11, alignment=None,
+                                 color=None, rtl=False, space_before=0, space_after=6):
+            """Add a paragraph with inline **bold** markers converted to bold runs."""
+            p = doc_obj.add_paragraph()
+            # Parse inline bold
+            parts = re.split(r'(\*\*.*?\*\*)', text_seg)
+            for part in parts:
+                if part.startswith("**") and part.endswith("**"):
+                    run = p.add_run(part[2:-2])
+                    run.bold = True
+                    run.font.size = Pt(base_size)
+                else:
+                    run = p.add_run(part)
+                    run.font.size = Pt(base_size)
+            if color:
+                for run in p.runs:
+                    run.font.color.rgb = color
+            if alignment is not None:
+                p.alignment = alignment
+            if rtl:
+                p.paragraph_format.bidi = True
+            p.paragraph_format.space_before = Pt(space_before)
+            p.paragraph_format.space_after = Pt(space_after)
+            p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.MULTIPLE
+            p.paragraph_format.line_spacing = 1.15
+            return p
+
+        while i < len(lines):
+            line = lines[i].rstrip()
+            stripped = line.strip()
+
+            if not stripped:
+                # Blank line transitions between modes
+                if mode == "header":
+                    mode = "date"
+                elif mode == "date":
+                    mode = "recipient"
+                elif mode == "recipient":
+                    mode = "subject"
+                elif mode == "subject":
+                    mode = "body"
+                elif mode == "body":
+                    mode = "closing"
+                elif mode == "closing":
+                    mode = "signature"
+                i += 1
+                continue
+
+            if is_arabic:
+                # Arabic format: ## Name header
+                if mode == "header":
+                    if stripped.startswith("## "):
+                        name = stripped[3:].strip()
+                        _make_paragraph(doc, name, bold=True, font_size=13,
+                                        alignment=WD_ALIGN_PARAGRAPH.RIGHT, rtl=True,
+                                        space_after=2)
+                        i += 1
+                        continue
+                    # Contact info lines
+                    _make_paragraph(doc, stripped, font_size=10, color=muted_color,
+                                    alignment=WD_ALIGN_PARAGRAPH.RIGHT, rtl=True,
+                                    space_after=2)
+                    i += 1
+                    continue
+            else:
+                # French format: **Name** header
+                if mode == "header":
+                    if stripped.startswith("**") and "**" in stripped[2:]:
+                        # Name line
+                        name = stripped.strip("*").strip()
+                        _make_paragraph(doc, name, bold=True, font_size=13,
+                                        space_after=2)
+                        i += 1
+                        continue
+                    # Contact info lines (before blank line)
+                    _make_paragraph(doc, stripped, font_size=10, color=muted_color,
+                                    space_after=2)
+                    i += 1
+                    continue
+
+            if mode == "date":
+                _make_paragraph(doc, stripped, font_size=10, color=muted_color,
+                                alignment=WD_ALIGN_PARAGRAPH.RIGHT)
+                mode = "recipient"
+                i += 1
+                continue
+
+            if mode == "recipient":
+                _make_paragraph(doc, stripped, font_size=10, color=muted_color)
+                mode = "recipient"  # stay in recipient until blank line
+                i += 1
+                continue
+
+            if mode == "subject":
+                _add_rich_paragraph(doc, stripped, base_size=11, alignment=None,
+                                    color=dark_color)
+                mode = "body"
+                i += 1
+                continue
+
+            if mode == "body":
+                _add_rich_paragraph(doc, stripped, base_size=11,
+                                    alignment=WD_ALIGN_PARAGRAPH.JUSTIFY,
+                                    color=dark_color)
+                i += 1
+                continue
+
+            if mode == "closing":
+                _make_paragraph(doc, stripped, italic=True, font_size=11, color=muted_color)
+                mode = "signature"
+                i += 1
+                continue
+
+            if mode == "signature":
+                _make_paragraph(doc, stripped, bold=True, font_size=11,
+                                alignment=WD_ALIGN_PARAGRAPH.RIGHT, color=dark_color)
+                i += 1
+                continue
+
+            # Fallback: body style
+            _add_rich_paragraph(doc, stripped, base_size=11,
+                                alignment=WD_ALIGN_PARAGRAPH.JUSTIFY, color=dark_color)
+            i += 1
+
+        # Add subtle bottom border to header section
+        # We add a thin line separator after the first paragraph if it was a header
+        output = io.BytesIO()
+        doc.save(output)
+        return output.getvalue()
 

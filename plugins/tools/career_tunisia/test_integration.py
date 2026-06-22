@@ -9,8 +9,8 @@ import asyncio
 
 
 @pytest.mark.integration
-class TestPDFGeneration:
-    """Tests that PDFs are actually generated (no Supabase upload)."""
+class TestDocumentGeneration:
+    """Tests that documents are actually generated (no Supabase upload)."""
 
     def setup_method(self):
         from career_tunisia import Tools
@@ -57,8 +57,8 @@ class TestPDFGeneration:
         assert pdf_bytes[:4] == b"%PDF"
         assert b"**" not in pdf_bytes
 
-    def test_markdown_to_pdf_cover_letter(self):
-        """Test _markdown_to_pdf with French cover letter markdown text."""
+    def test_markdown_to_docx_french(self):
+        """Test _markdown_to_docx with French cover letter markdown text."""
         cl_markdown = (
             "**Ali Ben Ali**\n"
             "Tunis\n"
@@ -75,13 +75,14 @@ class TestPDFGeneration:
             "**Ali Ben Ali**\n"
         )
 
-        pdf_bytes = self.tools._markdown_to_pdf(cl_markdown, title="Lettre de motivation - Ali Ben Ali")
-        assert isinstance(pdf_bytes, bytes)
-        assert len(pdf_bytes) > 100
-        assert pdf_bytes[:4] == b"%PDF"
+        docx_bytes = self.tools._markdown_to_docx(cl_markdown)
+        assert isinstance(docx_bytes, bytes)
+        assert len(docx_bytes) > 100
+        # DOCX starts with PK (ZIP magic bytes)
+        assert docx_bytes[:2] == b"PK"
 
-    def test_markdown_to_pdf_arabic(self):
-        """Test _markdown_to_pdf with Arabic cover letter markdown text."""
+    def test_markdown_to_docx_arabic(self):
+        """Test _markdown_to_docx with Arabic cover letter markdown text."""
         cl_markdown_ar = (
             "## محمد بن محمد\n"
             "تونس\n\n"
@@ -95,10 +96,10 @@ class TestPDFGeneration:
             "**محمد بن محمد**\n"
         )
 
-        pdf_bytes = self.tools._markdown_to_pdf(cl_markdown_ar, title="Lettre de motivation - محمد بن محمد")
-        assert isinstance(pdf_bytes, bytes)
-        assert len(pdf_bytes) > 100
-        assert pdf_bytes[:4] == b"%PDF"
+        docx_bytes = self.tools._markdown_to_docx(cl_markdown_ar)
+        assert isinstance(docx_bytes, bytes)
+        assert len(docx_bytes) > 100
+        assert docx_bytes[:2] == b"PK"
 
     def test_create_pdf_documents_with_valid_config(self):
         """Skip unless SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY env vars are set."""
