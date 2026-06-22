@@ -1139,6 +1139,10 @@ class Tools:
             "temperature": 20,
             "humidity": 50,
             "description": "Données météo temporairement indisponibles / البيانات الجوية مش متوفرة حاليا",
+            "wind_speed": 0,
+            "wind_direction_deg": 0,
+            "wind_direction": "N",
+            "wind_direction_ar": "شمال",
             "source": "seasonal_defaults",
             "note": "Service météo temporairement indisponible. Veuillez réessayer plus tard. / خدمة الطقس مش شغالة حاليا، عاود جرب بعدين",
         }
@@ -1149,7 +1153,7 @@ class Tools:
         params = {
             "latitude": coords["lat"],
             "longitude": coords["lon"],
-            "current": "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m",
+            "current": "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m",
             "daily": "weather_code,temperature_2m_max,temperature_2m_min",
             "timezone": "Africa/Tunis",
             "forecast_days": 3,
@@ -1180,6 +1184,7 @@ class Tools:
                         "description": self._weather_code_to_desc(code, locale),
                     })
 
+                wind_deg = current.get("wind_direction_10m", 0)
                 return {
                     "location": location,
                     "temperature": current.get("temperature_2m", 20),
@@ -1187,6 +1192,9 @@ class Tools:
                     "weather_code": weather_code,
                     "description": description,
                     "wind_speed": current.get("wind_speed_10m", 0),
+                    "wind_direction_deg": wind_deg,
+                    "wind_direction": self._wind_direction(wind_deg, "fr"),
+                    "wind_direction_ar": self._wind_direction(wind_deg, "tun_ar"),
                     "forecast": forecast_data,
                     "source": "open-meteo",
                     "from_cache": False,
@@ -1194,6 +1202,18 @@ class Tools:
 
         except Exception:
             return None
+
+    def _wind_direction(self, deg: float, locale: str = "tun_ar") -> str:
+        """Convert wind direction degrees to compass point (FR or Arabic)"""
+        fr_dirs = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"]
+        ar_dirs = [
+            "شمال", "شمال شرقي", "شرق", "جنوب شرقي",
+            "جنوب", "جنوب غربي", "غرب", "شمال غربي",
+        ]
+        idx = round(deg / 45) % 8
+        if locale == "fr":
+            return fr_dirs[idx]
+        return ar_dirs[idx]
 
     def _weather_code_to_desc(self, code: int, locale: str = "tun_ar") -> str:
         """Convert Open-Meteo weather code to description (locale: tun_ar, fr, en)"""
@@ -1287,6 +1307,8 @@ class Tools:
 
                 data = response.json()
 
+                wind_deg = data.get("wind", {}).get("deg", 0)
+
                 return {
                     "location": location,
                     "temperature": data["main"]["temp"],
@@ -1294,6 +1316,9 @@ class Tools:
                     "description": data["weather"][0]["description"],
                     "icon": data["weather"][0]["icon"],
                     "wind_speed": data["wind"]["speed"],
+                    "wind_direction_deg": wind_deg,
+                    "wind_direction": self._wind_direction(wind_deg, "fr"),
+                    "wind_direction_ar": self._wind_direction(wind_deg, "tun_ar"),
                     "pressure": data["main"]["pressure"],
                     "source": "openweathermap",
                     "from_cache": False,

@@ -70,17 +70,26 @@ class TestWeatherAPI:
         """Get weather for Tunis"""
         result = self.tools.get_raw_weather("Tunis")
         assert result.get("source") in ("open-meteo", "seasonal_defaults")
+        assert "wind_direction_deg" in result
+        assert "wind_direction" in result
+        assert "wind_direction_ar" in result
 
     def test_get_weather_sfax(self):
         """Get weather for Sfax"""
         result = self.tools.get_raw_weather("Sfax")
         assert result.get("source") in ("open-meteo", "seasonal_defaults")
+        assert "wind_direction_deg" in result
+        assert "wind_direction" in result
+        assert "wind_direction_ar" in result
 
     def test_get_weather_arabic(self):
         """Get weather for Arabic location name"""
         result = self.tools.get_raw_weather("تونس")
         # Should work with Arabic script via TUNISIA_GOVERNORATES mapping
         assert result.get("source") in ("open-meteo", "seasonal_defaults")
+        assert "wind_direction_deg" in result
+        assert "wind_direction" in result
+        assert "wind_direction_ar" in result
 
 
 class TestGardeningAdvice:

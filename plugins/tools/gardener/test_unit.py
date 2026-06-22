@@ -302,6 +302,11 @@ class TestWeatherEmptyLocation:
         result = self.tools.get_raw_weather("Tunis")
         assert "source" in result
         assert result["source"] in ("open-meteo", "seasonal_defaults")
+        # Should include wind direction fields
+        assert "wind_direction_deg" in result
+        assert "wind_direction" in result
+        assert "wind_direction_ar" in result
+        assert isinstance(result["wind_direction_deg"], (int, float))
 
 
 class TestGardeningAdviceEmptyLocation:
