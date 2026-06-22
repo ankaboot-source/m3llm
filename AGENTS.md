@@ -81,6 +81,30 @@ The m3llm brand uses a warm cream/mocha palette (lightest → darkest):
 - Docker: `docker-compose up -d` (Caddy reverse proxy in `caddy/`).
 - Manual: `python main.py` (requires .env).
 
+## Knowledge Sync (local)
+
+The knowledge base is populated by `scripts/sync_plugins.py`. In production this is triggered by the `plugin-sync` Docker service. For local development you can run it directly:
+
+### Option 1 — Docker (recommended if OWUI stack is running)
+
+```bash
+docker compose --profile sync run --rm plugin-sync
+```
+
+This mounts `./knowledge`, `./plugins`, and `./config` read-only and runs the full sync including plugins, system prompt, and knowledge base.
+
+### Option 2 — Local Python (no `oikb` required)
+
+```bash
+export OPENWEBUI_URL=http://localhost:8080
+export WEBUI_ADMIN_EMAIL=admin@example.com
+export WEBUI_ADMIN_PASSWORD=your-password
+# optional: export RAG_OPENAI_API_BASE_URL=... RAG_OPENAI_API_KEY=...
+python scripts/sync_plugins.py
+```
+
+Since `sync_plugins.py` now defaults `KNOWLEDGE_DIR` to the project-local `knowledge/` folder, it scans that directory, creates the KB if needed, uploads files, waits for async processing, and links the KB to the `m3llm` model.
+
 ### ⚠️ SSL Certificates Persistence
 The `caddy_data` volume contains all TLS certificates issued by Let's Encrypt / ZeroSSL. **Never remove this volume** (`docker volume rm` or `docker compose down -v`). Losing it triggers rate limits (HTTP 429) and causes downtime until the limit resets or an alternate CA (e.g. ZeroSSL) is configured.
 
