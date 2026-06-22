@@ -1,3 +1,3 @@
-from .career_tunisia import Tools
+from .career_tunisia import Tools, _categorise_skill
 
-__all__ = ["Tools"]
+__all__ = ["Tools", "_categorise_skill"]

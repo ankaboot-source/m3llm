@@ -42,6 +42,21 @@ class TestPDFGeneration:
         # PDF starts with %PDF
         assert pdf_bytes[:4] == b"%PDF"
 
+    def test_markdown_to_pdf_long_skill_family(self):
+        """Long skill family lines should wrap and not expose raw markdown stars."""
+        cv_markdown = (
+            "# Ali Ben Ali\n\n"
+            "## Compétences\n"
+            "**Agriculture / Agro-Alimentaire / Environnement** : Agriculture biologique, Permaculture, Certification AB, Formation agricole, Compost, Culture maraîchère\n\n"
+            "## Expérience Professionnelle\n"
+            "### **Ouvrier agricole** — *Ferme bio* (2020-2023)\n"
+            "Entretien des cultures\n"
+        )
+        pdf_bytes = self.tools._markdown_to_pdf(cv_markdown, title="CV - Ali Ben Ali")
+        assert isinstance(pdf_bytes, bytes)
+        assert pdf_bytes[:4] == b"%PDF"
+        assert b"**" not in pdf_bytes
+
     def test_markdown_to_pdf_cover_letter(self):
         """Test _markdown_to_pdf with French cover letter markdown text."""
         cl_markdown = (

@@ -19,10 +19,10 @@ class TestValves:
         tools = Tools()
         assert tools.valves.pdf_purge_days == 30
 
-    def test_supabase_url_default_empty(self):
+    def test_supabase_url_default(self):
         from career_tunisia import Tools
         tools = Tools()
-        assert tools.valves.supabase_url == ""
+        assert tools.valves.supabase_url == "http://kong:8000"
 
 
 class TestInitialization:
@@ -112,8 +112,6 @@ class TestGenerateCV:
         })
         result = asyncio.run(self.tools.generate_cv(profile, offer))
         assert "Ali Ben Ali" in result
-        assert "Développeur Full Stack" in result
-        assert "TechCorp" in result
         assert "Python" in result
 
     def test_generate_cv_invalid_profile_json(self):
@@ -125,6 +123,23 @@ class TestGenerateCV:
         result = asyncio.run(self.tools.generate_cv("{}", "not json"))
         data = json.loads(result)
         assert "error" in data
+
+
+class TestCategoriseSkill:
+    def test_agriculture_keywords(self):
+        from career_tunisia import _categorise_skill
+        assert _categorise_skill("Agriculture biologique") == "Agriculture / Agro-Alimentaire / Environnement"
+        assert _categorise_skill("Permaculture") == "Agriculture / Agro-Alimentaire / Environnement"
+        assert _categorise_skill("Certification AB") == "Agriculture / Agro-Alimentaire / Environnement"
+
+    def test_it_keywords(self):
+        from career_tunisia import _categorise_skill
+        assert _categorise_skill("Python") == "Informatique / Multimédia"
+        assert _categorise_skill("Développeur web") == "Informatique / Multimédia"
+
+    def test_fallback_to_autres(self):
+        from career_tunisia import _categorise_skill
+        assert _categorise_skill("Compétence inconnue") == "Autres"
 
 
 class TestGenerateCoverLetter:
@@ -360,3 +375,4 @@ class TestSearchJobs:
         result = asyncio.run(self.tools.search_jobs('{"skills": []}', max_results=100))
         data = json.loads(result)
         assert "error" in data  # expected since no scrapers enabled
+

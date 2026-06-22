@@ -18734,6 +18734,265 @@ def _ensure_fonts() -> str:
 # _ensure_fonts is imported lazily below so the heavy embedded font module
 # is only loaded when PDF generation is actually triggered.
 
+_SECTOR_KEYWORDS: dict[str, list[str]] = {
+    "Administration / Secrétariat": [
+        "administrateur des biens publics", "agent de l'administration publique", "archiviste",
+        "assistant aux achats", "assistant aux ressources humaines", "assistante", "assistante de direction",
+        "assistante dentaire", "assistant export", "directeur administratif", "documentariste",
+        "employé de bureau", "fonctionnaire", "haut fonctionnaire", "opérateur de saisie",
+        "secrétaire", "secrétaire administrative", "secrétaire aux ressources humaines",
+        "secrétaire comptable", "secrétaire juridique", "standardiste",
+    ],
+    "Aéronautique / Aviation / Voyages": [
+        "agent de voyages", "hôtesse de l'air", "steward", "ingénieur de l'aviation civile",
+        "ingénieur des études et de l'exploitation de l'aviation civile", "ingénieur électromécanique",
+        "ingénieur électronicien des systèmes de la sécurité aérienne", "mécanicien avion",
+        "pilote de ligne", "responsable agence de voyage", "stratificateur",
+        "technicien de préparation des vols", "technicien des études et de l'exploitation de l'aviation civile",
+        "technicien d'intégration d'équipements électroniques",
+    ],
+    "Agent Polyvalent / Ouvrier Spécialisé": [
+        "chauffeur", "chauffeur de direction", "chauffeur livreur", "chef de chantier",
+        "commis de cuisine", "coursier", "déménageur", "électricien", "électricien automobile",
+        "employé de bureau", "femme de chambre", "femme de ménage", "forgeron",
+        "gardien", "agent de sécurité", "hygiéniste", "jardinier", "maçon", "magasinier",
+        "mécanicien", "menuisier", "monteur structures métalliques", "opérateur de saisie",
+        "ouvrier agricole", "ouvrier spécialisé", "peintre en bâtiment", "peintre en carrosserie",
+        "pisciniste", "plâtrier", "plombier", "préparateur de jus", "serveur", "solier-moquettiste",
+        "soudeur", "tapissier", "travail de la pierre", "veilleur de nuit",
+    ],
+    "Agriculture / Agro-Alimentaire / Environnement": [
+        "chef d'équipe production", "conducteurs d'engins agricoles", "contrôleur qualité",
+        "ingénieur agroalimentaire", "ingénieur agronome", "ingénieur environnement", "jardinier",
+        "ouvrier agricole", "responsable laboratoires agroalimentaire", "responsable sécurité alimentaire",
+        "technicien agronome", "technicien en environnement",
+        "agriculture", "agriculture biologique", "permaculture", "certification ab",
+        "formation agricole", "compost", "agro", "agronomie", "viticulture", "arboriculture",
+        "production végétale", "production animale", "culture maraîchère", "agroécologie",
+    ],
+    "Architecture / Immobilier": [
+        "agent immobilier", "responsable d'agence", "architecte", "architecte d'intérieur",
+        "dessinateur dao pao", "expert immobilier", "notaire", "paysagiste", "promoteur immobilier",
+        "responsable de gestion de patrimoine immobilier", "urbaniste",
+    ],
+    "Artisanat / Métiers De L'Art": [
+        "artisan du cuir", "forgeron", "peintre en décor", "professeur d'arts plastique",
+        "restaurateur d'art", "technicien du bois", "technicien du verre", "technicien en céramique",
+        "technicien en métal", "travail de la pierre", "architecte d'intérieur", "designer graphique",
+        "designer produit",
+    ],
+    "Automobile / Moteurs / Engins Mécaniques": [
+        "contrôleur technique", "designer automobile", "électricien automobile", "expert automobile",
+        "ingénieur automobile", "ingénieur mécanique", "ingénieur nautique", "mécanicien",
+        "mécanicien-réparateur automobile", "peintre en carrosserie", "pilote d'installations automatisées",
+        "régleur de machines", "technicien en mécanique", "technicien nautique",
+    ],
+    "Banque / Assurances / Finance Marché": [
+        "agent de guichets", "analyste financier", "caissier", "conseiller en assurance",
+        "conseiller en fusion-acquisition", "conseiller en patrimoine financier", "courtier",
+        "développeur de produits", "directeur d'agence bancaire", "directeur d'agences",
+        "gestionnaire de patrimoine", "inspecteur-vérificateur", "opérateur back", "opérateur middle office",
+        "rédacteur", "responsable base de données", "risk-manager", "souscripteur",
+    ],
+    "Bâtiment Travaux Public Btp": [
+        "chef de chantier", "chef de projet btp", "conducteur d'engins de chantiers",
+        "conducteur de travaux", "forgeron", "géomètre-topographe", "ingénieur du btp",
+        "ingénieur en génie civil", "maçon", "menuisier", "monteur structures métalliques",
+        "paysagiste", "peintre en bâtiment", "plâtrier", "plombier", "solier-moquettiste",
+        "technicien du btp", "technicien supérieur en génie civil",
+    ],
+    "Call Center / Télévente": [
+        "chef de plateau", "superviseur", "manager", "télé-acteur", "télé-conseiller",
+        "télé-marketing", "télé-opérateur", "télé-vendeur",
+    ],
+    "Chimie / Biologie / Physique": [
+        "analyste sensoriel", "aromaticien parfumeur", "bio-informaticien", "biologiste",
+        "biostatisticien", "botaniste", "conducteur d'appareils des industries chimiques",
+        "formulateur", "hydraulicien", "hydrobiologiste", "hydrogéologue", "ingénieur chimiste",
+        "ingénieur de fabrication", "technicien biologiste",
+    ],
+    "Commercial / Vente / Distribution": [
+        "administrateur des ventes", "agent de recouvrement", "assistante commerciale",
+        "assistant vente export", "caissier", "chargé de clientèle", "chargé de grands comptes",
+        "chargé de mission", "chargé de prospection", "chef de caisse", "chef de département",
+        "chef de produit", "chef de rayon", "chef des ventes", "commercial export", "commercial junior",
+        "commercial sénior", "conseiller vendeur en parfumerie", "développeur d'enseigne",
+        "directeur commercial", "directeur de branches", "directeur de magasins", "directeur de réseau",
+        "directeur des opérations", "directeur de supermarché", "directeur régional des ventes",
+        "employé libre-service", "hôtesse commercial", "manager des ventes", "merchandiser",
+        "représentant commercial", "représentant médical", "responsable merchandising",
+        "responsable prospection export", "responsable secteur", "technico-commercial", "télé-vendeur",
+        "vendeur itinérant", "vendeur magasin", "vendeur produits de luxe",
+    ],
+    "Comptabilité / Gestion Finance / Audit": [
+        "agent de recouvrement", "aide comptable", "aide financier", "analyste financier",
+        "assistant comptable", "auditeur", "chargé de comptabilité analytique", "commissaire aux comptes",
+        "comptable", "contrôleur de gestion", "directeur administratif et financier",
+        "directeur financier", "expert comptable", "responsable administratif et financier",
+        "responsable reporting", "responsable trésorerie", "secrétaire comptable",
+        "spécialiste de la consolidation",
+    ],
+    "Consultant / Étude / Conseil": [
+        "analyste", "chargé d'affaires", "chargé de mission", "chargé d'études",
+        "consultant", "consultant en recrutement", "directeur d'études", "directeur de cabinet",
+        "expert", "responsable d'affaires", "responsable de missions",
+    ],
+    "Culture / Edition / Médias / Arts": [
+        "animateur", "animateur radio", "chanteur", "comédien", "directeur artistique",
+        "directeur de collection", "écrivain", "journaliste", "maquettiste", "musicien",
+        "photographe", "producteur", "professeur d'arts plastiques", "réalisateur", "rédacteur",
+        "scénariste", "technicien de spectacle",
+    ],
+    "Défense / Securité Civile": [
+        "agent de sécurité", "agent forestier", "chargé de la sécurité", "garde champêtre",
+        "garde forestier", "gardien", "officier", "officier de police", "pompier",
+        "responsable sécurité", "sous-officier", "technicien de police technique et scientifique",
+        "technicien en sûreté",
+    ],
+    "Direction / Gestion Entreprise": [
+        "administrateur", "assistant de direction", "assistante de direction", "chef d'entreprise",
+        "directeur", "directeur commercial", "directeur de production", "directeur des achats",
+        "directeur des opérations", "directeur des ressources humaines", "directeur financier",
+        "directeur général", "directeur technique", "dirigeant", "entrepreneur", "fondateur",
+        "gérant", "manager", "pdg", "président", "responsable", "responsable d'équipe",
+    ],
+    "Énergie / Électricité / Eau / Environnement": [
+        "agent technique", "chef de chantier", "contrôleur", "électricien", "électromécanicien",
+        "énergéticien", "hydraulicien", "hydrogéologue", "ingénieur électricien", "ingénieur énergie",
+        "ingénieur environnement", "ingénieur génie climatique", "technicien de maintenance",
+        "technicien d'exploitation", "technicien électricien", "technicien en électrotechnique",
+        "technicien en environnement", "technicien frigoriste",
+    ],
+    "Enseignement / Formation / Éducation": [
+        "animateur", "chargé de cours", "conseiller d'éducation", "directeur d'école",
+        "éducateur", "enseignant", "formateur", "instituteur", "maître auxiliaire",
+        "moniteur", "professeur", "professeur d'arts plastiques", "professeur de langues",
+        "responsable pédagogique",
+    ],
+    "Esthétique / Coiffure / Beauté / Bien-être": [
+        "barbier", "coiffeur", "conseiller en image", "esthéticien", "esthéticienne",
+        "maquilleur", "masseur", "masseuse", "nail artist", "pédicure", "podologue",
+        "professeur de yoga", "prothésiste ongulaire", "technicien en soins esthétiques",
+    ],
+    "Hôtellerie / Restauration / Tourisme": [
+        "barman", "chef de rang", "chef de réception", "chef de village", "commis de cuisine",
+        "cuisinier", "directeur d'hôtel", "directeur de restaurant", "femme de chambre",
+        "garçon de café", "gouvernante", "hôtesse", "hôtesse de l'air", "maître d'hôtel",
+        "manager d'hôtel", "pâtissier", "plongeur", "préparateur de jus", "réceptionniste",
+        "responsable d'hébergement", "responsable restauration", "serveur", "sommelier",
+        "steward",
+    ],
+    "Informatique / Multimédia": [
+        "administrateur base de données", "administrateur réseau", "administrateur système",
+        "analyste", "analyste d'application", "analyste programmeur", "animateur 3d",
+        "architecte logiciel", "assistant en multimédia", "chargé de communication",
+        "chief technical officer", "consultant en recrutement", "consultant informatique",
+        "développeur", "développeur d'application", "développeur informatique", "développeur logiciel",
+        "développeur mobile", "développeur web", "directeur informatique", "directeur technique",
+        "game designer", "graphiste", "ingénieur avant-vente", "ingénieur cloud", "ingénieur d'études",
+        "ingénieur data", "ingénieur devops", "ingénieur informatique", "ingénieur logiciel",
+        "ingénieur réseau", "ingénieur sécurité informatique", "ingénieur support",
+        "ingénieur système", "ingénieur test", "intégrateur", "lead developer", "motion designer",
+        "product owner", "programmeur", "responsable communication", "responsable informatique",
+        "responsable marketing digital", "responsable technique", "scrum master", "sysadmin",
+        "technicien de maintenance", "technicien informatique", "technicien réseau",
+        "technicien supérieur en informatique", "testeur", "webdesigner",
+        # Skills / tools (kept for backwards compatibility)
+        "python", "java", "javascript", "typescript", "c++", "c#", "go", "rust", "ruby", "php",
+        "swift", "kotlin", "sql", "html", "css", "react", "vue", "angular", "node", "django",
+        "flask", "fastapi", "spring", "docker", "kubernetes", "linux", "git", "api", "rest",
+        "graphql", "microservice", "postgresql", "mysql", "mongodb", "redis", "elasticsearch",
+        "spark", "hadoop", "kafka", "etl", "data warehouse", "data lake", "pipeline", "dbt",
+        "airflow", "tableau", "power bi", "looker", "metabase", "analytics", "statistique",
+        "excel", "machine learning", "deep learning", "nlp", "computer vision", "tensorflow",
+        "pytorch", "keras", "scikit", "huggingface", "llm", "gpt", "bert", "transformer",
+        "neural", "ia", "ai", "intelligence artificielle", "ml", "classification", "regression",
+        "clustering", "embedding", "rag", "fine-tun", "prompt", "jira", "confluence", "slack",
+        "figma", "notion", "trello", "asana", "ci/cd", "github actions", "jenkins", "terraform",
+        "ansible", "aws", "azure", "gcp", "cloud", "devops", "agile", "scrum", "kanban",
+        "postman", "vscode", "intellij",
+    ],
+    "Juridique / Droit / Fiscalité": [
+        "avocat", "clerc", "commissaire aux comptes", "conseiller fiscal", "expert comptable",
+        "expert juridique", "fiscaliste", "huissier", "juge", "juriste", "magistrat", "notaire",
+        "parajuriste", "responsable conformité", "responsable contentieux", "secrétaire juridique",
+    ],
+    "Logistique / Transport / Supply Chain": [
+        "acheteur", "agent de quai", "agent transit", "approvisionneur", "assistant logistique",
+        "chauffeur", "chauffeur de direction", "chauffeur livreur", "chef d'equipe logistique",
+        "conducteur", "coursier", "déménageur", "expéditionnaire", "gestionnaire de stock",
+        "ingénieur logistique", "ingénieur supply chain", "magasinier", "responsable achats",
+        "responsable logistique", "responsable supply chain", "responsable transport",
+        "technicien logistique",
+    ],
+    "Maintenance / Réparation / Technique": [
+        "agent technique", "chaudronnier", "dépannage", "électricien", "électricien automobile",
+        "électromécanicien", "électronicien", "frigoriste", "maintenance", "mécanicien",
+        "menuisier", "monteur", "peintre en carrosserie", "régleur de machines", "soudeur",
+        "technicien de maintenance", "technicien électricien", "technicien en mécanique",
+    ],
+    "Marketing / Communication / Publicité": [
+        "assistant marketing", "chargé de communication", "chargé de marketing", "chef de produit",
+        "community manager", "content manager", "copywriter", "directeur artistique",
+        "directeur de communication", "directeur marketing", "graphiste", "motion designer",
+        "responsable communication", "responsable marketing", "responsable marketing digital",
+        "rédacteur", "rédacteur web", "seo", "social media manager", "webdesigner",
+    ],
+    "Médical / Paramédical / Pharmacie": [
+        "aide soignant", "anesthésiste", "assistant dentaire", "assistante dentaire", "biologiste",
+        "chirurgien", "dentiste", "gynécologue", "infirmier", "kinésithérapeute", "médecin",
+        "ophtalmologiste", "orthophoniste", "orthoptiste", "pédiatre", "pharmacien", "psychologue",
+        "psychomotricien", "sage-femme", "technicien de laboratoire", "vétérinaire",
+    ],
+    "Production / Industrie / Textile": [
+        "agent de production", "chef d'équipe production", "conducteur de machine",
+        "contrôleur qualité", "couturier", "gérant", "magasinier", "ouvrier",
+        "responsable production", "responsable qualité", "régleur de machines",
+        "technicien de fabrication", "technicien qualité", "textile", "couture",
+    ],
+    "Ressources Humaines / Recrutement": [
+        "assistant aux ressources humaines", "chargé de recrutement", "consultant en recrutement",
+        "directeur des ressources humaines", "gestionnaire de paie", "responsable formation",
+        "responsable paie", "responsable recrutement", "responsable ressources humaines",
+    ],
+    "Santé / Social / Aide À Domicile": [
+        "aide à domicile", "aide familiale", "aide ménagère", "aide soignant", "animateur",
+        "auxiliaire de vie", "éducateur", "éducateur spécialisé", "ergothérapeute", "infirmier",
+        "kinésithérapeute", "orthophoniste", "orthoptiste", "psychomotricien", "sage-female",
+        "travailleur social",
+    ],
+    "Sciences Humaines / Recherche / Archeologie": [
+        "anthropologue", "archéologue", "assistant de recherche", "chercheur", "géographe",
+        "historien", "philosophe", "psychologue", "sociologue", "technicien de recherche",
+    ],
+    "Sport / Animation / Loisirs": [
+        "animateur", "coach sportif", "éducateur sportif", "moniteur", "moniteur de ski",
+        "professeur de yoga", "professeur d'arts plastiques",
+    ],
+    "Télécommunications / Réseaux / Internet": [
+        "administrateur réseau", "administrateur système", "architecte réseau", "consultant informatique",
+        "ingénieur réseau", "ingénieur sécurité informatique", "ingénieur système",
+        "ingénieur télécom", "responsable réseau", "responsable sécurité informatique",
+        "technicien fibre optique", "technicien réseau", "technicien télécom",
+    ],
+    "Traduction / Interprétariat / Langues": [
+        "chargé d'affaires", "guide", "interprète", "professeur de langues", "rédacteur web",
+        "rédacteur", "traducteur",
+    ],
+}
+
+
+def _categorise_skill(skill: str) -> str:
+    """Return the best-matching sector for a skill string."""
+    if not skill:
+        return "Autres"
+    s_lower = skill.lower()
+    for sector, keywords in _SECTOR_KEYWORDS.items():
+        if any(kw in s_lower for kw in keywords):
+            return sector
+    return "Autres"
+
+
 class Tools:
     def __init__(self):
         self.valves = self.Valves()
@@ -19290,7 +19549,6 @@ class Tools:
             scrapers.append(("farojob", self._scrape_farojob))
         if self.valves.aneti_enabled:
             scrapers.append(("aneti", self._scrape_aneti))
-
         if not scrapers:
             return json.dumps({"error": "Aucun site de scraping n'est activé. Activez au moins un site dans les paramètres."})
 
@@ -19512,48 +19770,24 @@ class Tools:
             remaining = [s for s in skills if s not in matched]
 
             # Categorise skills into families
-            _FAMILY_KEYWORDS = {
-                "Tech": ["python", "java", "javascript", "typescript", "c++", "c#", "go", "rust", "ruby", "php", "swift", "kotlin", "sql", "html", "css", "react", "vue", "angular", "node", "django", "flask", "fastapi", "spring", "docker", "kubernetes", "linux", "git", "api", "rest", "graphql", "microservice"],
-                "Data": ["sql", "postgresql", "mysql", "mongodb", "redis", "elasticsearch", "spark", "hadoop", "kafka", "etl", "data warehouse", "data lake", "pipeline", "dbt", "airflow", "tableau", "power bi", "looker", "metabase", "analytics", "statistique", "excel"],
-                "IA": ["machine learning", "deep learning", "nlp", "computer vision", "tensorflow", "pytorch", "keras", "scikit", "huggingface", "llm", "gpt", "bert", "transformer", "neural", "ia", "ai", "intelligence artificielle", "ml", "classification", "regression", "clustering", "embedding", "rag", "fine-tun", "prompt"],
-                "Outils": ["jira", "confluence", "slack", "figma", "notion", "trello", "asana", "ci/cd", "github actions", "jenkins", "terraform", "ansible", "aws", "azure", "gcp", "cloud", "devops", "agile", "scrum", "kanban", "postman", "vscode", "intellij"],
-            }
-
-            def _categorise(skill: str) -> str:
-                s_lower = skill.lower()
-                for family, keywords in _FAMILY_KEYWORDS.items():
-                    if any(kw in s_lower for kw in keywords):
-                        return family
-                return "Autres"
-
-            # Group matched skills
             matched_groups: dict[str, list[str]] = {}
             for s in matched:
-                fam = _categorise(s)
+                fam = _categorise_skill(s)
                 matched_groups.setdefault(fam, []).append(s)
 
-            # Group remaining skills
             remaining_groups: dict[str, list[str]] = {}
             for s in remaining:
-                fam = _categorise(s)
+                fam = _categorise_skill(s)
                 remaining_groups.setdefault(fam, []).append(s)
 
-            # Render: matched families first (with ✅), then remaining
-            for family, items in matched_groups.items():
-                lines.append(f"**{family}** : {', '.join('**' + s + '**' for s in items)}")
-            for family, items in remaining_groups.items():
-                if family in matched_groups:
-                    # Append to existing family line
-                    continue
+            # Render each family once: matched items first, then remaining items for that family.
+            all_families = list(matched_groups.keys())
+            for family in remaining_groups:
+                if family not in all_families:
+                    all_families.append(family)
+            for family in all_families:
+                items = matched_groups.get(family, []) + remaining_groups.get(family, [])
                 lines.append(f"**{family}** : {', '.join(items)}")
-            # Merge remaining into already-seen families
-            for family, items in remaining_groups.items():
-                if family in matched_groups:
-                    # Find the line and append
-                    for idx, line in enumerate(lines):
-                        if line.startswith(f"**{family}**"):
-                            lines[idx] = line.rstrip() + f", {', '.join(items)}"
-                            break
             lines.append("")
 
         # Experience
@@ -20214,9 +20448,33 @@ class Tools:
 
             # ---- SKILL FAMILY LINE: **Family** : skill1, skill2 ----
             if is_cv and stripped.startswith("**") and " : " in stripped:
+                sep_idx = stripped.find(" : ")
+                label_part = stripped[:sep_idx]
+                value_part = stripped[sep_idx + 3:]
                 pdf.set_x(margin)
-                _render_segments(_parse_inline(stripped), base_size=9.5)
-                pdf.ln(3)
+                # Bold family label
+                label_segs = _parse_inline(label_part)
+                for stype, stext in label_segs:
+                    if not stext:
+                        continue
+                    if stype == "bold":
+                        pdf.set_font("DejaVu", "B", 9.5)
+                    else:
+                        pdf.set_font("DejaVu", "", 9.5)
+                    pdf.set_text_color(*DARK)
+                    pdf.cell(pdf.get_string_width(stext), 5.5, stext)
+                # Separator
+                pdf.set_font("DejaVu", "", 9.5)
+                sep_w = pdf.get_string_width(" : ")
+                pdf.cell(sep_w, 5.5, " : ")
+                # Wrapped value list
+                value_x = pdf.get_x()
+                value_w = pdf.w - margin - value_x
+                pdf.set_xy(value_x, pdf.get_y())
+                pdf.set_font("DejaVu", "", 9.5)
+                pdf.set_text_color(*DARK)
+                pdf.multi_cell(value_w, 5.5, value_part)
+                pdf.ln(2)
                 i += 1
                 continue
 
@@ -20229,6 +20487,9 @@ class Tools:
             i += 1
 
         # Footer
+        footer_h = 10
+        if pdf.get_y() > pdf.h - pdf.b_margin - footer_h:
+            pdf.add_page()
         pdf.set_y(-15)
         pdf.set_font("DejaVu", "I", 7)
         pdf.set_text_color(170, 170, 170)
