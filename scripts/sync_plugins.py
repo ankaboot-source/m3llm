@@ -15,7 +15,12 @@ ADMIN_EMAIL = os.environ.get("WEBUI_ADMIN_EMAIL", "")
 ADMIN_PASSWORD = os.environ.get("WEBUI_ADMIN_PASSWORD", "")
 PLUGINS_DIR = os.environ.get("PLUGINS_DIR", "/plugins")
 CONFIG_DIR = os.environ.get("CONFIG_DIR", "/config")
-KNOWLEDGE_DIR = os.environ.get("KNOWLEDGE_DIR", "/knowledge")
+# Default to the project-local knowledge/ directory when running outside Docker.
+# The Docker compose file mounts ./knowledge to /knowledge and overrides this.
+KNOWLEDGE_DIR = os.environ.get(
+    "KNOWLEDGE_DIR",
+    str(Path(__file__).resolve().parent.parent / "knowledge"),
+)
 MAX_RETRIES = int(os.environ.get("MAX_RETRIES", "30"))
 RETRY_DELAY = int(os.environ.get("RETRY_DELAY", "5"))
 API_RETRY_ATTEMPTS = int(os.environ.get("API_RETRY_ATTEMPTS", "3"))
@@ -545,6 +550,126 @@ def upload_file(token, file_path):
         return None
 
 
+# --- direct (oikb-less) knowledge sync helpers ---
+
+KNOWLEDGE_INCLUDE_GLOBS = ["**/*.md", "**/*.txt", "**/*.pdf", "**/*.csv", "**/*.json"]
+KNOWLEDGE_EXCLUDE_NAMES = {"knowledge_descriptions.json"}
+
+
+def _is_hidden_or_swap(path: Path) -> bool:
+    """Return True for hidden files, editor swap files, or files inside hidden dirs."""
+    for part in path.parts:
+        if part.startswith("."):
+            return True
+    name = path.name
+    return (
+        name.endswith(".kate-swp")
+        or name.endswith(".swp")
+        or name.endswith(".swo")
+        or name.endswith("~")
+        or (name.startswith("#") and name.endswith("#"))
+    )
+
+
+def collect_knowledge_files(knowledge_dir):
+    """Collect files matching oikb's include/exclude rules.
+
+    Returns:
+        list[Path]: Files to upload.
+    """
+    root = Path(knowledge_dir)
+    if not root.is_dir():
+        return []
+
+    seen = set()
+    for pattern in KNOWLEDGE_INCLUDE_GLOBS:
+        for path in root.glob(pattern):
+            if not path.is_file():
+                continue
+            if path.name in KNOWLEDGE_EXCLUDE_NAMES:
+                continue
+            if _is_hidden_or_swap(path):
+                continue
+            seen.add(path.resolve())
+    return sorted(seen)
+
+
+def add_file_to_knowledge(token, kb_id, file_id):
+    """Attach an uploaded file to a knowledge base."""
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}/file/add"
+    status, body = api_request(url, "POST", token, {"file_id": file_id})
+    if 200 <= status < 300:
+        return True
+    print(f"    ERROR  add file {file_id} to KB {kb_id} failed: {status} {body}")
+    return False
+
+
+def wait_for_file_processing(token, file_id, timeout=300, interval=5):
+    """Poll OpenWebUI until async file processing finishes.
+
+    Returns:
+        True if processing completed successfully, False otherwise.
+    """
+    url = f"{OPENWEBUI_URL}/api/v1/files/{file_id}/process/status"
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        status, body = api_request(url, "GET", token)
+        if status != 200:
+            print(f"    ERROR  process status check failed for {file_id}: {status} {body}")
+            return False
+        proc_status = body.get("status", "") if isinstance(body, dict) else ""
+        if proc_status in ("completed", "done", "success"):
+            return True
+        if proc_status in ("failed", "error"):
+            print(f"    ERROR  file {file_id} processing failed: {body}")
+            return False
+        time.sleep(interval)
+    print(f"    WARN  file {file_id} processing timed out after {timeout}s")
+    return False
+
+
+def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
+    """Fallback knowledge sync that uses the OpenWebUI API directly.
+
+    Assumes the knowledge base identified by kb_id already exists (the caller
+    must run ensure_oikb_kb() first). Scans knowledge_dir (defaults to
+    KNOWLEDGE_DIR), uploads each matching file, waits for async processing,
+    and adds the file to the KB.
+
+    Returns:
+        (True, synced_kb_ids) on success, (False, []) on failure.
+    """
+    knowledge_path = Path(knowledge_dir) if knowledge_dir else Path(KNOWLEDGE_DIR)
+    if not knowledge_path.is_dir():
+        print("[SKIP] No knowledge directory found")
+        return True, []
+
+    files = collect_knowledge_files(knowledge_path)
+    if not files:
+        print(f"[SKIP] No knowledge files to sync in {knowledge_path}")
+        return True, []
+
+    synced_files = 0
+    for file_path in files:
+        filename = file_path.name
+        file_id = upload_file(token, str(file_path))
+        if not file_id:
+            print(f"    SKIP {filename} (upload failed)")
+            continue
+        if not wait_for_file_processing(token, file_id):
+            print(f"    SKIP {filename} (processing failed/timed out)")
+            continue
+        if not add_file_to_knowledge(token, kb_id, file_id):
+            print(f"    SKIP {filename} (could not attach to KB)")
+            continue
+        synced_files += 1
+
+    print(f"[OK] Direct knowledge sync: {synced_files}/{len(files)} file(s) attached to KB {kb_id}")
+    if synced_files == 0 and len(files) > 0:
+        return False, []
+    return True, [{"id": kb_id, "name": OIKB_KB_NAME}]
+
+
 # --- oikb-based knowledge sync ---
 def sync_rag_config(token):
     """Sync RAG embedding config via OpenWebUI API."""
@@ -583,14 +708,11 @@ def sync_rag_config(token):
 def sync_oikb_knowledge(token):
     """Use oikb CLI to sync knowledge bases.
 
-    Falls back to a simple error if oikb is unavailable.
+    Falls back to a direct OpenWebUI API implementation when oikb is
+    unavailable, so local-dev environments can still populate the KB.
     """
     import shutil
     import tempfile
-
-    if not shutil.which("oikb"):
-        log("[ERROR] oikb not installed — knowledge sync unavailable")
-        return None
 
     knowledge_path = Path(KNOWLEDGE_DIR)
     if not knowledge_path.is_dir():
@@ -601,6 +723,10 @@ def sync_oikb_knowledge(token):
     if not kb_id:
         log("[WARN] Failed to ensure oikb KB — knowledge sync unavailable")
         return None
+
+    if not shutil.which("oikb"):
+        log("[INFO] oikb not installed — falling back to direct OpenWebUI API sync")
+        return sync_knowledge_files_directly(token, kb_id)
 
     synced_kb_ids = [{"id": kb_id, "name": OIKB_KB_NAME}]
 
@@ -634,9 +760,6 @@ def sync_oikb_knowledge(token):
                 return None
         except subprocess.TimeoutExpired:
             log(f"[WARN] oikb sync timed out after {OIKB_SYNC_TIMEOUT}s")
-            return None
-        except FileNotFoundError:
-            log("[WARN] oikb not found — knowledge sync unavailable")
             return None
 
 
@@ -1557,6 +1680,9 @@ def main():
         log("[ERROR] oikb knowledge sync failed — knowledge bases may be out of date")
     else:
         ok_oikb, synced_kb_ids = oikb_result
+        if not ok_oikb:
+            log("[ERROR] Direct knowledge sync failed — no files could be attached to the KB")
+            errors += 1
         log("\n--- Link Knowledge to Model ---")
         if not link_knowledge_to_model(token, synced_kb_ids):
             errors += 1
