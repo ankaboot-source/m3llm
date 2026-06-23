@@ -105,7 +105,7 @@ general_settings:
 router_settings:
   routing_strategy: latency-based-routing
   num_retries: 3
-  timeout: 60
+  timeout: 600
   retry_after: 1
   cooldown_time: 60
   allowed_fails: 3
