@@ -4,6 +4,7 @@ model_list:
       model: openrouter/poolside/laguna-m.1:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 100
     model_info:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
@@ -13,6 +14,7 @@ model_list:
       model: openrouter/nvidia/nemotron-3-super-120b-a12b:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 100
     model_info:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
@@ -22,6 +24,7 @@ model_list:
       model: openrouter/inclusionai/ring-2.6-1t
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 100
     model_info:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
@@ -31,6 +34,7 @@ model_list:
       model: openrouter/owl-alpha
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 100
     model_info:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
@@ -41,6 +45,7 @@ model_list:
       model: openai/@cf/nvidia/nemotron-3-120b-a12b
       api_base: os.environ/CLOUDFLARE_API_BASE
       api_key: os.environ/CLOUDFLARE_AUTH_TOKEN
+      rpm: 100
     model_info:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
@@ -50,6 +55,7 @@ model_list:
     litellm_params:
       model: mistral/mistral-large-latest
       api_key: os.environ/MISTRAL_API_KEY
+      rpm: 100
     model_info:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
@@ -62,6 +68,7 @@ model_list:
       api_key: os.environ/OPENROUTER_API_KEY
       # drop unsupported params
       drop_params: true
+      rpm: 100
     model_info:
       input_cost_per_token: 0.000001
       output_cost_per_token: 0.000001
@@ -83,13 +90,11 @@ budget_list:
   - budget_id: "free"
     max_budget: 20
     budget_duration: "1d"
-    rpm_limit: 1000
     tpm_limit: 500000
 
   - budget_id: "Prestige"
     max_budget: 50
     budget_duration: "30d"
-    rpm_limit: 1000
     tpm_limit: 1000000
 
 general_settings:
