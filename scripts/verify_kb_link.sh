@@ -39,10 +39,14 @@ items = models.get('items', models) if isinstance(models, dict) else models
 for m in (items if isinstance(items, list) else []):
     if m.get('id') == 'm3llm':
         kb = (m.get('meta') or {}).get('knowledge') or []
-        if kb:
-            print(f'OK: {len(kb)} KB(s) linked')
-        else:
+        if not kb:
             print('FAIL: m3llm has NO knowledge linked')
+            sys.exit(0)
+        bad = [k for k in kb if k.get('type') != 'collection']
+        if bad:
+            print(f'FAIL: {len(bad)} KB(s) with wrong type (expected "collection"): {bad}')
+        else:
+            print(f'OK: {len(kb)} KB(s) linked with type=collection')
         sys.exit(0)
 print('NOTFOUND: m3llm model not found in model list')
 " 2>/dev/null || true)
@@ -50,7 +54,7 @@ print('NOTFOUND: m3llm model not found in model list')
 echo "[KB verify] $KB_CHECK"
 
 if echo "$KB_CHECK" | grep -q "^FAIL"; then
-  echo "[KB verify] WARNING: 'list_knowledge' will fail in chat."
+  echo "[KB verify] WARNING: knowledge tools will fail in chat."
   echo "[KB verify] Fix: re-run sync or restart open-webui container."
   exit 1
 fi
