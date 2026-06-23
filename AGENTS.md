@@ -2,7 +2,7 @@
 
 ## Setup
 - `cp config/.env.example .env` then set API keys (Litellm, OpenAlex, Trefle, OpenWeatherMap).
-- Install deps: `pip install litellm pydantic aladhan hijridate requests feedparser beautifulsoup4 python-dateutil python-chess`
+- Install deps: `pip install litellm pydantic aladhan hijridate requests feedparser beautifulsoup4 python-dateutil python-chess oikb`
 
 ## Plugin Architecture
 - Plugins in `plugins/functions/` (filters) and `plugins/tools/` (external tools).
@@ -93,7 +93,7 @@ docker compose --profile sync run --rm plugin-sync
 
 This mounts `./knowledge`, `./plugins`, and `./config` read-only and runs the full sync including plugins, system prompt, and knowledge base.
 
-### Option 2 — Local Python (no `oikb` required)
+### Option 2 — Local Python (with `oikb`)
 
 ```bash
 export OPENWEBUI_URL=http://localhost:8080
@@ -103,7 +103,7 @@ export WEBUI_ADMIN_PASSWORD=your-password
 python scripts/sync_plugins.py
 ```
 
-Since `sync_plugins.py` now defaults `KNOWLEDGE_DIR` to the project-local `knowledge/` folder, it scans that directory, creates the KB if needed, uploads files, waits for async processing, and links the KB to the `m3llm` model.
+`oikb` (listed in the deps above) is the primary sync tool — it ingests `knowledge/` files into the OpenWebUI KB via `oikb sync`. If `oikb` is not installed, `sync_plugins.py` falls back to a direct OpenWebUI API path (upload + add-to-KB + poll processing) so local dev still works without it. `KNOWLEDGE_DIR` defaults to the project-local `knowledge/` folder.
 
 ### ⚠️ SSL Certificates Persistence
 The `caddy_data` volume contains all TLS certificates issued by Let's Encrypt / ZeroSSL. **Never remove this volume** (`docker volume rm` or `docker compose down -v`). Losing it triggers rate limits (HTTP 429) and causes downtime until the limit resets or an alternate CA (e.g. ZeroSSL) is configured.
