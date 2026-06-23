@@ -406,6 +406,18 @@ class Tools:
 
 
 
+    def _resolve_url(self, link: str, base_url: str) -> str:
+        if not link:
+            return ""
+        link = link.strip()
+        if urlparse(link).scheme not in ("", "http", "https"):
+            return ""
+        absolute = urljoin(base_url, link)
+        parsed = urlparse(absolute)
+        if parsed.scheme not in ("http", "https"):
+            return ""
+        return absolute
+
     def _parse_date(self, date_str: str) -> Optional[datetime]:
         if not date_str:
             return None
@@ -585,7 +597,7 @@ class Tools:
                 articles.append({
                     "title": title,
                     "summary": summary.strip(),
-                    "url": entry.get("link", ""),
+                    "url": self._resolve_url(entry.get("link", ""), url),
                     "source": source_name,
                     "published": published,
                     "published_raw": entry.get("published", ""),
@@ -657,7 +669,7 @@ class Tools:
                 articles.append({
                     "title": title_text,
                     "summary": summary.strip(),
-                    "url": link_text,
+                    "url": self._resolve_url(link_text, url),
                     "source": source_name,
                     "published": published,
                     "published_raw": pub_date.text if pub_date else "",
@@ -712,7 +724,7 @@ class Tools:
                     articles.append({
                         "title": title,
                         "summary": summary,
-                        "url": link if link.startswith("http") else url + link,
+                        "url": self._resolve_url(link, url),
                         "source": source_name,
                         "published": published,
                         "category": cat,
@@ -745,7 +757,7 @@ class Tools:
                     articles.append({
                         "title": caption.split("\n")[0][:100],
                         "summary": caption,
-                        "url": url,
+                        "url": self._resolve_url("/", url),
                         "source": source_name,
                         "published": datetime.now().strftime("%Y-%m-%d"),
                         "category": f"{scope},social",

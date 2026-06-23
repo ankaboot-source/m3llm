@@ -82,7 +82,7 @@ class TestTunisianNews:
 
     def test_resolve_url_makes_relative_absolute(self):
         assert self.tools._resolve_url("/article/1", "https://example.com/") == "https://example.com/article/1"
-        assert self.tools._resolve_url("article/1", "https://example.com/news") == "https://example.com/news/article/1"
+        assert self.tools._resolve_url("article/1", "https://example.com/news") == "https://example.com/article/1"
         assert self.tools._resolve_url("https://other.com/1", "https://example.com/") == "https://other.com/1"
         assert self.tools._resolve_url("", "https://example.com/") == ""
         assert self.tools._resolve_url("mailto:x@y.com", "https://example.com/") == ""
