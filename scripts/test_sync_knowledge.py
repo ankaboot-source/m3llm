@@ -149,3 +149,44 @@ def test_sync_oikb_knowledge_falls_back_when_oikb_missing(monkeypatch, tmp_path)
     result = sync_plugins.sync_oikb_knowledge("my-token")
     assert result == (True, [{"id": "kb-123", "name": sync_plugins.OIKB_KB_NAME}])
     assert direct_calls == [("my-token", "kb-123", None)]
+
+
+# --- link_knowledge_to_model regression ---
+
+
+def test_link_knowledge_to_model_uses_collection_type(monkeypatch):
+    """Regression: meta.knowledge items must use type='collection' (not 'knowledge').
+
+    OpenWebUI builtin tools (query_knowledge_files, list_knowledge, kb_exec) only
+    recognise items with type=='collection' when scoping to model-attached KBs.
+    Using type='knowledge' silently breaks all knowledge tool queries.
+    """
+    import sync_plugins
+
+    captured_payload = {}
+
+    def fake_ensure(token):
+        return {"id": sync_plugins.M3LLM_MODEL_ID, "name": "m3llm", "meta": {}}
+
+    def fake_update_model(token, model_id, payload):
+        captured_payload.update(payload)
+        return 200, {"id": model_id}
+
+    monkeypatch.setattr(sync_plugins, "ensure_m3llm_workspace_model", fake_ensure)
+    monkeypatch.setattr(sync_plugins, "update_model", fake_update_model)
+    monkeypatch.setattr(sync_plugins, "_full_model_payload", lambda target, meta: meta)
+
+    kb_ids = [{"id": "kb-abc", "name": "m3llm-knowledge"}]
+    ok = sync_plugins.link_knowledge_to_model("token", kb_ids)
+
+    assert ok is True
+    knowledge = captured_payload["meta"]["knowledge"]
+    assert len(knowledge) == 1
+    assert knowledge[0]["id"] == "kb-abc"
+    assert knowledge[0]["name"] == "m3llm-knowledge"
+    # The critical assertion: type must be 'collection', NOT 'knowledge'
+    assert knowledge[0]["type"] == "collection", (
+        "meta.knowledge type must be 'collection' — OpenWebUI builtin tools only "
+        "scope to items with type=='collection'. Using 'knowledge' breaks all "
+        "knowledge queries silently."
+    )

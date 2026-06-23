@@ -808,7 +808,7 @@ def link_knowledge_to_model(token, kb_ids):
     # Build list of {id, name, type} objects
     desired = []
     for kb in kb_ids:
-        desired.append({"id": kb["id"], "name": kb["name"], "type": "knowledge"})
+        desired.append({"id": kb["id"], "name": kb["name"], "type": "collection"})
     # Check if already matched
     current_ids = {k.get("id") for k in current_kbs if isinstance(k, dict)}
     desired_ids = {k["id"] for k in desired}
