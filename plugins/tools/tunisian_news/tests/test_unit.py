@@ -86,6 +86,7 @@ class TestTunisianNews:
         assert self.tools._resolve_url("https://other.com/1", "https://example.com/") == "https://other.com/1"
         assert self.tools._resolve_url("", "https://example.com/") == ""
         assert self.tools._resolve_url("mailto:x@y.com", "https://example.com/") == ""
+        assert self.tools._resolve_url("javascript:void(0)", "https://example.com/") == ""
 
 
 class TestSourceAttribution:
@@ -102,6 +103,7 @@ class TestSourceAttribution:
             assert article.get("url"), f"Article missing 'url': {article.get('title', '?')}"
             assert article.get("source_url"), f"Article missing 'source_url': {article.get('title', '?')}"
             assert article.get("source"), f"Article missing 'source': {article.get('title', '?')}"
+            assert article.get("source_favicon"), f"Article missing 'source_favicon': {article.get('title', '?')}"
             # url must be absolute
             assert article["url"].startswith("http"), f"Article url not absolute: {article['url']}"
 
