@@ -86,3 +86,41 @@ class TestTunisianNews:
         assert self.tools._resolve_url("https://other.com/1", "https://example.com/") == "https://other.com/1"
         assert self.tools._resolve_url("", "https://example.com/") == ""
         assert self.tools._resolve_url("mailto:x@y.com", "https://example.com/") == ""
+
+
+class TestSourceAttribution:
+    """Integration tests ensuring every article carries url, source_url, and source."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def _assert_articles_have_attribution(self, result_json: str):
+        import json
+        data = json.loads(result_json)
+        assert "articles" in data, f"Expected 'articles' key, got: {list(data.keys())}"
+        for article in data["articles"]:
+            assert article.get("url"), f"Article missing 'url': {article.get('title', '?')}"
+            assert article.get("source_url"), f"Article missing 'source_url': {article.get('title', '?')}"
+            assert article.get("source"), f"Article missing 'source': {article.get('title', '?')}"
+            # url must be absolute
+            assert article["url"].startswith("http"), f"Article url not absolute: {article['url']}"
+
+    def test_get_tunisia_news_attribution(self):
+        import asyncio
+        result = asyncio.run(self.tools.get_tunisia_news(max_articles=3))
+        self._assert_articles_have_attribution(result)
+
+    def test_get_international_news_attribution(self):
+        import asyncio
+        result = asyncio.run(self.tools.get_international_news(max_articles=3))
+        self._assert_articles_have_attribution(result)
+
+    def test_get_all_news_attribution(self):
+        import asyncio
+        result = asyncio.run(self.tools.get_all_news(max_articles=3))
+        self._assert_articles_have_attribution(result)
+
+    def test_search_news_attribution(self):
+        import asyncio
+        result = asyncio.run(self.tools.search_news("Tunisie"))
+        self._assert_articles_have_attribution(result)
