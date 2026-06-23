@@ -55,6 +55,15 @@ class TestTunisianNews:
         data = json.loads(result)
         assert "source" in data
 
+    def test_get_news_by_source_includes_source_url(self):
+        import asyncio, json
+        result = asyncio.run(self.tools.get_news_by_source("tekiano"))
+        data = json.loads(result)
+        assert "articles" in data
+        for article in data["articles"]:
+            assert article.get("source_url"), "Each article must have a source_url"
+            assert article.get("url"), "Each article must have a url"
+
     def test_get_news_by_source_invalid_source(self):
         import asyncio
         result = asyncio.run(self.tools.get_news_by_source("invalid_source"))
@@ -70,3 +79,10 @@ class TestTunisianNews:
         data = json.loads(result)
         assert "query" in data
         assert data["query"] == "tunisie"
+
+    def test_resolve_url_makes_relative_absolute(self):
+        assert self.tools._resolve_url("/article/1", "https://example.com/") == "https://example.com/article/1"
+        assert self.tools._resolve_url("article/1", "https://example.com/news") == "https://example.com/news/article/1"
+        assert self.tools._resolve_url("https://other.com/1", "https://example.com/") == "https://other.com/1"
+        assert self.tools._resolve_url("", "https://example.com/") == ""
+        assert self.tools._resolve_url("mailto:x@y.com", "https://example.com/") == ""

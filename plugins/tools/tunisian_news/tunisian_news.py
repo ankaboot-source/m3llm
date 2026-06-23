@@ -19,6 +19,7 @@ import requests
 from bs4 import BeautifulSoup
 from dateutil import parser as date_parser
 from dateutil.relativedelta import relativedelta
+from urllib.parse import urljoin, urlparse
 
 logger = logging.getLogger(__name__)
 
@@ -788,10 +789,13 @@ class Tools:
         else:
             return []
         
+        homepage = source_config.get("url", "")
         # Add scope and language to each article
         for a in articles:
             a['scope'] = scope
             a['language'] = language
+            a['source_url'] = homepage
+            a['source_favicon'] = f"https://favicon.shopeer.com/{homepage.rstrip('/')}" if homepage else ""
             
             # Force sport category for kawarji (dedicated sports site)
             if 'kawarji' in source_key.lower():
