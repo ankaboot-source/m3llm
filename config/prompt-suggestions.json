@@ -37,7 +37,7 @@
   },
   {
     "title": ["🚗 Petites Annonces", "بيع واشري"],
-    "content": "Trouve-moi une bonne affaire de [catégorie : voiture / téléphone / immobilier / électroménager / informatique] près de ma localisation actuelle en Tunisie, avec un budget de [montant en TND]. Cherche sur Facebook Marketplace, Mytek et les autres plateformes locales, et compare les prix réalistes du marché actuel."
+    "content": "Trouve-moi une bonne affaire de [catégorie : voiture / téléphone / immobilier / électroménager / informatique] près de ma localisation actuelle en Tunisie, avec un budget de [montant en TND]. Compare les prix réalistes du marché actuel à partir des plateformes locales disponibles."
   },
   {
     "title": ["💻 Code", "برمج لي بالوشي"],
@@ -45,6 +45,6 @@
   },
   {
     "title": ["👔 Emploi", "دبرلي خدمة"],
-    "content": "Je partage mon CV pour que tu construises mon profil, puis je copie-colle le texte d'une offre d'emploi. Tu me poses des questions ciblées pour compléter et affiner mon profil en fonction des exigences du poste, puis tu génères un CV et une lettre de motivation sur-mesure en PDF, reformulés pour maximiser l'adéquation avec l'offre et mes chances de décrocher l'emploi."
+    "content": "Je partage mon CV pour que tu construises mon profil. Dès que c'est prêt, tu cherches automatiquement des offres d'emploi adaptées sur les sites tunisiens (TanitJobs, Keejob, Farojob, ANETI, TunisieTravail, EmploiTunisie, Tunisie-Emploi) et tu me présentes les plus pertinentes. Je choisis une offre (ou j'en colle une autre), tu me poses des questions ciblées pour affiner mon profil, puis tu génères un CV et une lettre de motivation sur-mesure en PDF, reformulés pour maximiser l'adéquation avec l'offre et mes chances de décrocher l'emploi."
   }
 ]
