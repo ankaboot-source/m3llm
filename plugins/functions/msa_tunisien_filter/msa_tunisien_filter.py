@@ -549,10 +549,12 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
     "لديك": "عندك",
     "لدي": "عندي",
     "زجاجة": "دبوزة"
+    "تروح":"تمشي"
+    "يروح":"يمشي"
 }
 
 
-_PUNCT = '،؟؛ـ.,!?;:—–()[]{}"\'/@#$%^&*+=<>~`|'
+_PUNCT = '،؟؛.,!?;:—–()[]{}"\'/@#$%^&*+=<>~`|'
 _PUNCT_PATTERN = re.compile(f'([\\s{re.escape(_PUNCT)}]+)')
 
 _ARABIC_PREFIXES = [
@@ -614,8 +616,13 @@ def replace_exact_words(text: str) -> str:
     - Compound prefixes (e.g. "للمستشفى" → "للصبيطار")
     - Single prefixes (و، ب، ف، ل، ك، ال)
     """
+    _bounds = f'[\\s{re.escape(_PUNCT)}]'
     for phrase, replacement in sorted(_MULTI_WORD_ENTRIES.items(), key=lambda x: -len(x[0])):
-        text = text.replace(phrase, replacement)
+        text = re.sub(
+            rf'(^|{_bounds}){re.escape(phrase)}(?=$|{_bounds})',
+            r'\1' + replacement,
+            text
+        )
 
     tokens = _PUNCT_PATTERN.split(text)
 

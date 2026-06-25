@@ -500,3 +500,39 @@ class TestGardenerPlants:
 
     def test_orange_tree(self):
         assert replace_exact_words("شجرة البرتقال") == "شجرة بوردڨان"
+
+
+class TestWordBoundaryProtection:
+    """Ensure dictionary keys are never matched as substrings of larger words"""
+
+    def test_embedded_substring_preserved_baqtaa(self):
+        """بقطعة contains 'قط' but must NOT be translated to قطوس inside it"""
+        result = replace_exact_words("هذا بقطعة")
+        assert "بقطوس" not in result
+        assert "قطوس" not in result
+
+    def test_embedded_substring_preserved_qitarr(self):
+        """قطار contains 'قط' but must NOT be translated to قطوس inside it"""
+        result = replace_exact_words("قطار")
+        assert "قطوس" not in result
+
+    def test_multi_word_inside_larger_phrase_preserved(self):
+        """في العملية contains 'في العمل' but must NOT be replaced"""
+        result = replace_exact_words("في العملية")
+        assert "الخدمة" not in result
+        assert "العملية" in result
+
+    def test_tatweel_does_not_split_word(self):
+        """بقطـعة (with tatweel) must not be split at tatweel boundary"""
+        result = replace_exact_words("بقطـعة")
+        assert "قطوس" not in result
+
+    def test_standalone_qat_still_translates(self):
+        """Standalone 'قط' must still translate to 'قطوس'"""
+        result = replace_exact_words("القط")
+        assert "القطوس" in result or result == "القطوس"
+
+    def test_standalone_fi_al_amal_still_translates(self):
+        """Standalone 'في العمل' must still translate to 'في الخدمة'"""
+        result = replace_exact_words("في العمل")
+        assert "في الخدمة" in result or result == "في الخدمة"
