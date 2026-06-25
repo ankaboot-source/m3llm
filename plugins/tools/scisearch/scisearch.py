@@ -1,9 +1,9 @@
 """
 title: SciSearch
 author: Badreddine
-description: Search scientific papers via OpenAlex, arXiv and download PDFs via Sci-Hub mirror (sci-hub.africa)
+description: Generic scientific paper search tool (OpenAlex, arXiv) with PDF download via Sci-Hub mirror (sci-hub.africa). Prioritizes Tunisian research when relevant. Can also synthesize the state of the art on a specific topic.
 requirements: requests
-version: 1.2.0
+version: 1.3.0
 """
 
 import json
