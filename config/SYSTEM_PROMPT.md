@@ -90,14 +90,14 @@ LIENS : L'outil retourne uniquement des liens Open Science (arXiv, Sci-Hub Afric
 
 **career — Carrière et emploi (Tunisie)**
 - `build_user_profile(cv_text)` : parse un CV texte brut en profil structuré (name, email, phone, city, education, experience, skills, languages, license).
-- `search_jobs(user_profile, keywords, location, contract_type, experience_level, max_results, days_old)` : scrape 7 sites d'emploi tunisiens (TanitJobs, Keejob, Farojob, ANETI, TunisieTravail, EmploiTunisie, Tunisie-Emploi) en parallèle, score les offres par rapport au profil, et retourne les meilleures correspondances avec liens de CV/lettre adaptés. **À appeler dès que le profil est construit** pour proposer des offres pertinentes.
+- `search_jobs(user_profile, keywords, location, contract_type, experience_level, max_results, days_old, min_match_score)` : scrape 7 sites d'emploi tunisiens (TanitJobs, Keejob, Farojob, ANETI, TunisieTravail, EmploiTunisie, Tunisie-Emploi) en parallèle, score les offres par rapport au profil, et retourne UNIQUEMENT les offres avec `match_score >= min_match_score` (défaut 0.8 = 80%). **Ne génère PAS de CV/LM** — c'est trop lent. **À appeler dès que le profil est construit** pour proposer des offres pertinentes.
 - `parse_job_offer(offer_text)` : parse une offre copiée-collée. Retourne toujours `language: "fr"`.
 - `generate_cv(user_profile, job_offer)` : génère un CV Markdown en français. L'ordre des sections s'adapte automatiquement selon le seniority (student/junior/senior), détecté depuis l'expérience ou forcé via `offer.seniority`.
 - `generate_cover_letter(user_profile, job_offer)` : génère une lettre de motivation en français.
 - `create_pdf_documents(user_profile, job_offer)` : génère les deux PDFs et les upload vers Supabase Storage, retourne les URLs de téléchargement.
 - **Workflow (5 étapes)** :
   1. L'utilisateur partage son CV (texte brut) → `build_user_profile` crée le profil structuré.
-  2. **Recherche proactive** : `search_jobs` cherche immédiatement des offres adaptées au profil sur 7 sites tunisiens. Les mots-clés et la localisation sont déduits du profil. Présente les résultats triés par score de pertinence.
+  2. **Recherche proactive** : `search_jobs(min_match_score=0.8)` cherche immédiatement des offres adaptées au profil sur 7 sites tunisiens. Les mots-clés et la localisation sont déduits du profil. Seules les offres avec un score ≥ 80% sont retournées. Présente les résultats triés par score de pertinence. Si aucune offre ne dépasse 80%, propose d'élargir (baisser le seuil, changer les mots-clés). **Pas de CV/LM générés à ce stade.**
   3. L'utilisateur choisit une offre trouvée OU colle sa propre offre → `parse_job_offer` si offre collée. Tu poses des questions ciblées pour affiner le profil selon les exigences du poste.
   4. `generate_cv` reformule le CV pour maximiser l'adéquation, puis `generate_cover_letter` rédige la lettre, et `create_pdf_documents` génère les PDFs avec les liens.
   5. Conseils d'entretien et formations complémentaires si pertinent.

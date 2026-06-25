@@ -19791,13 +19791,18 @@ class Tools:
         experience_level: str = "",
         max_results: int = 10,
         days_old: int = 30,
+        min_match_score: float = 0.8,
     ) -> str:
         """
-        Search Tunisian job boards for matching positions and generate tailored CV/cover letter PDFs.
+        Search Tunisian job boards for matching positions.
 
-        Scrapes TanitJobs, Keejob, Farojob, and ANETI concurrently, scores results against
-        the user profile, and returns the top matches with download links for tailored CV
-        and cover letter PDFs.
+        Scrapes 7 Tunisian job sites concurrently (TanitJobs, Keejob, Farojob, ANETI,
+        TunisieTravail, EmploiTunisie, Tunisie-Emploi), scores results against the user
+        profile, and returns only the jobs with a match score >= min_match_score (default 0.8).
+
+        This function returns job listings ONLY — it does NOT generate CVs or cover letters.
+        After the user picks a job, call generate_cv + generate_cover_letter + create_pdf_documents
+        separately to produce the tailored documents.
 
         Args:
             user_profile: JSON string of user profile (from build_user_profile)
@@ -19807,10 +19812,12 @@ class Tools:
             experience_level: Experience level (junior, mid, senior)
             max_results: Maximum number of results to return (3-10, default 10)
             days_old: Only include jobs posted within this many days (default 30)
+            min_match_score: Minimum match score (0.0-1.0) to include a job (default 0.8 = 80%)
 
         Returns:
-            JSON string with: jobs (list of matched jobs with scores and PDF links),
-            total_scraped (total jobs found across all sites), sources_used (list of sites scraped)
+            JSON string with: jobs (list of matched jobs with match_score >= min_match_score),
+            total_scraped (total jobs found across all sites), total_matched (jobs above threshold),
+            sources_used (list of sites scraped)
         """
         if not self.valves.scrape_enabled:
             return json.dumps({"error": "Le scraping d'emplois est désactivé. Activez-le dans les paramètres."})
@@ -19896,13 +19903,19 @@ class Tools:
             job["match_score"] = self._match_job_to_profile(job, profile)
 
         unique_jobs.sort(key=lambda j: j.get("match_score", 0), reverse=True)
-        top_jobs = unique_jobs[:max_results]
+
+        # Filter by minimum match score (default 0.8 = 80%)
+        min_match_score = max(0.0, min(min_match_score, 1.0))
+        matched_jobs = [j for j in unique_jobs if j.get("match_score", 0) >= min_match_score]
+        top_jobs = matched_jobs[:max_results]
 
         # Build response (no PDF generation here — too slow; PDFs generated on-demand
         # when the user picks a specific job via generate_cv + create_pdf_documents)
         response = {
             "total_scraped": total_scraped,
             "total_after_filter": len(unique_jobs),
+            "total_matched": len(matched_jobs),
+            "min_match_score": min_match_score,
             "sources_used": sources_used,
             "jobs": [
                 {

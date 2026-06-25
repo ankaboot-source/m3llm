@@ -17,10 +17,12 @@ description: Use when the user wants help with job searching, CV building, cover
    - Appelle `build_user_profile(cv_text)` pour parser le profil structuré.
    - Pose des questions ciblées pour compléter les lacunes (compétences techniques, soft skills, langues, expériences clés).
 2. **Phase 2 — Recherche d'offres adaptées au profil**
-   - **Dès que le profil est construit**, appelle `search_jobs(user_profile, keywords, location, ...)` pour scraper les sites tunisiens (TanitJobs, Keejob, Farojob, ANETI, TunisieTravail, EmploiTunisie, Tunisie-Emploi) et trouver les offres les plus pertinentes.
+   - **Dès que le profil est construit**, appelle `search_jobs(user_profile, keywords, location, min_match_score=0.8)` pour scraper les sites tunisiens (TanitJobs, Keejob, Farojob, ANETI, TunisieTravail, EmploiTunisie, Tunisie-Emploi) et trouver les offres avec un score de matching ≥ 80%.
    - Les mots-clés et la localisation sont déduits du profil (titre actuel, compétences clés, ville).
+   - `search_jobs` renvoie UNIQUEMENT les offres (pas de CV/LM générés à ce stade — c'est trop lent).
    - Présente les résultats triés par score de pertinence dans un tableau Markdown (Titre | Entreprise | Lieu | Source | Date | Score | Lien).
    - Demande à l'utilisateur s'il veut postuler à l'une des offres trouvées, ou s'il a déjà une offre spécifique en tête.
+   - Si aucune offre ne dépasse 80%, informe l'utilisateur et propose d'élargir la recherche (baisser le seuil, changer les mots-clés).
 3. **Phase 3 — Analyse de l'offre**
    - Si l'utilisateur choisit une offre trouvée → utilise les données scrapées.
    - Si l'utilisateur colle sa propre offre → appelle `parse_job_offer(offer_text)`.
