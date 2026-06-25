@@ -1,7 +1,7 @@
 [
   {
     "title": ["♟️ Echecs", "مدرب الشطرنج"],
-    "content": "Propose-moi un puzzle de [niveau : débutant / intermédiaire / avancé] de type [mat en N coups / tactique / fin de partie], puis commente mon raisonnement coup par coup."
+    "content": "Propose-moi un puzzle d'échecs. Au choix : (1) un puzzle aléatoire de [niveau : débutant / intermédiaire / avancé] de type [mat en N coups / tactique / fin de partie], ou (2) un puzzle tiré d'une partie célèbre ou d'un grand maître (ex: Morphy, Anderssen, Capablanca, Lasker, Tal, Fischer, Kasparov…) — précise le nom du joueur ou de la partie si tu l'as. Ensuite, commente mon raisonnement coup par coup."
   },
   {
     "title": ["🌱 Jardinage", "طبيعة وفلاحة"],
