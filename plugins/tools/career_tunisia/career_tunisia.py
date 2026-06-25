@@ -19157,6 +19157,9 @@ class Tools:
                     params["location"] = location
 
                 response = session.get(base_url, params=params, timeout=15)
+                if response.status_code == 403:
+                    logger.warning("TanitJobs: 403 Forbidden (Cloudflare). Skipping.")
+                    return jobs
                 if response.status_code != 200:
                     logger.warning(f"TanitJobs page {page} returned status {response.status_code}")
                     break
@@ -19216,32 +19219,36 @@ class Tools:
         return jobs
 
     def _scrape_keejob(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
-        """Scrape job listings from Keejob.com."""
+        """Scrape job listings from Keejob.com (Tailwind CSS redesign)."""
         jobs = []
         session = self._get_cffi_session()
         base_url = "https://www.keejob.com/offres-emploi/"
+        _CONTRACT_TYPES = {"CDI", "CDD", "SIVP", "Stage", "Stage/PFE", "Freelance", "Indépendant/Freelance", "Intérim", "Saisonnier", "Fonction publique"}
 
         for page in range(1, max_pages + 1):
             try:
                 params = {}
                 if keywords:
-                    params["q"] = keywords
-                if location:
-                    params["l"] = location
+                    params["keywords"] = keywords
                 if page > 1:
                     params["page"] = str(page)
 
                 response = session.get(base_url, params=params, timeout=15)
+                if response.status_code == 403:
+                    logger.warning("Keejob: 403 Forbidden. Skipping.")
+                    return jobs
                 if response.status_code != 200:
                     logger.warning(f"Keejob page {page} returned status {response.status_code}")
                     break
 
                 soup = BeautifulSoup(response.text, "html.parser")
-                job_cards = soup.select(".job-offer, .job-card, .offer-item, article, .job-listing")
-
-                if not job_cards:
-                    job_cards = soup.select("[class*='job'], [class*='offer']")
-                    job_cards = [c for c in job_cards if c.select_one("a[href*='/offres-emploi/']")]
+                # Keejob uses <article> cards; filter to those with real job links (numeric ID, not /companies/)
+                all_articles = soup.select("article")
+                job_cards = []
+                for art in all_articles:
+                    job_link = art.select_one("a[href*='/offres-emploi/']")
+                    if job_link and "/companies/" not in job_link.get("href", ""):
+                        job_cards.append(art)
 
                 if not job_cards:
                     logger.info(f"Keejob: no job cards found on page {page}")
@@ -19249,30 +19256,60 @@ class Tools:
 
                 for card in job_cards:
                     try:
-                        title_el = card.select_one(".job-title, h5, h2, h3, a[href*='/offres-emploi/']")
-                        company_el = card.select_one(".company-name, .company, [class*='company'], .employer")
-                        location_el = card.select_one(".location, .city, [class*='location'], .lieu")
-                        date_el = card.select_one(".date, .posted-date, time, [class*='date']")
-                        type_el = card.select_one(".type, .contract, [class*='type'], .salary")
-                        link_el = card.select_one("a[href*='/offres-emploi/']")
-
-                        if not title_el:
+                        # Title + URL: h2 a with href like /offres-emploi/242711/title/
+                        title_el = card.select_one("h2 a[href*='/offres-emploi/']")
+                        if not title_el or "/companies/" in title_el.get("href", ""):
                             continue
+                        title = title_el.get_text(strip=True)
+                        job_url = urljoin("https://www.keejob.com", title_el["href"])
 
-                        job_url = ""
-                        if link_el and link_el.get("href"):
-                            job_url = urljoin("https://www.keejob.com", link_el["href"])
+                        # Company: p a[href*='/companies/']
+                        company_el = card.select_one("p a[href*='/companies/']")
+                        company = company_el.get_text(strip=True) if company_el else ""
 
+                        # Contract type: scan spans for known contract names
+                        contract_type = ""
+                        for span in card.select("span"):
+                            txt = span.get_text(strip=True)
+                            if txt in _CONTRACT_TYPES:
+                                contract_type = txt
+                                break
+
+                        # Location: look for fa-map-marker-alt icon or location-like text
+                        location_str = ""
+                        loc_el = card.select_one("[class*='fa-map-marker-alt'], .fas.fa-map-marker-alt")
+                        if loc_el:
+                            # The icon's parent likely contains the location text
+                            parent = loc_el.parent
+                            if parent:
+                                location_str = parent.get_text(strip=True)
+                        if not location_str:
+                            # Fallback: look for any text that looks like a Tunisian city
+                            for el in card.select("span, p"):
+                                txt = el.get_text(strip=True)
+                                if txt and any(c in txt for c in ["Tunis", "Ariana", "Sousse", "Sfax", "Monastir", "Nabeul", "Bizerte", "Kairouan", "Gabès", "Médenine"]):
+                                    if txt not in _CONTRACT_TYPES and len(txt) < 50:
+                                        location_str = txt
+                                        break
+
+                        # Date: time element or relative date text
                         posted_date = ""
+                        date_el = card.select_one("time")
                         if date_el:
-                            posted_date = self._parse_relative_date(date_el.get_text(strip=True)) or ""
+                            posted_date = date_el.get("datetime", "") or date_el.get_text(strip=True)
+                        if not posted_date:
+                            for el in card.select("span, time, .text-xs"):
+                                txt = el.get_text(strip=True)
+                                if txt and any(w in txt.lower() for w in ["il y a", "jours", "mois", "semaines", "heures", "publié"]):
+                                    posted_date = self._parse_relative_date(txt) or txt
+                                    break
 
                         jobs.append({
                             "source": "keejob",
-                            "title": title_el.get_text(strip=True),
-                            "company": company_el.get_text(strip=True) if company_el else "",
-                            "location": location_el.get_text(strip=True) if location_el else "",
-                            "contract_type": type_el.get_text(strip=True) if type_el else "",
+                            "title": title,
+                            "company": company,
+                            "location": location_str,
+                            "contract_type": contract_type,
                             "posted_date": posted_date,
                             "url": job_url,
                             "description": "",
@@ -19397,6 +19434,9 @@ class Tools:
                 else:
                     response = session.get(base_url, params=params, timeout=15)
 
+                if response.status_code == 403:
+                    logger.warning("ANETI: 403 Forbidden. Skipping.")
+                    return jobs
                 if response.status_code != 200:
                     logger.warning(f"ANETI page {page} returned status {response.status_code}")
                     break
@@ -19858,30 +19898,8 @@ class Tools:
         unique_jobs.sort(key=lambda j: j.get("match_score", 0), reverse=True)
         top_jobs = unique_jobs[:max_results]
 
-        # Generate PDFs for top matches
-        for job in top_jobs:
-            try:
-                job_offer_json = json.dumps({
-                    "title": job.get("title", ""),
-                    "company": job.get("company", ""),
-                    "location": job.get("location", ""),
-                    "description": job.get("description", ""),
-                    "required_skills": [],
-                    "contract_type": job.get("contract_type", ""),
-                    "language": "fr",
-                })
-                pdf_result = await self.create_pdf_documents(user_profile, job_offer_json)
-                pdf_data = json.loads(pdf_result)
-                if "cv_url" in pdf_data:
-                    job["cv_url"] = pdf_data["cv_url"]
-                if "cover_letter_url" in pdf_data:
-                    job["cover_letter_url"] = pdf_data["cover_letter_url"]
-            except Exception as e:
-                logger.error(f"PDF generation failed for job '{job.get('title', '')}': {e}")
-                job["cv_url"] = ""
-                job["cover_letter_url"] = ""
-
-        # Build response
+        # Build response (no PDF generation here — too slow; PDFs generated on-demand
+        # when the user picks a specific job via generate_cv + create_pdf_documents)
         response = {
             "total_scraped": total_scraped,
             "total_after_filter": len(unique_jobs),
@@ -19896,8 +19914,6 @@ class Tools:
                     "source": j.get("source", ""),
                     "url": j.get("url", ""),
                     "match_score": j.get("match_score", 0),
-                    "cv_url": j.get("cv_url", ""),
-                    "cover_letter_url": j.get("cover_letter_url", ""),
                 }
                 for j in top_jobs
             ],
