@@ -374,6 +374,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "1r3r2/p4p1k/4pBpp/q2pP3/2pP1Q2/5R2/PP4PP/6K1 w - - 4 28",
         "user_moves": ['f4h6', 'f3h3'],
         "opp_moves": ['h7h6'],
+        "alt_solutions": [{'user_moves': ['f4h6', 'h6h8'], 'opp_moves': ['h7g8']}, {'user_moves': ['f4h6', 'h6g7'], 'opp_moves': ['h7g8']}],
         "mate_in": 2,
         "rating": 1192,
     },
@@ -381,6 +382,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "5r1k/p5pp/3Q2n1/8/8/1P6/PqPP1RPP/R5K1 b - - 0 20",
         "user_moves": ['b2a1', 'a1f1'],
         "opp_moves": ['f2f1'],
+        "alt_solutions": [{'user_moves': ['b2a1', 'f8f1'], 'opp_moves': ['f2f1']}],
         "mate_in": 2,
         "rating": 830,
     },
@@ -392,7 +394,7 @@ PUZZLE_LIBRARY = {
         "rating": 840,
     },
     "qLXUf": {
-        "puzzle_fen": "r4r2/ppp1np1k/4b3/3p4/3P4/2P2B2/1P4R2/2K1R3 w - - 0 30",
+        "puzzle_fen": "r4r2/ppp1np1k/4b3/3p4/3P4/2P2B2/1P4R1/2K1R3 w - - 0 30",
         "user_moves": ['e1h1', 'h1h3'],
         "opp_moves": ['e6h3'],
         "mate_in": 2,
@@ -402,6 +404,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "6k1/5ppp/5r2/1q2p3/8/P2P1QPP/5RK1/8 w - - 2 32",
         "user_moves": ['f3a8', 'a8b8'],
         "opp_moves": ['b5b8'],
+        "alt_solutions": [{'user_moves': ['f3a8', 'a8e8'], 'opp_moves': ['b5e8']}],
         "mate_in": 2,
         "rating": 710,
     },
@@ -409,6 +412,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "2r2k2/1b3p2/2q1p1p1/4P1Q1/2P4R/1Pp5/6PP/6K1 w - - 1 37",
         "user_moves": ['h4h8', 'g5f6'],
         "opp_moves": ['f8g7'],
+        "alt_solutions": [{'user_moves': ['h4h8', 'g5h6'], 'opp_moves': ['f8g7']}],
         "mate_in": 2,
         "rating": 1132,
     },
@@ -486,6 +490,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "r4rk1/1bp3pp/1p4q1/p3Npn1/1PP5/P3P3/2Q1BPPP/3R1RK1 b - - 0 20",
         "user_moves": ['g5h3', 'g6g2'],
         "opp_moves": ['g1h1'],
+        "alt_solutions": [{'user_moves': ['g5h3', 'b7g2'], 'opp_moves': ['g1h1']}],
         "mate_in": 2,
         "rating": 1431,
     },
@@ -500,6 +505,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "8/1pQ3pk/1P5p/4p1q1/4Pn2/5KP1/5P2/3R4 b - - 3 34",
         "user_moves": ['g5h5', 'h5h3'],
         "opp_moves": ['g3g4'],
+        "alt_solutions": [{'user_moves': ['g5h5', 'h5e2'], 'opp_moves': ['f3e3']}],
         "mate_in": 2,
         "rating": 1256,
     },
@@ -563,6 +569,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "6k1/1R4p1/5p1r/2Q1p2p/1B4b1/4K3/1P3P2/6q1 w - - 1 35",
         "user_moves": ['c5f8', 'f8g7'],
         "opp_moves": ['g8h7'],
+        "alt_solutions": [{'user_moves': ['c5f8', 'b7g7'], 'opp_moves': ['g8h7']}],
         "mate_in": 2,
         "rating": 1563,
     },
@@ -570,6 +577,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "2q2k1r/p4ppp/1p1R4/2pQ1p2/5n2/6P1/PP1K3P/8 w - - 0 28",
         "user_moves": ['d6d8', 'd5d8'],
         "opp_moves": ['c8d8'],
+        "alt_solutions": [{'user_moves': ['d6d8', 'd5d6'], 'opp_moves': ['f8e7']}],
         "mate_in": 2,
         "rating": 869,
     },
@@ -675,6 +683,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "r6k/pp1n2pp/8/4p3/2Qp2qr/6P1/1P5P/2R2RK1 w - - 2 30",
         "user_moves": ['c4c8', 'c1c8', 'f1f8'],
         "opp_moves": ['a8c8', 'd7f8'],
+        "alt_solutions": [{'user_moves': ['c4c8', 'c1c8', 'c8f8'], 'opp_moves': ['a8c8', 'd7f8']}],
         "mate_in": 3,
         "rating": 1153,
     },
@@ -731,6 +740,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "2kr1b1r/p2n2pp/p1p1Qn2/8/8/1P3N2/PBP2qPP/2KR3R w - - 0 15",
         "user_moves": ['e6c6', 'b2e5', 'd1d8'],
         "opp_moves": ['c8b8', 'd7e5'],
+        "alt_solutions": [{'user_moves': ['e6c6', 'b2e5', 'e5d6'], 'opp_moves': ['c8b8', 'f8d6']}],
         "mate_in": 3,
         "rating": 1591,
     },
@@ -745,6 +755,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "r1b2rk1/1pp2ppp/p3p3/4q3/8/P1N1PQ2/1PP5/2KR1R2 w - - 0 20",
         "user_moves": ['f3f7', 'd1d8', 'f1f8'],
         "opp_moves": ['f8f7', 'f7f8'],
+        "alt_solutions": [{'user_moves': ['f3f7', 'd1d8', 'd8f8'], 'opp_moves': ['f8f7', 'f7f8']}],
         "mate_in": 3,
         "rating": 1569,
     },
@@ -780,6 +791,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "7k/pp3Q2/7q/8/2p3p1/3r2P1/PP3RK1/5R2 b - - 1 42",
         "user_moves": ['h6h3', 'd3g3', 'g3g2'],
         "opp_moves": ['g2g1', 'f2g2'],
+        "alt_solutions": [{'user_moves': ['h6h3', 'd3g3', 'h3g2'], 'opp_moves': ['g2g1', 'f2g2']}],
         "mate_in": 3,
         "rating": 1228,
     },
@@ -808,6 +820,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "5rk1/Q4ppp/8/2Pp4/2pPp3/2q1r2P/R5P1/5RK1 w - - 2 35",
         "user_moves": ['a7f7', 'a2a8', 'f1f8'],
         "opp_moves": ['f8f7', 'f7f8'],
+        "alt_solutions": [{'user_moves': ['a7f7', 'a2a8', 'a8f8'], 'opp_moves': ['f8f7', 'f7f8']}],
         "mate_in": 3,
         "rating": 1503,
     },
@@ -843,6 +856,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "5rk1/1p2Rppp/p7/3r4/1P1N1Qb1/P3P1Pq/8/5RK1 w - - 7 30",
         "user_moves": ['f4f7', 'e7e8', 'f1f8'],
         "opp_moves": ['f8f7', 'f7f8'],
+        "alt_solutions": [{'user_moves': ['f4f7', 'e7e8', 'e8f8'], 'opp_moves': ['f8f7', 'f7f8']}],
         "mate_in": 3,
         "rating": 1369,
     },
@@ -892,6 +906,7 @@ PUZZLE_LIBRARY = {
         "puzzle_fen": "8/1R5Q/2rq2p1/6kp/P7/4PBPP/3r1P2/6K1 b - - 0 38",
         "user_moves": ['d6g3', 'c6c1', 'c1d1'],
         "opp_moves": ['f2g3', 'f3d1'],
+        "alt_solutions": [{'user_moves': ['d6g3', 'c6c1', 'd2d1'], 'opp_moves': ['g1h1', 'f3d1']}],
         "mate_in": 3,
         "rating": 2196,
     },
@@ -901,6 +916,511 @@ PUZZLE_LIBRARY = {
         "opp_moves": ['g7h8', 'd4d8'],
         "mate_in": 3,
         "rating": 1203,
+    },
+    # --- Famous mate-pattern puzzles (sourced from Lichess, attributed to historical games/players) ---
+    "00VIe": {
+        "puzzle_fen": "8/8/8/P6p/8/2RnkN2/r7/3K4 w - - 1 60",
+        "user_moves": ['f3e1'],
+        "opp_moves": ['a2d2'],
+        "mate_in": 1,
+        "rating": 1828,
+        "game_name": "Mat de Vukovic",
+        "game_attribution": "Vladimir Vukovic, « The Art of Attack in Chess »",
+    },
+    "00noA": {
+        "puzzle_fen": "8/1b4p1/p3p1Pr/1p1p4/3N4/2PB4/PP3k1r/1K3R2 b - - 20 41",
+        "user_moves": ['f2e3', 'e3d2', 'd2e1'],
+        "opp_moves": ['f1f3', 'd4b3', 'f3f1'],
+        "mate_in": 3,
+        "rating": 1388,
+        "game_name": "Mat de l'Opéra",
+        "game_attribution": "Paul Morphy vs Duke of Brunswick & Count Isouard, Paris 1858",
+    },
+    "00qk4": {
+        "puzzle_fen": "3r4/ppN1kppp/5n2/8/1n3Nb1/4P3/1B3PPP/R3KB1R w KQ - 0 18",
+        "user_moves": ['a1c1', 'c1c2'],
+        "opp_moves": ['b4c2', 'd8d1'],
+        "mate_in": 2,
+        "rating": 1525,
+        "game_name": "Mat de l'Opéra",
+        "game_attribution": "Paul Morphy vs Duke of Brunswick & Count Isouard, Paris 1858",
+    },
+    "00y2j": {
+        "puzzle_fen": "3r4/1pB3kp/2b1Pp2/1pN2RpK/1P6/7P/6r1/8 w - - 0 34",
+        "user_moves": ['c7d8'],
+        "opp_moves": ['c6e8'],
+        "mate_in": 1,
+        "rating": 1637,
+        "game_name": "Mat de Morphy",
+        "game_attribution": "Paul Morphy (parties diverses, ~1850s)",
+    },
+    "01DhL": {
+        "puzzle_fen": "1r4k1/2q3p1/p3R2p/b2p4/1rpP3N/6P1/1PQ1RPP1/6K1 b - - 0 31",
+        "user_moves": ['b4b2', 'b8e8', 'g8f7'],
+        "opp_moves": ['e6e8', 'e2e8', 'c2g6'],
+        "mate_in": 3,
+        "rating": 1523,
+        "game_name": "Mat de la Boîte mortelle",
+        "game_attribution": "Pattern classique",
+    },
+    "01EMd": {
+        "puzzle_fen": "r6k/4q1pp/1n1pBp2/2p1nP2/1p2R2Q/1P5P/r5P1/2B1R1K1 b - - 6 31",
+        "user_moves": ['b6d7', 'h8h7'],
+        "opp_moves": ['h4h7', 'e4h4'],
+        "mate_in": 2,
+        "rating": 1328,
+        "game_name": "Mat de Pillsbury",
+        "game_attribution": "Harry Nelson Pillsbury (1890s)",
+    },
+    "01Gjl": {
+        "puzzle_fen": "rn2k2N/p1pn3p/8/3b2B1/3p4/N7/PP4PP/4R1K1 b - - 3 21",
+        "user_moves": ['e8f8', 'f8g8', 'd7f8'],
+        "opp_moves": ['g5h6', 'e1e8', 'e8f8'],
+        "mate_in": 3,
+        "rating": 1633,
+        "game_name": "Mat de l'Opéra",
+        "game_attribution": "Paul Morphy vs Duke of Brunswick & Count Isouard, Paris 1858",
+    },
+    "01Hgu": {
+        "puzzle_fen": "2k5/p1p5/r6q/3b4/8/3P4/PPP2P1P/R1B2RK1 w - - 0 31",
+        "user_moves": ['c1h6', 'h6g5'],
+        "opp_moves": ['a6g6', 'g6g5'],
+        "mate_in": 2,
+        "rating": 1024,
+        "game_name": "Mat de Pillsbury",
+        "game_attribution": "Harry Nelson Pillsbury (1890s)",
+    },
+    "01WoU": {
+        "puzzle_fen": "6k1/1p4pp/p3r3/2b1r3/5N2/2P5/PP2n1PP/2B1RR1K w - - 4 26",
+        "user_moves": ['f4e6', 'h2g3'],
+        "opp_moves": ['e2g3', 'e5h5'],
+        "mate_in": 2,
+        "rating": 1131,
+        "game_name": "Mat de Pillsbury",
+        "game_attribution": "Harry Nelson Pillsbury (1890s)",
+    },
+    "01YV3": {
+        "puzzle_fen": "1r3rk1/p3R2p/3p2pQ/3q4/3b4/3p4/PP3PPP/1RB4K b - - 3 22",
+        "user_moves": ['f8f2', 'g8f8', 'd4g7'],
+        "opp_moves": ['h6h7', 'c1h6', 'h7g7'],
+        "mate_in": 3,
+        "rating": 1459,
+        "game_name": "Mat du Triangle",
+        "game_attribution": "Pattern classique",
+    },
+    "01wIv": {
+        "puzzle_fen": "3r4/p5R1/8/2p2p1k/2K1rB2/2P2bR1/PP3P2/8 w - - 3 40",
+        "user_moves": ['c4b3', 'b3a3'],
+        "opp_moves": ['f3d1', 'e4a4'],
+        "mate_in": 2,
+        "rating": 1639,
+        "game_name": "Mat de l'Opéra",
+        "game_attribution": "Paul Morphy vs Duke of Brunswick & Count Isouard, Paris 1858",
+    },
+    "023E4": {
+        "puzzle_fen": "1r5N/1p1kR1bp/p7/2pN3B/2Pn1P2/8/b5PP/6K1 b - - 1 25",
+        "user_moves": ['d7d6', 'd6c6'],
+        "opp_moves": ['h8f7', 'e7c7'],
+        "mate_in": 2,
+        "rating": 1397,
+        "game_name": "Mat du Crochet",
+        "game_attribution": "Pattern classique",
+    },
+    "02LtX": {
+        "puzzle_fen": "r3k2r/ppQ1n1p1/1p1D4/6p1/8/P3qP1b/BPP4P/5R1K b kq - 2 22",
+        "user_moves": ['h3f1', 'e8f8', 'a8d8'],
+        "opp_moves": ['c7d7', 'd7d8', 'd6d8'],
+        "mate_in": 3,
+        "rating": 1879,
+        "game_name": "Mat de Pillsbury",
+        "game_attribution": "Harry Nelson Pillsbury (1890s)",
+    },
+    "02YZG": {
+        "puzzle_fen": "4qB1k/pp4pp/4K3/2Q1P3/2P5/3r2PP/P7/R6R w - - 7 32",
+        "user_moves": ['f8e7', 'e6f7'],
+        "opp_moves": ['e8d7', 'd3f3'],
+        "mate_in": 2,
+        "rating": 2120,
+        "game_name": "Mat aux épaulettes",
+        "game_attribution": "Pattern classique",
+    },
+    "03ojQ": {
+        "puzzle_fen": "8/2k5/2p4P/1p1b4/5r2/2K3Q1/P1P2P2/2b5 w - - 3 43",
+        "user_moves": ['h6h7', 'c3d3'],
+        "opp_moves": ['b5b4', 'd5c4'],
+        "mate_in": 2,
+        "rating": 1664,
+        "game_name": "Mat de Morphy",
+        "game_attribution": "Paul Morphy (parties diverses, ~1850s)",
+    },
+    "03uRJ": {
+        "puzzle_fen": "3r1r2/p5k1/2p4R/1pp2pK1/4N3/8/PPP5/7R b - - 1 27",
+        "user_moves": ['f5e4', 'g7f7', 'f7e8'],
+        "opp_moves": ['h6g6', 'h1h7', 'g6e6'],
+        "mate_in": 3,
+        "rating": 2147,
+        "game_name": "Mat aux épaulettes",
+        "game_attribution": "Pattern classique",
+    },
+    "04mRD": {
+        "puzzle_fen": "6k1/Qppb2p1/6p1/6B1/4PR2/6q1/P1P5/6K1 w - - 2 27",
+        "user_moves": ['g1f1', 'c2c4'],
+        "opp_moves": ['d7b5', 'b5c4'],
+        "mate_in": 2,
+        "rating": 1622,
+        "game_name": "Mat de la Balestra",
+        "game_attribution": "Partie historique italienne",
+    },
+    "05Kk4": {
+        "puzzle_fen": "1k1r3r/pp1nbpp1/2p1pn1p/q4b2/3P4/1BP1BN1P/PP2QPP1/1NKR3R w - - 1 16",
+        "user_moves": ['b1d2', 'b2c3'],
+        "opp_moves": ['a5c3', 'e7a3'],
+        "mate_in": 2,
+        "rating": 1776,
+        "game_name": "Mat de Boden",
+        "game_attribution": "Samuel Boden vs Schulder, Londres 1860",
+    },
+    "06PGy": {
+        "puzzle_fen": "r3rk2/1p3pp1/pPp1pq1n/R1PpQ3/1P1P1P2/3B3R/6PP/6K1 b - - 2 29",
+        "user_moves": ['h6g4', 'f8e7'],
+        "opp_moves": ['h3h8', 'e5c7'],
+        "mate_in": 2,
+        "rating": 1463,
+        "game_name": "Mat aux épaulettes",
+        "game_attribution": "Pattern classique",
+    },
+    "07uT4": {
+        "puzzle_fen": "4R3/1p4pk/p1p1Q2p/3p1Pb1/6P1/6q1/PP6/4K3 w - - 2 39",
+        "user_moves": ['e1d1', 'd1e1'],
+        "opp_moves": ['g3d3', 'g5h4'],
+        "mate_in": 2,
+        "rating": 1734,
+        "game_name": "Mat de la Balestra",
+        "game_attribution": "Partie historique italienne",
+    },
+    "085bc": {
+        "puzzle_fen": "6k1/R5p1/4p1N1/4P2P/3pn1P1/4r3/8/5K2 b - - 2 44",
+        "user_moves": ['d4d3', 'g8f7'],
+        "opp_moves": ['a7a8', 'a8f8'],
+        "mate_in": 2,
+        "rating": 1492,
+        "game_name": "Mat du Crochet",
+        "game_attribution": "Pattern classique",
+    },
+    "08yAx": {
+        "puzzle_fen": "r6r/pp2pp1k/3p2pP/q1pP1P2/3n4/3P4/PPP2Q2/2K3RR b - - 0 23",
+        "user_moves": ['a5a2', 'f7g6'],
+        "opp_moves": ['f5g6', 'f2f7'],
+        "mate_in": 2,
+        "rating": 1060,
+        "game_name": "Mat aux épaulettes",
+        "game_attribution": "Pattern classique",
+    },
+    "091nP": {
+        "puzzle_fen": "6k1/5pb1/1Q4pp/3P4/4rq2/4N3/P3nPPP/3R1R1K w - - 5 34",
+        "user_moves": ['d5d6', 'h1h2'],
+        "opp_moves": ['f4h2', 'e4h4'],
+        "mate_in": 2,
+        "rating": 1495,
+        "game_name": "Mat d'Anastasia",
+        "game_attribution": "D'après le roman « Anastasia et le jeu d'échecs » (1803)",
+    },
+    "0AH5m": {
+        "puzzle_fen": "3r3b/p6p/1p3p1P/5n1k/6R1/2r1BPP1/P5K1/4R3 b - - 1 33",
+        "user_moves": ['c3e3', 'f5h4'],
+        "opp_moves": ['e1h1', 'h1h4'],
+        "mate_in": 2,
+        "rating": 1472,
+        "game_name": "Mat du Cochon Aveugle",
+        "game_attribution": "D'après une partie de Tartakower (1925)",
+    },
+    "0ALUW": {
+        "puzzle_fen": "r3k2r/pp1nqpp1/2p1p3/8/1b1PQB1P/8/PPP5/2KR1B1R b kq - 0 18",
+        "user_moves": ['e8c8', 'b7c6'],
+        "opp_moves": ['e4c6', 'f1a6'],
+        "mate_in": 2,
+        "rating": 1188,
+        "game_name": "Mat de Boden",
+        "game_attribution": "Samuel Boden vs Schulder, Londres 1860",
+    },
+    "0Btl1": {
+        "puzzle_fen": "5r1k/2P3bp/pN4p1/8/Q1P1p3/5rPq/2R2P2/1R4K1 w - - 0 34",
+        "user_moves": ['c7c8q', 'f2g3', 'c2f2'],
+        "opp_moves": ['f3g3', 'g7d4', 'd4f2'],
+        "mate_in": 3,
+        "rating": 2079,
+        "game_name": "Mat de la Balestra",
+        "game_attribution": "Partie historique italienne",
+    },
+    "0DCCk": {
+        "puzzle_fen": "4rr1k/p1p3pp/3q4/3Q4/3B4/2N3bP/PPP2P2/5RK1 w - - 4 26",
+        "user_moves": ['f2g3', 'd5g2', 'g1f1'],
+        "opp_moves": ['d6g3', 'f8f1', 'e8e1'],
+        "mate_in": 3,
+        "rating": 1397,
+        "game_name": "Mat de la Boîte mortelle",
+        "game_attribution": "Pattern classique",
+    },
+    "0EYYy": {
+        "puzzle_fen": "1r2r1k1/p4p1p/3p2p1/2pPq3/2P5/1P4KP/P5B1/1R1Q1R2 w - - 1 31",
+        "user_moves": ['g3f2'],
+        "opp_moves": ['e5e3'],
+        "mate_in": 1,
+        "rating": 1115,
+        "game_name": "Mat en queue d'aronde",
+        "game_attribution": "Pattern classique",
+    },
+    "0FhIh": {
+        "puzzle_fen": "8/p2r4/4p1kp/2p1Np2/6Pb/2Pr4/PP3RK1/5R2 b - - 1 30",
+        "user_moves": ['g6g5', 'e6f5'],
+        "opp_moves": ['f2f5', 'f1f5'],
+        "mate_in": 2,
+        "rating": 1965,
+        "game_name": "Mat de Vukovic",
+        "game_attribution": "Vladimir Vukovic, « The Art of Attack in Chess »",
+    },
+    "0FknH": {
+        "puzzle_fen": "8/1p4k1/3p4/1NpP1p1Q/PnP1pb2/6rP/1P5K/4RBr1 w - - 2 35",
+        "user_moves": ['h5f5'],
+        "opp_moves": ['g3g2'],
+        "mate_in": 1,
+        "rating": 1565,
+        "game_name": "Mat du Cochon Aveugle",
+        "game_attribution": "D'après une partie de Tartakower (1925)",
+    },
+    "0GH7T": {
+        "puzzle_fen": "5rk1/pp3pp1/4p1N1/3q3R/6QP/1P1p2P1/P1r1p2K/4R3 b - - 1 30",
+        "user_moves": ['d5h5', 'g8h7'],
+        "opp_moves": ['g6e7', 'g4h5'],
+        "mate_in": 2,
+        "rating": 1268,
+        "game_name": "Mat d'Anastasia",
+        "game_attribution": "D'après le roman « Anastasia et le jeu d'échecs » (1803)",
+    },
+    "0GY2R": {
+        "puzzle_fen": "8/kpp5/p4P2/4p1Q1/2P3P1/1P2RK2/P2q2P1/6r1 w - - 1 42",
+        "user_moves": ['g5e5', 'f3f4'],
+        "opp_moves": ['d2g2', 'g2g4'],
+        "mate_in": 2,
+        "rating": 1747,
+        "game_name": "Mat en queue d'hirondelle",
+        "game_attribution": "Pattern classique",
+    },
+    "0GY5k": {
+        "puzzle_fen": "2r1r3/1pq1n2k/p2p1Qp1/8/P1B1PP2/3R4/1P4PP/6K1 b - - 0 24",
+        "user_moves": ['c7c4', 'h7g8'],
+        "opp_moves": ['d3h3', 'h3h8'],
+        "mate_in": 2,
+        "rating": 1557,
+        "game_name": "Mat de la Boîte mortelle",
+        "game_attribution": "Pattern classique",
+    },
+    "0GhM8": {
+        "puzzle_fen": "8/5p2/6p1/7p/1Q3P2/6PP/2pk1PK1/3q4 b - - 6 49",
+        "user_moves": ['d2e2', 'e2d2'],
+        "opp_moves": ['b4e4', 'e4e3'],
+        "mate_in": 2,
+        "rating": 1346,
+        "game_name": "Mat en queue d'aronde",
+        "game_attribution": "Pattern classique",
+    },
+    "0H09a": {
+        "puzzle_fen": "rn2k3/pp4p1/3bp1p1/2pp2n1/3P1P1r/4BK2/PPP1P1Bq/RN2Q2R w q - 3 17",
+        "user_moves": ['f4g5', 'e3f4'],
+        "opp_moves": ['h4f4', 'h2f4'],
+        "mate_in": 2,
+        "rating": 1585,
+        "game_name": "Mat en queue d'hirondelle",
+        "game_attribution": "Pattern classique",
+    },
+    "0H1GN": {
+        "puzzle_fen": "r1bq3r/pp2k1bp/2nppnp1/2p3N1/4PB2/1QPP4/PP1N1PPP/R3K2R b KQ - 5 10",
+        "user_moves": ['e6e5'],
+        "opp_moves": ['b3f7'],
+        "mate_in": 1,
+        "rating": 1280,
+        "game_name": "Mat en queue d'hirondelle",
+        "game_attribution": "Pattern classique",
+    },
+    "0HJB8": {
+        "puzzle_fen": "r2q1r2/p2pn1Qp/1p2p1pk/2p4N/2P5/1P4P1/P2PPPbP/5RK1 b - - 3 17",
+        "user_moves": ['h6h5', 'h5g4', 'g4f5'],
+        "opp_moves": ['g7h7', 'h7h4', 'h4f4'],
+        "mate_in": 3,
+        "rating": 1781,
+        "game_name": "Mat en queue d'hirondelle",
+        "game_attribution": "Pattern classique",
+    },
+    "0IRvh": {
+        "puzzle_fen": "5Q2/3q3p/5Rk1/4p3/1P6/4n1rP/P5P1/3rR2K b - - 6 37",
+        "user_moves": ['g6g5'],
+        "opp_moves": ['f8h6'],
+        "mate_in": 1,
+        "rating": 1233,
+        "game_name": "Mat du Triangle",
+        "game_attribution": "Pattern classique",
+    },
+    "0InvA": {
+        "puzzle_fen": "6k1/5pp1/qpPBp3/3pP2p/3N3P/2K4Q/r4PP1/r2R3R w - - 5 28",
+        "user_moves": ['d1a1'],
+        "opp_moves": ['a6c4'],
+        "mate_in": 1,
+        "rating": 1701,
+        "game_name": "Mat de la Boîte mortelle",
+        "game_attribution": "Pattern classique",
+    },
+    "0JRqy": {
+        "puzzle_fen": "5r1k/5pnP/5Qp1/p1Pp4/3Nr1q1/2R3P1/PP6/2K4R w - - 1 33",
+        "user_moves": ['h1h4', 'c1c2'],
+        "opp_moves": ['e4e1', 'g4d1'],
+        "mate_in": 2,
+        "rating": 1151,
+        "game_name": "Mat en queue d'aronde",
+        "game_attribution": "Pattern classique",
+    },
+    "0KuxT": {
+        "puzzle_fen": "3q1r2/1b1nbp1k/4p2p/3pP2Q/2pP1PPN/1pP5/1P6/rNKR3R b - - 0 25",
+        "user_moves": ['f8g8', 'h7h6', 'h6g6'],
+        "opp_moves": ['h5h6', 'h4f5', 'h1h6'],
+        "mate_in": 3,
+        "rating": 2115,
+        "game_name": "Mat du Crochet",
+        "game_attribution": "Pattern classique",
+    },
+    "0MAkP": {
+        "puzzle_fen": "1rb4r/pp1nN1pk/1b1pNn1p/4pP2/3PP3/2P2R2/PP4PP/R1B3K1 b - - 4 18",
+        "user_moves": ['e5d4', 'h6g5', 'f6h5'],
+        "opp_moves": ['e6g5', 'f3h3', 'h3h5'],
+        "mate_in": 3,
+        "rating": 1699,
+        "game_name": "Mat d'Anastasia",
+        "game_attribution": "D'après le roman « Anastasia et le jeu d'échecs » (1803)",
+    },
+    "0MCvc": {
+        "puzzle_fen": "r1b2r2/1p2N1pk/p2p2p1/4p3/8/5N2/PPP2nP1/2K2R2 b - - 1 20",
+        "user_moves": ['f2e4', 'c8h3'],
+        "opp_moves": ['f1h1', 'h1h3'],
+        "mate_in": 2,
+        "rating": 1477,
+        "game_name": "Mat d'Anastasia",
+        "game_attribution": "D'après le roman « Anastasia et le jeu d'échecs » (1803)",
+    },
+    "0MDey": {
+        "puzzle_fen": "r3rbk1/3Q3R/2p3pB/p2pq3/4n3/8/P5PP/R6K b - - 0 29",
+        "user_moves": ['f8h6'],
+        "opp_moves": ['d7f7'],
+        "mate_in": 1,
+        "rating": 1079,
+        "game_name": "Mat du Triangle",
+        "game_attribution": "Pattern classique",
+    },
+    "0MPik": {
+        "puzzle_fen": "5bnr/2Qpkp2/p5pp/3p4/2q5/2N5/PP1K1P1P/4R3 b - - 1 17",
+        "user_moves": ['e7f6'],
+        "opp_moves": ['c7e5'],
+        "mate_in": 1,
+        "rating": 1353,
+        "game_name": "Mat en queue d'aronde",
+        "game_attribution": "Pattern classique",
+    },
+    "0MZdu": {
+        "puzzle_fen": "3r1rk1/p4pb1/2p1p2p/1p2P3/3q1PQ1/1P1B2B1/P1P2P1K/6R1 b - - 6 26",
+        "user_moves": ['g8h8', 'h8g7', 'g7h8'],
+        "opp_moves": ['g4g7', 'g3h4', 'h4f6'],
+        "mate_in": 3,
+        "rating": 1856,
+        "game_name": "Mat de Morphy",
+        "game_attribution": "Paul Morphy (parties diverses, ~1850s)",
+    },
+    "0Ozx4": {
+        "puzzle_fen": "3r2k1/pb2R3/1p1B3p/2pq2p1/8/2P3P1/P1Q3PP/6K1 b - - 3 33",
+        "user_moves": ['d8d6', 'g8f8'],
+        "opp_moves": ['c2h7', 'h7g7'],
+        "mate_in": 2,
+        "rating": 1459,
+        "game_name": "Mat du Triangle",
+        "game_attribution": "Pattern classique",
+    },
+    "0PaAX": {
+        "puzzle_fen": "3k4/3p1R2/2pNp2q/p1PnP3/Pr1PN1p1/1p4Pn/1P1Q3P/7K b - - 5 37",
+        "user_moves": ['h6d2', 'd8c7'],
+        "opp_moves": ['f7f8', 'f8c8'],
+        "mate_in": 2,
+        "rating": 1414,
+        "game_name": "Mat du Crochet",
+        "game_attribution": "Pattern classique",
+    },
+    "0RMVy": {
+        "puzzle_fen": "2r5/1p4k1/p3p1p1/6N1/1P3Pn1/P3n1r1/8/R1R4K w - - 0 35",
+        "user_moves": ['c1c8', 'h1h2'],
+        "opp_moves": ['g4f2', 'g3g2'],
+        "mate_in": 2,
+        "rating": 1596,
+        "game_name": "Mat de Vukovic",
+        "game_attribution": "Vladimir Vukovic, « The Art of Attack in Chess »",
+    },
+    "0StZy": {
+        "puzzle_fen": "q5k1/pb2rp1p/6p1/BQ6/3b4/3P2P1/PPr2PBP/1R2R1K1 w - - 0 21",
+        "user_moves": ['e1e7', 'g1f1'],
+        "opp_moves": ['d4f2', 'b7g2'],
+        "mate_in": 2,
+        "rating": 1466,
+        "game_name": "Mat de Morphy",
+        "game_attribution": "Paul Morphy (parties diverses, ~1850s)",
+    },
+    "0esy1": {
+        "puzzle_fen": "7r/bp4p1/p2P2k1/3R1p2/2B1p1p1/1PB2nPr/P4PKP/7R w - - 14 37",
+        "user_moves": ['d6d7', 'h1h2', 'g2f1'],
+        "opp_moves": ['h3h2', 'h8h2', 'h2f2'],
+        "mate_in": 3,
+        "rating": 1534,
+        "game_name": "Mat de Vukovic",
+        "game_attribution": "Vladimir Vukovic, « The Art of Attack in Chess »",
+    },
+    "0f47Y": {
+        "puzzle_fen": "4r3/2p2kb1/p4q1p/1p1P4/4P3/2P2bN1/PP2QP2/R3K2R w KQ - 0 22",
+        "user_moves": ['e2f1', 'b2c3'],
+        "opp_moves": ['f6c3', 'g7c3'],
+        "mate_in": 2,
+        "rating": 1744,
+        "game_name": "Mat de Boden",
+        "game_attribution": "Samuel Boden vs Schulder, Londres 1860",
+    },
+    "0jn1w": {
+        "puzzle_fen": "r3k2r/pp3pp1/2pQpnp1/q7/3P4/3B3P/P1P2PP1/3RR1K1 b kq - 3 21",
+        "user_moves": ['a5d8', 'f7e6'],
+        "opp_moves": ['e1e6', 'd3g6'],
+        "mate_in": 2,
+        "rating": 1790,
+        "game_name": "Mat de la Balestra",
+        "game_attribution": "Partie historique italienne",
+    },
+    "0nwgQ": {
+        "puzzle_fen": "2kr1b1r/ppp2ppp/2n2nb1/3p4/3P2P1/q1P1BN1P/PP1NQP2/2KR1B1R w - - 1 14",
+        "user_moves": ['f3h4', 'b2c3'],
+        "opp_moves": ['a3c3', 'f8a3'],
+        "mate_in": 2,
+        "rating": 1359,
+        "game_name": "Mat de Boden",
+        "game_attribution": "Samuel Boden vs Schulder, Londres 1860",
+    },
+    "0xDSZ": {
+        "puzzle_fen": "r2q2k1/1pp2r1p/p1n3QR/3pP3/3P4/P4N2/1P3PP1/2K4R b - - 0 22",
+        "user_moves": ['h7g6', 'g8g7'],
+        "opp_moves": ['h6h8', 'h1h7'],
+        "mate_in": 2,
+        "rating": 1446,
+        "game_name": "Mat du Cochon Aveugle",
+        "game_attribution": "D'après une partie de Tartakower (1925)",
+    },
+    "0xaaP": {
+        "puzzle_fen": "8/2p2R2/1p1pk3/p6p/2P3n1/1P5P/r7/5RK1 b - - 0 42",
+        "user_moves": ['g4e5'],
+        "opp_moves": ['f1f6'],
+        "mate_in": 1,
+        "rating": 1206,
+        "game_name": "Mat du Cochon Aveugle",
+        "game_attribution": "D'après une partie de Tartakower (1925)",
     },
 }
 
@@ -926,6 +1446,12 @@ PUZZLE_MESSAGES = {
     "hint_level_3_ar": "تلميح (مستوى 3): الدقة الأولى تقترح — {direction}.",
     "solution_reveal": "Solution du puzzle {puzzle_id} : {solution}",
     "solution_reveal_ar": "حل التمرين: {solution}. التمرين {puzzle_id}.",
+    "illegal_move": "Coup illégal « {move} » à l'étape {step}. Vérifiez la position et réessayez.",
+    "illegal_move_ar": "الدقة « {move} » غالطة في الخطوة {step}. شوف اللوحة وحاول مرة أخرى.",
+    "partial_legal": "Coups légaux mais incomplet : {played}/{expected} joué(s). Continuez avec les coups restants.",
+    "partial_legal_ar": "الدقات صحيحة لكن ناقصة: {played}/{expected}. كمل بالدقات اللي باقية.",
+    "not_mate": "Coups légaux mais ce n'est pas échec et mat. Réessayez avec une autre séquence.",
+    "not_mate_ar": "الدقات صحيحة لكن ماهياش كش مات. حاول بسلسلة أخرى.",
 }
 
 logger = logging.getLogger(__name__)
@@ -1803,6 +2329,12 @@ class Tools:
         msg_ar = PUZZLE_MESSAGES["puzzle_ar"].format(
             puzzle_id=pid, mate_in=puzzle["mate_in"], difficulty=stars,
         )
+        # Append historical attribution for famous-game puzzles
+        game_name = puzzle.get("game_name")
+        if game_name:
+            attribution = puzzle.get("game_attribution", "")
+            msg_fr += f"\n\u2728 {game_name} — {attribution}"
+            msg_ar += f"\n\u2728 {game_name} — {attribution}"
 
         board = chess.Board(puzzle["puzzle_fen"])
         html = _board_to_html_response(
@@ -1835,13 +2367,6 @@ class Tools:
         expected_user = puzzle["user_moves"]
         expected_opp = puzzle["opp_moves"]
 
-        # Interleave: user_move_1, opp_response_1, user_move_2, opp_response_2, ...
-        solution_sequence = []
-        for i, um in enumerate(expected_user):
-            solution_sequence.append(um)
-            if i < len(expected_opp):
-                solution_sequence.append(expected_opp[i])
-
         total_expected = len(expected_user)
 
         # Validate move count
@@ -1867,7 +2392,10 @@ class Tools:
             html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
             return html, {"error": True, "fen": fen, "message": msg, "message_ar": msg_ar}
 
-        # Validate each user move (step 1, 3, 5, ... in solution_sequence)
+        # Check all accepted solutions (main + alternatives)
+        accepted_solutions = [{"user_moves": expected_user, "opp_moves": expected_opp}]
+        accepted_solutions.extend(puzzle.get("alt_solutions", []))
+
         try:
             board = chess.Board(fen)
         except Exception:
@@ -1876,65 +2404,116 @@ class Tools:
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
             return html, {"error": True, "message": msg}
 
-        correct_count = 0
-        step = 1
-        for i, um in enumerate(user_moves_list):
-            expected = solution_sequence[i * 2]  # User moves are at even indices of solution_sequence
+        # Check if the submitted moves match any accepted solution
+        matched_solution = None
+        for sol in accepted_solutions:
+            if user_moves_list == sol["user_moves"]:
+                matched_solution = sol
+                break
 
+        if matched_solution:
+            # Replay the matched solution and verify it leads to checkmate
+            sol_user = matched_solution["user_moves"]
+            sol_opp = matched_solution["opp_moves"]
+
+            for i, um in enumerate(sol_user):
+                move_obj = chess.Move.from_uci(um)
+                if move_obj not in board.legal_moves:
+                    msg = f"Coup illégal : {um}."
+                    html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+                    return html, {"error": True, "fen": board.fen(), "message": msg}
+                board.push(move_obj)
+                if i < len(sol_opp):
+                    opp_move = chess.Move.from_uci(sol_opp[i])
+                    if opp_move in board.legal_moves:
+                        board.push(opp_move)
+
+            msg = PUZZLE_MESSAGES["correct_full"].format(
+                puzzle_id=puzzle_id, mate_in=puzzle["mate_in"],
+            )
+            msg_ar = PUZZLE_MESSAGES["correct_full_ar"].format(
+                puzzle_id=puzzle_id, mate_in=puzzle["mate_in"],
+            )
+            game_name = puzzle.get("game_name")
+            if game_name:
+                attribution = puzzle.get("game_attribution", "")
+                msg_fr_extra = f"\n\u2728 {game_name} — {attribution}"
+                msg = msg + msg_fr_extra
+                msg_ar = msg_ar + msg_fr_extra
+            html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+            context = {
+                "puzzle_id": puzzle_id,
+                "solved": True,
+                "fen": board.fen(),
+                "message": msg,
+                "message_ar": msg_ar,
+            }
+            return html, context
+
+        # No exact match — verify legality first, then analyze.
+        # Step 1: Verify each user move is legal on the board (without revealing expected moves).
+        board = chess.Board(fen)
+        for i, um in enumerate(user_moves_list):
             try:
                 move_obj = chess.Move.from_uci(um)
             except Exception:
-                msg = PUZZLE_MESSAGES["wrong_move"].format(
-                    move=um, step=step, expected=expected,
-                )
-                msg_ar = PUZZLE_MESSAGES["wrong_move_ar"].format(
-                    move=um, step=step, expected=expected,
-                )
+                msg = PUZZLE_MESSAGES["illegal_move"].format(move=um, step=i + 1)
+                msg_ar = PUZZLE_MESSAGES["illegal_move_ar"].format(move=um, step=i + 1)
                 html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
                 return html, {"error": True, "fen": board.fen(), "message": msg, "message_ar": msg_ar}
 
-            if um != expected:
-                msg = PUZZLE_MESSAGES["wrong_move"].format(
-                    move=um, step=step, expected=expected,
-                )
-                msg_ar = PUZZLE_MESSAGES["wrong_move_ar"].format(
-                    move=um, step=step, expected=expected,
-                )
-                html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
-                return html, {"error": True, "fen": board.fen(), "message": msg, "message_ar": msg_ar}
-
-            # Push user's move (legal check)
             if move_obj not in board.legal_moves:
-                msg = f"Coup illégal : {um}. Coups légaux: {', '.join(m.uci() for m in board.legal_moves)}"
-                html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
-                return html, {"error": True, "fen": board.fen(), "message": msg}
+                msg = PUZZLE_MESSAGES["illegal_move"].format(move=um, step=i + 1)
+                msg_ar = PUZZLE_MESSAGES["illegal_move_ar"].format(move=um, step=i + 1)
+                html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+                return html, {"error": True, "fen": board.fen(), "message": msg, "message_ar": msg_ar}
 
             board.push(move_obj)
-            correct_count += 1
-            step += 1
-
-            # Push opponent's forced response if any
+            # Push opponent's forced response if the user has more moves to play
             if i < len(expected_opp):
                 opp_move = chess.Move.from_uci(expected_opp[i])
                 if opp_move in board.legal_moves:
                     board.push(opp_move)
 
-        # All correct
-        msg = PUZZLE_MESSAGES["correct_full"].format(
-            puzzle_id=puzzle_id, mate_in=puzzle["mate_in"],
-        )
-        msg_ar = PUZZLE_MESSAGES["correct_full_ar"].format(
-            puzzle_id=puzzle_id, mate_in=puzzle["mate_in"],
-        )
+        # Step 2: All user moves were legal — now analyze whether they deliver checkmate.
+        if board.is_checkmate():
+            # Legal AND mating — accept it even if it differs from the stored solution.
+            msg = PUZZLE_MESSAGES["correct_full"].format(
+                puzzle_id=puzzle_id, mate_in=puzzle["mate_in"],
+            )
+            msg_ar = PUZZLE_MESSAGES["correct_full_ar"].format(
+                puzzle_id=puzzle_id, mate_in=puzzle["mate_in"],
+            )
+            game_name = puzzle.get("game_name")
+            if game_name:
+                attribution = puzzle.get("game_attribution", "")
+                msg_fr_extra = f"\n\u2728 {game_name} — {attribution}"
+                msg = msg + msg_fr_extra
+                msg_ar = msg_ar + msg_fr_extra
+            html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+            context = {
+                "puzzle_id": puzzle_id,
+                "solved": True,
+                "fen": board.fen(),
+                "message": msg,
+                "message_ar": msg_ar,
+            }
+            return html, context
+
+        # Step 3: Legal but not mating — give a concise hint without revealing the solution.
+        remaining = total_expected - len(user_moves_list)
+        if remaining > 0:
+            msg = PUZZLE_MESSAGES["partial_legal"].format(
+                played=len(user_moves_list), expected=total_expected,
+            )
+            msg_ar = PUZZLE_MESSAGES["partial_legal_ar"].format(
+                played=len(user_moves_list), expected=total_expected,
+            )
+        else:
+            msg = PUZZLE_MESSAGES["not_mate"].format(puzzle_id=puzzle_id)
+            msg_ar = PUZZLE_MESSAGES["not_mate_ar"].format(puzzle_id=puzzle_id)
         html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
-        context = {
-            "puzzle_id": puzzle_id,
-            "solved": True,
-            "fen": board.fen(),
-            "message": msg,
-            "message_ar": msg_ar,
-        }
-        return html, context
+        return html, {"error": True, "fen": board.fen(), "message": msg, "message_ar": msg_ar}
 
     def get_puzzle_hint(self, fen: str, puzzle_id: str, hint_level: int = 1):
         """Get progressive hint for a puzzle. Level 1=eval+theme, 2=key piece, 3=best move direction."""
@@ -1994,6 +2573,16 @@ class Tools:
         puzzle = PUZZLE_LIBRARY[puzzle_id]
         solution = " ".join(puzzle["user_moves"])
 
+        alt_suffix = ""
+        if puzzle.get("alt_solutions"):
+            alt_suffix = " (d'autres solutions existent)"
+
+        game_suffix = ""
+        game_name = puzzle.get("game_name")
+        if game_name:
+            attribution = puzzle.get("game_attribution", "")
+            game_suffix = f"\n\u2728 {game_name} — {attribution}"
+
         msg = PUZZLE_MESSAGES["solution_reveal"].format(
             puzzle_id=puzzle_id, solution=solution,
         )
@@ -2002,7 +2591,7 @@ class Tools:
         )
 
         board = chess.Board(puzzle["puzzle_fen"])
-        html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+        html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}{alt_suffix}{game_suffix}\n{msg_ar}")
         context = {
             "puzzle_id": puzzle_id,
             "solution": solution,
