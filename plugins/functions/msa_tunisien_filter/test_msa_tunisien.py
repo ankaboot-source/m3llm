@@ -298,35 +298,41 @@ class TestStream:
 
     @pytest.mark.asyncio
     async def test_stream_with_content(self):
-        event = {"content": "نقدر"}
-        result = await self.f.stream(event)
-        assert result["content"] == "نجم"
+        # Tokens without word boundaries are held in buffer
+        r1 = await self.f.stream({"content": "نقدر"})
+        assert r1["content"] == ""
+        # Word boundary triggers transformation
+        r2 = await self.f.stream({"content": " "})
+        assert r2["content"] == "نجم "
 
     @pytest.mark.asyncio
     async def test_stream_with_choices_delta(self):
-        event = {
-            "choices": [
-                {"delta": {"content": "نقدر"}}
-            ]
-        }
-        result = await self.f.stream(event)
-        assert result["choices"][0]["delta"]["content"] == "نجم"
+        r1 = await self.f.stream({
+            "choices": [{"delta": {"content": "نقدر"}}]
+        })
+        assert r1["choices"][0]["delta"]["content"] == ""
+        r2 = await self.f.stream({
+            "choices": [{"delta": {"content": " "}}]
+        })
+        assert r2["choices"][0]["delta"]["content"] == "نجم "
 
     @pytest.mark.asyncio
     async def test_stream_with_choices_message(self):
-        event = {
-            "choices": [
-                {"message": {"content": "كثير"}}
-            ]
-        }
-        result = await self.f.stream(event)
-        assert result["choices"][0]["message"]["content"] == "بَرْشَا"
+        r1 = await self.f.stream({
+            "choices": [{"message": {"content": "نقدر"}}]
+        })
+        assert r1["choices"][0]["message"]["content"] == ""
+        r2 = await self.f.stream({
+            "choices": [{"message": {"content": " "}}]
+        })
+        assert r2["choices"][0]["message"]["content"] == "نجم "
 
     @pytest.mark.asyncio
     async def test_stream_with_metadata(self):
-        event = {"content": "جيد"}
-        result = await self.f.stream(event, __metadata__={"chat_id": "y"})
-        assert result["content"] == "مليح"
+        r1 = await self.f.stream({"content": "جيد"}, __metadata__={"chat_id": "y"})
+        assert r1["content"] == ""
+        r2 = await self.f.stream({"content": " "}, __metadata__={"chat_id": "y"})
+        assert r2["content"] == "مليح "
 
     @pytest.mark.asyncio
     async def test_stream_disabled(self):
@@ -346,6 +352,46 @@ class TestStream:
         event = {"foo": "bar"}
         result = await self.f.stream(event)
         assert result == event
+
+    @pytest.mark.asyncio
+    async def test_stream_partial_subword_held_in_buffer(self):
+        """Subword tokens (قط, تين within النقطتين) are held in buffer
+        until a word boundary arrives — prevents false matches."""
+        # LLM tokenizer splits النقطتين as الن + قط + تين
+        r1 = await self.f.stream({"content": "الن"})
+        assert r1["content"] == ""
+        r2 = await self.f.stream({"content": "قط"})
+        assert r2["content"] == ""
+        r3 = await self.f.stream({"content": "تين"})
+        assert r3["content"] == ""
+        # Word boundary arrives — complete word is emitted correctly
+        r4 = await self.f.stream({"content": " "})
+        assert "قطوس" not in r4["content"]
+        assert "كرموس" not in r4["content"]
+        assert "النقطتين" in r4["content"]
+
+    @pytest.mark.asyncio
+    async def test_stream_complete_word_replaced_correctly(self):
+        """Standalone word تين followed by boundary IS transformed."""
+        r1 = await self.f.stream({"content": "تين"})
+        assert r1["content"] == ""  # held
+        r2 = await self.f.stream({"content": " "})
+        assert r2["content"] == "كرموس "  # now complete → transformed
+
+    @pytest.mark.asyncio
+    async def test_stream_known_issue_example(self):
+        """The exact user-reported example: النقطتين الأخيرتين stays correct."""
+        for chunk in ["بمجرد", " ", "ما", " ", "تجاوب", " ", "على", " ",
+                       "ه", "الن", "قط", "تين", " ", "ال", "أخير", "تين", "،"]:
+            await self.f.stream({"content": chunk})
+        # outlet flushes buffer
+        body = {"messages": [{"role": "assistant",
+                              "content": "بمجرد ما تجاوب على هالنقطتين الأخيرتين،"}]}
+        result = await self.f.outlet(body)
+        assert "قطوس" not in result["messages"][-1]["content"]
+        assert "كرموس" not in result["messages"][-1]["content"]
+        assert "النقطتين" in result["messages"][-1]["content"]
+        assert "الأخيرتين" in result["messages"][-1]["content"]
 
 
 class TestGardenerPlants:
