@@ -6,6 +6,11 @@
 
 set -euo pipefail
 
+# Serialize concurrent deploys on the same host (infra down/up vs. service recreates).
+LOCK_FILE="/tmp/m3llm-deploy.lock"
+exec 9>"$LOCK_FILE"
+flock -w 1800 9 || { echo "FATAL: could not acquire deploy lock after 30m" >&2; exit 1; }
+
 echo "=== Building patched open-webui image ==="
 bash scripts/build_openwebui.sh
 

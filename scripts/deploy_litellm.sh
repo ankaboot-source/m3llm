@@ -6,6 +6,11 @@
 
 set -euo pipefail
 
+# Serialize concurrent deploys on the same host (infra down/up vs. service recreates).
+LOCK_FILE="/tmp/m3llm-deploy.lock"
+exec 9>"$LOCK_FILE"
+flock -w 1800 9 || { echo "FATAL: could not acquire deploy lock after 30m" >&2; exit 1; }
+
 LITELLM_TAG="v1.83.10-stable"
 LITELLM_IMAGE="litellm:1.83.10-patched"
 LITELLM_SRC="/tmp/litellm-src"

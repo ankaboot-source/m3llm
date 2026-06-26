@@ -87,6 +87,11 @@ jobs:
               echo "Skipping Supabase Storage check (URL or key missing)."
             fi
 
+            # Serialize concurrent deploys on the same host (infra down/up vs. service recreates).
+            LOCK_FILE="/tmp/m3llm-deploy.lock"
+            exec 9>"$LOCK_FILE"
+            flock -w 1800 9 || { echo "FATAL: could not acquire deploy lock after 30m" >&2; exit 1; }
+
             # Clean up any stale containers from interrupted deployments.
             # ⚠️ CRITICAL: Never use -v here or you will destroy caddy_data volume and lose all SSL certificates.
             docker compose down --remove-orphans -t 30 || true

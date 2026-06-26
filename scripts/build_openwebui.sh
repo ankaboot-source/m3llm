@@ -54,6 +54,11 @@ curl -sL -o "$OPENUI_DIR/openui-styles.css" \
 echo "  OpenUI bundle downloaded ($(du -sh "$OPENUI_DIR" | cut -f1))"
 
 echo "=== Building Docker image ==="
+# Patch the upstream Dockerfile to force IPv4-first DNS during npm build.
+# Avoids ENETUNREACH on hosts without IPv6 (CDNs resolve to AAAA records first).
+if grep -q "RUN npm run build" "$SRC/Dockerfile"; then
+  sed -i '/RUN npm run build/i ENV NODE_OPTIONS=--dns-result-order=ipv4first' "$SRC/Dockerfile"
+fi
 docker build --network=host -t m3llm-prod-open-webui "$SRC"
 
 echo "Done: m3llm-prod-open-webui built successfully"
