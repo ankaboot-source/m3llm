@@ -3180,57 +3180,37 @@ class Tools:
         }
         return html, context
 
-    # -- Lesson exercises (teaching) -----------------------------------------
+    # -- Lesson exercise tools -----------------------------------------------
 
     def get_lesson_exercise(self, topic: str, level: int, index: int = 0):
-        """
-        Renvoie un exercice de la banque LESSON_EXERCISES pour l'enseignement.
-
-        Args:
-            topic: concept échiquéen (ex: "mat", "clouage", "londres").
-            level: niveau de profondeur (1-4).
-            index: index de l'exercice dans la liste (0-based).
-
-        Returns:
-            (html, context) — html: plateau SVG, context: dict avec
-            fen, solution_uci, source_url, source_name, hint, index, total.
+        """Return a lesson exercise for the given (topic, level) at the given index.
+        
+        Returns (html, context) tuple. Context contains:
+            fen, solution_uci, source_url, source_name, hint, index, total
         """
         key = (topic, level)
         if key not in LESSON_EXERCISES:
-            available = sorted({f"{t} (level {l})" for (t, l) in LESSON_EXERCISES.keys()})
-            msg = (
-                f"Aucun exercice pour topic='{topic}' level={level}. "
-                f"Combinaisons disponibles : {', '.join(available)}."
-            )
-            html = HTMLResponse(
-                content=f'<div style="font-family: sans-serif; padding: 1rem;">{msg}</div>'
-            )
-            return html, {"error": msg, "available": available}
-
+            available = ", ".join(f"({t!r}, {l})" for (t, l) in sorted(LESSON_EXERCISES.keys()))
+            msg = f"Aucun exercice pour topic={topic!r} level={level}. Topics disponibles: {available}"
+            board = chess.Board()
+            html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+            return html, {"error": True, "message": msg}
+        
         exercises = LESSON_EXERCISES[key]
         total = len(exercises)
         if index < 0 or index >= total:
-            msg = (
-                f"Index {index} hors range pour topic='{topic}' level={level}. "
-                f"Range valide : 0-{total - 1}."
-            )
-            html = HTMLResponse(
-                content=f'<div style="font-family: sans-serif; padding: 1rem;">{msg}</div>'
-            )
-            return html, {"error": msg, "index": index, "total": total}
-
+            msg = f"Index {index} hors range (0-{total - 1}) pour topic={topic!r} level={level}"
+            board = chess.Board()
+            html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+            return html, {"error": True, "message": msg}
+        
         ex = exercises[index]
-        fen = ex["fen"]
-        board = chess.Board(fen)
-        msg = (
-            f"Exercice {index + 1}/{total} — {topic} (niveau {level}). "
-            f"Source : {ex['source_name']}."
-        )
-        html = _board_to_html_response(
-            board, size=self.valves.board_size, message=msg
-        )
+        board = chess.Board(ex["fen"])
+        msg = f"Exercice {index + 1}/{total} — {topic} (niveau {level})\nSource: {ex['source_name']}"
+        html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+        
         context = {
-            "fen": fen,
+            "fen": ex["fen"],
             "solution_uci": ex["solution_uci"],
             "source_url": ex["source_url"],
             "source_name": ex["source_name"],

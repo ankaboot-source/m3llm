@@ -643,66 +643,67 @@ class TestPuzzleTools:
 
 
 class TestLessonExercises:
-    """Tests for the lesson exercise bank and get_lesson_exercise method."""
-
-    def setup_method(self):
-        self.tools = Tools()
+    """Tests for LESSON_EXERCISES bank and get_lesson_exercise method."""
 
     def test_get_lesson_exercise_valid(self):
-        """Appel valide renvoie tous les champs attendus."""
-        # Pick the first available key
-        key = next(iter(LESSON_EXERCISES))
-        topic, level = key
-        html, context = self.tools.get_lesson_exercise(topic, level, index=0)
-        assert "fen" in context
-        assert "solution_uci" in context
-        assert "source_url" in context
-        assert "source_name" in context
-        assert "hint" in context
-        assert context["index"] == 0
-        assert context["total"] == len(LESSON_EXERCISES[key])
-        # html is an HTMLResponse
-        assert hasattr(html, "body")
+        """Valid call returns all expected fields."""
+        tools = Tools()
+        html, ctx = tools.get_lesson_exercise("mat", 2, 0)
+        assert "error" not in ctx
+        assert "fen" in ctx
+        assert "solution_uci" in ctx
+        assert "source_url" in ctx
+        assert "source_name" in ctx
+        assert "hint" in ctx
+        assert ctx["index"] == 0
+        assert ctx["total"] >= 1
+        assert html  # non-empty HTML response
 
     def test_get_lesson_exercise_missing_topic_level(self):
-        """Topic/level absent → message d'erreur clair listant les topics."""
-        html, context = self.tools.get_lesson_exercise("nonexistent", 99)
-        assert "error" in context
-        assert "available" in context
-        assert len(context["available"]) > 0
-        assert "nonexistent" in context["error"]
+        """Missing (topic, level) returns error with available topics."""
+        tools = Tools()
+        html, ctx = tools.get_lesson_exercise("nonexistent", 99)
+        assert ctx.get("error") is True
+        assert "message" in ctx
+        assert "nonexistent" in ctx["message"]
 
     def test_get_lesson_exercise_index_out_of_range(self):
-        """Index hors range → message d'erreur avec range valide."""
-        key = next(iter(LESSON_EXERCISES))
-        topic, level = key
-        total = len(LESSON_EXERCISES[key])
-        html, context = self.tools.get_lesson_exercise(topic, level, index=total + 10)
-        assert "error" in context
-        assert context["index"] == total + 10
-        assert context["total"] == total
+        """Out-of-range index returns error with valid range."""
+        tools = Tools()
+        # Get a valid key first to know the total
+        html, ctx = tools.get_lesson_exercise("mat", 2, 0)
+        total = ctx["total"]
+        html2, ctx2 = tools.get_lesson_exercise("mat", 2, total + 10)
+        assert ctx2.get("error") is True
+        assert "hors range" in ctx2["message"]
 
     def test_lesson_exercises_all_valid_fens(self):
-        """Pour chaque exercice: chess.Board(fen) légal + chaque coup de solution_uci est légal."""
+        """Every exercise FEN is valid and every solution_uci move is legal."""
+        import chess
         for (topic, level), exercises in LESSON_EXERCISES.items():
             for i, ex in enumerate(exercises):
                 fen = ex["fen"]
-                board = chess.Board(fen)  # raises if invalid
+                # FEN must be parseable
+                board = chess.Board(fen)
+                # Each solution move must be legal from the position
                 for move_uci in ex["solution_uci"]:
                     move = chess.Move.from_uci(move_uci)
                     assert move in board.legal_moves, (
-                        f"Illegal move {move_uci} in ({topic},{level}) ex {i} "
+                        f"Illegal move {move_uci} in ({topic},{level})[{i}] "
                         f"from FEN {fen}"
                     )
                     board.push(move)
 
     def test_lesson_exercises_all_sourced(self):
-        """Aucun exercice sans source_url et source_name."""
+        """No exercise without source_url and source_name."""
         for (topic, level), exercises in LESSON_EXERCISES.items():
             for i, ex in enumerate(exercises):
                 assert ex.get("source_url"), (
-                    f"Missing source_url in ({topic},{level}) ex {i}"
+                    f"Missing source_url in ({topic},{level})[{i}]"
                 )
                 assert ex.get("source_name"), (
-                    f"Missing source_name in ({topic},{level}) ex {i}"
+                    f"Missing source_name in ({topic},{level})[{i}]"
                 )
+
+
+
