@@ -80,3 +80,67 @@ class TestJsonEscaping:
         # json.dumps escapes double quotes, so the back text survives intact
         # without breaking the embedded JSON.
         assert "hello" in body
+
+
+class TestHtmlStructure:
+    def setup_method(self):
+        from flashcards import Tools
+        self.tools = Tools()
+        self.deck = [
+            {"id": "c1", "front": "Qu'est-ce qu'une fourchette ?", "back": "Attaque de deux pièces.", "hint": "Cavalier."},
+        ]
+
+    def test_has_doctype(self):
+        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        assert body.startswith("<!DOCTYPE html>")
+
+    def test_contains_card_front_text(self):
+        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        assert "fourchette" in body
+
+    def test_contains_brand_color_light(self):
+        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        assert "#fff8ed" in body  # Floral White (card face light)
+
+    def test_contains_brand_color_dark(self):
+        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        assert "#171717" in body  # dark bg
+
+    def test_contains_flip_transform(self):
+        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        assert "rotateY(180deg)" in body
+
+    def test_contains_height_postmessage(self):
+        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        assert "iframe:height" in body
+
+    def test_contains_supermemo_absence(self):
+        # No external CDN dependency — self-contained.
+        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        assert "esm.sh" not in body
+        assert "supermemo" not in body
+
+    def test_contains_grade_buttons_0_to_5(self):
+        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        for g in range(6):
+            assert f'data-grade="{g}"' in body
+
+    def test_contains_export_button(self):
+        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        assert "Exporter" in body
+
+    def test_contains_restart_button(self):
+        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        assert "Recommencer" in body
+
+    def test_respects_show_hints_false(self):
+        self.tools.valves.show_hints = False
+        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        # When hints are disabled, the hint button must not be rendered.
+        # The deck still carries the hint field, but the UI flag is off.
+        assert 'id="hint-btn"' not in body
+
+    def test_respects_show_hints_true(self):
+        self.tools.valves.show_hints = True
+        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        assert 'id="hint-btn"' in body
