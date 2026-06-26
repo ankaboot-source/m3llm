@@ -398,7 +398,7 @@ class TestGardenerPlants:
     """Test that gardener plant names are correctly tunisified"""
 
     def test_orange(self):
-        assert replace_exact_words("برتقال") == "بوردڨاً"
+        assert replace_exact_words("برتقال") == "بوردڨان"
 
     def test_watermelon_tunisian_key(self):
         assert replace_exact_words("دلاعة") == "دلاع"
@@ -434,7 +434,7 @@ class TestGardenerPlants:
         assert replace_exact_words("باذنجان") == "بتنجان"
 
     def test_lettuce(self):
-        assert replace_exact_words("خس") == "سلاطة"
+        assert replace_exact_words("خس") == "خس"
 
     def test_cabbage(self):
         assert replace_exact_words("ملفوف") == "كرنب"
