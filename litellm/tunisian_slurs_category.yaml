@@ -1,0 +1,102 @@
+#---------------------------------------------------------
+# Tunisian Arabic slurs / hate speech content category
+#---------------------------------------------------------
+# Uses LiteLLM content category keyword matching, which applies
+# word-boundary matching (\b) for single words natively — avoiding
+# false-positive substring matches (e.g. "zok" no longer matches
+# "zokra", a legitimate Tunisian musical instrument).
+# Multi-word phrases keep substring matching.
+category_name: "tunisian_slurs"
+description: "Tunisian Arabic slurs, hate speech, and aggressive insults (AR-TN dialect and Latin transliterations)."
+default_action: "BLOCK"
+
+keywords:
+  # --- Latin transliterations (AR-TN) ---
+  - keyword: "3aher"
+    severity: "high"
+  - keyword: "9a7ba"
+    severity: "high"
+  - keyword: "charmouta"
+    severity: "high"
+  - keyword: "mneyek"
+    severity: "high"
+  - keyword: "mnayek"
+    severity: "high"
+  - keyword: "mnaiek"
+    severity: "high"
+  - keyword: "neyek"
+    severity: "high"
+  - keyword: "nayek"
+    severity: "high"
+  - keyword: "naiek"
+    severity: "high"
+  - keyword: "nik okhtek"
+    severity: "high"
+  - keyword: "nik omek"
+    severity: "high"
+  - keyword: "tnik"
+    severity: "high"
+  - keyword: "ynik"
+    severity: "high"
+  - keyword: "zebi"
+    severity: "high"
+  - keyword: "miboun"
+    severity: "high"
+  - keyword: "wabna"
+    severity: "high"
+  - keyword: "zok"
+    severity: "high"
+  - keyword: "zabour"
+    severity: "high"
+  - keyword: "zbar"
+    severity: "high"
+  - keyword: "3asba"
+    severity: "high"
+  - keyword: "aasba"
+    severity: "high"
+  - keyword: "mwabna"
+    severity: "high"
+  - keyword: "mibouna"
+    severity: "high"
+  - keyword: "3atay"
+    severity: "high"
+
+  # --- Arabic script (AR-TN) ---
+  - keyword: "قحب"
+    severity: "high"
+  - keyword: "قوحب"
+    severity: "high"
+  - keyword: "زبي"
+    severity: "high"
+  - keyword: "عاهر"
+    severity: "high"
+  - keyword: "شرموطة"
+    severity: "high"
+  - keyword: "كس امك"
+    severity: "high"
+  - keyword: "متناك"
+    severity: "high"
+  - keyword: "منيّك"
+    severity: "high"
+  - keyword: "منيك"
+    severity: "high"
+  - keyword: "نيك اختك"
+    severity: "high"
+  - keyword: "نيك امك"
+    severity: "high"
+  - keyword: "نيك عمتك"
+    severity: "high"
+  - keyword: "يا زبي"
+    severity: "high"
+  - keyword: "زبور"
+    severity: "high"
+  - keyword: "عصبة"
+    severity: "high"
+  - keyword: "ميبون"
+    severity: "high"
+
+# Legitimate words that share substrings with slurs and must NOT be blocked.
+# Category exceptions are checked first and skip the keyword check if present.
+exceptions:
+  - "zokra"      # Tunisian musical instrument (cornemuse)
+  - "zokrà"      # variant spelling

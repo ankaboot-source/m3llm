@@ -90,6 +90,7 @@ services:
     volumes:
       - ./litellm/config-litellm.yaml:/app/config.yaml
       - ./litellm/sensitive_keywords.yaml:/app/sensitive_keywords.yaml
+      - ./litellm/tunisian_slurs_category.yaml:/app/tunisian_slurs_category.yaml:ro
       - ./litellm/custom_callbacks.py:/app/custom_callbacks.py:ro
     environment:
       UI_USERNAME: ${UI_USERNAME}

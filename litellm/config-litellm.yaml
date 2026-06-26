@@ -160,6 +160,12 @@ guardrails:
       mode: "pre_call"
       blocked_words_file: "/app/sensitive_keywords.yaml"
       default_on: true
+      categories:
+        - category: "tunisian_slurs"
+          enabled: true
+          action: "BLOCK"
+          severity_threshold: "low"
+          category_file: "/app/tunisian_slurs_category.yaml"
   - guardrail_name: "PII filter"
     litellm_params:
       guardrail: litellm_content_filter
