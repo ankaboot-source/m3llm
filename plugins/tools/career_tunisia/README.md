@@ -21,6 +21,20 @@ Les valves suivantes doivent être configurées :
 | `bucket_name` | Nom du bucket Supabase Storage (défaut: `career`) |
 | `pdf_purge_days` | Jours avant purge des PDFs (défaut: 30) |
 
+## Format des entrées pour `generate_cv`, `generate_cover_letter`, `create_pdf_documents`
+
+Les trois outils acceptent `user_profile` et `job_offer` comme **dict Python OU chaîne JSON**. Si une chaîne est passée, elle est `json.loads`-ée en interne — pas besoin de sérialiser manuellement.
+
+Champs de profil tolérés en français OU en anglais :
+
+| Champ | Clé FR | Clé EN |
+|-------|--------|--------|
+| `experience[i]` | `intitule`, `entreprise`, `duree` | `title`, `company`, `period` |
+| `education[i]` | `diplome`, `etablissement`, `annee` | `degree`, `school`, `period` |
+| `languages` | `[{langue, niveau}, …]` | `[{language, level}, …]` |
+
+`languages` accepte aussi une simple liste de chaînes (`["Arabe", "Français"]`). En cas d'entrée invalide, l'outil retourne `{"error": "Invalid ... (expected dict or JSON string)"}` au lieu de lever une exception.
+
 ## Workflow type
 
 1. L'utilisateur partage son CV (texte)

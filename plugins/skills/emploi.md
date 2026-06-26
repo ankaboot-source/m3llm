@@ -31,6 +31,7 @@ description: Use when the user wants help with job searching, CV building, cover
    - Appelle `generate_cv(user_profile, job_offer)` pour un CV sur-mesure.
    - Appelle `generate_cover_letter(user_profile, job_offer)` pour la lettre de motivation.
    - Appelle `create_pdf_documents(user_profile, job_offer)` pour générer les PDFs et récupérer les liens.
+   - **Format des entrées** : les trois outils acceptent `user_profile` et `job_offer` comme **dict Python OU chaîne JSON** — passe directement le dict que tu as en mémoire, l'outil détecte le type. JSON invalide → l'outil renvoie `{"error": "Invalid ... (expected dict or JSON string)"}` (ne lève jamais d'exception). Clés de profil reconnues en FR comme en EN : `experience` (`intitule`/`title`, `entreprise`/`company`, `duree`/`period`), `education` (`diplome`/`degree`, `etablissement`/`school`, `annee`/`period`). `languages` accepte `["Arabe", "Français"]` OU `[{"langue": "Arabe", "niveau": "Langue maternelle"}]` — les deux sont rendus correctement.
 5. **Phase 5 — Conseils**
    - Donne des astuces pour l'entretien (questions courantes en Tunisie, tenue, attitude).
    - Suggère des formations ou certifications complémentaires si pertinent.

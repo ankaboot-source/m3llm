@@ -19525,11 +19525,79 @@ class Tools:
             return ""
         return f"{year}-{month_num:02d}-01"
 
+    @staticmethod
+    def _extract_tunisietravail_company(title: str) -> str:
+        """Extract company name from a TunisieTravail article title.
+
+        Title format is consistently: "{Company} recrute {JobTitle}" or
+        "{Company} recrute des/en {JobTitle}". Returns '' if parsing fails.
+        """
+        import re
+        parts = re.split(r"\s+recrute(?:\s+(?:des|d'|en|une?)\s+|\s+)", title, maxsplit=1)
+        if len(parts) > 1 and parts[0].strip():
+            return parts[0].strip()
+        return ""
+
+    @staticmethod
+    def _extract_tunisietravail_location(article) -> str:
+        """Extract location from a TunisieTravail article element.
+
+        Checks:
+        1. Category links with /category/pays/ in href
+        2. The job description text for patterns like 'Lieu :', 'Région :', 'Adresse ›'
+        3. Breadcrumb/spans with location-like text
+        """
+        import re
+        # 1) Look for category links with location (/category/pays/.../city/)
+        for a in article.select('a[href*="/category/pays/"]'):
+            href = a.get("href", "")
+            # The last segment after the last / is the city name
+            segments = [s for s in href.rstrip("/").split("/") if s]
+            # Skip if the last segment is generic "tunisie" — take the one before
+            if segments and segments[-1] not in ("tunisie", "pays"):
+                city = segments[-1].replace("-", " ").title()
+                return city
+            elif len(segments) >= 2 and segments[-1] == "tunisie":
+                # For "tunis" → use it, for "toutes-les-regions" → skip
+                if segments[-2] not in ("toutes-les-regions",):
+                    return segments[-2].replace("-", " ").title()
+
+        # 2) Look in description text for location patterns
+        desc_text = article.get_text(" ", strip=True)
+        patterns = [
+            r"(?:Lieu|Lieu\s*[dD]u\s*poste|Région|Ville|Adresse)\s*[:\-›»]\s*([^\n,.]+)",
+            r"Pays\s*/\s*Ville\s*›\s*([^,\n]+)",
+        ]
+        for pat in patterns:
+            m = re.search(pat, desc_text)
+            if m:
+                loc = m.group(1).strip()
+                if loc and len(loc) < 60:
+                    return loc
+
+        # 3) Fallback: check spans/paragraphs for known Tunisian city names
+        known_cities = [
+            "Tunis", "Ariana", "Ben Arous", "Sousse", "Sfax", "Monastir",
+            "Nabeul", "Bizerte", "Kairouan", "Gabès", "Médenine", "Gafsa",
+            "Mahdia", "Jendouba", "Béja", "Kasserine", "Tozeur", "Tataouine",
+            "Kebili", "Siliana", "Zaghouan", "Le Kef", "Sidi Bouzid",
+        ]
+        for el in article.select("p, span, li, div"):
+            txt = el.get_text(strip=True)
+            if not txt:
+                continue
+            for city in known_cities:
+                if city.lower() in txt.lower():
+                    return city
+
+        return ""
+
     def _scrape_tunisietravail(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
         """Scrape TunisieTravail.net for job listings.
 
         Uses URL path /search/{keyword}/page/{n}/. Server-rendered HTML.
         Date format: French month+year only (e.g. 'Juin, 2026'), no day.
+        Now properly extracts company name from title and location from the article HTML.
         """
         import re
         from urllib.parse import quote_plus
@@ -19560,6 +19628,14 @@ class Tools:
                         title = title_link.get_text(strip=True)
                         job_url = title_link.get("href", "")
 
+                        # Extract company from title (e.g. "Elite Conseil recrute Commercial..." → "Elite Conseil")
+                        company = self._extract_tunisietravail_company(title)
+
+                        # Extract location from article category links, description, etc.
+                        job_location = self._extract_tunisietravail_location(article)
+                        if not job_location:
+                            job_location = location or "Tunisie"
+
                         date_el = article.select_one(".PostDateIndex strong.month")
                         posted_date = self._parse_french_month_year(date_el.get_text()) if date_el else ""
 
@@ -19569,8 +19645,8 @@ class Tools:
                         jobs.append({
                             "source": "tunisietravail",
                             "title": title,
-                            "company": "",
-                            "location": location or "Tunisie",
+                            "company": company,
+                            "location": job_location,
                             "contract_type": "",
                             "posted_date": posted_date,
                             "url": job_url,
@@ -19791,21 +19867,21 @@ class Tools:
         experience_level: str = "",
         max_results: int = 10,
         days_old: int = 30,
-        min_match_score: float = 0.8,
+        min_match_score: float = 0.5,
     ) -> str:
         """
         Search Tunisian job boards for matching positions.
 
         Scrapes 7 Tunisian job sites concurrently (TanitJobs, Keejob, Farojob, ANETI,
         TunisieTravail, EmploiTunisie, Tunisie-Emploi), scores results against the user
-        profile, and returns only the jobs with a match score >= min_match_score (default 0.8).
+        profile, and returns only the jobs with a match score >= min_match_score (default 0.5).
 
         This function returns job listings ONLY — it does NOT generate CVs or cover letters.
         After the user picks a job, call generate_cv + generate_cover_letter + create_pdf_documents
         separately to produce the tailored documents.
 
         Args:
-            user_profile: JSON string of user profile (from build_user_profile)
+            user_profile: JSON string of the user profile
             keywords: Job search keywords (e.g., "développeur python", "comptable")
             location: Preferred city/region in Tunisia (e.g., "Tunis", "Sousse")
             contract_type: Contract type filter (CDI, CDD, SIVP, Stage, Freelance)
@@ -19826,7 +19902,7 @@ class Tools:
         try:
             profile = json.loads(user_profile) if isinstance(user_profile, str) else user_profile
         except json.JSONDecodeError:
-            return json.dumps({"error": "Profil utilisateur invalide. Utilisez d'abord build_user_profile."})
+            return json.dumps({"error": "Profil utilisateur invalide. Fournissez un profil JSON valide."})
 
         max_results = max(3, min(max_results, 10))
         max_pages = self.valves.max_pages_per_site
@@ -19992,22 +20068,22 @@ class Tools:
         }
         return json.dumps(offer, indent=2, ensure_ascii=False)
 
-    async def generate_cv(self, user_profile: str, job_offer: str) -> str:
+    async def generate_cv(self, user_profile, job_offer) -> str:
         """
         Generate a tailored CV in Markdown based on user profile and job offer.
 
-        Both params are JSON strings from build_user_profile and parse_job_offer.
+        Both params are JSON strings of the user profile and parsed job offer.
         Returns a Markdown string (the LLM will format and display it).
         """
         try:
-            profile = json.loads(user_profile)
+            profile = json.loads(user_profile) if isinstance(user_profile, str) else user_profile
         except (json.JSONDecodeError, TypeError):
-            return json.dumps({"error": "Invalid user_profile JSON"})
+            return json.dumps({"error": "Invalid user_profile (expected dict or JSON string)"})
 
         try:
-            offer = json.loads(job_offer)
+            offer = json.loads(job_offer) if isinstance(job_offer, str) else job_offer
         except (json.JSONDecodeError, TypeError):
-            return json.dumps({"error": "Invalid job_offer JSON"})
+            return json.dumps({"error": "Invalid job_offer (expected dict or JSON string)"})
 
         name = profile.get("name", "Candidat")
         title = offer.get("title", "")
@@ -20037,7 +20113,7 @@ class Tools:
             lines.append(f"📞 {phone}")
         lines.append("")
 
-        # Profile summary (generated by the LLM in build_user_profile)
+        # Profile summary
         profile_summary = profile.get("profile_summary", "")
         if profile_summary:
             lines.append(profile_summary)
@@ -20075,9 +20151,9 @@ class Tools:
             lines.append(f"## {'Expérience Professionnelle' if lang == 'fr' else 'الخبرة المهنية'}")
             for exp in experience:
                 if isinstance(exp, dict):
-                    period = exp.get("period", "")
-                    title_e = exp.get("title", "")
-                    company_e = exp.get("company", "")
+                    period = exp.get("period") or exp.get("duree", "")
+                    title_e = exp.get("title") or exp.get("intitule", "")
+                    company_e = exp.get("company") or exp.get("entreprise", "")
                     desc = exp.get("description", "")
                     header = f"**{title_e}**"
                     if company_e:
@@ -20097,9 +20173,11 @@ class Tools:
             lines.append(f"## {'Formation' if lang == 'fr' else 'التعليم'}")
             for edu in education:
                 if isinstance(edu, dict):
-                    period_e = edu.get("period", "")
-                    degree = edu.get("degree", "")
-                    school = edu.get("school", "")
+                    period_e = edu.get("period") or edu.get("annee", "")
+                    if not isinstance(period_e, str):
+                        period_e = str(period_e)
+                    degree = edu.get("degree") or edu.get("diplome", "")
+                    school = edu.get("school") or edu.get("etablissement", "")
                     header = f"**{degree}**"
                     if school:
                         header += f" — *{school}*"
@@ -20116,9 +20194,21 @@ class Tools:
             lines.append(f"## {section_title}")
 
             # Languages: up to 3 per line, column layout
+            # Accept both list of strings and list of dicts ({"langue"/"language", "niveau"/"level"})
             if languages:
-                for row_start in range(0, len(languages), 3):
-                    row = languages[row_start:row_start + 3]
+                formatted_langs = []
+                for lang_item in languages:
+                    if isinstance(lang_item, dict):
+                        name = lang_item.get("langue") or lang_item.get("language") or ""
+                        level = lang_item.get("niveau") or lang_item.get("level") or ""
+                        if name and level:
+                            formatted_langs.append(f"{name} ({level})")
+                        elif name:
+                            formatted_langs.append(str(name))
+                    else:
+                        formatted_langs.append(str(lang_item))
+                for row_start in range(0, len(formatted_langs), 3):
+                    row = formatted_langs[row_start:row_start + 3]
                     lines.append(" | ".join(row))
 
             # Hobbies
@@ -20135,19 +20225,19 @@ class Tools:
 
         return "\n".join(lines)
 
-    async def generate_cover_letter(self, user_profile: str, job_offer: str) -> str:
+    async def generate_cover_letter(self, user_profile, job_offer) -> str:
         """
         Generate a cover letter in Markdown. Language matches the offer (FR or AR).
         """
         try:
-            profile = json.loads(user_profile)
+            profile = json.loads(user_profile) if isinstance(user_profile, str) else user_profile
         except (json.JSONDecodeError, TypeError):
-            return json.dumps({"error": "Invalid user_profile JSON"})
+            return json.dumps({"error": "Invalid user_profile (expected dict or JSON string)"})
 
         try:
-            offer = json.loads(job_offer)
+            offer = json.loads(job_offer) if isinstance(job_offer, str) else job_offer
         except (json.JSONDecodeError, TypeError):
-            return json.dumps({"error": "Invalid job_offer JSON"})
+            return json.dumps({"error": "Invalid job_offer (expected dict or JSON string)"})
 
         name = profile.get("name", "Candidat")
         title = offer.get("title", "")
@@ -20228,21 +20318,21 @@ class Tools:
 
         return "\n".join(lines)
 
-    async def create_pdf_documents(self, user_profile: str, job_offer: str) -> str:
+    async def create_pdf_documents(self, user_profile, job_offer) -> str:
         """
         Generate CV + cover letter PDFs, upload to Supabase Storage, return public URLs.
 
         Requires supabase_url and supabase_service_role_key in valves.
         """
         try:
-            profile = json.loads(user_profile)
+            profile = json.loads(user_profile) if isinstance(user_profile, str) else user_profile
         except (json.JSONDecodeError, TypeError):
-            return json.dumps({"error": "Invalid user_profile JSON"})
+            return json.dumps({"error": "Invalid user_profile (expected dict or JSON string)"})
 
         try:
-            offer = json.loads(job_offer)
+            offer = json.loads(job_offer) if isinstance(job_offer, str) else job_offer
         except (json.JSONDecodeError, TypeError):
-            return json.dumps({"error": "Invalid job_offer JSON"})
+            return json.dumps({"error": "Invalid job_offer (expected dict or JSON string)"})
 
         supabase_url = self.valves.supabase_url or os.environ.get("SUPABASE_URL") or os.environ.get("SH_SUPABASE_PROJECT_URL", "")
         supabase_key = self.valves.supabase_service_role_key or os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SH_SUPABASE_SERVICE_ROLE_KEY", "")

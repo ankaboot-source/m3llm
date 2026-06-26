@@ -124,6 +124,59 @@ class TestGenerateCV:
         data = json.loads(result)
         assert "error" in data
 
+    def test_generate_cv_accepts_dict_inputs(self):
+        profile = {
+            "name": "Mourad Ben Ali",
+            "email": "mourad@example.com",
+            "phone": "",
+            "city": "Sbeitla",
+            "skills": ["Ventes", "Négociation"],
+            "experience": [
+                {"intitule": "Commercial", "entreprise": "Ooredoo", "duree": "2 ans (2022-2024)", "description": "Prospection B2B"}
+            ],
+            "education": [
+                {"diplome": "Licence en Ventes International", "etablissement": "ISET Kairouan", "annee": 2022}
+            ],
+            "languages": [
+                {"langue": "Arabe", "niveau": "Langue maternelle"},
+                {"langue": "Français", "niveau": "Courant"},
+                {"langue": "Anglais", "niveau": "Intermédiaire B2"},
+            ],
+            "objectif": "Poste de commercial",
+        }
+        offer = {
+            "title": "Commercial Terrain",
+            "company": "Microtiss Confection",
+            "location": "Sbeitla",
+            "language": "fr",
+        }
+        result = asyncio.run(self.tools.generate_cv(profile, offer))
+        assert "Mourad Ben Ali" in result
+        assert "Ooredoo" in result
+        assert "Licence en Ventes International" in result
+        assert "ISET Kairouan" in result
+        assert "Arabe" in result
+        assert "Français" in result
+        assert "Anglais" in result
+        assert "Langue maternelle" in result
+
+    def test_generate_cv_languages_as_strings(self):
+        """Regression: plain string lists still work."""
+        profile = json.dumps({
+            "name": "Ali",
+            "languages": ["Arabe", "Français", "Anglais"],
+        })
+        offer = json.dumps({"title": "X", "language": "fr"})
+        result = asyncio.run(self.tools.generate_cv(profile, offer))
+        assert "Arabe" in result
+        assert "Français" in result
+
+    def test_generate_cv_invalid_json_string_still_errors(self):
+        """Regression: genuinely broken JSON still returns the error JSON."""
+        result = asyncio.run(self.tools.generate_cv("not json", "{}"))
+        data = json.loads(result)
+        assert "error" in data
+
 
 class TestCategoriseSkill:
     def test_agriculture_keywords(self):
@@ -180,6 +233,14 @@ class TestGenerateCoverLetter:
         assert "محمد بن محمد" in result
         assert "مطور ويب" in result
         assert "طلب توظيف" in result
+
+    def test_cover_letter_accepts_dict_inputs(self):
+        profile = {"name": "Mourad Ben Ali", "city": "Sbeitla"}
+        offer = {"title": "Commercial Terrain", "company": "Microtiss", "location": "Sbeitla", "language": "fr"}
+        result = asyncio.run(self.tools.generate_cover_letter(profile, offer))
+        assert "Mourad Ben Ali" in result
+        assert "Microtiss" in result
+        assert "Commercial Terrain" in result
 
 
 class TestCreateDocuments:
