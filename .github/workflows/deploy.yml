@@ -16,6 +16,7 @@ on:
       - 'caddy/**'
       - 'fail2ban/**'
       - '.env.example'
+      - 'scripts/generate_env.sh'
   workflow_dispatch: {}
 
 jobs:

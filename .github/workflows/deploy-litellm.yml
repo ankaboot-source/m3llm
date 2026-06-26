@@ -12,6 +12,7 @@ on:
       - 'litellm/**'
       - 'scripts/sync_budgets.py'
       - 'scripts/deploy_litellm.sh'
+      - 'scripts/generate_env.sh'
       - '.github/workflows/deploy-litellm.yml'
   workflow_dispatch: {}
 

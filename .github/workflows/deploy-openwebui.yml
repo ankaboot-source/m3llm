@@ -12,6 +12,7 @@ on:
       - 'openweb-ui/**'
       - 'scripts/build_openwebui.sh'
       - 'scripts/deploy_openwebui.sh'
+      - 'scripts/generate_env.sh'
       - '.github/workflows/deploy-openwebui.yml'
   repository_dispatch:
     types: [ui-updated]
