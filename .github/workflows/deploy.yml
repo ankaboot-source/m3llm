@@ -1,4 +1,9 @@
-name: Deploy to Production
+name: Deploy Infrastructure
+
+# Full stack deploy: caddy, fail2ban, db, redis, litellm, open-webui, stockfish, docling.
+# Triggered only by infra-level changes (compose, caddy, fail2ban, Dockerfiles, env template).
+# Does NOT rebuild litellm/open-webui images — those have their own workflows.
+# Plugin sync is handled by sync_plugins.yml (independent).
 
 on:
   push:
@@ -9,14 +14,8 @@ on:
       - 'docker-compose.yml'
       - 'Dockerfile*'
       - 'caddy/**'
-      - 'litellm/**'
-      - '.env.example'
       - 'fail2ban/**'
-      - 'scripts/sync_budgets.py'
-      - 'scripts/build_openwebui.sh'
-      - 'openweb-ui/**'
-  repository_dispatch:
-    types: [ui-updated]
+      - '.env.example'
   workflow_dispatch: {}
 
 jobs:
@@ -36,12 +35,11 @@ jobs:
           envs: MISTRAL_API_KEY,SH_SUPABASE_STUDIO_BASICAUTH_USER,SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD,NIM_API_KEY,NIM_API_BASE,CLOUDFLARE_AUTH_TOKEN,CLOUDFLARE_API_BASE,LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN,ZERO_SSL_API_KEY,DOCLING_API_KEY,RAG_OPENAI_API_BASE_URL,SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,SUPABASE_PUBLIC_PROJECT_URL
           script: |
             set -e
-            
+
             mkdir -p ~/m3llm-prod
             cd ~/m3llm-prod
-            
+
             # Initialize or update the repository using SSH
-            # Backup existing dir if it's not a git repo, then clone fresh
             if [ ! -d ".git" ]; then
               if [ "$(ls -A)" ]; then
                 mv ~/m3llm-prod ~/m3llm-prod.old.$(date +%s)
@@ -50,62 +48,12 @@ jobs:
             fi
             git fetch origin main
             git reset --hard origin/main
-            
-            # ---- Build patched litellm image ----
-            set +e
-            LITELLM_TAG="v1.83.10-stable"
-            if [ ! -d /tmp/litellm-src ]; then
-              git clone --depth 1 --branch $LITELLM_TAG https://github.com/BerriAI/litellm.git /tmp/litellm-src
-            else
-              cd /tmp/litellm-src && git fetch origin tag $LITELLM_TAG --depth 1 && git reset --hard $LITELLM_TAG && cd ~/m3llm-prod
-            fi
-            cp "$(pwd)/litellm/fixes/transformation.py" /tmp/litellm-src/litellm/llms/openrouter/image_generation/transformation.py
-            cp "$(pwd)/litellm/fixes/streaming_handler.py" /tmp/litellm-src/litellm/litellm_core_utils/streaming_handler.py
-            docker build -t litellm:1.83.10-patched /tmp/litellm-src
-            set -e
-            
+
             # Stop host-level caddy to free up ports 80/443
             sudo systemctl stop caddy || true
-            
-            # Create the final .env file by merging template with secrets
-            cat <<EOF > .env
-            $(cat .env.example | grep -v "YOUR_")
-            
-            # ---- SENSITIVE SECRETS (Injected from GitHub) ----
-            DATABASE_URL='${DATABASE_URL}'
-            WEBUI_SECRET_KEY='${WEBUI_SECRET_KEY}'
-            GOOGLE_CLIENT_ID='${GOOGLE_CLIENT_ID}'
-            GOOGLE_CLIENT_SECRET='${GOOGLE_CLIENT_SECRET}'
-            WEBUI_ADMIN_EMAIL='${WEBUI_ADMIN_EMAIL}'
-            WEBUI_ADMIN_PASSWORD='${WEBUI_ADMIN_PASSWORD}'
-            SERPER_API_KEY='${SERPER_API_KEY}'
-            AUDIO_TTS_API_KEY='${AUDIO_TTS_API_KEY}'
-            OPENROUTER_UPSTREAM_URL='${OPENROUTER_UPSTREAM_URL}'
-            OPENROUTER_API_BASE='${OPENROUTER_API_BASE}'
-            OPENROUTER_API_KEY='${OPENROUTER_API_KEY}'
-            LITELLM_MASTER_KEY='${LITELLM_MASTER_KEY}'
-            LITELLM_SALT_KEY='${LITELLM_SALT_KEY}'
-            LITELLM_DB_PASSWORD='${LITELLM_DB_PASSWORD}'
-            INTERNAL_AUTH_TOKEN='${INTERNAL_AUTH_TOKEN}'
-            UI_USERNAME='${LITELLM_UI_USERNAME}'
-            UI_PASSWORD='${LITELLM_UI_PASSWORD}'
-            IMAGES_OPENAI_API_BASE_URL='${OPENROUTER_API_BASE}'
-            IMAGES_OPENAI_API_KEY='${LITELLM_MASTER_KEY}'
-            RAG_OPENAI_API_KEY='${LITELLM_MASTER_KEY}'
-            RAG_OPENAI_API_BASE_URL='${OPENROUTER_API_BASE}'
-            CLOUDFLARE_API_BASE='${CLOUDFLARE_API_BASE}'
-            CLOUDFLARE_AUTH_TOKEN='${CLOUDFLARE_AUTH_TOKEN}'
-            NIM_API_BASE='${NIM_API_BASE}'
-            NIM_API_KEY='${NIM_API_KEY}'
-            SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD='${SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD}'
-            SH_SUPABASE_STUDIO_BASICAUTH_USER='${SH_SUPABASE_STUDIO_BASICAUTH_USER}'
-            MISTRAL_API_KEY='${MISTRAL_API_KEY}'
-            ZERO_SSL_API_KEY='${ZERO_SSL_API_KEY}'
-            DOCLING_API_KEY='${DOCLING_API_KEY:-${LITELLM_MASTER_KEY}}'
-            SUPABASE_URL='${SUPABASE_URL}'
-            SUPABASE_SERVICE_ROLE_KEY='${SUPABASE_SERVICE_ROLE_KEY}'
-            SUPABASE_PUBLIC_PROJECT_URL='${SUPABASE_PUBLIC_PROJECT_URL}'
-            EOF
+
+            # Generate .env from template + injected secrets
+            bash scripts/generate_env.sh
 
             # ---- Verify Supabase Storage access and bucket ----
             SUPABASE_CHECK_URL="${SUPABASE_PUBLIC_PROJECT_URL:-$(grep SUPABASE_URL .env | cut -d= -f2- | tr -d "'\"")}"
@@ -138,55 +86,17 @@ jobs:
               echo "Skipping Supabase Storage check (URL or key missing)."
             fi
 
-            # Clean up any stale containers from interrupted deployments
+            # Clean up any stale containers from interrupted deployments.
             # ⚠️ CRITICAL: Never use -v here or you will destroy caddy_data volume and lose all SSL certificates.
             docker compose down --remove-orphans -t 30 || true
             docker rm -f m3llm-prod m3llm-stockfish litellm-proxy litellm-db m3llm-redis caddy-proxy plugin-sync docling-serve 2>/dev/null || true
             sleep 3
 
-            # Build patched open-webui image (clone fork + apply openweb-ui/ patches)
-            cd ~/m3llm-prod && bash scripts/build_openwebui.sh
-
-            # Deploy
+            # Deploy the full stack (images must already exist; this workflow does not build them).
+            # If litellm/open-webui images are missing, run their dedicated workflows first.
             docker compose up -d --build
 
-            # Sync plugins, system prompt, knowledge, skills, and config
-            echo "Syncing OpenWebUI plugins and config..."
-            # Wait for OpenWebUI to be healthy before plugin sync
-            for i in {1..30}; do
-              if docker compose ps open-webui | grep -q "healthy"; then
-                echo "OpenWebUI is healthy."
-                break
-              fi
-              echo "Waiting for OpenWebUI health ($i/30)..."
-              sleep 5
-            done
-            docker compose --profile sync run --rm plugin-sync || true
-
-            # ---- Verify KB link is present in refreshed cache ----
-            # The sync script runs refresh_models_cache() + verify_knowledge_link(),
-            # but this external check catches cases where the in-memory cache
-            # is still stale (OWUI bug: list_knowledge not found after deploy).
-            echo "Verifying knowledge base link..."
-            bash scripts/verify_kb_link.sh || true
-
-            # Sync Budgets
-            echo "Syncing LiteLLM budgets..."
-            # Wait for LiteLLM to be ready
-            for i in {1..12}; do
-              if curl -s http://localhost:4000/health/readiness > /dev/null; then
-                echo "LiteLLM is ready."
-                break
-              fi
-              echo "Waiting for LiteLLM readiness ($i/12)..."
-              sleep 5
-            done
-
-            docker compose cp scripts/sync_budgets.py litellm:/app/sync_budgets.py
-            docker compose exec -T -e LITELLM_CONFIG_PATH=/app/config.yaml litellm python3 /app/sync_budgets.py
-
         env:
-#          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_URL: ${{ secrets.SH_SUPABASE_DOCKER_NETWORK_DB_URL }}
           WEBUI_SECRET_KEY: ${{ secrets.WEBUI_SECRET_KEY }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -210,7 +120,7 @@ jobs:
           NIM_API_KEY: ${{ secrets.NIM_API_KEY }}
           SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD: ${{ secrets.SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD }}
           SH_SUPABASE_STUDIO_BASICAUTH_USER: ${{ vars.SH_SUPABASE_STUDIO_BASICAUTH_USER }}
-          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY  }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
           ZERO_SSL_API_KEY: ${{ secrets.ZERO_SSL_API_KEY }}
           SUPABASE_URL: ${{ vars.SH_SUPABASE_PROJECT_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.M3LLM_SUPABASE_SERVICE_ROLE_KEY }}

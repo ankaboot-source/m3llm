@@ -1,0 +1,67 @@
+name: Deploy OpenWebUI
+
+# Build the patched open-webui image and restart ONLY the open-webui service.
+# Does NOT touch litellm, caddy, db, redis, or any other service.
+# Triggered by openweb-ui/ patches, build script changes, or external ui-updated dispatch.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'openweb-ui/**'
+      - 'scripts/build_openwebui.sh'
+      - 'scripts/deploy_openwebui.sh'
+      - '.github/workflows/deploy-openwebui.yml'
+  repository_dispatch:
+    types: [ui-updated]
+  workflow_dispatch: {}
+
+jobs:
+  deploy-openwebui:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Build & restart open-webui only
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          command_timeout: 30m
+          envs: DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN,ZERO_SSL_API_KEY,DOCLING_API_KEY,RAG_OPENAI_API_BASE_URL,SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,SUPABASE_PUBLIC_PROJECT_URL
+          script: |
+            set -e
+
+            cd ~/m3llm-prod
+            git fetch origin main
+            git reset --hard origin/main
+
+            # Regenerate .env so open-webui picks up any new env vars.
+            bash scripts/generate_env.sh
+
+            # Build patched open-webui image + restart open-webui only.
+            bash scripts/deploy_openwebui.sh
+
+        env:
+          DATABASE_URL: ${{ secrets.SH_SUPABASE_DOCKER_NETWORK_DB_URL }}
+          WEBUI_SECRET_KEY: ${{ secrets.WEBUI_SECRET_KEY }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          WEBUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          AUDIO_TTS_API_KEY: ${{ secrets.AUDIO_TTS_API_KEY }}
+          OPENROUTER_UPSTREAM_URL: ${{ secrets.OPENROUTER_UPSTREAM_URL || 'https://openrouter.ai/api/v1' }}
+          OPENROUTER_API_BASE: ${{ secrets.OPENROUTER_API_BASE || 'http://litellm:4000/v1' }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          LITELLM_MASTER_KEY: ${{ secrets.LITELLM_MASTER_KEY }}
+          LITELLM_SALT_KEY: ${{ secrets.LITELLM_SALT_KEY }}
+          LITELLM_DB_PASSWORD: ${{ secrets.LITELLM_DB_PASSWORD }}
+          INTERNAL_AUTH_TOKEN: ${{ secrets.INTERNAL_AUTH_TOKEN }}
+          WEBUI_ADMIN_EMAIL: ${{ vars.WEBUI_ADMIN_EMAIL }}
+          ZERO_SSL_API_KEY: ${{ secrets.ZERO_SSL_API_KEY }}
+          SUPABASE_URL: ${{ vars.SH_SUPABASE_PROJECT_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.M3LLM_SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_PUBLIC_PROJECT_URL: ${{ vars.SUPABASE_PUBLIC_PROJECT_URL }}
