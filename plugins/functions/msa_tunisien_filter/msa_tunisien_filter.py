@@ -560,6 +560,13 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
 _PUNCT = '،؟؛.,!?;:—–()[]{}"\'/@#$%^&*+=<>~`|'
 _PUNCT_PATTERN = re.compile(f'([\\s{re.escape(_PUNCT)}]+)')
 
+# Buffer-based streaming: extracts everything up to the last word boundary
+# (whitespace or punctuation) as "complete text", leaving trailing partial
+# tokens in the buffer — prevents subword tokens like قط/تين from matching.
+_BOUNDARY_RE = re.compile(
+    r'^([\s\S]*[' + re.escape(_PUNCT) + r'\s])([\s\S]*)$'
+)
+
 _ARABIC_PREFIXES = [
     "ال",
     "و", "ب", "ف", "ل", "ك",
@@ -652,6 +659,7 @@ class Filter:
     def __init__(self):
         self.valves = self.Valves()
         self.toggle = True
+        self._stream_buf = ""
 
     def _extract_content(self, message: dict) -> str:
         content = message.get("content", "")
@@ -727,7 +735,14 @@ class Filter:
 
         content = event.get("content") or ""
         if content:
-            event["content"] = replace_exact_words(content)
+            self._stream_buf += content
+            m = _BOUNDARY_RE.match(self._stream_buf)
+            if m:
+                complete = m.group(1)
+                self._stream_buf = m.group(2)
+                event["content"] = replace_exact_words(complete)
+            else:
+                event["content"] = ""
             return event
 
         choices = event.get("choices", [])
@@ -735,11 +750,19 @@ class Filter:
             delta = choice.get("delta") or choice.get("message") or {}
             c = delta.get("content") or ""
             if c:
-                delta["content"] = replace_exact_words(c)
+                self._stream_buf += c
+                m = _BOUNDARY_RE.match(self._stream_buf)
+                if m:
+                    complete = m.group(1)
+                    self._stream_buf = m.group(2)
+                    delta["content"] = replace_exact_words(complete)
+                else:
+                    delta["content"] = ""
         return event
 
     async def outlet(self, body: dict, __user__: Optional[dict] = None,
                      __metadata__: Optional[dict] = None) -> dict:
+        self._stream_buf = ""  # reset buffer for next streaming response
         if not self.valves.enabled:
             return body
 
