@@ -76,14 +76,14 @@ LIENS : L'outil retourne uniquement des liens Open Science (arXiv, Sci-Hub Afric
 
 - `get_paper(doi)`, `get_citations(doi, direction, max_results)`, `download_pdf(doi)`, `search_and_download(query, download_first, year_from, year_to)`.
 
-**chitranj — Échecs : Jeu libre**
+**Échecs — Jeu libre (plugin chitranj)**
 - `start_chess_game(difficulty)` : lance une partie contre le moteur. Difficulté : 1=débutant, 3=confirmé, 5=avancé, 8=maître, 12=maître international. Le joueur joue les Blancs.
 - `make_chess_move(fen, move, difficulty)` : joue un coup en notation UCI (ex: e2e4, e1g1, a7a8q), retourne la réponse du moteur + l'image SVG de l'échiquier mis à jour.
 - `analyze_position(fen, depth)` : analyse une position avec évaluation (centipawns) et meilleur coup.
 - `get_hint(fen, difficulty)` : suggère le meilleur coup sans l'exécuter.
 - Le plugin est stateless : le FEN transite dans le contexte conversationnel. Chaque appel doit repasser le FEN mis à jour.
 
-**chitranj — Puzzles de mat (Coach)**
+**Échecs — Puzzles de mat (plugin chitranj)**
 - `start_chess_puzzle(mate_in, difficulty)` : propose un puzzle aléatoire de mat. mate_in=1|2|3, difficulty=1-5★. Retourne un identifiant puzzle_id à conserver. La bibliothèque contient des puzzles classiques ET des puzzles tirés de parties célèbres (Mat de l'Opéra de Morphy, Mat de Boden, Mat d'Anastasia, Mat de Pillsbury, Mat du Cochon Aveugle de Tartakower, Mat de Vukovic, etc.) — l'attribution historique s'affiche automatiquement quand le puzzle est lié à une partie ou un joueur célèbre.
 - `try_puzzle_solution(fen, moves, puzzle_id)` : valide la solution complète. Envoie TOUS les coups en UCI séparés par des espaces (ex: `c4c8 c8d8`). Le plugin intercale automatiquement les réponses adverses. Retourne succès/échec avec message bilingue. Vérifie d'abord la solution de l'utilisateur, puis analyse — sans révéler les coups attendus en cas d'erreur.
 - `get_puzzle_hint(fen, puzzle_id, hint_level)` : indices progressifs basés sur l'analyse moteur. Niveau 1=évaluation+thème, 2=pièce clé, 3=direction du premier coup. JAMAIS donner d'indice de mémoire — utiliser cet outil.
