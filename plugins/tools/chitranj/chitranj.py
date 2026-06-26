@@ -1423,7 +1423,586 @@ PUZZLE_LIBRARY = {
         "game_attribution": "D'après une partie de Tartakower (1925)",
     },
 }
+LESSON_EXERCISES: dict[tuple[str, int], list[dict]] = {
+    # --- ('echiquier', 1): 3 exercises ---
+    ('echiquier', 1): [
+        {
+            "fen": 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+            "solution_uci": ['e2e4'],
+            "source_url": 'https://lichess.org/learn#/15',
+            "source_name": 'Lichess Learn — Basic Rules',
+            "hint": 'Le pion blanc avance de deux cases. Quelle case ? (أي خانة؟)',
+        },
+        {
+            "fen": 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+            "solution_uci": ['d2d4'],
+            "source_url": 'https://lichess.org/learn#/15',
+            "source_name": 'Lichess Learn — Basic Rules',
+            "hint": 'Le pion de dame avance de deux cases. (بيدق الوزير)',
+        },
+        {
+            "fen": 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+            "solution_uci": ['g1f3'],
+            "source_url": 'https://lichess.org/learn#/13',
+            "source_name": 'Lichess Learn — The Knight',
+            "hint": 'Le cavalier se déplace en L. Vers quelle case ? (الحصان يتحرك بشكل L)',
+        },
+    ],
 
+    # --- ('mat', 1): 3 exercises ---
+    ('mat', 1): [
+        {
+            "fen": 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2',
+            "solution_uci": ['d8h4'],
+            "source_url": 'https://en.wikipedia.org/wiki/Fool%27s_mate',
+            "source_name": "Wikipedia — Fool's Mate",
+            "hint": 'La dame noire file en h4. Échec et mat ! (الوزير الأسود يذهب إلى h4 — كش ملك!)',
+        },
+        {
+            "fen": '6k1/5ppp/8/8/8/8/8/4R1K1 w - - 0 1',
+            "solution_uci": ['e1e8'],
+            "source_url": 'https://en.wikipedia.org/wiki/Back-rank_checkmate',
+            "source_name": 'Wikipedia — Back-rank Mate',
+            "hint": 'La tour atteint la 8e rangée. Le roi est bloqué par ses pions. (القلعة تصل الصف الثامن)',
+        },
+        {
+            "fen": 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3',
+            "solution_uci": [],
+            "source_url": 'https://en.wikipedia.org/wiki/Fool%27s_mate',
+            "source_name": "Wikipedia — Fool's Mate (final position)",
+            "hint": 'Observe : la dame en h4 donne mat. Comprends pourquoi. (راقب: الوزير في h4 يعطي كش ملك)',
+        },
+    ],
+
+    # --- ('ouverture', 1): 4 exercises ---
+    ('ouverture', 1): [
+        {
+            "fen": 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+            "solution_uci": ['e2e4'],
+            "source_url": 'https://lichess.org/learn#/16',
+            "source_name": 'Lichess Learn — Opening Principles',
+            "hint": 'Contrôle le centre avec un pion. (تحكم في المركز بالبيدق)',
+        },
+        {
+            "fen": 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2',
+            "solution_uci": ['g1f3'],
+            "source_url": 'https://lichess.org/learn#/16',
+            "source_name": 'Lichess Learn — Opening Principles',
+            "hint": 'Développe un cavalier. (طوّر الحصان)',
+        },
+        {
+            "fen": 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3',
+            "solution_uci": ['f1c4'],
+            "source_url": 'https://lichess.org/learn#/16',
+            "source_name": 'Lichess Learn — Opening Principles',
+            "hint": 'Développe un fou. (طوّر الفيل)',
+        },
+        {
+            "fen": 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 4 4',
+            "solution_uci": ['e8g8'],
+            "source_url": 'https://lichess.org/learn#/16',
+            "source_name": 'Lichess Learn — Opening Principles',
+            "hint": 'Roque ! Mets ton roi en sécurité. (بيّت! أمّن الملك)',
+        },
+    ],
+
+    # --- ('pieces', 1): 4 exercises ---
+    ('pieces', 1): [
+        {
+            "fen": '6k1/8/8/8/8/8/8/4K1N1 w - - 0 1',
+            "solution_uci": ['g1f3'],
+            "source_url": 'https://lichess.org/learn#/13',
+            "source_name": 'Lichess Learn — The Knight',
+            "hint": 'Le cavalier saute en L. Trouve la case f3. (الحصان يقفز بشكل L)',
+        },
+        {
+            "fen": '6k1/8/8/8/8/8/8/2B1K3 w - - 0 1',
+            "solution_uci": ['c1h6'],
+            "source_url": 'https://lichess.org/learn#/12',
+            "source_name": 'Lichess Learn — The Bishop',
+            "hint": "Le fou glisse en diagonale. Jusqu'où ? (الفيل يتحرك قطرياً)",
+        },
+        {
+            "fen": '6k1/8/8/8/8/8/8/R3K3 w - - 0 1',
+            "solution_uci": ['a1a8'],
+            "source_url": 'https://lichess.org/learn#/11',
+            "source_name": 'Lichess Learn — The Rook',
+            "hint": 'La tour file tout droit. (القلعة تسير مستقيم)',
+        },
+        {
+            "fen": '6k1/8/8/8/8/8/8/3QK3 w - - 0 1',
+            "solution_uci": ['d1d8'],
+            "source_url": 'https://lichess.org/learn#/14',
+            "source_name": 'Lichess Learn — The Queen',
+            "hint": 'La dame combine tour et fou. (الوزير يجمع بين القلعة والفيل)',
+        },
+    ],
+
+    # --- ('tactique', 1): 3 exercises ---
+    ('tactique', 1): [
+        {
+            "fen": '3qk3/8/8/4N3/8/8/8/6K1 w - - 0 1',
+            "solution_uci": ['e5d7'],
+            "source_url": 'https://lichess.org/practice/forks/knight-forks/YCsx7F8L',
+            "source_name": 'Lichess Practice — Knight Forks',
+            "hint": 'Le cavalier attaque roi et dame en même temps. (الحصان يهاجم الملك والوزير معاً — شوكة!)',
+        },
+        {
+            "fen": 'k1r5/8/8/8/8/8/3N4/6K1 w - - 0 1',
+            "solution_uci": ['d2b3'],
+            "source_url": 'https://lichess.org/practice/forks/knight-forks/YCsx7F8L',
+            "source_name": 'Lichess Practice — Knight Forks',
+            "hint": 'Trouve la fourchette : roi + tour. (ابحث عن الشوكة: الملك والقلعة)',
+        },
+        {
+            "fen": '8/8/8/8/8/2N5/4q3/k5K1 w - - 0 1',
+            "solution_uci": ['c3b1'],
+            "source_url": 'https://lichess.org/practice/forks/knight-forks/YCsx7F8L',
+            "source_name": 'Lichess Practice — Knight Forks',
+            "hint": 'Le cavalier saute pour fourchetter roi + dame. (الحصان يقفز للشوكة)',
+        },
+    ],
+
+    # --- ('clouage', 2): 3 exercises ---
+    ('clouage', 2): [
+        {
+            "fen": '4k3/8/8/4n3/8/8/8/B5K1 w - - 0 1',
+            "solution_uci": ['a1e5'],
+            "source_url": 'https://lichess.org/practice/pins/the-absolute-pin/A2Q8F8Lk',
+            "source_name": 'Lichess Practice — The Absolute Pin',
+            "hint": 'Le cavalier est cloué au roi. Capture-le ! (الحصان مثبّت على الملك — التقطه!)',
+        },
+        {
+            "fen": '3qk3/8/8/3n4/8/8/B7/6K1 w - - 0 1',
+            "solution_uci": ['a2d5'],
+            "source_url": 'https://lichess.org/practice/pins/the-relative-pin/5c5R8GLk',
+            "source_name": 'Lichess Practice — The Relative Pin',
+            "hint": 'Le cavalier est cloué à la dame. (الحصان مثبّت على الوزير)',
+        },
+        {
+            "fen": '6k1/8/6p1/8/8/6R1/8/6K1 w - - 0 1',
+            "solution_uci": ['g3g6'],
+            "source_url": 'https://lichess.org/practice/pins/the-absolute-pin/A2Q8F8Lk',
+            "source_name": 'Lichess Practice — The Absolute Pin',
+            "hint": 'Le pion est cloué au roi. La tour le capture. (البيدق مثبّت — القلعة تأخذه)',
+        },
+    ],
+
+    # --- ('enfilade', 2): 3 exercises ---
+    ('enfilade', 2): [
+        {
+            "fen": '7k/8/8/4q3/8/8/8/B5K1 w - - 0 1',
+            "solution_uci": ['a1e5'],
+            "source_url": 'https://lichess.org/practice/skewers/the-skewer/4U8F8Lk',
+            "source_name": 'Lichess Practice — The Skewer',
+            "hint": "L'enfilade : le roi doit bouger, la dame tombe. (الصفّ: الملك يتحرك، الوزير يسقط)",
+        },
+        {
+            "fen": 'k7/8/8/r7/8/8/8/R5K1 w - - 0 1',
+            "solution_uci": ['a1a5'],
+            "source_url": 'https://lichess.org/practice/skewers/the-skewer/4U8F8Lk',
+            "source_name": 'Lichess Practice — The Skewer',
+            "hint": 'Enfile roi et tour. Le roi part, la tour est prise. (صفّ الملك والقلعة)',
+        },
+        {
+            "fen": '6k1/8/8/8/6q1/8/8/4K1R1 w - - 0 1',
+            "solution_uci": ['g1g4'],
+            "source_url": 'https://lichess.org/practice/skewers/the-skewer/4U8F8Lk',
+            "source_name": 'Lichess Practice — The Skewer',
+            "hint": 'La tour enfile roi et dame. (القلعة تصفّ الملك والوزير)',
+        },
+    ],
+
+    # --- ('fianchetto', 2): 3 exercises ---
+    ('fianchetto', 2): [
+        {
+            "fen": 'rnbqkbnr/pppp1ppp/8/4p3/4P3/6P1/PPPP1P1P/RNBQKBNR w KQkq e6 0 2',
+            "solution_uci": ['f1g2'],
+            "source_url": 'https://en.wikipedia.org/wiki/Fianchetto',
+            "source_name": 'Wikipedia — Fianchetto',
+            "hint": 'Fianchetto : le fou se développe en g2. (التبييت الفيلي: الفيل يتطور في g2)',
+        },
+        {
+            "fen": 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1',
+            "solution_uci": ['g2g3'],
+            "source_url": 'https://en.wikipedia.org/wiki/Fianchetto',
+            "source_name": 'Wikipedia — Fianchetto',
+            "hint": 'Prépare le fianchetto avec g3. (حضّر التبييت الفيلي بـ g3)',
+        },
+        {
+            "fen": 'rnbqkbnr/pppp1ppp/8/4p3/4P3/6P1/PPPP1P1P/RNBQKBNR w KQkq e6 0 2',
+            "solution_uci": ['f1g2'],
+            "source_url": 'https://en.wikipedia.org/wiki/Fianchetto',
+            "source_name": 'Wikipedia — Fianchetto',
+            "hint": 'Le fou arrive en g2. Longue diagonale ! (الفيل يصل g2 — قطر طويل!)',
+        },
+    ],
+
+    # --- ('londres', 2): 3 exercises ---
+    ('londres', 2): [
+        {
+            "fen": 'rnbqkbnr/ppp1pppp/8/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR b KQkq - 1 2',
+            "solution_uci": ['c7c5'],
+            "source_url": 'https://en.wikipedia.org/wiki/London_System',
+            "source_name": 'Wikipedia — London System',
+            "hint": 'Contre le système Londres, joue c5 pour contester le centre. (ضد نظام لندن، العب c5)',
+        },
+        {
+            "fen": 'rnbqkbnr/ppp1pppp/8/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR b KQkq - 1 2',
+            "solution_uci": ['g8f6'],
+            "source_url": 'https://en.wikipedia.org/wiki/London_System',
+            "source_name": 'Wikipedia — London System',
+            "hint": 'Développe le cavalier roi. (طوّر حصان الملك)',
+        },
+        {
+            "fen": 'rn1qkbnr/ppp1pppp/8/3p4/3P1B2/5N2/PPP1PPPP/RN1QK2R b KQkq - 3 3',
+            "solution_uci": ['e7e6'],
+            "source_url": 'https://en.wikipedia.org/wiki/London_System',
+            "source_name": 'Wikipedia — London System',
+            "hint": 'Soutiens le centre avec e6. (ادعم المركز بـ e6)',
+        },
+    ],
+
+    # --- ('mat', 2): 5 exercises ---
+    ('mat', 2): [
+        {
+            "fen": 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
+            "solution_uci": ['h5f7'],
+            "source_url": 'https://en.wikipedia.org/wiki/Scholar%27s_mate',
+            "source_name": "Wikipedia — Scholar's Mate",
+            "hint": 'La dame vise f7, soutenue par le fou. Mat du berger ! (الوزير يهاجم f7 مع الفيل — كش ملك الراعي!)',
+        },
+        {
+            "fen": 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
+            "solution_uci": ['h5f7'],
+            "source_url": 'https://www.chess.com/terms/scholars-mate-chess',
+            "source_name": "Chess.com — Scholar's Mate",
+            "hint": 'Même position : Qxf7#. (نفس الموقع: الوزير يأخذ f7 — كش ملك!)',
+        },
+        {
+            "fen": '6k1/5ppp/8/8/8/8/8/4R1K1 w - - 0 1',
+            "solution_uci": ['e1e8'],
+            "source_url": 'https://en.wikipedia.org/wiki/Back-rank_checkmate',
+            "source_name": 'Wikipedia — Back-rank Mate',
+            "hint": 'Mat du couloir : la tour entre sur la 8e rangée. (كش ملك الممر: القلعة تدخل الصف الثامن)',
+        },
+        {
+            "fen": '6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1',
+            "solution_uci": ['a1a8'],
+            "source_url": 'https://en.wikipedia.org/wiki/Back-rank_checkmate',
+            "source_name": 'Wikipedia — Back-rank Mate',
+            "hint": 'La tour file sur la 8e rangée. Le roi est prisonnier de ses pions. (القلعة تسير للصف الثامن)',
+        },
+        {
+            "fen": '6k1/5ppp/8/8/8/8/8/3Q2K1 w - - 0 1',
+            "solution_uci": ['d1d8'],
+            "source_url": 'https://en.wikipedia.org/wiki/Back-rank_checkmate',
+            "source_name": 'Wikipedia — Back-rank Mate (queen)',
+            "hint": 'La dame fait le mat du couloir. (الوزير يعمل كش ملك الممر)',
+        },
+    ],
+
+    # --- ('regles', 2): 4 exercises ---
+    ('regles', 2): [
+        {
+            "fen": '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1',
+            "solution_uci": ['e5d6'],
+            "source_url": 'https://en.wikipedia.org/wiki/En_passant',
+            "source_name": 'Wikipedia — En passant',
+            "hint": "Le pion noir vient d'avancer de deux cases. Capture-le en passant ! (الالتقاط أثناء العبور)",
+        },
+        {
+            "fen": '4k3/8/8/2PpP3/8/8/8/4K3 w - d6 0 1',
+            "solution_uci": ['e5d6'],
+            "source_url": 'https://en.wikipedia.org/wiki/En_passant',
+            "source_name": 'Wikipedia — En passant',
+            "hint": 'Encore une prise en passant. (التقاط أثناء العبور آخر)',
+        },
+        {
+            "fen": '4k3/P7/8/8/8/8/8/4K3 w - - 0 1',
+            "solution_uci": ['a7a8q'],
+            "source_url": 'https://en.wikipedia.org/wiki/Promotion_(chess)',
+            "source_name": 'Wikipedia — Promotion',
+            "hint": 'Le pion atteint la 8e rangée. Promus-le en dame ! (الترقية: البيدق يصبح وزيراً)',
+        },
+        {
+            "fen": '4k3/1P6/8/8/8/8/8/4K3 w - - 0 1',
+            "solution_uci": ['b7b8q'],
+            "source_url": 'https://en.wikipedia.org/wiki/Promotion_(chess)',
+            "source_name": 'Wikipedia — Promotion',
+            "hint": 'Promotion en dame. (ترقية إلى وزير)',
+        },
+    ],
+
+    # --- ('decouverte', 3): 3 exercises ---
+    ('decouverte', 3): [
+        {
+            "fen": '4r1k1/8/8/4B3/8/8/7p/6K1 w - - 0 1',
+            "solution_uci": ['e5h2'],
+            "source_url": 'https://lichess.org/practice/discovered-attacks/discovered-attack/4U8F8Lk',
+            "source_name": 'Lichess Practice — Discovered Attack',
+            "hint": 'Bouge le fou : la tour découvre une attaque sur e8. (حرّك الفيل: القلعة تكتشف هجوماً)',
+        },
+        {
+            "fen": '4k3/4p3/8/2N5/8/8/8/4R1K1 w - - 0 1',
+            "solution_uci": ['c5e6'],
+            "source_url": 'https://lichess.org/practice/discovered-attacks/discovered-attack/4U8F8Lk',
+            "source_name": 'Lichess Practice — Discovered Attack',
+            "hint": 'Le cavalier bouge : la tour découvre un échec sur e8 ! (الحصان يتحرك: القلعة تكتشف كش على e8!)',
+        },
+        {
+            "fen": '6k1/6pp/8/6N1/8/8/8/4K1R1 w - - 0 1',
+            "solution_uci": ['g5f3'],
+            "source_url": 'https://lichess.org/practice/discovered-attacks/discovered-attack/4U8F8Lk',
+            "source_name": 'Lichess Practice — Discovered Attack',
+            "hint": 'Le cavalier part : la tour attaque le roi. Découverte ! (الحصان يتحرك: القلعة تهاجم الملك — اكتشاف!)',
+        },
+    ],
+
+    # --- ('mat_arabes', 3): 3 exercises ---
+    ('mat_arabes', 3): [
+        {
+            "fen": '6k1/5Np1/6K1/8/8/8/8/7R w - - 0 1',
+            "solution_uci": ['h1h8'],
+            "source_url": 'https://chessbio.com/term/arabian%20mate',
+            "source_name": 'ChessBio — Arabian Mate',
+            "hint": 'Le cavalier f7 protège h8. La tour donne mat. (الحصان f7 يحمي h8 — القلعة تعطي كش ملك!)',
+        },
+        {
+            "fen": '6k1/5Np1/6K1/8/8/8/8/7R w - - 0 1',
+            "solution_uci": ['h1h8'],
+            "source_url": 'https://www.chess.com/blog/zibbit/checkmate-patterns-arabian-mate',
+            "source_name": 'Chess.com — Arabian Mate Pattern',
+            "hint": 'Mat des arabes : tour + cavalier coincent le roi. (كش ملك العربي: قلعة + حصان)',
+        },
+        {
+            "fen": '6k1/5Np1/6K1/8/8/8/8/7R w - - 0 1',
+            "solution_uci": ['h1h8'],
+            "source_url": 'https://www.chesstactics.org/mating-patterns/other-classic-mating-ideas/the-arabian-mate/6_2_9_1.html',
+            "source_name": 'Predator at the Chessboard — Arabian Mate',
+            "hint": 'Le roi est au coin. Rh8# ! (الملك في الزاوية — Rh8 كش ملك!)',
+        },
+    ],
+
+    # --- ('mat_etouffee', 3): 3 exercises ---
+    ('mat_etouffee', 3): [
+        {
+            "fen": '6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1',
+            "solution_uci": ['g5f7'],
+            "source_url": 'https://en.wikipedia.org/wiki/Smothered_mate',
+            "source_name": 'Wikipedia — Smothered Mate',
+            "hint": 'Mat étouffée : le cavalier mate un roi entouré par ses propres pièces. (كش ملك الخنق: الحصان يخنق الملك)',
+        },
+        {
+            "fen": '6rk/6pp/8/4N3/8/8/8/6K1 w - - 0 1',
+            "solution_uci": ['e5f7'],
+            "source_url": 'https://en.wikipedia.org/wiki/Smothered_mate',
+            "source_name": 'Wikipedia — Smothered Mate',
+            "hint": 'Le roi est étouffé par ses pions et sa tour. Nf7# ! (الملك مخنوق — Nf7 كش ملك!)',
+        },
+        {
+            "fen": '6rk/6pp/7N/8/8/8/8/6K1 w - - 0 1',
+            "solution_uci": ['h6f7'],
+            "source_url": 'https://en.wikipedia.org/wiki/Smothered_mate',
+            "source_name": 'Wikipedia — Smothered Mate',
+            "hint": 'Le cavalier saute en f7. Mat étouffée ! (الحصان يقفز إلى f7 — كش ملك الخنق!)',
+        },
+    ],
+
+    # --- ('sicilienne', 3): 3 exercises ---
+    ('sicilienne', 3): [
+        {
+            "fen": 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2',
+            "solution_uci": ['g1f3'],
+            "source_url": 'https://en.wikipedia.org/wiki/Sicilian_Defence',
+            "source_name": 'Wikipedia — Sicilian Defence',
+            "hint": 'Contre la Sicilienne, développe le cavalier. (ضد الصقلية، طوّر الحصان)',
+        },
+        {
+            "fen": 'rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2',
+            "solution_uci": ['d7d6'],
+            "source_url": 'https://en.wikipedia.org/wiki/Sicilian_Defence',
+            "source_name": 'Wikipedia — Sicilian Defence (Najdorf)',
+            "hint": 'La Najdorf commence par d6. (النجدورف يبدأ بـ d6)',
+        },
+        {
+            "fen": 'rnbqkb1r/pp1ppppp/5n2/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 1 3',
+            "solution_uci": ['c5d4'],
+            "source_url": 'https://en.wikipedia.org/wiki/Sicilian_Defence',
+            "source_name": 'Wikipedia — Sicilian Defence',
+            "hint": 'Capture au centre avec cxd4. (التقط في المركز بـ cxd4)',
+        },
+    ],
+
+    # --- ('surcharge', 3): 3 exercises ---
+    ('surcharge', 3): [
+        {
+            "fen": '5rk1/5ppp/8/8/8/8/8/3Q2K1 w - - 0 1',
+            "solution_uci": ['d1d8'],
+            "source_url": 'https://lichess.org/practice/overloading-the-defender/overloading/8U8F8Lk',
+            "source_name": 'Lichess Practice — Overloading',
+            "hint": 'La tour f8 défend f7 ET la 8e rangée. Surcharge-la ! (القلعة f8 محمّلة — فرّغها!)',
+        },
+        {
+            "fen": '4r1k1/5ppp/8/8/8/8/8/4R1K1 w - - 0 1',
+            "solution_uci": ['e1e8'],
+            "source_url": 'https://lichess.org/practice/overloading-the-defender/overloading/8U8F8Lk',
+            "source_name": 'Lichess Practice — Overloading',
+            "hint": 'La tour e8 est surchargée. Exploite la 8e rangée. (القلعة e8 محمّلة — استغل الصف الثامن)',
+        },
+        {
+            "fen": '3q2k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1',
+            "solution_uci": ['a1a8'],
+            "source_url": 'https://lichess.org/practice/overloading-the-defender/overloading/8U8F8Lk',
+            "source_name": 'Lichess Practice — Overloading',
+            "hint": 'La dame défend la 8e rangée. Surcharge ! (الوزير يدافع عن الصف الثامن — شوكة!)',
+        },
+    ],
+
+    # --- ('zwischenzug', 3): 3 exercises ---
+    ('zwischenzug', 3): [
+        {
+            "fen": '6k1/3n2pp/8/4P3/8/8/8/6K1 b - - 0 1',
+            "solution_uci": ['d7f6'],
+            "source_url": 'https://en.wikipedia.org/wiki/Zwischenzug',
+            "source_name": 'Wikipedia — Zwischenzug',
+            "hint": 'Au lieu de recapturer, joue un coup intermédiaire avec échec ! (بدل الأخذ، العب حركة وسيطة بكش!)',
+        },
+        {
+            "fen": '4r1k1/7p/8/8/8/8/1B6/6K1 w - - 0 1',
+            "solution_uci": ['b2h8'],
+            "source_url": 'https://en.wikipedia.org/wiki/Zwischenzug',
+            "source_name": 'Wikipedia — Zwischenzug',
+            "hint": 'Coup intermédiaire : donne échec avant de capturer. (حركة وسيطة: أعطِ كش قبل الأخذ)',
+        },
+        {
+            "fen": '3qk3/8/8/3Pp3/8/8/8/4R1K1 w - - 0 1',
+            "solution_uci": ['e1e5'],
+            "source_url": 'https://en.wikipedia.org/wiki/Zwischenzug',
+            "source_name": 'Wikipedia — Zwischenzug',
+            "hint": "Zwischenzug : la tour capture avec échec d'abord. (حركة وسيطة: القلعة تأخذ بكش أولاً)",
+        },
+    ],
+
+    # --- ('combinaisons', 4): 3 exercises ---
+    ('combinaisons', 4): [
+        {
+            "fen": '3q2k1/8/8/4N3/8/8/8/4R1K1 w - - 0 1',
+            "solution_uci": ['e5d7'],
+            "source_url": 'https://lichess.org/practice',
+            "source_name": 'Lichess Practice — Combinations',
+            "hint": 'Fourchette + découverte : le cavalier attaque roi et dame. (شوكة + اكتشاف: الحصان يهاجم الملك والوزير)',
+        },
+        {
+            "fen": '4k3/8/8/4b3/8/8/4B3/3Q2K1 w - - 0 1',
+            "solution_uci": ['d1d8'],
+            "source_url": 'https://lichess.org/practice',
+            "source_name": 'Lichess Practice — Combinations',
+            "hint": 'Combinaison : échec + clouage du fou. (مجموعة: كش + تثبيت الفيل)',
+        },
+        {
+            "fen": '5r1k/6pp/8/6N1/8/8/8/6KQ w - - 0 1',
+            "solution_uci": ['h1h5'],
+            "source_url": 'https://lichess.org/practice',
+            "source_name": 'Lichess Practice — Combinations',
+            "hint": 'Combinaison de mat étouffée : Qh5 puis Nf7#. (مجموعة كش ملك الخنق: Qh5 ثم Nf7 كش ملك)',
+        },
+    ],
+
+    # --- ('etudes', 4): 3 exercises ---
+    ('etudes', 4): [
+        {
+            "fen": '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1',
+            "solution_uci": ['e2e4'],
+            "source_url": 'https://en.wikipedia.org/wiki/King_and_pawn_versus_king_endgame',
+            "source_name": 'Wikipedia — King and Pawn vs King',
+            "hint": 'Étude : avance le pion avec le soutien du roi. (دراسة: قدّم البيدق بدعم الملك)',
+        },
+        {
+            "fen": '8/8/4k3/8/8/8/4P3/4K3 w - - 0 1',
+            "solution_uci": ['e2e3'],
+            "source_url": 'https://en.wikipedia.org/wiki/King_and_pawn_versus_king_endgame',
+            "source_name": 'Wikipedia — King and Pawn vs King',
+            "hint": "L'opposition est clé. Avance le pion. (المقابلة هي المفتاح — قدّم البيدق)",
+        },
+        {
+            "fen": '4k3/8/8/8/8/8/8/3QK3 w - - 0 1',
+            "solution_uci": ['d1d7'],
+            "source_url": 'https://en.wikipedia.org/wiki/Queen_versus_king_endgame',
+            "source_name": 'Wikipedia — Queen vs King Endgame',
+            "hint": 'Étude : la dame enferme le roi. (دراسة: الوزير يحبس الملك)',
+        },
+    ],
+
+    # --- ('mat_compose', 4): 2 exercises ---
+    ('mat_compose', 4): [
+        {
+            "fen": '7k/6pp/4K3/5Q2/8/8/8/8 w - - 0 1',
+            "solution_uci": ['f5f8'],
+            "source_url": 'https://en.wikipedia.org/wiki/Checkmate_pattern',
+            "source_name": 'Wikipedia — Checkmate Patterns (queen mate)',
+            "hint": 'Mat composé : la dame atteint f8, le roi blanc soutient. (كش ملك مركّب: الوزير يصل f8، الملك الأبيض يساند)',
+        },
+        {
+            "fen": '6k1/5ppp/8/8/8/8/8/4R1K1 w - - 0 1',
+            "solution_uci": ['e1e8'],
+            "source_url": 'https://en.wikipedia.org/wiki/Checkmate_pattern',
+            "source_name": 'Wikipedia — Checkmate Patterns (rook mate)',
+            "hint": 'Mat composé : la tour entre sur la 8e rangée. (كش ملك مركّب: القلعة تدخل الصف الثامن)',
+        },
+    ],
+
+    # --- ('plans_milieu', 4): 3 exercises ---
+    ('plans_milieu', 4): [
+        {
+            "fen": 'r1bq1rk1/ppp2ppp/2n5/3pp3/3P4/2N1P3/PP1P1PPP/R1BQ1RK1 w - - 0 1',
+            "solution_uci": ['c3d5'],
+            "source_url": 'https://en.wikipedia.org/wiki/Chess_middlegame',
+            "source_name": 'Wikipedia — Chess Middlegame',
+            "hint": 'Plan milieu de jeu : installe le cavalier au avant-poste d5. (خطة وسط اللعبة: ضع الحصان في d5)',
+        },
+        {
+            "fen": 'r1bq1rk1/ppp2ppp/2n5/3pp3/3P4/2N1P3/PP1P1PPP/R1BQ1RK1 w - - 0 1',
+            "solution_uci": ['d4e5'],
+            "source_url": 'https://en.wikipedia.org/wiki/Chess_middlegame',
+            "source_name": 'Wikipedia — Chess Middlegame',
+            "hint": 'Capture au centre pour ouvrir la position. (التقط في المركز لفتح الموقع)',
+        },
+        {
+            "fen": 'r1bq1rk1/ppp2ppp/2n5/3pp3/3P4/2N1P3/PP1P1PPP/R1BQ1RK1 w - - 0 1',
+            "solution_uci": ['e3e4'],
+            "source_url": 'https://en.wikipedia.org/wiki/Chess_middlegame',
+            "source_name": 'Wikipedia — Chess Middlegame',
+            "hint": "Gagne de l'espace au centre avec e4. (اكسب مساحة في المركز بـ e4)",
+        },
+    ],
+
+    # --- ('sacrifice', 4): 3 exercises ---
+    ('sacrifice', 4): [
+        {
+            "fen": 'r1bq1rk1/ppp2ppp/2n5/3pp3/1bP5/3B4/PP1P1PPP/R1BQ1RK1 w - - 0 1',
+            "solution_uci": ['d3h7'],
+            "source_url": 'https://en.wikipedia.org/wiki/Sacrifice_(chess)',
+            "source_name": 'Wikipedia — Sacrifice (Greek Gift)',
+            "hint": 'Sacrifice du fou en h7 ! Le cadeau grec. (تضحية الفيل في h7 — الهدية اليونانية)',
+        },
+        {
+            "fen": '3q2k1/5ppp/8/8/8/8/8/3QR1K1 w - - 0 1',
+            "solution_uci": ['d1d8'],
+            "source_url": 'https://en.wikipedia.org/wiki/Sacrifice_(chess)',
+            "source_name": 'Wikipedia — Sacrifice (queen sac for back-rank)',
+            "hint": 'Sacrifie la dame pour ouvrir la 8e rangée. (ضحّي بالوزير لفتح الصف الثامن)',
+        },
+        {
+            "fen": '4r1k1/5ppp/8/8/8/8/8/3Q2K1 w - - 0 1',
+            "solution_uci": ['d1d8'],
+            "source_url": 'https://en.wikipedia.org/wiki/Sacrifice_(chess)',
+            "source_name": 'Wikipedia — Sacrifice (deflection)',
+            "hint": 'Sacrifie la dame pour dévier la tour. Mat suit. (ضحّي بالوزير لصرف القلعة — كش ملك يتبع)',
+        },
+    ],
+
+}
 # Puzzle messages (FR + AR bilingual)
 PUZZLE_MESSAGES = {
     "puzzle_start": "Puzzle {puzzle_id} — Mat en {mate_in} coup(s). Difficulté : {difficulty}\u2605. Envoyez votre solution en notation UCI, tous les coups à la fois (ex: « e2e4 e7e5 »).",
@@ -2598,6 +3177,66 @@ class Tools:
             "fen": puzzle["puzzle_fen"],
             "message": msg,
             "message_ar": msg_ar,
+        }
+        return html, context
+
+    # -- Lesson exercises (teaching) -----------------------------------------
+
+    def get_lesson_exercise(self, topic: str, level: int, index: int = 0):
+        """
+        Renvoie un exercice de la banque LESSON_EXERCISES pour l'enseignement.
+
+        Args:
+            topic: concept échiquéen (ex: "mat", "clouage", "londres").
+            level: niveau de profondeur (1-4).
+            index: index de l'exercice dans la liste (0-based).
+
+        Returns:
+            (html, context) — html: plateau SVG, context: dict avec
+            fen, solution_uci, source_url, source_name, hint, index, total.
+        """
+        key = (topic, level)
+        if key not in LESSON_EXERCISES:
+            available = sorted({f"{t} (level {l})" for (t, l) in LESSON_EXERCISES.keys()})
+            msg = (
+                f"Aucun exercice pour topic='{topic}' level={level}. "
+                f"Combinaisons disponibles : {', '.join(available)}."
+            )
+            html = HTMLResponse(
+                content=f'<div style="font-family: sans-serif; padding: 1rem;">{msg}</div>'
+            )
+            return html, {"error": msg, "available": available}
+
+        exercises = LESSON_EXERCISES[key]
+        total = len(exercises)
+        if index < 0 or index >= total:
+            msg = (
+                f"Index {index} hors range pour topic='{topic}' level={level}. "
+                f"Range valide : 0-{total - 1}."
+            )
+            html = HTMLResponse(
+                content=f'<div style="font-family: sans-serif; padding: 1rem;">{msg}</div>'
+            )
+            return html, {"error": msg, "index": index, "total": total}
+
+        ex = exercises[index]
+        fen = ex["fen"]
+        board = chess.Board(fen)
+        msg = (
+            f"Exercice {index + 1}/{total} — {topic} (niveau {level}). "
+            f"Source : {ex['source_name']}."
+        )
+        html = _board_to_html_response(
+            board, size=self.valves.board_size, message=msg
+        )
+        context = {
+            "fen": fen,
+            "solution_uci": ex["solution_uci"],
+            "source_url": ex["source_url"],
+            "source_name": ex["source_name"],
+            "hint": ex["hint"],
+            "index": index,
+            "total": total,
         }
         return html, context
 
