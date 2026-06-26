@@ -46,5 +46,20 @@ class Tools:
         Returns:
             HTMLResponse: full HTML document (inline CSS+JS) embedded as an iframe by OpenWebUI.
         """
-        html = "<!DOCTYPE html><html><body><p>placeholder</p></body></html>"
+        session_deck = list(deck[: self.valves.cards_per_session])
+        # json.dumps doesn't escape < > & by default with ensure_ascii=False.
+        # Escape < to \\u003c to neutralize XSS in the embedded JSON (prevents
+        # </script> from breaking out of the script tag).
+        deck_json = json.dumps(session_deck, ensure_ascii=False).replace("<", "\\u003c")
+        title_escaped = json.dumps(title, ensure_ascii=False).replace("<", "\\u003c")
+        html = self._render_html(deck_json, title_escaped)
         return HTMLResponse(content=html, headers={"Content-Disposition": "inline"})
+
+    def _render_html(self, deck_json: str, title_json: str) -> str:
+        return (
+            '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8">'
+            '</head><body><script id="deck" type="application/json">'
+            f'{deck_json}</script>'
+            f'<script>const TITLE={title_json};</script>'
+            '<p>placeholder</p></body></html>'
+        )
