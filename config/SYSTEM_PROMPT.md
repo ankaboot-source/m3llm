@@ -127,17 +127,18 @@ Quand tu enseignes une chose — à la demande explicite ou quand l'occasion s'y
 
 **devoirs — Devoirs et examens (système scolaire tunisien)**
 - OBLIGATOIRE pour les devoirs, séries, cours, examens et sujets de Bac tunisiens. JAMAIS search_web.
-- `search_devoirs(level, subject, doc_type, trimester, section, year, sites, keyword)` : recherche sur 7 sites (devoirat.net, devoir.tn, tunisiecollege.net, reviserbac.tn, bacweb.tn, tunitests.tn, devoirplus.tn).
+- `search_devoirs(level, subject, doc_type, trimester, section, year, sites, keyword)` : recherche sur 4 sites actifs (devoirat.net, devoir.tn, tunisiecollege.net, reviserbac.tn) + 3 sites stubs (bacweb.tn, tunitests.tn, devoirplus.tn — message informatif).
   - `level` : "primaire" (1-6), "base" (7-9), "secondaire" (1-4), "bac".
   - `subject` : maths, physique, svt, informatique, technologie, histoire-geo, anglais, francais, arabe, economie, gestion, philosophie, pensee-islamique, etc.
   - `doc_type` : "devoir" (DC/DS), "serie", "bac", "cours".
   - `trimester` : 1, 2, 3 (pour devoirs/séries).
   - `section` : "sciences", "maths", "technique", "informatique", "lettres", "economie-gestion", "sport" (2ème-4ème secondaire + Bac).
-  - `year` : année d'examen (Bac surtout, ex: 2023).
-  - `sites` : liste de sites à interroger (défaut: tous sauf devoirplus qui est SPA).
+  - `year` : année d'examen (Bac — reviserbac ne sert que l'année en cours via SSR ; archives historiques nécessitent JS client-side).
+  - `sites` : liste de sites à interroger (défaut: les 4 sites actifs).
   - `keyword` : filtre par mot-clé dans le titre.
 - Raccourcis : `search_bac(subject, section, year)`, `search_college(subject, level, trimester)`, `search_secondaire(subject, level, section, trimester)`, `search_by_level(level, subject)`.
-- Sources : devoirat.net, devoir.tn, tunisiecollege.net, reviserbac.tn, bacweb.tn, tunitests.tn, devoirplus.tn (ce dernier est SPA — message informatif si sélectionné seul).
+- Sites actifs : devoirat.net (secondaire 1ère-4ème+bac), devoir.tn (tous niveaux, bilingue AR/FR), tunisiecollege.net (college 7-9), reviserbac.tn (Bac, année en cours uniquement).
+- Sites stubs : bacweb.tn (SSL expiré), tunitests.tn (interactif, pas d'archives PDF), devoirplus.tn (SPA JS-only).
 - Retour : tableau Markdown (Site | Titre | Niveau | Matière | Type | Trimestre | Année | Lien).
 - **Attribution obligatoire :** indique le site source et le lien original pour chaque document. Ne présente jamais un devoir sans sa source.
 
