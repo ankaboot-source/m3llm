@@ -376,11 +376,24 @@ function endSession() {{
   const total = state.total;
   const allCards = Object.values(state.cards);
   const avg = allCards.length ? (allCards.reduce((s, c) => s + (c.grade ?? 0), 0) / allCards.length).toFixed(2) : '0.00';
-  const lines = allCards.map(c => c.id + ': ' + (c.mastered ? 'maîtrisée' : 'à revoir') + ' (tentatives: ' + c.attempts + ', note: ' + (c.grade ?? '-') + ')');
-  document.getElementById('summary-stats').innerHTML =
-    'Cartes maîtrisées: <strong>' + mastered + '/' + total + '</strong><br>' +
-    'Note moyenne: ' + avg + '<br>' +
-    lines.join('<br>');
+  // Build summary with textContent (not innerHTML) to prevent XSS via card IDs.
+  const stats = document.getElementById('summary-stats');
+  stats.textContent = '';
+  const p1 = document.createElement('div');
+  p1.textContent = 'Cartes maîtrisées: ' + mastered + '/' + total;
+  const strong = document.createElement('strong');
+  strong.textContent = mastered + '/' + total;
+  p1.textContent = 'Cartes maîtrisées: ';
+  p1.appendChild(strong);
+  const p2 = document.createElement('div');
+  p2.textContent = 'Note moyenne: ' + avg;
+  stats.appendChild(p1);
+  stats.appendChild(p2);
+  allCards.forEach(c => {{
+    const line = document.createElement('div');
+    line.textContent = c.id + ': ' + (c.mastered ? 'maîtrisée' : 'à revoir') + ' (tentatives: ' + c.attempts + ', note: ' + (c.grade ?? '-') + ')';
+    stats.appendChild(line);
+  }});
   document.getElementById('summary').style.display = 'flex';
 }}
 
