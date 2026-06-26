@@ -54,6 +54,6 @@ curl -sL -o "$OPENUI_DIR/openui-styles.css" \
 echo "  OpenUI bundle downloaded ($(du -sh "$OPENUI_DIR" | cut -f1))"
 
 echo "=== Building Docker image ==="
-docker build -t m3llm-prod-open-webui "$SRC"
+docker build --network=host -t m3llm-prod-open-webui "$SRC"
 
 echo "Done: m3llm-prod-open-webui built successfully"
