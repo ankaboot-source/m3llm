@@ -221,3 +221,71 @@ class TestHtmlStructure:
         # Options array should be present in the embedded JSON
         assert "Attaque du roi" in body
         assert "Attaque de deux pièces" in body
+
+
+class TestDeckValidation:
+    """When the deck is malformed (missing options, invalid correct_index, etc.),
+    the plugin must render a clear error page instead of a blank session."""
+
+    def setup_method(self):
+        from flashcards import Tools
+        self.tools = Tools()
+
+    async def test_missing_options_renders_error(self):
+        deck = [{"id": "x", "front": "Q?", "back": "old format"}]  # no options
+        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
+        assert "Flashcards" in body
+        # Error page should mention the options schema requirement
+        assert "options" in body.lower()
+        assert "correct_index" in body or "correct" in body.lower()
+
+    async def test_old_format_full_deck_renders_error(self):
+        # The exact bug report: LLM sent full deck in old {front, back} format
+        deck = [
+            {"id": "1", "front": "What is X?", "back": "It is Y.", "hint": "Think."},
+            {"id": "2", "front": "What is A?", "back": "It is B."},
+        ]
+        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
+        # Should NOT render the normal session card-stage (that's the bug)
+        assert 'id="card-stage"' not in body
+        # Should mention each problematic card
+        assert "Carte #1" in body
+        assert "Carte #2" in body
+
+    async def test_invalid_correct_index_renders_error(self):
+        deck = [{"id": "x", "front": "Q?", "options": ["A", "B"], "correct_index": 5}]
+        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
+        assert 'id="card-stage"' not in body
+        assert "correct_index" in body or "correct" in body.lower()
+
+    async def test_negative_correct_index_renders_error(self):
+        deck = [{"id": "x", "front": "Q?", "options": ["A", "B"], "correct_index": -1}]
+        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
+        assert 'id="card-stage"' not in body
+
+    async def test_empty_front_renders_error(self):
+        deck = [{"id": "x", "front": "", "options": ["A", "B"], "correct_index": 0}]
+        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
+        assert 'id="card-stage"' not in body
+        assert "front" in body.lower()
+
+    async def test_single_option_renders_error(self):
+        deck = [{"id": "x", "front": "Q?", "options": ["only one"], "correct_index": 0}]
+        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
+        assert 'id="card-stage"' not in body
+
+    async def test_non_dict_card_renders_error(self):
+        deck = ["not a dict"]
+        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
+        assert 'id="card-stage"' not in body
+
+    async def test_error_page_xss_safe(self):
+        # XSS attempt in deck data must not break out of the error page
+        deck = [{"id": "<script>alert(1)</script>", "front": "Q?", "options": ["A", "B"], "correct_index": 0}]
+        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
+        assert "<script>alert(1)</script>" not in body
+
+    async def test_valid_deck_still_renders_session(self):
+        # Sanity check: validation doesn't break the happy path
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert 'id="card-stage"' in body

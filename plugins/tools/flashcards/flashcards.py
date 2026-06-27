@@ -6,6 +6,7 @@ requirements: fastapi
 version: 1.0.0
 """
 
+import html as html_mod
 import json
 from typing import Callable, Optional
 
@@ -50,6 +51,32 @@ class Tools:
             HTMLResponse: full HTML document (inline CSS+JS) embedded as an iframe by OpenWebUI.
         """
         session_deck = list(deck[: self.valves.cards_per_session])
+        # Validate: each card must have a question (front) and at least 2 options.
+        # Without this check, an LLM sending the old {front, back} format silently
+        # produces a blank card with zero clickable options.
+        errors = []
+        for i, card in enumerate(session_deck):
+            if not isinstance(card, dict):
+                errors.append(f"Carte #{i + 1} : format invalide (objet attendu).")
+                continue
+            if not card.get("front"):
+                errors.append(f"Carte #{i + 1} : champ 'front' (question) manquant.")
+            opts = card.get("options")
+            if not isinstance(opts, list) or len(opts) < 2:
+                errors.append(
+                    f"Carte #{i + 1} : champ 'options' invalide "
+                    f"(attendu : liste de 2 à 6 chaînes, reçu : {opts!r})."
+                )
+                continue
+            ci = card.get("correct_index")
+            if not isinstance(ci, int) or ci < 0 or ci >= len(opts):
+                errors.append(
+                    f"Carte #{i + 1} : 'correct_index' invalide "
+                    f"(attendu : entier entre 0 et {len(opts) - 1}, reçu : {ci!r})."
+                )
+        if errors:
+            html = self._render_error_html(errors)
+            return HTMLResponse(content=html, headers={"Content-Disposition": "inline"})
         # json.dumps doesn't escape < > & by default with ensure_ascii=False.
         # Escape < to \u003c to neutralize XSS in the embedded JSON (prevents
         # </script> from breaking out of the script tag).
@@ -57,6 +84,119 @@ class Tools:
         title_json = json.dumps(title, ensure_ascii=False).replace("<", "\\u003c")
         html = self._render_html(deck_json, title_json)
         return HTMLResponse(content=html, headers={"Content-Disposition": "inline"})
+
+    def _render_error_html(self, errors: list) -> str:
+        """Render a clear error page when the deck is malformed (missing options, etc.)."""
+        # Build error list items safely via textContent (XSS-safe).
+        items_html = "".join(
+            f"<li>{html_mod.escape(e)}</li>" for e in errors
+        )
+        return f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flashcards — Erreur</title>
+<style>
+:root {{
+  --bg-light: #f5efe6;
+  --card-light: #fff8ed;
+  --text-light: #3d2b20;
+  --border-light: #d4c4b4;
+  --error-bg: #3d2b20;
+  --error-text: #fff8ed;
+}}
+@media (prefers-color-scheme: dark) {{
+  :root {{
+    --bg-light: #171717;
+    --card-light: #262626;
+    --text-light: #fff8ed;
+    --border-light: #3d2b20;
+  }}
+}}
+* {{ box-sizing: border-box; margin: 0; padding: 0; }}
+html, body {{
+  background: var(--bg-light);
+  color: var(--text-light);
+  font-family: 'Lexend Deca', 'Archivo', system-ui, sans-serif;
+  padding: 8px;
+}}
+#app {{
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}}
+#error-card {{
+  background: var(--card-light);
+  border: 2px solid var(--error-bg);
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}}
+#error-badge {{
+  background: var(--error-bg);
+  color: var(--error-text);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 1rem;
+  display: inline-block;
+  width: fit-content;
+}}
+#error-title {{
+  font-size: 1.15rem;
+  font-weight: 600;
+}}
+#error-intro {{
+  font-size: 0.9rem;
+  opacity: 0.85;
+  line-height: 1.5;
+}}
+#error-list {{
+  list-style: disc;
+  padding-left: 20px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}}
+#error-example {{
+  background: var(--bg-light);
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  padding: 12px;
+  font-family: 'Harmattan', 'Vazirmatn', monospace, sans-serif;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="error-card">
+    <div id="error-badge">⚠ Erreur de deck</div>
+    <div id="error-title">Le deck de flashcards est invalide</div>
+    <div id="error-intro">
+      Le LLM a envoyé un deck qui ne respecte pas le schéma QCM attendu.
+      Chaque carte doit être un QCM (question + options + index de la bonne réponse).
+    </div>
+    <ul id="error-list">{items_html}</ul>
+    <div id="error-example">Schéma attendu pour chaque carte :
+{{
+  "id": "c1",
+  "front": "Question ?",
+  "options": ["Choix A", "Choix B", "Choix C", "Choix D"],
+  "correct_index": 1,
+  "back": "Explication (optionnelle)",
+  "hint": "Indice (optionnel)"
+}}</div>
+  </div>
+</div>
+</body>
+</html>"""
 
     def _render_html(self, deck_json: str, title_json: str) -> str:
         show_hints = bool(self.valves.show_hints)
