@@ -30,7 +30,7 @@ class Tools:
             description="Enable the hint button when a card has a hint.",
         )
 
-    def start_flashcard_session(
+    async def start_flashcard_session(
         self,
         deck: list,
         title: str = "",

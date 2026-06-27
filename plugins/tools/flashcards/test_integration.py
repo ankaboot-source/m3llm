@@ -17,28 +17,28 @@ class TestIntegrationSmoke:
         from flashcards import Tools  # noqa: F811
         assert Tools is not None
 
-    def test_minimal_deck_renders(self):
+    async def test_minimal_deck_renders(self):
         """A 1-card deck returns valid HTML containing the front text."""
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "<!DOCTYPE html>" in body
         # The front text from the deck should appear somewhere in the rendered page
         assert "<!DOCTYPE html>" in body
         assert "F" in body
 
-    def test_brand_colors_present(self):
+    async def test_brand_colors_present(self):
         """Brand palette colors appear in the CSS output."""
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "#fff8ed" in body  # Floral White
         assert "#3d2b20" in body  # Dark Coffee
 
-    def test_flip_structure_present(self):
+    async def test_flip_structure_present(self):
         """3D flip card CSS transforms are present."""
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "rotateY(180deg)" in body
         assert "preserve-3d" in body
 
-    def test_no_external_cdn(self):
+    async def test_no_external_cdn(self):
         """No external CDN dependencies — self-contained, offline."""
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "esm.sh" not in body
         assert "supermemo" not in body

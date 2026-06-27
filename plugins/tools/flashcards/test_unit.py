@@ -30,12 +30,12 @@ class TestStartFlashcardSession:
             {"id": "c2", "front": "Qu'est-ce que le clouage ?", "back": "Pièce immobilisée.", "hint": "Fou."},
         ]
 
-    def test_returns_htmlresponse(self):
-        result = self.tools.start_flashcard_session(self.deck)
+    async def test_returns_htmlresponse(self):
+        result = await self.tools.start_flashcard_session(self.deck)
         assert isinstance(result, HTMLResponse)
 
-    def test_status_code_200(self):
-        result = self.tools.start_flashcard_session(self.deck)
+    async def test_status_code_200(self):
+        result = await self.tools.start_flashcard_session(self.deck)
         assert result.status_code == 200
 
 
@@ -48,8 +48,8 @@ class TestDeckTruncation:
             {"id": f"c{i}", "front": f"Q{i}", "back": f"A{i}"} for i in range(5)
         ]
 
-    def test_truncates_to_cards_per_session(self):
-        result = self.tools.start_flashcard_session(self.deck)
+    async def test_truncates_to_cards_per_session(self):
+        result = await self.tools.start_flashcard_session(self.deck)
         body = result.body.decode("utf-8")
         # Only c0 and c1 should appear; c2/c3/c4 must not.
         assert '"id":"c0"' in body or '"id": "c0"' in body
@@ -61,9 +61,9 @@ class TestJsonEscaping:
         from flashcards import Tools
         self.tools = Tools()
 
-    def test_xss_script_in_front_is_neutralized(self):
+    async def test_xss_script_in_front_is_neutralized(self):
         deck = [{"id": "x", "front": "<script>alert(1)</script>", "back": "ok"}]
-        result = self.tools.start_flashcard_session(deck)
+        result = await self.tools.start_flashcard_session(deck)
         body = result.body.decode("utf-8")
         # The raw <script> tag from the deck must not appear verbatim in the HTML
         # outside of the JSON payload (which is itself escaped). We check that no
@@ -73,9 +73,9 @@ class TestJsonEscaping:
         # NOT appear anywhere in body.
         assert "<script>alert(1)</script>" not in body
 
-    def test_quotes_in_back_are_escaped(self):
+    async def test_quotes_in_back_are_escaped(self):
         deck = [{"id": "q", "front": "Q", "back": 'He said "hello"'}]
-        result = self.tools.start_flashcard_session(deck)
+        result = await self.tools.start_flashcard_session(deck)
         body = result.body.decode("utf-8")
         # json.dumps escapes double quotes, so the back text survives intact
         # without breaking the embedded JSON.
@@ -90,57 +90,57 @@ class TestHtmlStructure:
             {"id": "c1", "front": "Qu'est-ce qu'une fourchette ?", "back": "Attaque de deux pièces.", "hint": "Cavalier."},
         ]
 
-    def test_has_doctype(self):
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+    async def test_has_doctype(self):
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert body.startswith("<!DOCTYPE html>")
 
-    def test_contains_card_front_text(self):
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+    async def test_contains_card_front_text(self):
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "fourchette" in body
 
-    def test_contains_brand_color_light(self):
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+    async def test_contains_brand_color_light(self):
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "#fff8ed" in body  # Floral White (card face light)
 
-    def test_contains_brand_color_dark(self):
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+    async def test_contains_brand_color_dark(self):
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "#171717" in body  # dark bg
 
-    def test_contains_flip_transform(self):
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+    async def test_contains_flip_transform(self):
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "rotateY(180deg)" in body
 
-    def test_contains_height_postmessage(self):
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+    async def test_contains_height_postmessage(self):
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "iframe:height" in body
 
-    def test_contains_supermemo_absence(self):
+    async def test_contains_supermemo_absence(self):
         # No external CDN dependency — self-contained.
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "esm.sh" not in body
         assert "supermemo" not in body
 
-    def test_contains_grade_buttons_0_to_5(self):
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+    async def test_contains_grade_buttons_0_to_5(self):
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         for g in range(6):
             assert f'data-grade="{g}"' in body
 
-    def test_contains_export_button(self):
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+    async def test_contains_export_button(self):
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "Exporter" in body
 
-    def test_contains_restart_button(self):
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+    async def test_contains_restart_button(self):
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "Recommencer" in body
 
-    def test_respects_show_hints_false(self):
+    async def test_respects_show_hints_false(self):
         self.tools.valves.show_hints = False
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         # When hints are disabled, the hint button must not be rendered.
         # The deck still carries the hint field, but the UI flag is off.
         assert 'id="hint-btn"' not in body
 
-    def test_respects_show_hints_true(self):
+    async def test_respects_show_hints_true(self):
         self.tools.valves.show_hints = True
-        body = self.tools.start_flashcard_session(self.deck).body.decode("utf-8")
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert 'id="hint-btn"' in body
