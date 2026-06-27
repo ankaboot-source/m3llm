@@ -307,6 +307,107 @@ class TestEcommerceSearchMethods:
         assert isinstance(errors, list)
 
 
+class TestConditionParameter:
+    """Test the `condition` parameter (neuf/occasion site groups)."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_site_groups_defined(self):
+        """SITE_GROUPS should define neuf and occasion"""
+        from tunisian_ads import SITE_GROUPS
+        assert "neuf" in SITE_GROUPS
+        assert "occasion" in SITE_GROUPS
+
+    def test_neuf_group_has_ecommerce_sites(self):
+        """neuf group should contain only e-commerce sites"""
+        from tunisian_ads import SITE_GROUPS
+        assert set(SITE_GROUPS["neuf"]) == {"mytek", "spacenet", "tunisianet"}
+
+    def test_occasion_group_has_classifieds(self):
+        """occasion group should contain classifieds (no e-commerce)"""
+        from tunisian_ads import SITE_GROUPS
+        assert "tayara" in SITE_GROUPS["occasion"]
+        assert "affare" in SITE_GROUPS["occasion"]
+        # E-commerce sites must NOT be in occasion group.
+        assert "mytek" not in SITE_GROUPS["occasion"]
+        assert "spacenet" not in SITE_GROUPS["occasion"]
+        assert "tunisianet" not in SITE_GROUPS["occasion"]
+
+    def test_occasion_excludes_forsa(self):
+        """Forsa is dead — must not appear in any site group."""
+        from tunisian_ads import SITE_GROUPS
+        for group_name, sites in SITE_GROUPS.items():
+            assert "forsa" not in sites, f"Forsa should not be in {group_name}"
+
+    @pytest.mark.asyncio
+    async def test_search_ads_condition_neuf(self):
+        """condition='neuf' should route to e-commerce sites only"""
+        result = await self.tools.search_ads(condition="neuf", keyword="laptop")
+        data = json.loads(result)
+        # Sites queried should be exactly the neuf group.
+        assert set(data["query"]["sites"]) == {"mytek", "spacenet", "tunisianet"}
+
+    @pytest.mark.asyncio
+    async def test_search_ads_condition_occasion(self):
+        """condition='occasion' should route to classifieds sites only"""
+        result = await self.tools.search_ads(condition="occasion", keyword="iPhone")
+        data = json.loads(result)
+        # Sites queried should be exactly the occasion group.
+        assert "tayara" in data["query"]["sites"]
+        assert "affare" in data["query"]["sites"]
+        assert "mytek" not in data["query"]["sites"]
+        assert "spacenet" not in data["query"]["sites"]
+
+    @pytest.mark.asyncio
+    async def test_search_ads_condition_case_insensitive(self):
+        """condition should be case-insensitive ('NEUF', 'Neuf', 'neuf')"""
+        result = await self.tools.search_ads(condition="NEUF", keyword="laptop")
+        data = json.loads(result)
+        assert set(data["query"]["sites"]) == {"mytek", "spacenet", "tunisianet"}
+
+    @pytest.mark.asyncio
+    async def test_search_ads_sites_overrides_condition(self):
+        """Explicit `sites` parameter should win over `condition`"""
+        result = await self.tools.search_ads(
+            condition="neuf",
+            sites=["tayara"],  # Override to use only Tayara
+            keyword="laptop"
+        )
+        data = json.loads(result)
+        assert data["query"]["sites"] == ["tayara"]
+
+    @pytest.mark.asyncio
+    async def test_search_ads_invalid_condition_falls_back(self):
+        """Invalid condition should fall back to default enabled_sites"""
+        result = await self.tools.search_ads(condition="invalid", keyword="laptop")
+        data = json.loads(result)
+        # Should use default enabled_sites (not crash).
+        assert "sites" in data["query"]
+
+    @pytest.mark.asyncio
+    async def test_search_ads_no_category_uses_autres(self):
+        """No category should default to 'autres'"""
+        result = await self.tools.search_ads(keyword="Huawei laptop")
+        data = json.loads(result)
+        assert data["query"]["category"] == "autres"
+
+    @pytest.mark.asyncio
+    async def test_search_new_shortcut(self):
+        """search_new() should use condition='neuf'"""
+        result = await self.tools.search_new(keyword="iPhone")
+        data = json.loads(result)
+        assert set(data["query"]["sites"]) == {"mytek", "spacenet", "tunisianet"}
+
+    @pytest.mark.asyncio
+    async def test_search_used_shortcut(self):
+        """search_used() should use condition='occasion'"""
+        result = await self.tools.search_used(keyword="iPhone")
+        data = json.loads(result)
+        assert "tayara" in data["query"]["sites"]
+        assert "mytek" not in data["query"]["sites"]
+
+
 class TestSearchParameters:
     """Test search parameter handling"""
 
@@ -320,7 +421,9 @@ class TestSearchParameters:
         data = json.loads(result)
         assert "query" in data
         assert "results" in data
-        assert data["query"]["category"] == "immobilier"
+        # No category + no condition → safe defaults (category='autres',
+        # sites=Valves.enabled_sites).
+        assert data["query"]["category"] == "autres"
 
     @pytest.mark.asyncio
     async def test_search_ads_with_category(self):

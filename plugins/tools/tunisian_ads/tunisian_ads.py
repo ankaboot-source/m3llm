@@ -107,6 +107,15 @@ CATEGORIES = {
     }
 }
 
+# Semantic site groups. Use these via `condition="neuf"|"occasion"` instead
+# of naming individual sites — the LLM shouldn't need to know which backend
+# serves what. Forsa is intentionally excluded (domain dead since 2024).
+SITE_GROUPS = {
+    "neuf":     ["mytek", "spacenet", "tunisianet"],
+    "occasion": ["tayara", "affare", "tunisie_annonce", "sparkauto"],
+}
+
+
 # Category name aliases (accented vs unaccented, common typos, etc.)
 CATEGORY_ALIASES = {
     "multimedia":   "multimédia",
@@ -814,15 +823,42 @@ class Tools:
 
     async def search_ads(
         self,
-        category: str = "immobilier",
+        category: Optional[str] = None,
         date: Optional[str] = None,
         sites: Optional[List[str]] = None,
-        keyword: Optional[str] = None
+        keyword: Optional[str] = None,
+        condition: Optional[str] = None,
     ) -> str:
+        """Search Tunisian classifieds and e-commerce sites.
+
+        Site resolution priority:
+          1. Explicit `sites` (debug/override only — avoid in routine calls).
+          2. `condition` ("neuf" → e-commerce, "occasion" → classifieds).
+          3. Default `enabled_sites` from Valves.
+
+        `category` is optional. When the user knows the exact product name
+        (e.g. "Huawei MateBook D15"), pass `keyword` and leave `category`
+        as None — it defaults to "autres" which all sites can serve.
+        """
+        # Resolve which sites to query. Explicit `sites` always wins so
+        # callers can override (e.g. tests, debugging).
+        if sites:
+            enabled = sites
+        elif condition:
+            cond_lower = condition.lower().strip()
+            enabled = SITE_GROUPS.get(cond_lower, self.valves.enabled_sites)
+        else:
+            enabled = self.valves.enabled_sites
+
+        # Default category: "autres" is a safe catch-all that every site can
+        # serve (no site-specific empty slugs). Users can override with
+        # "immobilier", "multimédia", etc.
+        if not category:
+            category = "autres"
+
         # Normalize category (handle accent variations like multimedia → multimédia)
         category = CATEGORY_ALIASES.get(category.lower().strip(), category)
 
-        enabled = sites or self.valves.enabled_sites
         all_results = []
         all_errors = []
 
@@ -894,6 +930,22 @@ class Tools:
         max_results: Optional[int] = None
     ) -> str:
         return await self.search_ads(category=category, date=None)
+
+    async def search_new(
+        self,
+        keyword: Optional[str] = None,
+        category: Optional[str] = None,
+    ) -> str:
+        """Search new products on e-commerce sites (MyTek, Spacenet, Tunisianet)."""
+        return await self.search_ads(category=category, keyword=keyword, condition="neuf")
+
+    async def search_used(
+        self,
+        keyword: Optional[str] = None,
+        category: Optional[str] = None,
+    ) -> str:
+        """Search used/second-hand listings on classifieds (Tayara, Affare, etc.)."""
+        return await self.search_ads(category=category, keyword=keyword, condition="occasion")
 
     async def search_immobilier(
         self,

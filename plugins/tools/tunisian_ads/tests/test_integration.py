@@ -626,6 +626,82 @@ class TestAllEcommerceSites:
             assert item["site"] in valid_sites
 
 
+class TestConditionRouting:
+    """End-to-end tests for the `condition` parameter routing."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    @pytest.mark.asyncio
+    async def test_condition_neuf_routes_to_ecommerce(self):
+        """condition='neuf' should query e-commerce sites."""
+        result = await self.tools.search_ads(
+            condition="neuf",
+            keyword="Huawei laptop"
+        )
+        data = json.loads(result)
+        assert set(data["query"]["sites"]) == {"mytek", "spacenet", "tunisianet"}
+        # Results (if any) should only be from e-commerce sites.
+        for item in data["results"]:
+            assert item["site"] in ["MyTek", "Spacenet", "Tunisianet"]
+
+    @pytest.mark.asyncio
+    async def test_condition_occasion_routes_to_classifieds(self):
+        """condition='occasion' should query classifieds sites."""
+        result = await self.tools.search_ads(
+            condition="occasion",
+            keyword="Huawei laptop"
+        )
+        data = json.loads(result)
+        sites = set(data["query"]["sites"])
+        assert "tayara" in sites
+        assert "affare" in sites
+        # E-commerce sites must NOT be queried.
+        assert "mytek" not in sites
+        assert "spacenet" not in sites
+        assert "tunisianet" not in sites
+
+    @pytest.mark.asyncio
+    async def test_no_category_uses_autres_default(self):
+        """Omitting category should default to 'autres' (safe for all sites)."""
+        result = await self.tools.search_ads(
+            condition="neuf",
+            keyword="iPhone 15 Pro Max"
+        )
+        data = json.loads(result)
+        assert data["query"]["category"] == "autres"
+        # Should not crash and should have results structure.
+        assert "results" in data
+        assert "markdown_table" in data
+
+    @pytest.mark.asyncio
+    async def test_search_new_shortcut_works(self):
+        """search_new() shortcut should work end-to-end."""
+        result = await self.tools.search_new(keyword="iPhone")
+        data = json.loads(result)
+        assert set(data["query"]["sites"]) == {"mytek", "spacenet", "tunisianet"}
+
+    @pytest.mark.asyncio
+    async def test_search_used_shortcut_works(self):
+        """search_used() shortcut should work end-to-end."""
+        result = await self.tools.search_used(keyword="iPhone")
+        data = json.loads(result)
+        sites = set(data["query"]["sites"])
+        assert "tayara" in sites
+        assert "affare" in sites
+
+    @pytest.mark.asyncio
+    async def test_explicit_sites_override_condition(self):
+        """Explicit sites= should override condition= for advanced use."""
+        result = await self.tools.search_ads(
+            condition="neuf",
+            sites=["tayara", "affare"],
+            keyword="iPhone"
+        )
+        data = json.loads(result)
+        assert set(data["query"]["sites"]) == {"tayara", "affare"}
+
+
 class TestURLFormatValidation:
     """Regression tests for URL encoding bugs (spaces, HTML entities)."""
 
