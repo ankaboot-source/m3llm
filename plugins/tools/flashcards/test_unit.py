@@ -268,6 +268,22 @@ class TestHtmlStructure:
         script_body = script_match.group(1)
         assert "JSON.parse(" not in script_body, "Script should embed JSON directly, not call JSON.parse"
 
+    async def test_no_raw_closing_script_in_script_body(self):
+        """Regression: the IIFE script must not contain a raw </script> token.
+
+        A literal </script> anywhere inside the <script>...</script> block closes
+        the script tag prematurely in the HTML parser. Python f-strings interpret
+        \\u003c as `<`, so any </script> written in the template becomes a literal
+        closing tag in the rendered HTML. Must be written as <\\/script> instead.
+        """
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        script_match = re.search(r"<script>\s*\(function\(\) \{(.*?)\}\)\(\);\s*</script>", body, re.DOTALL)
+        assert script_match, "IIFE script not found"
+        script_body = script_match.group(1)
+        assert "</script>" not in script_body.lower(), (
+            "Script body contains raw </script> which would close the script tag prematurely"
+        )
+
 
 class TestDeckValidation:
     """When the deck is malformed (missing options, invalid correct_index, etc.),
