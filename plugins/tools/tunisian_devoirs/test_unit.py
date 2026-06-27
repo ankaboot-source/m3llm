@@ -774,3 +774,209 @@ class TestShortcuts:
         await tools.search_by_level(level="9eme", subject="arabe")
         assert captured["level"] == "9eme"
         assert captured["subject"] == "arabe"
+
+
+# ── Bug A: devoir.tn selectors (2-level navigation) ───────────────
+
+YEAR_PAGE_HTML = """
+<html>
+<body>
+  <!-- Sidebar noise (must be ignored) -->
+  <div class="uk-card uk-card-default uk-card-small">
+    <a href="https://www.tadris.tn/?تدريس.html">المنصة التعليمة 📺 Tadris.TN</a>
+  </div>
+  <div class="uk-alert">
+    <a href="https://www.devoir.tn/boutique/">Boutique</a>
+  </div>
+  <aside class="sidebar">
+    <a href="https://facebook.com/page">Facebook</a>
+  </aside>
+
+  <!-- Real navigation: zippy containers -->
+  <div class="zippy-container noselect cc" dir="rtl">
+    <a class="zippy bgb-orange">
+      <h3>Production écrite</h3>
+    </a>
+    <div class="zippy-overflow m-0">
+      <div class="zippy-content p-0">
+        <a class="list-group-item d-b bgb-orange"
+           href="../../primaire/السـ4ـنة/Production-écrite/Cours.html">
+          <b>Cours</b> ( Production écrite )
+        </a>
+        <a class="list-group-item d-b bgb-orange"
+           href="../../primaire/السـ4ـنة/Production-écrite/Devoirs.html">
+          <b>Devoirs</b> ( Production écrite )
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div class="zippy-container noselect cc" dir="rtl">
+    <a class="zippy bgb-orange"><h3>الرياضيات</h3></a>
+    <div class="zippy-overflow m-0">
+      <div class="zippy-content p-0">
+        <a class="list-group-item"
+           href="../../primaire/السـ4ـنة/الرياضيات/تقييمات.html">
+          تقييمات ( الرياضيات )
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- A link NOT inside zippy (must be ignored) -->
+  <a href="https://www.devoir.tn/boutique/">Boutique 2</a>
+</body>
+</html>
+"""
+
+
+SUBPAGE_HTML = """
+<html>
+<body>
+  <div class="uk-card uk-card-default">
+    <a href="https://www.tadris.tn/?ad.html">Ad</a>
+  </div>
+
+  <div class="file-box">
+    <a href="https://www.devoir.tn/files/dev1.pdf">Devoir français - Production écrite 1</a>
+  </div>
+  <div class="file-box">
+    <a href="https://www.devoir.tn/files/dev2.pdf">Devoir français - Production écrite 2</a>
+  </div>
+
+  <div class="doc-item">
+    <a href="https://www.devoir.tn/files/dev3.pdf">Devoir maths - 3ème année T1</a>
+  </div>
+
+  <!-- Sidebar noise (must be ignored) -->
+  <div class="uk-alert">
+    <a href="https://www.devoir.tn/boutique/">Boutique</a>
+  </div>
+</body>
+</html>
+"""
+
+
+class TestDevoirTnBugA:
+    """Bug A: _search_devoir_tn doit crawler 2 niveaux (year page → sub-pages).
+
+    La year page (/primaire/السـNـنة.html) liste les sous-pages par matière
+    via `a.list-group-item` dans `div.zippy-container`, pas les PDFs directs.
+    Les selectors actuels (div.preview, div.card, etc.) matchent le sidebar
+    (uk-card, uk-alert, Tadris.TN ad, boutique) au lieu des vrais items.
+    """
+
+    def test_extract_subpages_filters_sidebar_noise(self, tools):
+        """L'extracteur doit retourner SEULEMENT les list-group-item dans zippy-container."""
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(YEAR_PAGE_HTML, "html.parser")
+        subpages = tools._extract_devoir_tn_subpages(soup)
+
+        urls = [s["url"] for s in subpages]
+        # Real navigation links (relative paths inside devoir.tn/primaire)
+        assert any("Production-écrite/Cours.html" in u for u in urls)
+        assert any("Production-écrite/Devoirs.html" in u for u in urls)
+        assert any("الرياضيات/تقييمات.html" in u for u in urls)
+        # Sidebar/noise URLs must NOT appear
+        assert not any("tadris.tn" in u for u in urls), \
+            "Tadris.TN sidebar ad must be filtered out"
+        assert not any("/boutique/" in u for u in urls), \
+            "Boutique sidebar link must be filtered out"
+        assert not any("facebook.com" in u for u in urls), \
+            "Sidebar Facebook link must be filtered out"
+
+    def test_extract_subpages_returns_titles(self, tools):
+        """Chaque subpage doit avoir un titre lisible depuis le h3 parent ou le text du link."""
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(YEAR_PAGE_HTML, "html.parser")
+        subpages = tools._extract_devoir_tn_subpages(soup)
+
+        # Au moins 3 subpages trouvées
+        assert len(subpages) >= 3
+        for sp in subpages:
+            assert sp.get("title"), f"subpage missing title: {sp}"
+            assert sp.get("url"), f"subpage missing url: {sp}"
+            # Title should not be the placeholder
+            assert sp["title"] != "Sans titre"
+
+    def test_extract_documents_from_subpage(self, tools):
+        """Sur une sub-page, l'extracteur doit retourner les vrais liens PDF/document."""
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(SUBPAGE_HTML, "html.parser")
+        docs = tools._extract_devoir_tn_documents(soup)
+
+        urls = [d["url"] for d in docs]
+        # Real PDFs
+        assert any("dev1.pdf" in u for u in urls)
+        assert any("dev2.pdf" in u for u in urls)
+        assert any("dev3.pdf" in u for u in urls)
+        # Sidebar noise must be filtered
+        assert not any("tadris.tn" in u for u in urls)
+        assert not any("/boutique/" in u for u in urls)
+
+    def test_two_level_crawl_end_to_end(self, tools, monkeypatch):
+        """End-to-end: year page → sub-pages → documents. Mock HTTP responses."""
+        # Mock session.get to return different HTML for year page vs sub-pages.
+        # Year page URL path = /primaire/<file>.html  (2 slashes after host)
+        # Sub-page  URL path = /primaire/<file>/<sub>/<file>.html  (4+ slashes)
+        from unittest.mock import MagicMock
+
+        def mock_get(url, **kwargs):
+            resp = MagicMock()
+            resp.raise_for_status = lambda: None
+            if "/primaire/" in url and url.endswith(".html"):
+                # Distinguish year page (no further sub-folders) from sub-page
+                # by counting path segments after /primaire/.
+                after_primaire = url.split("/primaire/", 1)[1]
+                if after_primaire.count("/") == 0:
+                    # Year page: /primaire/<file>.html
+                    resp.content = YEAR_PAGE_HTML.encode("utf-8")
+                else:
+                    # Sub-page: /primaire/<file>/<sub>/<file>.html
+                    resp.content = SUBPAGE_HTML.encode("utf-8")
+            else:
+                resp.content = SUBPAGE_HTML.encode("utf-8")
+            return resp
+
+        monkeypatch.setattr(tools.session, "get", mock_get)
+
+        results, errors = tools._search_devoir_tn(
+            level="4eme-annee-primaire", subject="francais",
+        )
+
+        # Should have crawled year page → sub-pages → found real documents
+        assert len(results) > 0, "Should find documents via 2-level crawl"
+        # No sidebar noise
+        for r in results:
+            assert "tadris.tn" not in r["url"], f"Tadris.TN in result: {r}"
+            assert "/boutique/" not in r["url"], f"Boutique in result: {r}"
+
+    def test_search_devoirs_primaire_filters_sidebar(self, tools, monkeypatch):
+        """Bug A fix: _search_devoir_tn(level=primaire) ne doit retourner AUCUN
+        sidebar noise (Tadris.TN, boutique, facebook) après le crawl 2-level."""
+        from unittest.mock import MagicMock
+
+        def mock_get(url, **kwargs):
+            resp = MagicMock()
+            resp.raise_for_status = lambda: None
+            if "/primaire/" in url and url.endswith(".html"):
+                after_primaire = url.split("/primaire/", 1)[1]
+                if after_primaire.count("/") == 0:
+                    resp.content = YEAR_PAGE_HTML.encode("utf-8")
+                else:
+                    resp.content = SUBPAGE_HTML.encode("utf-8")
+            else:
+                resp.content = SUBPAGE_HTML.encode("utf-8")
+            return resp
+
+        monkeypatch.setattr(tools.session, "get", mock_get)
+        monkeypatch.setattr(tools.valves, "max_results_per_site", 5)
+
+        results, errors = tools._search_devoir_tn(
+            level="primaire", subject="francais",
+        )
+
+        for r in results:
+            assert "tadris.tn" not in r["url"], f"Tadris.TN sidebar leak: {r}"
+            assert "/boutique/" not in r["url"], f"Boutique sidebar leak: {r}"
+            assert "facebook.com" not in r["url"], f"Facebook sidebar leak: {r}"

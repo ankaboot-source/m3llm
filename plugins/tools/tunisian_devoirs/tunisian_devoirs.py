@@ -586,9 +586,10 @@ class Tools:
             return ""
         if url.startswith("http://") or url.startswith("https://"):
             return url
-        base = base.rstrip("/")
-        url = url.lstrip("/")
-        return f"{base}/{url}"
+        # Use urljoin to correctly resolve "../" segments (Bug A: devoir.tn
+        # uses "../../primaire/<file>.html" relative links from year pages).
+        from urllib.parse import urljoin
+        return urljoin(base.rstrip("/") + "/", url)
 
     def _filter_by_keyword(self, title: str, keyword: str) -> bool:
         if not keyword:
@@ -873,6 +874,147 @@ class Tools:
 
     # ── Devoir.tn (Custom PHP, bilingual) ────────────────────────
 
+    # Selectors that match real devoir navigation items (NOT sidebar/ads).
+    # Devoir.tn uses Jimdo-style zippy containers on year pages:
+    #   div.zippy-container > a.zippy (header) > div.zippy-overflow > div.zippy-content > a.list-group-item
+    # Sub-pages (.html inside /primaire|base|secondaire/<année>/<matière>/)
+    # then list actual document links inside .file-box / .doc-item / similar.
+    _DTN_SUBPAGE_LINK_SEL = (
+        "div.zippy-container a.list-group-item[href]"
+    )
+    _DTN_SUBPAGE_LINK_TITLE_SEL = (
+        "div.zippy-container a.zippy h3"
+    )
+    # On a sub-page: real document links live inside div.file-box / .doc-item /
+    # .preview / .item, NOT in sidebar .uk-card / .uk-alert / aside.
+    _DTN_DOC_CANDIDATE_SEL = (
+        "div.file-box, div.doc-item, div.files-item, "
+        "div.preview, div.card, article"
+    )
+    # Hostnames we consider sidebar noise (must never appear as a result url).
+    _DTN_SIDEBAR_HOST_PATTERNS = (
+        "tadris.tn",
+        "facebook.com",
+        "twitter.com",
+        "instagram.com",
+        "youtube.com",
+    )
+    # Path patterns we consider sidebar / commercial (boutique) noise.
+    _DTN_SIDEBAR_PATH_PATTERNS = (
+        "/boutique/",
+        "/annuaire/",
+        "/filtre/",
+    )
+
+    def _extract_devoir_tn_subpages(self, soup: BeautifulSoup) -> List[Dict]:
+        """Extrait les sous-pages de navigation d'une year page devoir.tn.
+
+        Structure réelle (Bug A fix) :
+          div.zippy-container > div.zippy-overflow > div.zippy-content >
+            a.list-group-item[href="../../primaire/الس-N-نة/<matière>/<type>.html"]
+
+        Filtre explicitement :
+          - hosts sidebar (tadris.tn, facebook, etc.)
+          - paths commerciaux (/boutique/, /annuaire/)
+          - liens sans href ou href="#"
+          - liens hors domaine devoir.tn
+
+        Returns: [{"title": str, "url": str}, ...]
+        """
+        out: List[Dict] = []
+        base = SITES["devoir_tn"]["base_url"]
+
+        # Build zippy-title lookup: h3 inside a.zippy → title for its children
+        zippy_titles: Dict[str, str] = {}
+        for container in soup.select("div.zippy-container"):
+            h3 = container.select_one("a.zippy h3")
+            if h3:
+                # Key by absolute position of the container (via its parent or index)
+                zippy_titles[str(id(container))] = h3.get_text(strip=True)
+
+        for container in soup.select("div.zippy-container"):
+            category = zippy_titles.get(str(id(container)), "")
+            for a in container.select("a.list-group-item[href]"):
+                href = str(a.get("href", "")).strip()
+                if not href or href.startswith("#") or href.startswith("javascript:"):
+                    continue
+                full_url = self._make_absolute_url(href, base)
+                # Filter sidebar noise
+                if any(h in full_url.lower() for h in self._DTN_SIDEBAR_HOST_PATTERNS):
+                    continue
+                if any(p in full_url.lower() for p in self._DTN_SIDEBAR_PATH_PATTERNS):
+                    continue
+                # Must be on devoir.tn (relative URLs from list-group-item always are)
+                if "devoir.tn" not in full_url:
+                    continue
+                # Title: prefer link text (e.g. "Devoirs ( Production écrite )"),
+                # fallback to category from parent zippy h3
+                link_text = a.get_text(" ", strip=True)
+                title = link_text or category or "Sous-page"
+                # Strip "( ... )" parenthetical noise
+                title = title.replace("(", " ").replace(")", " ").strip()
+                title = " ".join(title.split())  # collapse whitespace
+                if not title or title.lower() == "sans titre":
+                    title = category or "Sous-page"
+                out.append({"title": title, "url": full_url})
+
+        # Deduplicate by URL while preserving order
+        seen = set()
+        deduped = []
+        for sp in out:
+            if sp["url"] in seen:
+                continue
+            seen.add(sp["url"])
+            deduped.append(sp)
+        return deduped
+
+    def _extract_devoir_tn_documents(self, soup: BeautifulSoup) -> List[Dict]:
+        """Extrait les liens de documents réels d'une sub-page devoir.tn.
+
+        Sur une sub-page, les vrais liens PDF/doc sont dans .file-box, .doc-item,
+        .files-item, .preview, .card, article. On filtre sidebar noise.
+        """
+        out: List[Dict] = []
+        base = SITES["devoir_tn"]["base_url"]
+
+        for item in soup.select(self._DTN_DOC_CANDIDATE_SEL):
+            # Find first real link inside the card
+            anchor = item.select_one("a[href]")
+            if not anchor:
+                continue
+            href = str(anchor.get("href", "")).strip()
+            if not href or href.startswith("#") or href.startswith("javascript:"):
+                continue
+            full_url = self._make_absolute_url(href, base)
+            if any(h in full_url.lower() for h in self._DTN_SIDEBAR_HOST_PATTERNS):
+                continue
+            if any(p in full_url.lower() for p in self._DTN_SIDEBAR_PATH_PATTERNS):
+                continue
+            if "devoir.tn" not in full_url:
+                continue
+            # Skip if it's a navigation link to another sub-page (Bug A: avoid
+            # recursing infinitely on a year page mistakenly classified as sub)
+            if full_url.rstrip("/").endswith(
+                ("/Cours.html", "/Devoirs.html", "/تقييمات.html",
+                 "/تمارين.html", "/دروس.html", "/Résumés.html")
+            ):
+                continue
+            title = item.get_text(" ", strip=True) or anchor.get_text(strip=True) or "Document"
+            title = " ".join(title.split())[:120]
+            if not title or title.lower() == "sans titre":
+                title = anchor.get_text(strip=True) or "Document"
+            out.append({"title": title, "url": full_url})
+
+        # Deduplicate by URL
+        seen = set()
+        deduped = []
+        for d in out:
+            if d["url"] in seen:
+                continue
+            seen.add(d["url"])
+            deduped.append(d)
+        return deduped
+
     def _search_devoir_tn(self, level: str = "", subject: str = "",
                           doc_type: str = "", section: str = "",
                           keyword: str = "") -> tuple:
@@ -923,100 +1065,196 @@ class Tools:
                 soup = BeautifulSoup(resp.content, "html.parser")
                 seen = set()
 
-                # Try multiple card/listing selectors used by devoir.tn
-                candidates = soup.select(
-                    "div.preview, div.card, div.doc-item, article, "
-                    "div.files-item, div.file-box, div.item, "
-                    "div[class*=document], div[class*=doc-], "
-                    "div[class*=file-], div[class*=preview]"
-                )[:self.valves.max_results_per_site * 2]
-
-                if not candidates:
-                    # Fallback: look for links containing PDF and structured text
-                    candidates = soup.select("a[href$='.pdf'], a[href*='.pdf'], a[href*='.doc']")
-
-                for item in candidates:
-                    try:
-                        if isinstance(item, BeautifulSoup) or item.name == "a":
-                            anchor = item
-                            title = anchor.get_text(strip=True) or "Document"
-                            href = str(anchor.get("href", ""))
-                        else:
-                            title_el = item.select_one(
-                                "h2, h3, h4, .title, .file-title, "
-                                ".doc-title, [class*=title], strong"
+                # ── 2-level crawl (Bug A fix) ──
+                # Year pages (e.g. /primaire/الس-N-نة.html) list subject sub-pages
+                # inside div.zippy-container > a.list-group-item. Real PDF links
+                # live one level deeper on those sub-pages (.file-box / .doc-item).
+                # Without this branch, the broad selectors below match sidebar
+                # widgets (uk-card / uk-alert / Tadris.TN ad / boutique link).
+                if soup.select("div.zippy-container"):
+                    sub_pages = self._extract_devoir_tn_subpages(soup)
+                    max_sub = max(1, self.valves.max_results_per_site // 2)
+                    for sp in sub_pages[:max_sub]:
+                        if sp["url"] in fetched:
+                            continue
+                        fetched.add(sp["url"])
+                        try:
+                            sub_resp = self.session.get(
+                                sp["url"], timeout=self.valves.timeout_seconds
                             )
-                            title = title_el.get_text(strip=True) if title_el else "Sans titre"
-
-                            anchor = item.select_one("a[href]")
-                            href = str(anchor.get("href", "")) if anchor else ""
-
-                            if not anchor or not href:
-                                # Try to find any link in the item
-                                for fallback_a in item.select("a[href]"):
-                                    href = str(fallback_a.get("href", ""))
-                                    if href:
-                                        break
-
-                        if not href:
+                            sub_resp.raise_for_status()
+                        except requests.RequestException as e:
+                            errors.append({
+                                "site": "Devoir.tn",
+                                "error": f"Erreur HTTP sur {sp['url']}: {e}",
+                            })
                             continue
-
-                        href = self._make_absolute_url(href, SITES["devoir_tn"]["base_url"])
-
-                        if href in seen:
-                            continue
-                        seen.add(href)
-
-                        if not self._filter_by_keyword(title, keyword):
-                            continue
-
-                        # Try to find a PDF specifically
-                        if ".pdf" not in href.lower() and doc_type:
-                            # Still accept non-PDF links if doc_type is set (might be HTML page with download)
-                            pass
-
-                        # Guess subject from title if not specified
-                        guessed_subject = norm_subject or "-"
-                        if guessed_subject == "-":
-                            for sbj_key, sbj_variants in [
-                                ("Maths", ["maths", "رياضيات"]),
-                                ("Physique", ["physique", "فيزياء"]),
-                                ("Français", ["français", "francais", "فرنسية"]),
-                                ("Anglais", ["anglais", "english", "إنجليزية"]),
-                                ("Arabe", ["arabe", "عربية"]),
-                                ("SVT", ["svt", "sciences", "علوم"]),
-                                ("Histoire-Géo", ["histoire", "géographie"]),
-                                ("Informatique", ["informatique", "الإعلامية"]),
-                                ("Technologie", ["technologie", "تكنولوجيا"]),
-                                ("Économie", ["economie", "économie", "gestion"]),
-                                ("Philosophie", ["philosophie", "فلسفة"]),
-                                ("Islamique", ["islamique", "pensée"]),
-                            ]:
-                                if any(v in title.lower() for v in sbj_variants):
-                                    guessed_subject = sbj_key
+                        try:
+                            sub_soup = BeautifulSoup(sub_resp.content, "html.parser")
+                            for doc in self._extract_devoir_tn_documents(sub_soup):
+                                if doc["url"] in seen:
+                                    continue
+                                seen.add(doc["url"])
+                                if not self._filter_by_keyword(doc["title"], keyword):
+                                    continue
+                                results.append({
+                                    "site": "Devoir.tn",
+                                    "title": doc["title"][:80],
+                                    "level": (
+                                        LEVEL_TO_DTN_MAP.get(norm_level, level)
+                                        if level else "-"
+                                    ),
+                                    "subject": self._guess_subject(doc["title"], norm_subject),
+                                    "type": (
+                                        self._norm_doc_type(doc_type)
+                                        if doc_type else "Document"
+                                    ),
+                                    "trimester": "-",
+                                    "year": "-",
+                                    "url": doc["url"],
+                                })
+                                if len(results) >= self.valves.max_results_per_site:
                                     break
-
-                        results.append({
-                            "site": "Devoir.tn",
-                            "title": title[:80],
-                            "level": LEVEL_TO_DTN_MAP.get(norm_level, level) if level else "-",
-                            "subject": guessed_subject,
-                            "type": self._norm_doc_type(doc_type) if doc_type else "Document",
-                            "trimester": "-",
-                            "year": "-",
-                            "url": href,
-                        })
-
+                        except Exception as e:
+                            errors.append({
+                                "site": "Devoir.tn",
+                                "error": f"Erreur parsing {sp['url']}: {e}",
+                            })
                         if len(results) >= self.valves.max_results_per_site:
                             break
+                    # ── Fallback navigation (no JS-rendered PDFs at level 2) ──
+                    # devoir.tn primaire sub-pages contain more zippy/list-group
+                    # navigation rather than direct PDF links (PDFs are JS-rendered).
+                    # If level-2 crawl found zero documents, expose the sub-page
+                    # URLs themselves — they're real navigation by subject/category
+                    # and far more useful than 0 results or sidebar noise.
+                    if not results and sub_pages:
+                        for sp in sub_pages[: self.valves.max_results_per_site]:
+                            if sp["url"] in seen:
+                                continue
+                            seen.add(sp["url"])
+                            if not self._filter_by_keyword(sp["title"], keyword):
+                                continue
+                            results.append({
+                                "site": "Devoir.tn",
+                                "title": sp["title"][:80],
+                                "level": (
+                                    LEVEL_TO_DTN_MAP.get(norm_level, level)
+                                    if level else "-"
+                                ),
+                                "subject": self._guess_subject(sp["title"], norm_subject),
+                                "type": "Navigation",
+                                "trimester": "-",
+                                "year": "-",
+                                "url": sp["url"],
+                            })
+                            if len(results) >= self.valves.max_results_per_site:
+                                break
+                else:
+                    # Single-level page (e.g. /base/, /secondaire/, keyword
+                    # search, boutique/annuaire). Keep broad-selector fallback
+                    # for backward compatibility.
+                    candidates = soup.select(
+                        "div.preview, div.card, div.doc-item, article, "
+                        "div.files-item, div.file-box, div.item, "
+                        "div[class*=document], div[class*=doc-], "
+                        "div[class*=file-], div[class*=preview]"
+                    )[:self.valves.max_results_per_site * 2]
 
-                    except Exception:
-                        continue
+                    if not candidates:
+                        candidates = soup.select(
+                            "a[href$='.pdf'], a[href*='.pdf'], a[href*='.doc']"
+                        )
+
+                    for item in candidates:
+                        try:
+                            if isinstance(item, BeautifulSoup) or item.name == "a":
+                                anchor = item
+                                title = anchor.get_text(strip=True) or "Document"
+                                href = str(anchor.get("href", ""))
+                            else:
+                                title_el = item.select_one(
+                                    "h2, h3, h4, .title, .file-title, "
+                                    ".doc-title, [class*=title], strong"
+                                )
+                                title = (
+                                    title_el.get_text(strip=True) if title_el
+                                    else "Sans titre"
+                                )
+                                anchor = item.select_one("a[href]")
+                                href = str(anchor.get("href", "")) if anchor else ""
+                                if not anchor or not href:
+                                    for fallback_a in item.select("a[href]"):
+                                        href = str(fallback_a.get("href", ""))
+                                        if href:
+                                            break
+
+                            if not href:
+                                continue
+
+                            href = self._make_absolute_url(
+                                href, SITES["devoir_tn"]["base_url"]
+                            )
+                            if href in seen:
+                                continue
+                            seen.add(href)
+
+                            if not self._filter_by_keyword(title, keyword):
+                                continue
+
+                            results.append({
+                                "site": "Devoir.tn",
+                                "title": title[:80],
+                                "level": (
+                                    LEVEL_TO_DTN_MAP.get(norm_level, level)
+                                    if level else "-"
+                                ),
+                                "subject": self._guess_subject(title, norm_subject),
+                                "type": (
+                                    self._norm_doc_type(doc_type)
+                                    if doc_type else "Document"
+                                ),
+                                "trimester": "-",
+                                "year": "-",
+                                "url": href,
+                            })
+
+                            if len(results) >= self.valves.max_results_per_site:
+                                break
+
+                        except Exception:
+                            continue
 
             except Exception as e:
                 errors.append({"site": "Devoir.tn", "error": str(e)})
 
         return results[:self.valves.max_results_per_site], errors
+
+    def _guess_subject(self, title: str, fallback: str = "") -> str:
+        """Devine la matière depuis le titre (mots-clés bilingues FR/AR).
+
+        Returns ``fallback`` (or "-" if empty) when no keyword matches.
+        """
+        guessed = fallback or "-"
+        if guessed != "-":
+            return guessed
+        for sbj_key, sbj_variants in [
+            ("Maths", ["maths", "رياضيات"]),
+            ("Physique", ["physique", "فيزياء"]),
+            ("Français", ["français", "francais", "فرنسية"]),
+            ("Anglais", ["anglais", "english", "إنجليزية"]),
+            ("Arabe", ["arabe", "عربية"]),
+            ("SVT", ["svt", "sciences", "علوم"]),
+            ("Histoire-Géo", ["histoire", "géographie"]),
+            ("Informatique", ["informatique", "الإعلامية"]),
+            ("Technologie", ["technologie", "تكنولوجيا"]),
+            ("Économie", ["economie", "économie", "gestion"]),
+            ("Philosophie", ["philosophie", "فلسفة"]),
+            ("Islamique", ["islamique", "pensée"]),
+        ]:
+            if any(v in title.lower() for v in sbj_variants):
+                return sbj_key
+        return guessed
 
     def _build_devoir_tn_url(self, norm_level: str) -> Optional[str]:
         """Construit l'URL devoir.tn pour un sous-niveau normalisé.
