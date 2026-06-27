@@ -201,7 +201,7 @@ html, body {{
     def _render_html(self, deck_json: str, title_json: str) -> str:
         show_hints = bool(self.valves.show_hints)
         hint_btn = (
-            '<button id="hint-btn" type="button" aria-label="Afficher l\'indice">Indice (H)</button>'
+            '<button id="hint-btn" type="button" aria-label="Afficher l\'indice">Indice (I)</button>'
             if show_hints
             else ""
         )
@@ -255,31 +255,44 @@ html, body {{
   font-family: 'Lexend Deca', 'Archivo', system-ui, sans-serif;
   padding: 8px;
 }}
+[hidden] {{ display: none !important; }}
 .card-text {{
   font-family: 'Harmattan', 'Vazirmatn', system-ui, sans-serif;
-  font-size: clamp(1rem, 4vw, 1.5rem);
+  font-size: clamp(0.95rem, 3.5vw, 1.35rem);
   line-height: 1.4;
+}}
+.card-text b, .card-text strong {{ font-weight: 700; }}
+.card-text i, .card-text em {{ font-style: italic; }}
+.card-text code {{
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  background: var(--soft-linen);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 0.9em;
+}}
+@media (prefers-color-scheme: dark) {{
+  .card-text code {{ background: #1a1a1a; }}
 }}
 #app {{
   max-width: 720px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }}
 header {{
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }}
 #title {{
-  font-size: clamp(1.1rem, 3vw, 1.4rem);
+  font-size: clamp(1rem, 2.8vw, 1.3rem);
   font-weight: 600;
   text-align: center;
 }}
 #progress-wrap {{
   width: 100%;
-  height: 6px;
+  height: 5px;
   background: var(--soft-linen);
   border-radius: 3px;
   overflow: hidden;
@@ -295,18 +308,18 @@ header {{
 }}
 #counter {{
   text-align: center;
-  font-size: 0.9rem;
-  opacity: 0.75;
+  font-size: 0.85rem;
+  opacity: 0.7;
 }}
 #card-stage {{
   perspective: 1000px;
-  min-height: 320px;
+  min-height: 500px;
   position: relative;
 }}
 #card {{
   position: relative;
   width: 100%;
-  min-height: 320px;
+  min-height: 500px;
   transform-style: preserve-3d;
   transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 }}
@@ -319,21 +332,21 @@ header {{
   background: var(--card-light);
   border: 1px solid var(--border-light);
   border-radius: 12px;
-  padding: 20px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }}
 .face.front {{ transform: rotateY(0deg); }}
 .face.back {{ transform: rotateY(180deg); }}
 #question {{
   text-align: center;
-  padding: 8px 0;
+  padding: 4px 0;
 }}
 #options {{
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   flex: 1;
 }}
 .option {{
@@ -341,12 +354,13 @@ header {{
   color: var(--text-light);
   border: 2px solid var(--border-light);
   border-radius: 8px;
-  padding: 12px 16px;
+  padding: 10px 14px;
   font-family: 'Harmattan', 'Vazirmatn', system-ui, sans-serif;
-  font-size: clamp(0.95rem, 2.5vw, 1.1rem);
+  font-size: clamp(0.9rem, 2.3vw, 1.05rem);
   text-align: left;
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
+  line-height: 1.35;
 }}
 .option:hover:not(:disabled) {{
   border-color: var(--mocha);
@@ -371,9 +385,9 @@ header {{
 }}
 #result-badge {{
   text-align: center;
-  font-size: clamp(1.1rem, 3vw, 1.3rem);
+  font-size: clamp(1rem, 2.8vw, 1.2rem);
   font-weight: 700;
-  padding: 8px;
+  padding: 6px 8px;
   border-radius: 8px;
 }}
 #result-badge.correct {{
@@ -387,13 +401,13 @@ header {{
 #answer-reveal {{
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   flex: 1;
 }}
 .answer-line {{
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   padding: 8px 10px;
   border-radius: 6px;
   border-left: 3px solid var(--border-light);
@@ -412,21 +426,23 @@ header {{
   .answer-line.correct-pick {{ border-left-color: var(--pale-oak); }}
 }}
 .answer-label {{
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   opacity: 0.75;
   font-weight: 600;
 }}
 .answer-text {{
   font-family: 'Harmattan', 'Vazirmatn', system-ui, sans-serif;
-  font-size: clamp(0.95rem, 2.5vw, 1.05rem);
+  font-size: clamp(0.9rem, 2.3vw, 1rem);
+  line-height: 1.35;
 }}
 #explanation {{
   background: var(--soft-linen);
   border-left: 4px solid var(--mocha);
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-radius: 6px;
   font-family: 'Harmattan', 'Vazirmatn', system-ui, sans-serif;
-  font-size: clamp(0.9rem, 2.5vw, 1rem);
+  font-size: clamp(0.88rem, 2.2vw, 0.98rem);
+  line-height: 1.4;
 }}
 @media (prefers-color-scheme: dark) {{
   #explanation {{ border-left-color: var(--pale-oak); }}
@@ -434,65 +450,44 @@ header {{
 #hint-area {{
   background: var(--soft-linen);
   border-left: 4px solid var(--pale-oak);
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-radius: 6px;
+  margin-top: auto;
 }}
 #hint-label {{
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
   opacity: 0.8;
 }}
 #hint-text {{
   font-family: 'Harmattan', 'Vazirmatn', system-ui, sans-serif;
-  font-size: clamp(0.9rem, 2.5vw, 1.05rem);
+  font-size: clamp(0.88rem, 2.2vw, 0.98rem);
+  line-height: 1.35;
 }}
-#grades-wrap {{
+#next-wrap {{
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: center;
-}}
-#grades-label {{
-  font-size: 0.85rem;
-  opacity: 0.8;
-  text-align: center;
-}}
-#grades {{
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
   justify-content: center;
+  margin-top: auto;
 }}
-.grade {{
-  min-width: 44px;
-  height: 40px;
-  border: 1px solid var(--border-light);
+#next-btn {{
+  background: var(--mocha);
+  color: var(--floral-white);
+  border: none;
   border-radius: 8px;
+  padding: 10px 24px;
   font-family: 'Lexend Deca', 'Archivo', system-ui, sans-serif;
   font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
-  transition: transform 0.1s ease;
 }}
-.grade:hover {{ transform: translateY(-1px); }}
-.grade:focus-visible {{
+#next-btn:hover {{ filter: brightness(1.1); }}
+#next-btn:focus-visible {{
   outline: 2px solid var(--pale-oak);
   outline-offset: 2px;
 }}
-.grade[data-grade="0"] {{ background: var(--dark-coffee); color: var(--floral-white); }}
-.grade[data-grade="1"] {{ background: var(--mocha); color: var(--floral-white); }}
-.grade[data-grade="2"] {{ background: var(--mocha-mid); color: var(--floral-white); }}
-.grade[data-grade="3"] {{ background: var(--pale-oak); color: var(--dark-coffee); }}
-.grade[data-grade="4"] {{ background: var(--soft-linen); color: var(--dark-coffee); }}
-.grade[data-grade="5"] {{ background: var(--floral-white); color: var(--dark-coffee); }}
 @media (prefers-color-scheme: dark) {{
-  .grade[data-grade="0"] {{ background: #171717; color: var(--pale-oak); }}
-  .grade[data-grade="1"] {{ background: #262626; color: var(--pale-oak); }}
-  .grade[data-grade="2"] {{ background: var(--dark-coffee); color: var(--pale-oak); }}
-  .grade[data-grade="3"] {{ background: var(--pale-oak); color: var(--dark-coffee); }}
-  .grade[data-grade="4"] {{ background: var(--soft-linen); color: var(--dark-coffee); }}
-  .grade[data-grade="5"] {{ background: var(--floral-white); color: var(--dark-coffee); }}
+  #next-btn {{ background: var(--pale-oak); color: var(--dark-coffee); }}
 }}
 footer {{
   display: flex;
@@ -500,7 +495,7 @@ footer {{
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   opacity: 0.7;
 }}
 #hint-btn {{
@@ -508,9 +503,9 @@ footer {{
   color: var(--text-light);
   border: 1px solid var(--pale-oak);
   border-radius: 6px;
-  padding: 6px 12px;
+  padding: 5px 10px;
   font-family: 'Lexend Deca', 'Archivo', system-ui, sans-serif;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   cursor: pointer;
 }}
 #hint-btn:disabled {{ opacity: 0.4; cursor: not-allowed; }}
@@ -522,31 +517,19 @@ footer {{
   background: var(--card-light);
   border: 1px solid var(--border-light);
   border-radius: 12px;
-  padding: 20px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }}
 #summary h2 {{
-  font-size: 1.2rem;
+  font-size: 1.1rem;
   text-align: center;
 }}
 #summary-stats {{
   text-align: center;
   font-size: 0.95rem;
-}}
-#summary-list {{
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 300px;
-  overflow-y: auto;
-}}
-#summary-list li {{
-  padding: 8px;
-  border-bottom: 1px solid var(--border-light);
-  font-size: 0.9rem;
+  font-weight: 600;
 }}
 #summary-actions {{
   display: flex;
@@ -559,9 +542,9 @@ footer {{
   color: var(--floral-white);
   border: none;
   border-radius: 8px;
-  padding: 10px 20px;
+  padding: 8px 18px;
   font-family: 'Lexend Deca', 'Archivo', system-ui, sans-serif;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
 }}
@@ -572,19 +555,26 @@ footer {{
 @media (prefers-color-scheme: dark) {{
   .btn-primary {{ background: var(--pale-oak); color: var(--dark-coffee); }}
 }}
-.btn-secondary {{
+.icon-btn {{
   background: transparent;
   color: var(--text-light);
   border: 1px solid var(--pale-oak);
   border-radius: 8px;
-  padding: 10px 20px;
+  padding: 8px 14px;
   font-family: 'Lexend Deca', 'Archivo', system-ui, sans-serif;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }}
-.btn-secondary:focus-visible {{
+.icon-btn:hover {{ background: var(--soft-linen); }}
+.icon-btn:focus-visible {{
   outline: 2px solid var(--pale-oak);
   outline-offset: 2px;
+}}
+@media (prefers-color-scheme: dark) {{
+  .icon-btn:hover {{ background: #2a2a2a; }}
 }}
 @media (prefers-reduced-motion: reduce) {{
   #card {{ transition: none !important; }}
@@ -613,36 +603,52 @@ footer {{
         <div id="result-badge"></div>
         <div id="answer-reveal"></div>
         <div id="explanation" class="card-text" dir="auto" hidden></div>
-        <div id="grades-wrap">
-          <div id="grades-label">Évaluez votre confiance :</div>
-          <div id="grades">
-            <button class="grade" data-grade="0" type="button" aria-label="Note 0 - aucune idée">0</button>
-            <button class="grade" data-grade="1" type="button" aria-label="Note 1">1</button>
-            <button class="grade" data-grade="2" type="button" aria-label="Note 2">2</button>
-            <button class="grade" data-grade="3" type="button" aria-label="Note 3">3</button>
-            <button class="grade" data-grade="4" type="button" aria-label="Note 4">4</button>
-            <button class="grade" data-grade="5" type="button" aria-label="Note 5 - parfait">5</button>
-          </div>
+        <div id="next-wrap">
+          <button id="next-btn" type="button" aria-label="Carte suivante">Suivant →</button>
         </div>
       </div>
     </div>
   </div>
   <footer>
     {hint_btn}
-    <span id="keyboard-hint">1-9 choisir · 0-5 noter · H indice · R recommencer · Esc exporter</span>
+    <span id="keyboard-hint">1-9 choisir · Space suivant · I indice · R recommencer · C copier</span>
   </footer>
   <div id="summary" hidden>
     <h2>Session terminée</h2>
     <div id="summary-stats"></div>
-    <ul id="summary-list"></ul>
     <div id="summary-actions">
       <button id="restart-btn" class="btn-primary" type="button">Recommencer</button>
-      <button id="export-btn" class="btn-secondary" type="button">Exporter</button>
+      <button id="copy-btn" class="icon-btn" type="button" aria-label="Copier les résultats en Markdown">📋 Copier les résultats</button>
     </div>
   </div>
 </div>
 <script>
 (function() {{
+  // Whitelist of HTML tags allowed in user-supplied content (question, options, back).
+  // Any other tag is stripped, all attributes are removed. Prevents XSS while
+  // permitting basic formatting (bold, italic, code, line breaks).
+  const ALLOWED_TAGS = ['b', 'i', 'u', 'em', 'strong', 'br', 'code', 'pre', 'span', 'p'];
+  function sanitizeHtml(s) {{
+    if (!s) return '';
+    const div = document.createElement('div');
+    div.innerHTML = String(s);
+    const walker = document.createTreeWalker(div, NodeFilter.SHOW_ELEMENT);
+    const toRemove = [];
+    let node;
+    while ((node = walker.nextNode())) {{
+      if (!ALLOWED_TAGS.includes(node.tagName.toLowerCase())) {{
+        toRemove.push(node);
+      }} else {{
+        [...node.attributes].forEach(attr => node.removeAttribute(attr.name));
+      }}
+    }}
+    toRemove.forEach(n => {{
+      const text = document.createTextNode(n.textContent);
+      n.parentNode.replaceChild(text, n);
+    }});
+    return div.innerHTML;
+  }}
+
   // deck_json is already valid JSON (output of json.dumps with ensure_ascii=False).
   // Embed directly as a JS literal — no JSON.parse needed. The `<` escaping
   // (to \u003c) prevents <\/script> injection. json.dumps already escapes `"`.
@@ -657,7 +663,6 @@ footer {{
     total: 0,
   }};
 
-  // Build card index from deck
   DECK.forEach((c, i) => {{
     const id = c.id || ('c' + i);
     state.cards[id] = {{
@@ -668,7 +673,6 @@ footer {{
       back: c.back || '',
       hint: c.hint || '',
       selected_index: null,
-      grade: null,
       mastered: false,
       attempts: 0,
     }};
@@ -678,10 +682,8 @@ footer {{
     state.queue = Object.keys(state.cards);
     state.total = state.queue.length;
     state.mastered = 0;
-    // Reset all card states
     Object.values(state.cards).forEach(c => {{
       c.selected_index = null;
-      c.grade = null;
       c.mastered = false;
       c.attempts = 0;
     }});
@@ -698,11 +700,9 @@ footer {{
     const id = state.queue[0];
     const c = state.cards[id];
 
-    // Reset flip
     document.getElementById('card').classList.remove('flipped');
 
-    // Front face
-    document.getElementById('question').textContent = c.front;
+    document.getElementById('question').innerHTML = sanitizeHtml(c.front);
     document.getElementById('counter').textContent =
       'Carte ' + (state.total - state.queue.length + 1) + ' / ' + state.total;
 
@@ -715,8 +715,8 @@ footer {{
       btn.dataset.index = String(i);
       btn.dir = 'auto';
       btn.setAttribute('role', 'button');
-      btn.setAttribute('aria-label', 'Option ' + (i + 1) + ': ' + opt);
-      btn.appendChild(document.createTextNode(opt));
+      btn.setAttribute('aria-label', 'Option ' + (i + 1));
+      btn.innerHTML = sanitizeHtml(opt);
       btn.addEventListener('click', () => selectOption(i));
       opts.appendChild(btn);
     }});
@@ -726,7 +726,6 @@ footer {{
     if (hintBtn) hintBtn.disabled = false;
 
     updateProgress();
-    // Report height after flip reset + DOM update
     requestAnimationFrame(reportHeight);
   }}
 
@@ -737,7 +736,6 @@ footer {{
 
     const isCorrect = i === c.correct_index;
 
-    // Populate back face
     const badge = document.getElementById('result-badge');
     badge.className = isCorrect ? 'correct' : 'incorrect';
     badge.textContent = isCorrect ? '✓ Correct' : '✗ Incorrect';
@@ -745,7 +743,6 @@ footer {{
     const reveal = document.getElementById('answer-reveal');
     reveal.innerHTML = '';
 
-    // Show correct answer
     const correctLine = document.createElement('div');
     correctLine.className = 'answer-line correct-pick';
     const correctLabel = document.createElement('div');
@@ -753,12 +750,11 @@ footer {{
     correctLabel.textContent = '✓ Réponse correcte';
     const correctText = document.createElement('div');
     correctText.className = 'answer-text';
-    correctText.textContent = c.options[c.correct_index];
+    correctText.innerHTML = sanitizeHtml(c.options[c.correct_index]);
     correctLine.appendChild(correctLabel);
     correctLine.appendChild(correctText);
     reveal.appendChild(correctLine);
 
-    // Show user's pick if different from correct
     if (!isCorrect) {{
       const yourLine = document.createElement('div');
       yourLine.className = 'answer-line your-pick';
@@ -767,53 +763,48 @@ footer {{
       yourLabel.textContent = '✗ Votre réponse';
       const yourText = document.createElement('div');
       yourText.className = 'answer-text';
-      yourText.textContent = c.options[i];
+      yourText.innerHTML = sanitizeHtml(c.options[i]);
       yourLine.appendChild(yourLabel);
       yourLine.appendChild(yourText);
       reveal.appendChild(yourLine);
     }}
 
-    // Show explanation (back text) if present
     const expl = document.getElementById('explanation');
     if (c.back) {{
-      expl.textContent = c.back;
+      expl.innerHTML = sanitizeHtml(c.back);
       expl.hidden = false;
     }} else {{
       expl.hidden = true;
     }}
 
-    // Disable option buttons
     document.querySelectorAll('#options .option').forEach(btn => {{
       btn.disabled = true;
     }});
 
-    // Disable hint button after answering
     const hintBtn = document.getElementById('hint-btn');
     if (hintBtn) hintBtn.disabled = true;
 
-    // Flip the card
     document.getElementById('card').classList.add('flipped');
 
-    // Focus first grade button after flip animation
+    // Focus next button after flip animation completes
     setTimeout(() => {{
-      const firstGrade = document.querySelector('.grade');
-      if (firstGrade) firstGrade.focus();
+      const nextBtn = document.getElementById('next-btn');
+      if (nextBtn) nextBtn.focus();
       reportHeight();
     }}, 650);
   }}
 
-  function grade(g) {{
+  function next() {{
     const id = state.queue[0];
     if (!id) return;
     const c = state.cards[id];
-    c.grade = g;
     c.attempts = (c.attempts || 0) + 1;
-    if (g >= 3) {{
+    if (c.selected_index === c.correct_index) {{
       c.mastered = true;
       state.mastered++;
       state.queue.shift();
     }} else {{
-      // Re-enqueue at the end
+      // Re-enqueue at the end so user sees it again
       state.queue.shift();
       state.queue.push(id);
     }}
@@ -825,13 +816,13 @@ footer {{
     if (!id) return;
     const c = state.cards[id];
     if (!c.hint) return;
-    document.getElementById('hint-text').textContent = c.hint;
+    document.getElementById('hint-text').innerHTML = sanitizeHtml(c.hint);
     document.getElementById('hint-area').hidden = false;
     reportHeight();
   }}
 
   function updateProgress() {{
-    const done = state.total - state.queue.length;
+    const done = Object.values(state.cards).filter(c => c.mastered).length;
     const pct = state.total > 0 ? (done / state.total) * 100 : 0;
     document.getElementById('progress-bar').style.width = pct + '%';
   }}
@@ -840,75 +831,97 @@ footer {{
     document.getElementById('card-stage').hidden = true;
     document.querySelector('footer').hidden = true;
 
-    const totalGrades = Object.values(state.cards).reduce((s, c) => s + (c.grade || 0), 0);
-    const gradedCount = Object.values(state.cards).filter(c => c.grade !== null).length;
-    const avg = gradedCount > 0 ? (totalGrades / gradedCount).toFixed(2) : '0.00';
+    const correctCount = Object.values(state.cards).filter(c => c.selected_index === c.correct_index).length;
+    const pct = state.total > 0 ? Math.round((correctCount / state.total) * 100) : 0;
 
     const stats = document.getElementById('summary-stats');
-    stats.textContent = state.mastered + ' / ' + state.total + ' maîtrisées · note moyenne ' + avg;
-
-    const list = document.getElementById('summary-list');
-    list.innerHTML = '';
-    Object.values(state.cards).forEach(c => {{
-      const li = document.createElement('li');
-      const status = c.mastered ? 'maîtrisée' : 'à revoir';
-      const correctness = c.selected_index === c.correct_index ? '✓' : '✗';
-      const line = correctness + ' ' + c.front + ' — note ' + (c.grade !== null ? c.grade : '-') + ' (' + status + ', ' + c.attempts + ' essai' + (c.attempts > 1 ? 's' : '') + ')';
-      li.appendChild(document.createTextNode(line));
-      list.appendChild(li);
-    }});
+    stats.textContent = correctCount + ' / ' + state.total + ' correctes (' + pct + '%)';
 
     document.getElementById('summary').hidden = false;
     reportHeight();
   }}
 
-  function exportResults() {{
-    const cards = Object.values(state.cards).map(c => ({{
-      id: c.id,
-      front: c.front,
-      options: c.options,
-      correct_index: c.correct_index,
-      selected_index: c.selected_index,
-      correct: c.selected_index === c.correct_index,
-      grade: c.grade,
-      mastered: c.mastered,
-      attempts: c.attempts,
-    }}));
-    const payload = {{
-      title: TITLE,
-      timestamp: new Date().toISOString(),
-      cards: cards,
+  function buildMarkdown() {{
+    const correctCount = Object.values(state.cards).filter(c => c.selected_index === c.correct_index).length;
+    const pct = state.total > 0 ? Math.round((correctCount / state.total) * 100) : 0;
+    const lines = [];
+    lines.push('# ' + (TITLE || 'Flashcards'));
+    lines.push('');
+    lines.push('**Score :** ' + correctCount + ' / ' + state.total + ' (' + pct + '%)');
+    lines.push('');
+    Object.values(state.cards).forEach((c, i) => {{
+      const isCorrect = c.selected_index === c.correct_index;
+      const icon = isCorrect ? '✓' : '✗';
+      lines.push('## ' + icon + ' ' + c.front);
+      lines.push('');
+      lines.push('- **Réponse correcte :** ' + c.options[c.correct_index]);
+      if (!isCorrect && c.selected_index !== null) {{
+        lines.push('- **Votre réponse :** ' + c.options[c.selected_index]);
+      }}
+      if (c.attempts > 1) {{
+        lines.push('- **Tentatives :** ' + c.attempts);
+      }}
+      if (c.back) {{
+        lines.push('');
+        lines.push(c.back);
+      }}
+      lines.push('');
+    }});
+    return lines.join('\n');
+  }}
+
+  function copyResultsAsMarkdown() {{
+    const md = buildMarkdown();
+    const btn = document.getElementById('copy-btn');
+    const showFeedback = (text) => {{
+      if (!btn) return;
+      const original = btn.textContent;
+      btn.textContent = text;
+      setTimeout(() => {{ btn.textContent = original; }}, 1800);
     }};
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {{ type: 'application/json' }});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'flashcards-' + Date.now() + '.json';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    if (navigator.clipboard && navigator.clipboard.writeText) {{
+      navigator.clipboard.writeText(md).then(
+        () => showFeedback('✓ Copié !'),
+        () => fallbackCopy(md, showFeedback)
+      );
+    }} else {{
+      fallbackCopy(md, showFeedback);
+    }}
+  }}
+
+  function fallbackCopy(text, showFeedback) {{
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {{
+      document.execCommand('copy');
+      showFeedback('✓ Copié !');
+    }} catch (e) {{
+      showFeedback('⚠ Échec copie');
+    }}
+    document.body.removeChild(ta);
   }}
 
   // Event listeners
-  document.querySelectorAll('.grade').forEach(btn => {{
-    btn.addEventListener('click', () => {{
-      const g = parseInt(btn.dataset.grade, 10);
-      if (!isNaN(g)) grade(g);
-    }});
-  }});
+  document.getElementById('next-btn').addEventListener('click', next);
 
   const hintBtn = document.getElementById('hint-btn');
   if (hintBtn) hintBtn.addEventListener('click', showHint);
 
   document.getElementById('restart-btn').addEventListener('click', init);
-  document.getElementById('export-btn').addEventListener('click', exportResults);
+  const copyBtn = document.getElementById('copy-btn');
+  if (copyBtn) copyBtn.addEventListener('click', copyResultsAsMarkdown);
 
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {{
-    // 1-9: select option by number (when card is on front)
     const card = document.getElementById('card');
-    if (!card.classList.contains('flipped') && e.key >= '1' && e.key <= '9') {{
+    const isFlipped = card.classList.contains('flipped');
+
+    // 1-9: select option (front only)
+    if (!isFlipped && e.key >= '1' && e.key <= '9') {{
       const idx = parseInt(e.key, 10) - 1;
       const opts = document.querySelectorAll('#options .option');
       if (idx < opts.length) {{
@@ -916,18 +929,30 @@ footer {{
       }}
       return;
     }}
-    // 0-5: grade (when card is flipped)
-    if (card.classList.contains('flipped') && e.key >= '0' && e.key <= '5') {{
-      const g = parseInt(e.key, 10);
-      grade(g);
+
+    // Space / Enter / ArrowRight: advance (back only)
+    if (isFlipped && (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight')) {{
+      e.preventDefault();
+      next();
       return;
     }}
-    if (e.key === 'h' || e.key === 'H') {{
-      if (SHOW_HINTS) showHint();
-    }} else if (e.key === 'r' || e.key === 'R') {{
+
+    // I: hint
+    if ((e.key === 'i' || e.key === 'I') && SHOW_HINTS) {{
+      if (!isFlipped) showHint();
+      return;
+    }}
+
+    // R: restart
+    if (e.key === 'r' || e.key === 'R') {{
       init();
-    }} else if (e.key === 'Escape') {{
-      exportResults();
+      return;
+    }}
+
+    // C: copy results (works anywhere)
+    if (e.key === 'c' || e.key === 'C') {{
+      copyResultsAsMarkdown();
+      return;
     }}
   }});
 
@@ -943,7 +968,6 @@ footer {{
     new ResizeObserver(reportHeight).observe(document.body);
   }}
 
-  // Start
   init();
 }})();
 </script>

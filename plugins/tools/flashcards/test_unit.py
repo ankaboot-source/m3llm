@@ -153,14 +153,16 @@ class TestHtmlStructure:
         assert "esm.sh" not in body
         assert "supermemo" not in body
 
-    async def test_contains_grade_buttons_0_to_5(self):
+    async def test_contains_suivant_button(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
-        for g in range(6):
-            assert f'data-grade="{g}"' in body
+        assert 'id="next-btn"' in body
+        assert "Suivant" in body
 
-    async def test_contains_export_button(self):
+    async def test_no_grade_buttons(self):
+        # Grade buttons (0-5 confidence) are removed in favor of a single Suivant button.
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
-        assert "Exporter" in body
+        assert "data-grade=" not in body
+        assert "Évaluez votre confiance" not in body
 
     async def test_contains_restart_button(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
@@ -197,11 +199,14 @@ class TestHtmlStructure:
     async def test_contains_keyboard_hints(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
         assert 'id="keyboard-hint"' in body
-        # Must mention all major shortcuts
+        # Must mention all major shortcuts (updated for QCM flow without grades)
         assert "choisir" in body
-        assert "noter" in body
+        assert "suivant" in body
         assert "indice" in body
         assert "recommencer" in body
+        assert "copier" in body
+        # Old grade-related shortcuts must be gone
+        assert "noter" not in body
 
     async def test_respects_show_hints_false(self):
         self.tools.valves.show_hints = False
