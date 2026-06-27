@@ -1,7 +1,7 @@
 """
 title: Flashcards
 author: Badreddine
-description: Interactive multiple-choice flashcard sessions — self-contained HTML iframe with brand-consistent 3D-less UI. Build a deck of questions with options, validate understanding, export results.
+description: Interactive multiple-choice flashcard sessions — self-contained HTML iframe with brand-consistent 3D-flip UI. Build a deck of questions with options, flip to reveal the answer, validate understanding, export results.
 requirements: fastapi
 version: 1.0.0
 """
@@ -158,23 +158,43 @@ header {{
   font-size: 0.9rem;
   opacity: 0.75;
 }}
-#card-area {{
+#card-stage {{
+  perspective: 1000px;
+  min-height: 320px;
+  position: relative;
+}}
+#card {{
+  position: relative;
+  width: 100%;
+  min-height: 320px;
+  transform-style: preserve-3d;
+  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}}
+#card.flipped {{ transform: rotateY(180deg); }}
+.face {{
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   background: var(--card-light);
   border: 1px solid var(--border-light);
   border-radius: 12px;
   padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }}
+.face.front {{ transform: rotateY(0deg); }}
+.face.back {{ transform: rotateY(180deg); }}
 #question {{
   text-align: center;
-  padding: 12px 0;
+  padding: 8px 0;
 }}
 #options {{
   display: flex;
   flex-direction: column;
   gap: 10px;
+  flex: 1;
 }}
 .option {{
   background: var(--card-light);
@@ -209,28 +229,72 @@ header {{
   border-color: var(--incorrect-border);
   color: var(--incorrect-text);
 }}
-#feedback {{
-  background: var(--soft-linen);
-  border-left: 4px solid var(--mocha);
-  padding: 12px;
+#result-badge {{
+  text-align: center;
+  font-size: clamp(1.1rem, 3vw, 1.3rem);
+  font-weight: 700;
+  padding: 8px;
+  border-radius: 8px;
+}}
+#result-badge.correct {{
+  background: var(--correct-bg);
+  color: var(--correct-text);
+}}
+#result-badge.incorrect {{
+  background: var(--incorrect-bg);
+  color: var(--incorrect-text);
+}}
+#answer-reveal {{
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}}
+.answer-line {{
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
   border-radius: 6px;
+  border-left: 3px solid var(--border-light);
+}}
+.answer-line.your-pick {{
+  border-left-color: var(--mocha);
+  background: var(--soft-linen);
+}}
+.answer-line.correct-pick {{
+  border-left-color: var(--correct-border);
+  background: var(--correct-bg);
+  font-weight: 600;
 }}
 @media (prefers-color-scheme: dark) {{
-  #feedback {{ border-left-color: var(--pale-oak); }}
+  .answer-line.your-pick {{ border-left-color: var(--pale-oak); }}
+  .answer-line.correct-pick {{ border-left-color: var(--pale-oak); }}
 }}
-#feedback-label {{
-  font-size: 0.85rem;
+.answer-label {{
+  font-size: 0.8rem;
+  opacity: 0.75;
   font-weight: 600;
-  margin-bottom: 4px;
-  opacity: 0.8;
+}}
+.answer-text {{
+  font-family: 'Harmattan', 'Vazirmatn', system-ui, sans-serif;
+  font-size: clamp(0.95rem, 2.5vw, 1.05rem);
 }}
 #explanation {{
-  font-size: clamp(0.9rem, 2.5vw, 1.05rem);
+  background: var(--soft-linen);
+  border-left: 4px solid var(--mocha);
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-family: 'Harmattan', 'Vazirmatn', system-ui, sans-serif;
+  font-size: clamp(0.9rem, 2.5vw, 1rem);
+}}
+@media (prefers-color-scheme: dark) {{
+  #explanation {{ border-left-color: var(--pale-oak); }}
 }}
 #hint-area {{
   background: var(--soft-linen);
   border-left: 4px solid var(--pale-oak);
-  padding: 12px;
+  padding: 10px 12px;
   border-radius: 6px;
 }}
 #hint-label {{
@@ -240,16 +304,17 @@ header {{
   opacity: 0.8;
 }}
 #hint-text {{
+  font-family: 'Harmattan', 'Vazirmatn', system-ui, sans-serif;
   font-size: clamp(0.9rem, 2.5vw, 1.05rem);
 }}
 #grades-wrap {{
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
 }}
 #grades-label {{
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   opacity: 0.8;
   text-align: center;
 }}
@@ -261,11 +326,11 @@ header {{
 }}
 .grade {{
   min-width: 44px;
-  height: 44px;
+  height: 40px;
   border: 1px solid var(--border-light);
   border-radius: 8px;
   font-family: 'Lexend Deca', 'Archivo', system-ui, sans-serif;
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
   transition: transform 0.1s ease;
@@ -382,6 +447,7 @@ footer {{
   outline-offset: 2px;
 }}
 @media (prefers-reduced-motion: reduce) {{
+  #card {{ transition: none !important; }}
   * {{ transition: none !important; }}
 }}
 </style>
@@ -393,32 +459,37 @@ footer {{
     <div id="progress-wrap"><div id="progress-bar"></div></div>
     <div id="counter"></div>
   </header>
-  <main id="card-area">
-    <div id="question" class="card-text" dir="auto"></div>
-    <div id="options" role="group" aria-label="Options de réponse"></div>
-    <div id="hint-area" hidden>
-      <div id="hint-label">Indice</div>
-      <div id="hint-text" class="card-text" dir="auto"></div>
-    </div>
-    <div id="feedback" hidden>
-      <div id="feedback-label">Explication</div>
-      <div id="explanation" class="card-text" dir="auto"></div>
-    </div>
-    <div id="grades-wrap" hidden>
-      <div id="grades-label">Évaluez votre confiance :</div>
-      <div id="grades">
-        <button class="grade" data-grade="0" type="button" aria-label="Note 0 - aucune idée">0</button>
-        <button class="grade" data-grade="1" type="button" aria-label="Note 1">1</button>
-        <button class="grade" data-grade="2" type="button" aria-label="Note 2">2</button>
-        <button class="grade" data-grade="3" type="button" aria-label="Note 3">3</button>
-        <button class="grade" data-grade="4" type="button" aria-label="Note 4">4</button>
-        <button class="grade" data-grade="5" type="button" aria-label="Note 5 - parfait">5</button>
+  <div id="card-stage">
+    <div id="card">
+      <div class="face front">
+        <div id="question" class="card-text" dir="auto"></div>
+        <div id="options" role="group" aria-label="Options de réponse"></div>
+        <div id="hint-area" hidden>
+          <div id="hint-label">Indice</div>
+          <div id="hint-text" class="card-text" dir="auto"></div>
+        </div>
+      </div>
+      <div class="face back">
+        <div id="result-badge"></div>
+        <div id="answer-reveal"></div>
+        <div id="explanation" class="card-text" dir="auto" hidden></div>
+        <div id="grades-wrap">
+          <div id="grades-label">Évaluez votre confiance :</div>
+          <div id="grades">
+            <button class="grade" data-grade="0" type="button" aria-label="Note 0 - aucune idée">0</button>
+            <button class="grade" data-grade="1" type="button" aria-label="Note 1">1</button>
+            <button class="grade" data-grade="2" type="button" aria-label="Note 2">2</button>
+            <button class="grade" data-grade="3" type="button" aria-label="Note 3">3</button>
+            <button class="grade" data-grade="4" type="button" aria-label="Note 4">4</button>
+            <button class="grade" data-grade="5" type="button" aria-label="Note 5 - parfait">5</button>
+          </div>
+        </div>
       </div>
     </div>
-  </main>
+  </div>
   <footer>
     {hint_btn}
-    <span id="keyboard-hint">0-5: grader · H: indice · R: restart · Esc: export</span>
+    <span id="keyboard-hint">1-9 choisir · 0-5 noter · H indice · R recommencer · Esc exporter</span>
   </footer>
   <div id="summary" hidden>
     <h2>Session terminée</h2>
@@ -473,8 +544,9 @@ footer {{
     }});
     document.getElementById('title').textContent = TITLE || 'Flashcards';
     document.getElementById('summary').hidden = true;
-    document.getElementById('card-area').hidden = false;
+    document.getElementById('card-stage').hidden = false;
     document.querySelector('footer').hidden = false;
+    document.getElementById('card').classList.remove('flipped');
     showCard();
   }}
 
@@ -483,6 +555,10 @@ footer {{
     const id = state.queue[0];
     const c = state.cards[id];
 
+    // Reset flip
+    document.getElementById('card').classList.remove('flipped');
+
+    // Front face
     document.getElementById('question').textContent = c.front;
     document.getElementById('counter').textContent =
       'Carte ' + (state.total - state.queue.length + 1) + ' / ' + state.total;
@@ -503,13 +579,12 @@ footer {{
     }});
 
     document.getElementById('hint-area').hidden = true;
-    document.getElementById('feedback').hidden = true;
-    document.getElementById('grades-wrap').hidden = true;
     const hintBtn = document.getElementById('hint-btn');
     if (hintBtn) hintBtn.disabled = false;
 
     updateProgress();
-    reportHeight();
+    // Report height after flip reset + DOM update
+    requestAnimationFrame(reportHeight);
   }}
 
   function selectOption(i) {{
@@ -517,27 +592,71 @@ footer {{
     const c = state.cards[id];
     c.selected_index = i;
 
-    const buttons = document.querySelectorAll('#options .option');
-    buttons.forEach((btn, idx) => {{
-      btn.disabled = true;
-      if (idx === c.correct_index) btn.classList.add('correct');
-      if (idx === i && idx !== c.correct_index) btn.classList.add('incorrect');
-    }});
+    const isCorrect = i === c.correct_index;
 
-    if (c.back) {{
-      document.getElementById('explanation').textContent = c.back;
-      document.getElementById('feedback').hidden = false;
+    // Populate back face
+    const badge = document.getElementById('result-badge');
+    badge.className = isCorrect ? 'correct' : 'incorrect';
+    badge.textContent = isCorrect ? '✓ Correct' : '✗ Incorrect';
+
+    const reveal = document.getElementById('answer-reveal');
+    reveal.innerHTML = '';
+
+    // Show correct answer
+    const correctLine = document.createElement('div');
+    correctLine.className = 'answer-line correct-pick';
+    const correctLabel = document.createElement('div');
+    correctLabel.className = 'answer-label';
+    correctLabel.textContent = '✓ Réponse correcte';
+    const correctText = document.createElement('div');
+    correctText.className = 'answer-text';
+    correctText.textContent = c.options[c.correct_index];
+    correctLine.appendChild(correctLabel);
+    correctLine.appendChild(correctText);
+    reveal.appendChild(correctLine);
+
+    // Show user's pick if different from correct
+    if (!isCorrect) {{
+      const yourLine = document.createElement('div');
+      yourLine.className = 'answer-line your-pick';
+      const yourLabel = document.createElement('div');
+      yourLabel.className = 'answer-label';
+      yourLabel.textContent = '✗ Votre réponse';
+      const yourText = document.createElement('div');
+      yourText.className = 'answer-text';
+      yourText.textContent = c.options[i];
+      yourLine.appendChild(yourLabel);
+      yourLine.appendChild(yourText);
+      reveal.appendChild(yourLine);
     }}
 
-    document.getElementById('grades-wrap').hidden = false;
+    // Show explanation (back text) if present
+    const expl = document.getElementById('explanation');
+    if (c.back) {{
+      expl.textContent = c.back;
+      expl.hidden = false;
+    }} else {{
+      expl.hidden = true;
+    }}
+
+    // Disable option buttons
+    document.querySelectorAll('#options .option').forEach(btn => {{
+      btn.disabled = true;
+    }});
+
+    // Disable hint button after answering
     const hintBtn = document.getElementById('hint-btn');
     if (hintBtn) hintBtn.disabled = true;
 
-    // Focus first grade button for keyboard flow
-    const firstGrade = document.querySelector('.grade');
-    if (firstGrade) firstGrade.focus();
+    // Flip the card
+    document.getElementById('card').classList.add('flipped');
 
-    reportHeight();
+    // Focus first grade button after flip animation
+    setTimeout(() => {{
+      const firstGrade = document.querySelector('.grade');
+      if (firstGrade) firstGrade.focus();
+      reportHeight();
+    }}, 650);
   }}
 
   function grade(g) {{
@@ -575,7 +694,7 @@ footer {{
   }}
 
   function endSession() {{
-    document.getElementById('card-area').hidden = true;
+    document.getElementById('card-stage').hidden = true;
     document.querySelector('footer').hidden = true;
 
     const totalGrades = Object.values(state.cards).reduce((s, c) => s + (c.grade || 0), 0);
@@ -644,11 +763,23 @@ footer {{
 
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {{
-    if (e.key >= '0' && e.key <= '5') {{
+    // 1-9: select option by number (when card is on front)
+    const card = document.getElementById('card');
+    if (!card.classList.contains('flipped') && e.key >= '1' && e.key <= '9') {{
+      const idx = parseInt(e.key, 10) - 1;
+      const opts = document.querySelectorAll('#options .option');
+      if (idx < opts.length) {{
+        selectOption(idx);
+      }}
+      return;
+    }}
+    // 0-5: grade (when card is flipped)
+    if (card.classList.contains('flipped') && e.key >= '0' && e.key <= '5') {{
       const g = parseInt(e.key, 10);
-      const gradesWrap = document.getElementById('grades-wrap');
-      if (!gradesWrap.hidden) grade(g);
-    }} else if (e.key === 'h' || e.key === 'H') {{
+      grade(g);
+      return;
+    }}
+    if (e.key === 'h' || e.key === 'H') {{
       if (SHOW_HINTS) showHint();
     }} else if (e.key === 'r' || e.key === 'R') {{
       init();
