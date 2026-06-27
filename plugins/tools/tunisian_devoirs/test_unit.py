@@ -293,6 +293,190 @@ class TestSiteCapabilities:
         assert "bac" in levels
 
 
+# ── SITE_CAPABILITIES guard (Bug 1 & 3 fix) ────────────────────────
+
+class TestSiteSupportsLevel:
+    """Vérifie que le helper _site_supports_level() consulte SITE_CAPABILITIES."""
+
+    def test_devoirat_supports_secondaire(self, tools):
+        assert tools._site_supports_level("devoirat", "1ere-annee") is True
+        assert tools._site_supports_level("devoirat", "bac") is True
+
+    def test_devoirat_rejects_primaire(self, tools):
+        assert tools._site_supports_level("devoirat", "primaire") is False
+
+    def test_devoirat_rejects_college(self, tools):
+        assert tools._site_supports_level("devoirat", "7eme") is False
+
+    def test_devoir_tn_supports_primaire(self, tools):
+        assert tools._site_supports_level("devoir_tn", "primaire") is True
+
+    def test_devoir_tn_supports_all_levels(self, tools):
+        for lvl in ["primaire", "7eme", "1ere-annee", "bac"]:
+            assert tools._site_supports_level("devoir_tn", lvl) is True
+
+    def test_tunisiecollege_only_college(self, tools):
+        assert tools._site_supports_level("tunisiecollege", "7eme") is True
+        assert tools._site_supports_level("tunisiecollege", "primaire") is False
+        assert tools._site_supports_level("tunisiecollege", "1ere-annee") is False
+
+    def test_reviserbac_only_bac(self, tools):
+        assert tools._site_supports_level("reviserbac", "bac") is True
+        assert tools._site_supports_level("reviserbac", "primaire") is False
+
+    def test_empty_level_means_no_filter(self, tools):
+        # Empty level = wildcard (don't skip)
+        assert tools._site_supports_level("devoirat", "") is True
+        assert tools._site_supports_level("tunisiecollege", "") is True
+
+
+class TestResolveLevels:
+    """Vérifie la résolution (level, classe) → sous-niveaux concrets."""
+
+    def test_primaire_fanout(self, tools):
+        # groupe primaire → 6 sous-niveaux
+        out = tools._resolve_levels(level="primaire")
+        assert len(out) == 6
+        assert "1ere-annee-primaire" in out
+        assert "6eme-annee-primaire" in out
+
+    def test_base_fanout(self, tools):
+        # groupe base → 7eme/8eme/9eme
+        out = tools._resolve_levels(level="base")
+        assert out == ["7eme", "8eme", "9eme"]
+
+    def test_secondaire_fanout(self, tools):
+        out = tools._resolve_levels(level="secondaire")
+        assert "1ere-annee" in out
+        assert "bac" in out
+
+    def test_sous_niveau_direct(self, tools):
+        out = tools._resolve_levels(level="9eme")
+        assert out == ["9eme"]
+
+    def test_classe_to_level(self, tools):
+        assert tools._resolve_levels(classe="9") == ["9eme"]
+        assert tools._resolve_levels(classe="6") == ["6eme-annee-primaire"]
+        assert tools._resolve_levels(classe="10") == ["1ere-annee"]
+
+    def test_classe_and_level_combined(self, tools):
+        # classe=9 + level=base → précise
+        out = tools._resolve_levels(level="base", classe="9")
+        assert out == ["9eme"]
+        # classe=6 + level=primaire
+        out = tools._resolve_levels(level="primaire", classe="6")
+        assert out == ["6eme-annee-primaire"]
+
+    def test_empty(self, tools):
+        assert tools._resolve_levels() == []
+        assert tools._resolve_levels(level="", classe="") == []
+
+
+class TestPrimaireBugRegression:
+    """Tests de régression pour Bug 1+3: devoirat doit refuser primaire."""
+
+    @pytest.mark.asyncio
+    async def test_search_devoirs_skips_devoirat_for_primaire(self, tools, monkeypatch):
+        """Bug 1: search_devoirs(level=primaire) ne doit PAS appeler _search_devoirat."""
+        called = []
+        monkeypatch.setattr(tools, "_search_devoirat",
+                            lambda **kw: (called.append("devoirat") or []))
+        monkeypatch.setattr(tools, "_search_devoir_tn", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_tunisiecollege", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_reviserbac", lambda **kw: ([], []))
+
+        await tools.search_devoirs(level="primaire", subject="francais")
+        assert "devoirat" not in called, (
+            "devoirat.net doit être skippé pour level=primaire "
+            "(sinon scrape homepage → faux PDFs secondaire étiquetés primaire)"
+        )
+
+    @pytest.mark.asyncio
+    async def test_search_devoirs_skips_tunisiecollege_for_primaire(self, tools, monkeypatch):
+        called = []
+        monkeypatch.setattr(tools, "_search_devoirat", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_devoir_tn", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_tunisiecollege",
+                            lambda **kw: (called.append("tc") or []))
+        monkeypatch.setattr(tools, "_search_reviserbac", lambda **kw: ([], []))
+
+        await tools.search_devoirs(level="primaire")
+        assert "tc" not in called
+
+    @pytest.mark.asyncio
+    async def test_search_devoirs_skips_reviserbac_for_primaire(self, tools, monkeypatch):
+        called = []
+        monkeypatch.setattr(tools, "_search_devoirat", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_devoir_tn", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_tunisiecollege", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_reviserbac",
+                            lambda **kw: (called.append("rb") or []))
+
+        await tools.search_devoirs(level="primaire")
+        assert "rb" not in called
+
+    @pytest.mark.asyncio
+    async def test_search_devoirs_calls_devoir_tn_for_primaire(self, tools, monkeypatch):
+        """Bug 2 fix: _search_devoir_tn DOIT être appelé pour primaire (avec ses 6 year pages)."""
+        called = []
+        monkeypatch.setattr(tools, "_search_devoirat", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_devoir_tn",
+                            lambda **kw: (called.append(kw) or ([], [])))
+        monkeypatch.setattr(tools, "_search_tunisiecollege", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_reviserbac", lambda **kw: ([], []))
+
+        await tools.search_devoirs(level="primaire")
+        assert called, "devoir.tn doit être appelé pour primaire (seul site supportant primaire)"
+
+
+class TestBaseBugRegression:
+    """Bug 4: level=base doit fonctionner (et appeler les bons sites)."""
+
+    @pytest.mark.asyncio
+    async def test_search_devoirs_base_resolves(self, tools, monkeypatch):
+        """level=base doit appeler devoir_tn et tunisiecollege (pas devoirat)."""
+        called = []
+        monkeypatch.setattr(tools, "_search_devoirat",
+                            lambda **kw: (called.append("devoirat") or ([], [])))
+        monkeypatch.setattr(tools, "_search_devoir_tn",
+                            lambda **kw: (called.append("devoir_tn") or ([], [])))
+        monkeypatch.setattr(tools, "_search_tunisiecollege",
+                            lambda **kw: (called.append("tc") or ([], [])))
+        monkeypatch.setattr(tools, "_search_reviserbac", lambda **kw: ([], []))
+
+        result = await tools.search_devoirs(level="base", subject="maths")
+        data = json.loads(result)
+        assert "devoir_tn" in called
+        assert "tc" in called
+        assert "devoirat" not in called
+        # concrete_levels doit montrer le fan-out
+        assert data["query"]["concrete_levels"] == ["7eme", "8eme", "9eme"]
+
+    @pytest.mark.asyncio
+    async def test_search_by_classe(self, tools, monkeypatch):
+        """search_by_classe(9) doit résoudre à 9eme (collège)."""
+        called = []
+        monkeypatch.setattr(tools, "_search_devoirat", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_devoir_tn",
+                            lambda **kw: (called.append(kw.get("level")) or ([], [])))
+        monkeypatch.setattr(tools, "_search_tunisiecollege",
+                            lambda **kw: (called.append("tc:" + str(kw.get("level"))) or ([], [])))
+        monkeypatch.setattr(tools, "_search_reviserbac", lambda **kw: ([], []))
+
+        result = await tools.search_by_classe(classe="9", subject="maths")
+        data = json.loads(result)
+        assert data["query"]["concrete_levels"] == ["9eme"]
+        # Le level passé à devoir_tn doit être "9eme" (sous-niveau direct)
+        assert "9eme" in called
+
+    @pytest.mark.asyncio
+    async def test_norm_level_base(self, tools):
+        """base/collège/college doivent tous normaliser à 'base'."""
+        assert tools._norm_level("base") == "base"
+        assert tools._norm_level("collège") == "base"
+        assert tools._norm_level("college") == "base"
+
+
 # ── Valves defaults ────────────────────────────────────────────────
 
 class TestValves:

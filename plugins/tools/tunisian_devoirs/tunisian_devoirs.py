@@ -17,9 +17,38 @@ from bs4 import BeautifulSoup
 # ── Level normalisation ─────────────────────────────────────────────
 LEVEL_MAP = {
     # français → clé normalisée
+    # ── Groupes (fan-out vers plusieurs sous-niveaux) ──
     "primaire": "primaire",
     "preparatoire": "primaire",
     "التحضيري": "primaire",
+    "ابتدائي": "primaire",
+    "base": "base",  # groupe collège (7ème-9ème) — terme tunisien
+    "collège": "base",
+    "college": "base",
+    "secondaire": "secondaire",  # groupe lycée (1ère-4ème + Bac)
+    "lycée": "secondaire",
+    "lycee": "secondaire",
+    # ── Primaire — années explicites (1-6) ──
+    "1ère année primaire": "1ere-annee-primaire",
+    "1ere année primaire": "1ere-annee-primaire",
+    "1ère année ابتدائي": "1ere-annee-primaire",
+    "السنة الأولى ابتدائي": "1ere-annee-primaire",
+    "2ème année primaire": "2eme-annee-primaire",
+    "2eme année primaire": "2eme-annee-primaire",
+    "السنة الثانية ابتدائي": "2eme-annee-primaire",
+    "3ème année primaire": "3eme-annee-primaire",
+    "3eme année primaire": "3eme-annee-primaire",
+    "السنة الثالثة ابتدائي": "3eme-annee-primaire",
+    "4ème année primaire": "4eme-annee-primaire",
+    "4eme année primaire": "4eme-annee-primaire",
+    "السنة الرابعة ابتدائي": "4eme-annee-primaire",
+    "5ème année primaire": "5eme-annee-primaire",
+    "5eme année primaire": "5eme-annee-primaire",
+    "السنة الخامسة ابتدائي": "5eme-annee-primaire",
+    "6ème année primaire": "6eme-annee-primaire",
+    "6eme année primaire": "6eme-annee-primaire",
+    "السنة السادسة ابتدائي": "6eme-annee-primaire",
+    # ── Lycée — sous-niveaux ──
     "1ère année": "1ere-annee",
     "1ère année secondaire": "1ere-annee",
     "1ere année": "1ere-annee",
@@ -53,6 +82,7 @@ LEVEL_MAP = {
     "بكالوريا": "bac",
     "baccalauréat": "bac",
     "baccalaureat": "bac",
+    # ── Collège — sous-niveaux ──
     "7ème": "7eme",
     "7eme": "7eme",
     "السابعة": "7eme",
@@ -67,6 +97,35 @@ LEVEL_MAP = {
     "9ème année": "9eme",
 }
 
+# Mapping d'un niveau-groupe vers les sous-niveaux concrets.
+# Utilisé pour le fan-out quand l'utilisateur passe level=primaire|base|secondaire.
+LEVEL_GROUP_MEMBERS = {
+    "primaire": [
+        "1ere-annee-primaire", "2eme-annee-primaire", "3eme-annee-primaire",
+        "4eme-annee-primaire", "5eme-annee-primaire", "6eme-annee-primaire",
+    ],
+    "base": ["7eme", "8eme", "9eme"],
+    "secondaire": ["1ere-annee", "2eme-annee", "3eme-annee", "4eme-annee", "bac"],
+}
+
+# `classe` (paramètre API explicite) → niveau concret
+# Permet de cibler une année sans passer par level.
+CLASSE_TO_LEVEL = {
+    "1": "1ere-annee-primaire",
+    "2": "2eme-annee-primaire",
+    "3": "3eme-annee-primaire",
+    "4": "4eme-annee-primaire",
+    "5": "5eme-annee-primaire",
+    "6": "6eme-annee-primaire",
+    "7": "7eme",
+    "8": "8eme",
+    "9": "9eme",
+    "10": "1ere-annee",  # 1ère année secondaire = classe 10 du système
+    "11": "2eme-annee",
+    "12": "3eme-annee",
+    "13": "4eme-annee",
+}
+
 LEVEL_TO_DEV_MAP = {
     "1ere-annee": "1ère-année",
     "2eme-annee": "2ème-année",
@@ -77,6 +136,12 @@ LEVEL_TO_DEV_MAP = {
 
 LEVEL_TO_DTN_MAP = {
     "primaire": "primaire",
+    "1ere-annee-primaire": "1ère année primaire",
+    "2eme-annee-primaire": "2ème année primaire",
+    "3eme-annee-primaire": "3ème année primaire",
+    "4eme-annee-primaire": "4ème année primaire",
+    "5eme-annee-primaire": "5ème année primaire",
+    "6eme-annee-primaire": "6ème année primaire",
     "1ere-annee": "1ère-année",
     "2eme-annee": "2ème-année",
     "3eme-annee": "3ème-année",
@@ -95,6 +160,13 @@ LEVEL_TO_DTN_URL_MAP = {
     "7eme": "الســـ7ــنة",
     "8eme": "الســـ8ــنة",
     "9eme": "الســـ9ــنة",
+    # Pages année primaire (URL-encoded Arabic: السـ{1-6}ـنة)
+    "1ere-annee-primaire": "السـ1ـنة",
+    "2eme-annee-primaire": "السـ2ـنة",
+    "3eme-annee-primaire": "السـ3ـنة",
+    "4eme-annee-primaire": "السـ4ـنة",
+    "5eme-annee-primaire": "السـ5ـنة",
+    "6eme-annee-primaire": "السـ6ـنة",
 }
 
 LEVEL_TO_TC_MAP = {
@@ -374,18 +446,78 @@ class Tools:
     # ── Helpers ──────────────────────────────────────────────────
 
     def _norm_level(self, level: str) -> str:
-        """Normalise un niveau d'étude vers une clé interne."""
+        """Normalise un niveau d'étude vers une clé interne.
+
+        Retourne une clé de LEVEL_MAP (sous-niveau concret) OU un groupe
+        (primaire|base|secondaire) si l'utilisateur a fourni un nom de groupe.
+        Pour résoudre un groupe en sous-niveaux concrets, utiliser
+        `_resolve_levels(level, classe)`.
+        """
         if not level:
             return ""
         key = level.strip().lower()
         # Try direct match
         if key in LEVEL_MAP:
             return LEVEL_MAP[key]
-        # Try partial match
-        for k, v in LEVEL_MAP.items():
+        # Try partial match — sorted longest-first to prefer precise matches
+        # ("1ère année secondaire" before "secondaire")
+        for k in sorted(LEVEL_MAP.keys(), key=len, reverse=True):
             if k in key or key in k:
-                return v
+                return LEVEL_MAP[k]
         return level
+
+    def _resolve_levels(self, level: str = "", classe: str = "") -> List[str]:
+        """Résout (level, classe) → liste de sous-niveaux concrets.
+
+        - classe="9" + level="base"   → ["9eme"]      (précis)
+        - classe="9"                  → ["9eme"]      (sans level)
+        - level="base"                → ["7eme","8eme","9eme"]  (fan-out)
+        - level="primaire"            → 6 années primaire
+        - level="secondaire"          → 1ère→Bac
+        - level="9eme"                → ["9eme"]      (sous-niveau direct)
+        - ""                          → []            (aucun filtre)
+        """
+        # classe seule → niveau concret
+        if classe:
+            ck = str(classe).strip()
+            if ck in CLASSE_TO_LEVEL:
+                return [CLASSE_TO_LEVEL[ck]]
+
+        # level (ou classe invalide ignorée)
+        norm = self._norm_level(level) if level else ""
+        if not norm:
+            return []
+
+        # Groupe → fan-out
+        if norm in LEVEL_GROUP_MEMBERS:
+            return list(LEVEL_GROUP_MEMBERS[norm])
+
+        # Sous-niveau concret
+        return [norm]
+
+    def _site_supports_level(self, site_key: str, norm_level: str) -> bool:
+        """Vérifie si un site supporte un niveau (ou un groupe) donné.
+
+        Si SITE_CAPABILITIES[site]["levels"] contient une clé de groupe
+        (primaire|base|secondaire), tous les sous-niveaux du groupe sont
+        implicitement supportés. Niveau vide = wildcard (toujours autorisé).
+        """
+        if not norm_level:
+            return True
+        site_levels = SITE_CAPABILITIES.get(site_key, {}).get("levels", [])
+        if not site_levels:
+            return False
+        # Match direct (groupe ou sous-niveau)
+        if norm_level in site_levels:
+            return True
+        # Le site déclare un groupe dont norm_level est sous-niveau
+        for grp_key, members in LEVEL_GROUP_MEMBERS.items():
+            if grp_key in site_levels and norm_level in members:
+                return True
+        # norm_level est un groupe dont au moins un membre est sous-niveau supporté par le site
+        if norm_level in LEVEL_GROUP_MEMBERS:
+            return any(m in site_levels for m in LEVEL_GROUP_MEMBERS[norm_level])
+        return False
 
     def _norm_subject(self, subject: str) -> str:
         """Normalise une matière vers une clé interne."""
@@ -470,6 +602,12 @@ class Tools:
         errors = []
 
         norm_level = self._norm_level(level) if level else ""
+
+        # Bug 1+3 fix: devoirat.net est secondaire uniquement.
+        # Refuser primaire/college pour éviter de scraper la homepage et
+        # retourner des PDFs d'autres niveaux étiquetés primaire (faux positifs).
+        if norm_level and not self._site_supports_level("devoirat", norm_level):
+            return results, errors
         norm_subject = self._norm_subject(subject) if subject else ""
         dev_subject = SUBJECT_TO_DEV_SLUG.get(norm_subject, "") if norm_subject else ""
         # Accented level keyword for link matching on listing page
@@ -719,135 +857,169 @@ class Tools:
         norm_level = self._norm_level(level) if level else ""
         norm_subject = self._norm_subject(subject) if subject else ""
 
-        # Determine URL: devoir.tn has different level groups
-        url = None
+        # ── Résoudre la liste d'URLs à scraper ──
+        # Groupes (primaire|base|secondaire) → fan-out vers sous-niveaux
+        # Sous-niveau direct → 1 URL
+        # Sinon (level vide) → [] : on tombe sur la recherche par mot-clé
+        urls_to_try: List[str] = []
 
-        if norm_level in ("7eme", "8eme", "9eme"):
-            # Base (college) level
-            dtn_key = LEVEL_TO_DTN_URL_MAP.get(norm_level, "")
-            if dtn_key:
-                url = f"{SITES['devoir_tn']['base_url']}/base/{dtn_key}.html"
-        elif norm_level in ("1ere-annee", "2eme-annee", "3eme-annee", "4eme-annee", "bac"):
-            # Secondaire
-            dtn_key = LEVEL_TO_DTN_URL_MAP.get(norm_level, "")
-            if dtn_key:
-                if norm_level == "bac":
-                    url = f"{SITES['devoir_tn']['base_url']}/secondaire/4-ème-مواضيع-البكالوريا.html"
-                else:
-                    url = f"{SITES['devoir_tn']['base_url']}/secondaire/{dtn_key}.html"
+        if norm_level in LEVEL_GROUP_MEMBERS:
+            # Fan-out: scrape chaque sous-niveau du groupe
+            for sub_lv in LEVEL_GROUP_MEMBERS[norm_level]:
+                url = self._build_devoir_tn_url(sub_lv)
+                if url:
+                    urls_to_try.append(url)
+        elif norm_level:
+            url = self._build_devoir_tn_url(norm_level)
+            if url:
+                urls_to_try.append(url)
 
-        if not url and keyword:
-            url = f"{SITES['devoir_tn']['base_url']}/search/?q={keyword}"
+        if not urls_to_try and keyword:
+            urls_to_try.append(
+                f"{SITES['devoir_tn']['base_url']}/search/?q={keyword}"
+            )
 
-        if not url:
-            # Nothing to search — skip silently (not an error)
+        if not urls_to_try:
             return results, errors
 
-        try:
-            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
-            resp.raise_for_status()
-        except requests.RequestException as e:
-            errors.append({"site": "Devoir.tn", "error": f"Erreur HTTP: {e}"})
-            return results, errors
+        fetched = set()
+        for url in urls_to_try:
+            if url in fetched:
+                continue
+            fetched.add(url)
+            try:
+                resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+                resp.raise_for_status()
+            except requests.RequestException as e:
+                errors.append({"site": "Devoir.tn", "error": f"Erreur HTTP sur {url}: {e}"})
+                continue
 
-        try:
-            soup = BeautifulSoup(resp.content, "html.parser")
-            seen = set()
+            try:
+                soup = BeautifulSoup(resp.content, "html.parser")
+                seen = set()
 
-            # Try multiple card/listing selectors used by devoir.tn
-            candidates = soup.select(
-                "div.preview, div.card, div.doc-item, article, "
-                "div.files-item, div.file-box, div.item, "
-                "div[class*=document], div[class*=doc-], "
-                "div[class*=file-], div[class*=preview]"
-            )[:self.valves.max_results_per_site * 2]
+                # Try multiple card/listing selectors used by devoir.tn
+                candidates = soup.select(
+                    "div.preview, div.card, div.doc-item, article, "
+                    "div.files-item, div.file-box, div.item, "
+                    "div[class*=document], div[class*=doc-], "
+                    "div[class*=file-], div[class*=preview]"
+                )[:self.valves.max_results_per_site * 2]
 
-            if not candidates:
-                # Fallback: look for links containing PDF and structured text
-                candidates = soup.select("a[href$='.pdf'], a[href*='.pdf'], a[href*='.doc']")
+                if not candidates:
+                    # Fallback: look for links containing PDF and structured text
+                    candidates = soup.select("a[href$='.pdf'], a[href*='.pdf'], a[href*='.doc']")
 
-            for item in candidates:
-                try:
-                    if isinstance(item, BeautifulSoup) or item.name == "a":
-                        anchor = item
-                        title = anchor.get_text(strip=True) or "Document"
-                        href = str(anchor.get("href", ""))
-                    else:
-                        title_el = item.select_one(
-                            "h2, h3, h4, .title, .file-title, "
-                            ".doc-title, [class*=title], strong"
-                        )
-                        title = title_el.get_text(strip=True) if title_el else "Sans titre"
+                for item in candidates:
+                    try:
+                        if isinstance(item, BeautifulSoup) or item.name == "a":
+                            anchor = item
+                            title = anchor.get_text(strip=True) or "Document"
+                            href = str(anchor.get("href", ""))
+                        else:
+                            title_el = item.select_one(
+                                "h2, h3, h4, .title, .file-title, "
+                                ".doc-title, [class*=title], strong"
+                            )
+                            title = title_el.get_text(strip=True) if title_el else "Sans titre"
 
-                        anchor = item.select_one("a[href]")
-                        href = str(anchor.get("href", "")) if anchor else ""
+                            anchor = item.select_one("a[href]")
+                            href = str(anchor.get("href", "")) if anchor else ""
 
-                        if not anchor or not href:
-                            # Try to find any link in the item
-                            for fallback_a in item.select("a[href]"):
-                                href = str(fallback_a.get("href", ""))
-                                if href:
+                            if not anchor or not href:
+                                # Try to find any link in the item
+                                for fallback_a in item.select("a[href]"):
+                                    href = str(fallback_a.get("href", ""))
+                                    if href:
+                                        break
+
+                        if not href:
+                            continue
+
+                        href = self._make_absolute_url(href, SITES["devoir_tn"]["base_url"])
+
+                        if href in seen:
+                            continue
+                        seen.add(href)
+
+                        if not self._filter_by_keyword(title, keyword):
+                            continue
+
+                        # Try to find a PDF specifically
+                        if ".pdf" not in href.lower() and doc_type:
+                            # Still accept non-PDF links if doc_type is set (might be HTML page with download)
+                            pass
+
+                        # Guess subject from title if not specified
+                        guessed_subject = norm_subject or "-"
+                        if guessed_subject == "-":
+                            for sbj_key, sbj_variants in [
+                                ("Maths", ["maths", "رياضيات"]),
+                                ("Physique", ["physique", "فيزياء"]),
+                                ("Français", ["français", "francais", "فرنسية"]),
+                                ("Anglais", ["anglais", "english", "إنجليزية"]),
+                                ("Arabe", ["arabe", "عربية"]),
+                                ("SVT", ["svt", "sciences", "علوم"]),
+                                ("Histoire-Géo", ["histoire", "géographie"]),
+                                ("Informatique", ["informatique", "الإعلامية"]),
+                                ("Technologie", ["technologie", "تكنولوجيا"]),
+                                ("Économie", ["economie", "économie", "gestion"]),
+                                ("Philosophie", ["philosophie", "فلسفة"]),
+                                ("Islamique", ["islamique", "pensée"]),
+                            ]:
+                                if any(v in title.lower() for v in sbj_variants):
+                                    guessed_subject = sbj_key
                                     break
 
-                    if not href:
+                        results.append({
+                            "site": "Devoir.tn",
+                            "title": title[:80],
+                            "level": LEVEL_TO_DTN_MAP.get(norm_level, level) if level else "-",
+                            "subject": guessed_subject,
+                            "type": self._norm_doc_type(doc_type) if doc_type else "Document",
+                            "trimester": "-",
+                            "year": "-",
+                            "url": href,
+                        })
+
+                        if len(results) >= self.valves.max_results_per_site:
+                            break
+
+                    except Exception:
                         continue
 
-                    href = self._make_absolute_url(href, SITES["devoir_tn"]["base_url"])
-
-                    if href in seen:
-                        continue
-                    seen.add(href)
-
-                    if not self._filter_by_keyword(title, keyword):
-                        continue
-
-                    # Try to find a PDF specifically
-                    if ".pdf" not in href.lower() and doc_type:
-                        # Still accept non-PDF links if doc_type is set (might be HTML page with download)
-                        pass
-
-                    # Guess subject from title if not specified
-                    guessed_subject = norm_subject or "-"
-                    if guessed_subject == "-":
-                        for sbj_key, sbj_variants in [
-                            ("Maths", ["maths", "رياضيات"]),
-                            ("Physique", ["physique", "فيزياء"]),
-                            ("Français", ["français", "francais", "فرنسية"]),
-                            ("Anglais", ["anglais", "english", "إنجليزية"]),
-                            ("Arabe", ["arabe", "عربية"]),
-                            ("SVT", ["svt", "sciences", "علوم"]),
-                            ("Histoire-Géo", ["histoire", "géographie"]),
-                            ("Informatique", ["informatique", "الإعلامية"]),
-                            ("Technologie", ["technologie", "تكنولوجيا"]),
-                            ("Économie", ["economie", "économie", "gestion"]),
-                            ("Philosophie", ["philosophie", "فلسفة"]),
-                            ("Islamique", ["islamique", "pensée"]),
-                        ]:
-                            if any(v in title.lower() for v in sbj_variants):
-                                guessed_subject = sbj_key
-                                break
-
-                    results.append({
-                        "site": "Devoir.tn",
-                        "title": title[:80],
-                        "level": LEVEL_TO_DTN_MAP.get(norm_level, level) if level else "-",
-                        "subject": guessed_subject,
-                        "type": self._norm_doc_type(doc_type) if doc_type else "Document",
-                        "trimester": "-",
-                        "year": "-",
-                        "url": href,
-                    })
-
-                    if len(results) >= self.valves.max_results_per_site:
-                        break
-
-                except Exception:
-                    continue
-
-        except Exception as e:
-            errors.append({"site": "Devoir.tn", "error": str(e)})
+            except Exception as e:
+                errors.append({"site": "Devoir.tn", "error": str(e)})
 
         return results[:self.valves.max_results_per_site], errors
+
+    def _build_devoir_tn_url(self, norm_level: str) -> Optional[str]:
+        """Construit l'URL devoir.tn pour un sous-niveau normalisé.
+
+        - 7eme/8eme/9eme   → /base/{السـ{N}ـنة}.html
+        - 1ere-4eme-annee  → /secondaire/{1-ème-année}.html
+        - bac              → /secondaire/4-ème-مواضيع-البكالوريا.html
+        - primaire 1-6     → /primaire/{السـ{N}ـنة}.html
+        """
+        dtn_key = LEVEL_TO_DTN_URL_MAP.get(norm_level, "")
+        if not dtn_key:
+            return None
+
+        # Primaire (sous-niveaux 1-6)
+        if norm_level.endswith("-annee-primaire"):
+            return f"{SITES['devoir_tn']['base_url']}/primaire/{dtn_key}.html"
+
+        # Collège (base)
+        if norm_level in ("7eme", "8eme", "9eme"):
+            return f"{SITES['devoir_tn']['base_url']}/base/{dtn_key}.html"
+
+        # Secondaire (lycée)
+        if norm_level == "bac":
+            return f"{SITES['devoir_tn']['base_url']}/secondaire/4-ème-مواضيع-البكالوريا.html"
+        if norm_level in ("1ere-annee", "2eme-annee", "3eme-annee", "4eme-annee"):
+            return f"{SITES['devoir_tn']['base_url']}/secondaire/{dtn_key}.html"
+
+        return None
 
     # ── TunisieCollege.net (Jimdo CMS — college only) ───────────
 
@@ -1227,46 +1399,80 @@ class Tools:
         year: str = "",
         sites: Optional[List[str]] = None,
         keyword: str = "",
+        classe: str = "",
     ) -> str:
         enabled = sites or self.valves.enabled_sites
         all_results = []
         all_errors = []
 
+        # Résoudre (level, classe) → liste de sous-niveaux concrets.
+        norm_level = self._norm_level(level) if level else ""
+        concrete_levels = self._resolve_levels(level=level, classe=classe)
+
+        # ── Helper: itère sur chaque sous-niveau concret et agrège ──
+        async def _run_site(site_key: str, method_name: str, **method_kwargs) -> None:
+            """Appelle la méthode de site pour chaque sous-niveau concret.
+
+            Skip le site entier si AUCUN sous-niveau n'est supporté (Bug 1+3 fix).
+            Skip un sous-niveau spécifique si non supporté par le site.
+            """
+            method = getattr(self, method_name, None)
+            if not method:
+                return
+            # Pas de filtre niveau → une seule itération avec level=""
+            if not concrete_levels:
+                r, e = method(**method_kwargs)
+                all_results.extend(r)
+                all_errors.extend(e)
+                return
+            # Filtrer les sous-niveaux supportés par le site
+            supported = [
+                lv for lv in concrete_levels
+                if self._site_supports_level(site_key, lv)
+            ]
+            if not supported:
+                # Le site ne supporte aucun des sous-niveaux → skip silencieux
+                return
+            # Si l'utilisateur a demandé un groupe (primaire/base/secondaire),
+            # on garde level=level original pour que le méthode fasse son fan-out.
+            # Sinon on itère concrètement.
+            if norm_level in LEVEL_GROUP_MEMBERS:
+                r, e = method(level=norm_level, **method_kwargs)
+                all_results.extend(r)
+                all_errors.extend(e)
+            else:
+                for sub_lv in supported:
+                    r, e = method(level=sub_lv, **method_kwargs)
+                    all_results.extend(r)
+                    all_errors.extend(e)
+
         if "devoirat" in enabled:
-            r, e = self._search_devoirat(
-                level=level, subject=subject,
-                doc_type=doc_type, trimester=trimester,
-                keyword=keyword,
+            await _run_site(
+                "devoirat", "_search_devoirat",
+                subject=subject, doc_type=doc_type,
+                trimester=trimester, keyword=keyword,
             )
-            all_results.extend(r)
-            all_errors.extend(e)
 
         if "devoir_tn" in enabled:
-            r, e = self._search_devoir_tn(
-                level=level, subject=subject,
-                doc_type=doc_type, section=section,
-                keyword=keyword,
+            await _run_site(
+                "devoir_tn", "_search_devoir_tn",
+                subject=subject, doc_type=doc_type,
+                section=section, keyword=keyword,
             )
-            all_results.extend(r)
-            all_errors.extend(e)
 
         if "tunisiecollege" in enabled:
-            r, e = self._search_tunisiecollege(
-                level=level, subject=subject,
-                doc_type=doc_type, trimester=trimester,
-                keyword=keyword,
+            await _run_site(
+                "tunisiecollege", "_search_tunisiecollege",
+                subject=subject, doc_type=doc_type,
+                trimester=trimester, keyword=keyword,
             )
-            all_results.extend(r)
-            all_errors.extend(e)
 
         if "reviserbac" in enabled:
-            r, e = self._search_reviserbac(
-                level=level, subject=subject,
-                section=section, year=year,
-                keyword=keyword,
+            await _run_site(
+                "reviserbac", "_search_reviserbac",
+                subject=subject, section=section,
+                year=year, keyword=keyword,
             )
-            all_results.extend(r)
-            all_errors.extend(e)
 
         if "devoirplus" in enabled:
             r, e = self._search_devoirplus()
@@ -1285,6 +1491,8 @@ class Tools:
         response = {
             "query": {
                 "level": level,
+                "classe": classe,
+                "concrete_levels": concrete_levels,
                 "subject": subject,
                 "doc_type": doc_type,
                 "trimester": trimester,
@@ -1304,17 +1512,21 @@ class Tools:
 
     # ── Shortcut methods ─────────────────────────────────────────
 
-    async def search_by_level(self, level: str, subject: str = "") -> str:
-        return await self.search_devoirs(level=level, subject=subject)
+    async def search_by_level(self, level: str, subject: str = "", classe: str = "") -> str:
+        return await self.search_devoirs(level=level, subject=subject, classe=classe)
 
     async def search_bac(self, subject: str = "", year: str = "") -> str:
         return await self.search_devoirs(level="bac", subject=subject, year=year)
 
-    async def search_college(self, level: str, subject: str = "") -> str:
-        return await self.search_devoirs(level=level, subject=subject)
+    async def search_college(self, level: str, subject: str = "", classe: str = "") -> str:
+        return await self.search_devoirs(level=level, subject=subject, classe=classe)
 
     async def search_secondaire(self, level: str, subject: str = "") -> str:
         return await self.search_devoirs(level=level, subject=subject)
+
+    async def search_by_classe(self, classe: str, subject: str = "") -> str:
+        """Recherche par classe (1-13) — niveau dérivé automatiquement."""
+        return await self.search_devoirs(classe=classe, subject=subject)
 
 
 class Meta:
