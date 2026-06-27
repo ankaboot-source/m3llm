@@ -372,6 +372,67 @@ class TestResolveLevels:
         assert tools._resolve_levels(level="", classe="") == []
 
 
+class TestClasseSlugForms:
+    """Bug B: `classe` doit accepter les slugs concrets, pas que les numériques.
+
+    Avant: classe="6eme-annee-primaire" → [] → orchestrateur tombe en mode
+    "no level filter" → pollue les résultats avec du contenu d'autres niveaux.
+    Attendu: classe slug concret → [slug] (résolution identique au numérique).
+    """
+
+    def test_classe_slug_primaire_6eme_annee(self, tools):
+        """classe=6eme-annee-primaire → [6eme-annee-primaire] (cas rapport user)."""
+        assert tools._resolve_levels(classe="6eme-annee-primaire") == ["6eme-annee-primaire"]
+
+    def test_classe_slug_college_9eme(self, tools):
+        """classe=9eme → [9eme] (collège)."""
+        assert tools._resolve_levels(classe="9eme") == ["9eme"]
+
+    def test_classe_slug_college_7eme(self, tools):
+        """classe=7eme → [7eme] (collège)."""
+        assert tools._resolve_levels(classe="7eme") == ["7eme"]
+
+    def test_classe_slug_lycee_1ere_annee(self, tools):
+        """classe=1ere-annee → [1ere-annee] (lycée)."""
+        assert tools._resolve_levels(classe="1ere-annee") == ["1ere-annee"]
+
+    def test_classe_slug_bac(self, tools):
+        """classe=bac → [bac] (lycée terminale)."""
+        assert tools._resolve_levels(classe="bac") == ["bac"]
+
+    def test_classe_slug_primaire_4eme_annee(self, tools):
+        """classe=4eme-annee-primaire → [4eme-annee-primaire] (primaire intermédiaire)."""
+        assert tools._resolve_levels(classe="4eme-annee-primaire") == ["4eme-annee-primaire"]
+
+    def test_classe_slug_with_level_group(self, tools):
+        """classe slug + level groupe → slug précis, pas fan-out."""
+        assert tools._resolve_levels(level="primaire", classe="4eme-annee-primaire") == ["4eme-annee-primaire"]
+
+    def test_classe_group_slug_fans_out(self, tools):
+        """classe=base (clé de groupe) → fan-out vers 7eme/8eme/9eme."""
+        assert tools._resolve_levels(classe="base") == ["7eme", "8eme", "9eme"]
+
+    def test_classe_group_slug_primaire_fans_out(self, tools):
+        """classe=primaire → fan-out vers les 6 années."""
+        assert tools._resolve_levels(classe="primaire") == [
+            "1ere-annee-primaire", "2eme-annee-primaire", "3eme-annee-primaire",
+            "4eme-annee-primaire", "5eme-annee-primaire", "6eme-annee-primaire",
+        ]
+
+    def test_classe_unknown_slug_returns_empty(self, tools):
+        """classe=unknown-slug → [] (slug non-reconnu = vide, comme avant)."""
+        assert tools._resolve_levels(classe="unknown-slug") == []
+
+    def test_classe_numeric_still_works_regression(self, tools):
+        """Régression: classe=6 doit toujours fonctionner."""
+        assert tools._resolve_levels(classe="6") == ["6eme-annee-primaire"]
+        assert tools._resolve_levels(classe="9") == ["9eme"]
+
+    def test_classe_strip_whitespace(self, tools):
+        """Robustesse: espaces autour du slug sont strippés."""
+        assert tools._resolve_levels(classe="  6eme-annee-primaire  ") == ["6eme-annee-primaire"]
+
+
 class TestPrimaireBugRegression:
     """Tests de régression pour Bug 1+3: devoirat doit refuser primaire."""
 

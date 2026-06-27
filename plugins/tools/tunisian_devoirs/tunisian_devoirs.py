@@ -483,19 +483,30 @@ class Tools:
     def _resolve_levels(self, level: str = "", classe: str = "") -> List[str]:
         """Résout (level, classe) → liste de sous-niveaux concrets.
 
-        - classe="9" + level="base"   → ["9eme"]      (précis)
-        - classe="9"                  → ["9eme"]      (sans level)
-        - level="base"                → ["7eme","8eme","9eme"]  (fan-out)
-        - level="primaire"            → 6 années primaire
-        - level="secondaire"          → 1ère→Bac
-        - level="9eme"                → ["9eme"]      (sous-niveau direct)
-        - ""                          → []            (aucun filtre)
+        - classe="9" + level="base"            → ["9eme"]                (précis)
+        - classe="9"                           → ["9eme"]                (sans level)
+        - classe="9eme"                        → ["9eme"]                (slug direct)
+        - classe="6eme-annee-primaire"         → ["6eme-annee-primaire"] (slug primaire)
+        - classe="base"                        → ["7eme","8eme","9eme"]  (slug groupe → fan-out)
+        - level="base"                         → ["7eme","8eme","9eme"]  (fan-out)
+        - level="primaire"                     → 6 années primaire
+        - level="secondaire"                   → 1ère→Bac
+        - level="9eme"                         → ["9eme"]                (sous-niveau direct)
+        - ""                                   → []                      (aucun filtre)
         """
-        # classe seule → niveau concret
+        # classe seule → niveau concret (3 formes acceptées)
         if classe:
             ck = str(classe).strip()
+            # 1. Numérique ("1".."13") via CLASSE_TO_LEVEL
             if ck in CLASSE_TO_LEVEL:
                 return [CLASSE_TO_LEVEL[ck]]
+            # 2. Slug concret (membre d'un groupe, ex. "9eme", "6eme-annee-primaire", "1ere-annee")
+            _concrete_slugs = {m for members in LEVEL_GROUP_MEMBERS.values() for m in members}
+            if ck in _concrete_slugs:
+                return [ck]
+            # 3. Slug de groupe (ex. "primaire", "base", "secondaire") → fan-out
+            if ck in LEVEL_GROUP_MEMBERS:
+                return list(LEVEL_GROUP_MEMBERS[ck])
 
         # level (ou classe invalide ignorée)
         norm = self._norm_level(level) if level else ""
