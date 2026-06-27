@@ -1124,6 +1124,8 @@ M3LLM_REQUIRED_TOOL_IDS = [
     "visuals_core",
     "openui",
     "sub_agent",
+    "flashcards",
+    "tunisian_devoirs",
 ]
 
 M3LLM_REQUIRED_FILTER_IDS = [
@@ -1144,6 +1146,7 @@ M3LLM_REQUIRED_SKILL_IDS = [
     "petites-annonces",
     "code",
     "emploi",
+    "pedagogue",
 ]
 
 
