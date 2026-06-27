@@ -470,11 +470,120 @@ class TestBaseBugRegression:
         assert "9eme" in called
 
     @pytest.mark.asyncio
-    async def test_norm_level_base(self, tools):
+    async     def test_norm_level_base(self, tools):
         """base/collège/college doivent tous normaliser à 'base'."""
         assert tools._norm_level("base") == "base"
         assert tools._norm_level("collège") == "base"
         assert tools._norm_level("college") == "base"
+
+
+class TestTrimesterAmbiguity:
+    """Le trimestre est par-classe : ambigu si level est un groupe sans classe."""
+
+    @pytest.mark.asyncio
+    async def test_trimester_with_group_level_errors(self, tools, monkeypatch):
+        """level=primaire + trimester=3ème sans classe → erreur explicite."""
+        called = []
+        monkeypatch.setattr(tools, "_search_devoirat",
+                            lambda **kw: (called.append("devoirat") or ([], [])))
+        monkeypatch.setattr(tools, "_search_devoir_tn",
+                            lambda **kw: (called.append("devoir_tn") or ([], [])))
+        monkeypatch.setattr(tools, "_search_tunisiecollege",
+                            lambda **kw: (called.append("tc") or ([], [])))
+        monkeypatch.setattr(tools, "_search_reviserbac",
+                            lambda **kw: (called.append("rb") or ([], [])))
+
+        result = await tools.search_devoirs(level="primaire", trimester="3ème")
+        data = json.loads(result)
+
+        assert "error" in data, "Une erreur explicite doit être retournée pour trimestre ambigu"
+        assert "classe" in data["error"].lower(), "Le message doit suggérer d'utiliser 'classe'"
+        assert data["total_results"] == 0
+        assert data["results"] == []
+        # Aucun site ne doit être appelé — on évite le réseau
+        assert called == [], f"Aucun site ne doit être appelé, mais: {called}"
+
+    @pytest.mark.asyncio
+    async def test_trimester_with_group_level_and_classe_ok(self, tools, monkeypatch):
+        """level=primaire + classe=4 + trimester=3ème → appel normal (1 classe résolue)."""
+        called = []
+        monkeypatch.setattr(tools, "_search_devoirat", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_devoir_tn",
+                            lambda **kw: (called.append("dt") or ([], [])))
+        monkeypatch.setattr(tools, "_search_tunisiecollege", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_reviserbac", lambda **kw: ([], []))
+
+        result = await tools.search_devoirs(
+            level="primaire", classe="4", trimester="3ème", subject="maths",
+        )
+        data = json.loads(result)
+
+        assert "error" not in data
+        assert data["query"]["concrete_levels"] == ["4eme-annee-primaire"]
+        assert "dt" in called, "devoir.tn doit être appelé (seul site primaire)"
+
+    @pytest.mark.asyncio
+    async def test_trimester_with_concrete_level_ok(self, tools, monkeypatch):
+        """level=4eme-annee-primaire + trimester=3ème → 1 classe, pas d'ambiguïté."""
+        called = []
+        monkeypatch.setattr(tools, "_search_devoirat", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_devoir_tn",
+                            lambda **kw: (called.append("dt") or ([], [])))
+        monkeypatch.setattr(tools, "_search_tunisiecollege", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_reviserbac", lambda **kw: ([], []))
+
+        result = await tools.search_devoirs(
+            level="4eme-annee-primaire", trimester="3ème", subject="maths",
+        )
+        data = json.loads(result)
+
+        assert "error" not in data
+        assert data["query"]["concrete_levels"] == ["4eme-annee-primaire"]
+        assert "dt" in called
+
+    @pytest.mark.asyncio
+    async def test_trimester_with_only_classe_ok(self, tools, monkeypatch):
+        """classe=9 + trimester=3ème → résout à 9eme, pas ambigu."""
+        called = []
+        monkeypatch.setattr(tools, "_search_devoirat", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_devoir_tn",
+                            lambda **kw: (called.append("dt") or ([], [])))
+        monkeypatch.setattr(tools, "_search_tunisiecollege",
+                            lambda **kw: (called.append("tc") or ([], [])))
+        monkeypatch.setattr(tools, "_search_reviserbac", lambda **kw: ([], []))
+
+        result = await tools.search_devoirs(
+            classe="9", trimester="3ème", subject="maths",
+        )
+        data = json.loads(result)
+
+        assert "error" not in data
+        assert data["query"]["concrete_levels"] == ["9eme"]
+
+    @pytest.mark.asyncio
+    async def test_trimester_with_base_group_errors(self, tools, monkeypatch):
+        """level=base + trimester=3ème sans classe → erreur (3 classes collège)."""
+        called = []
+        monkeypatch.setattr(tools, "_search_devoirat", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_devoir_tn", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_tunisiecollege",
+                            lambda **kw: (called.append("tc") or ([], [])))
+        monkeypatch.setattr(tools, "_search_reviserbac", lambda **kw: ([], []))
+
+        result = await tools.search_devoirs(level="base", trimester="3ème")
+        data = json.loads(result)
+
+        assert "error" in data
+        assert data["total_results"] == 0
+        assert called == []
+
+    @pytest.mark.asyncio
+    async def test_trimester_with_secondaire_group_errors(self, tools, monkeypatch):
+        """level=secondaire + trimester=3ème → erreur (5 classes lycée)."""
+        result = await tools.search_devoirs(level="secondaire", trimester="3ème")
+        data = json.loads(result)
+        assert "error" in data
+        assert data["total_results"] == 0
 
 
 # ── Valves defaults ────────────────────────────────────────────────

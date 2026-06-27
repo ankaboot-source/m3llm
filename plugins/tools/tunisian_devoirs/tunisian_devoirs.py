@@ -48,6 +48,20 @@ LEVEL_MAP = {
     "6ème année primaire": "6eme-annee-primaire",
     "6eme année primaire": "6eme-annee-primaire",
     "السنة السادسة ابتدائي": "6eme-annee-primaire",
+    # ── Slug forms (clés canoniques internes LEVEL_TO_DTN_URL_MAP / LEVEL_GROUP_MEMBERS) ──
+    # Sans ces entrées directes, _norm_level partial-match retombe sur un groupe (primaire/secondaire)
+    # ou sur le mauvais sous-niveau. Important: ajouter Lycée ET Primaire pour que le slug exact
+    # gagne contre toute forme plus longue (le trie longest-first favorise sinon le primaire).
+    "1ere-annee": "1ere-annee",
+    "2eme-annee": "2eme-annee",
+    "3eme-annee": "3eme-annee",
+    "4eme-annee": "4eme-annee",
+    "1ere-annee-primaire": "1ere-annee-primaire",
+    "2eme-annee-primaire": "2eme-annee-primaire",
+    "3eme-annee-primaire": "3eme-annee-primaire",
+    "4eme-annee-primaire": "4eme-annee-primaire",
+    "5eme-annee-primaire": "5eme-annee-primaire",
+    "6eme-annee-primaire": "6eme-annee-primaire",
     # ── Lycée — sous-niveaux ──
     "1ère année": "1ere-annee",
     "1ère année secondaire": "1ere-annee",
@@ -1408,6 +1422,42 @@ class Tools:
         # Résoudre (level, classe) → liste de sous-niveaux concrets.
         norm_level = self._norm_level(level) if level else ""
         concrete_levels = self._resolve_levels(level=level, classe=classe)
+
+        # ── Validation : trimestre ambigu si plusieurs classes résolues ──
+        # Le trimestre est par-classe. Si l'utilisateur demande un trimestre
+        # mais que le level est un groupe (primaire/base/secondaire) sans
+        # classe précisée, on ne sait pas à quelle classe l'appliquer.
+        if trimester and len(concrete_levels) > 1:
+            query_echo = {
+                "level": level,
+                "classe": classe,
+                "concrete_levels": concrete_levels,
+                "subject": subject,
+                "doc_type": doc_type,
+                "trimester": trimester,
+                "section": section,
+                "year": year,
+                "keyword": keyword,
+                "sites": enabled,
+            }
+            return json.dumps({
+                "query": query_echo,
+                "error": (
+                    f"Le trimestre nécessite une classe précise. "
+                    f"Le niveau « {level or '?'} » correspond à "
+                    f"{len(concrete_levels)} classes "
+                    f"({', '.join(concrete_levels)}). "
+                    f"Utilisez classe=1..6 (primaire), classe=7..9 (base), "
+                    f"classe=10..13 (lycée), ou un level concret comme "
+                    f"« 4eme-annee-primaire »."
+                ),
+                "total_results": 0,
+                "results": [],
+                "markdown_table": (
+                    "Trimestre ambigu : préciser la classe "
+                    "(ex. classe=4 pour 4ème année primaire)."
+                ),
+            }, indent=2, ensure_ascii=False)
 
         # ── Helper: itère sur chaque sous-niveau concret et agrège ──
         async def _run_site(site_key: str, method_name: str, **method_kwargs) -> None:
