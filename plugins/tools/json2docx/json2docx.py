@@ -1,0 +1,782 @@
+"""
+title: json2docx
+author: M3LLM Team
+description: Generate DOCX files from structured JSON content using named templates (resume, cover_letter). Reusable by other tools/skills.
+requirements: python-docx
+version: 1.0.0
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import warnings
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Union
+
+# python-docx's ``add_paragraph(text, style=...)`` internally calls
+# ``document_part.get_style_id(name, ...)`` which fires a deprecation
+# warning every call. We resolve styles by name throughout, so the warning
+# is noise — silence it. (python-docx 1.2 plans to remove style_id lookup.)
+warnings.filterwarnings(
+    "ignore",
+    message="style lookup by style_id is deprecated",
+    category=UserWarning,
+)
+
+from docx import Document
+from docx.enum.style import WD_STYLE_TYPE
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Cm, Inches, Pt, RGBColor
+from pydantic import BaseModel, Field
+
+
+# ---------------------------------------------------------------------------
+# Plugin metadata
+# ---------------------------------------------------------------------------
+
+PLUGIN_DIR = Path(__file__).parent
+TEMPLATES_DIR = PLUGIN_DIR / "templates"
+
+# m3llm brand palette (from AGENTS.md). Use sparingly — most styling comes
+# from the templates, but cover-letter defaults rely on these constants.
+COLOR_DARK = RGBColor(0x3D, 0x2B, 0x20)       # Dark Coffee #3d2b20
+COLOR_DEEP_MOCHA = RGBColor(0x4A, 0x3A, 0x30)  # Deep Mocha  #4a3a30
+COLOR_MUTED = RGBColor(0x8A, 0x7A, 0x6A)       # Muted brown for secondary text
+COLOR_BORDER = RGBColor(0xD4, 0xC4, 0xB4)      # Pale Oak
+COLOR_LINEN = RGBColor(0xF5, 0xEF, 0xE6)       # Linen
+COLOR_SOFT_LINEN = RGBColor(0xEB, 0xE4, 0xDA)  # Soft Linen
+
+
+# Aliases for template names. Primary names come first.
+TEMPLATE_ALIASES = {
+    "coverletter": "cover_letter",
+    "cover_letter": "cover_letter",
+    "lm": "cover_letter",
+    "lettre_motivation": "cover_letter",
+    "cv": "resume",
+    "resume": "resume",
+}
+
+
+# ---------------------------------------------------------------------------
+# Tools class — exposed to OpenWebUI as a tool
+# ---------------------------------------------------------------------------
+
+
+class Tools:
+    """Generate DOCX files from structured JSON content using named templates.
+
+    The plugin is self-contained: templates are built programmatically on
+    first use (using python-docx + m3llm brand styling) and cached in memory.
+    Other m3llm tools can either call this as an OpenWebUI tool, or import
+    the class directly and call ``generate_docx(...)`` synchronously.
+    """
+
+    class Valves(BaseModel):
+        default_output_dir: str = Field(
+            default="/tmp",
+            description="Default directory for generated DOCX files when output_path is not provided.",
+        )
+        default_font: str = Field(
+            default="Calibri",
+            description="Default font family for body text in generated documents.",
+        )
+        default_font_size_pt: int = Field(
+            default=11,
+            description="Default body-text font size in points.",
+        )
+
+    def __init__(self):
+        self.valves = self.Valves()
+        self._template_cache: Dict[str, Document] = {}
+
+    # -----------------------------------------------------------------------
+    # Public API
+    # -----------------------------------------------------------------------
+
+    def generate_docx(
+        self,
+        template_name: str,
+        content: Union[str, Dict[str, Any]],
+        output_path: str = "",
+    ) -> str:
+        """Generate a DOCX file from JSON content using a named template.
+
+        Args:
+            template_name: One of ``"resume"``, ``"cover_letter"`` (or its
+                aliases ``"coverletter"``, ``"lm"``, ``"lettre_motivation"``,
+                ``"cv"``). The agent does not need to know any file path —
+                templates live inside the plugin.
+            content: Either a JSON string or a Python dict describing the
+                document body. See the README for the schema.
+            output_path: Absolute path where the DOCX should be written.
+                If empty, a path under ``valves.default_output_dir`` is
+                generated automatically.
+
+        Returns:
+            On success: the absolute ``output_path`` to the generated file.
+            On failure: a JSON string ``{"error": "..."}`` describing what
+            went wrong.
+        """
+        # --- Validate template_name ---
+        canonical = self._canonical_template_name(template_name)
+        if canonical is None:
+            return json.dumps(
+                {
+                    "error": (
+                        f"Unknown template '{template_name}'. "
+                        f"Available: {sorted(set(TEMPLATE_ALIASES.keys()))}"
+                    )
+                },
+                ensure_ascii=False,
+            )
+
+        # --- Parse content ---
+        if isinstance(content, str):
+            try:
+                content = json.loads(content)
+            except json.JSONDecodeError as exc:
+                return json.dumps(
+                    {"error": f"Invalid JSON content: {exc}"},
+                    ensure_ascii=False,
+                )
+        if not isinstance(content, dict):
+            return json.dumps(
+                {"error": "content must be a JSON object (dict)."},
+                ensure_ascii=False,
+            )
+
+        # --- Resolve output_path ---
+        if not output_path:
+            os.makedirs(self.valves.default_output_dir, exist_ok=True)
+            output_path = os.path.join(
+                self.valves.default_output_dir,
+                f"{canonical}_{int(time.time() * 1000)}.docx",
+            )
+        output_path = os.path.abspath(output_path)
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+
+        # --- Build (or load) template + render ---
+        try:
+            document = self._get_template(canonical)
+            self._render(document, canonical, content)
+            document.save(output_path)
+        except Exception as exc:  # noqa: BLE001 — user-facing error envelope
+            return json.dumps(
+                {"error": f"Failed to generate DOCX: {exc}"},
+                ensure_ascii=False,
+            )
+
+        return output_path
+
+    def list_templates(self) -> List[str]:
+        """Return the list of canonical template names this plugin supports."""
+        return sorted({"resume", "cover_letter"})
+
+    def _set_rtl(self, paragraph) -> None:
+        """Mark a paragraph as right-to-left (Arabic/Hebrew/Persian/Urdu).
+
+        ``ParagraphFormat.bidi = True`` is a setter-only property that
+        python-docx 1.2 silently no-ops for some paragraph styles (notably
+        ``Title`` and ``Heading 1``), so we write the ``<w:bidi/>`` element
+        directly into ``<w:pPr>``. Word reads it correctly regardless.
+        """
+        pPr = paragraph._p.get_or_add_pPr()
+        if pPr.find(qn("w:bidi")) is None:
+            bidi = OxmlElement("w:bidi")
+            # bidi must come after pStyle, numPr, spacing, ind, jc, rPr
+            # per the OOXML schema; appending is safe because we never
+            # set those properties in a conflicting order.
+            pPr.append(bidi)
+
+    # -----------------------------------------------------------------------
+    # Internal helpers
+    # -----------------------------------------------------------------------
+
+    def _canonical_template_name(self, name: str) -> Optional[str]:
+        """Map a user-provided template name to its canonical form."""
+        if not name:
+            return None
+        key = name.strip().lower().replace(" ", "_")
+        return TEMPLATE_ALIASES.get(key)
+
+    def _get_template(self, canonical_name: str) -> Document:
+        """Return a fresh Document pre-styled for the given template.
+
+        Templates are built programmatically (no .docx assets shipped) and
+        cached per-template so repeated calls are cheap. The cache returns
+        a clone so concurrent renders don't mutate each other's content.
+        """
+        if canonical_name not in self._template_cache:
+            if canonical_name == "resume":
+                self._template_cache[canonical_name] = self._build_resume_template()
+            elif canonical_name == "cover_letter":
+                self._template_cache[canonical_name] = self._build_cover_letter_template()
+            else:
+                raise ValueError(f"No builder registered for template '{canonical_name}'")
+        # Return a deep-enough copy: re-using python-docx Document objects
+        # across renders would accumulate state. A fresh Document() loaded
+        # from a BytesIO is the safest approach.
+        from io import BytesIO
+
+        buf = BytesIO()
+        self._template_cache[canonical_name].save(buf)
+        buf.seek(0)
+        return Document(buf)
+
+    # -----------------------------------------------------------------------
+    # Template builders — define the visual identity of each template
+    # -----------------------------------------------------------------------
+
+    def _shared_setup(
+        self,
+        doc: Document,
+        page_width_cm: float = 21.0,   # A4 (210mm)
+        page_height_cm: float = 29.7,  # A4 (297mm)
+        top_cm: float = 2.0,
+        right_cm: float = 2.0,
+        bottom_cm: float = 2.0,
+        left_cm: float = 2.0,
+    ) -> None:
+        """Apply page setup and default font to a new Document.
+
+        Defaults are A4 (210×297 mm) — m3llm standardises on A4 across all
+        generated documents to match European/African print conventions.
+        Override per-call for US Letter etc. via the keyword arguments.
+        """
+        section = doc.sections[0]
+        section.page_width = Cm(page_width_cm)
+        section.page_height = Cm(page_height_cm)
+        section.top_margin = Cm(top_cm)
+        section.right_margin = Cm(right_cm)
+        section.bottom_margin = Cm(bottom_cm)
+        section.left_margin = Cm(left_cm)
+
+        normal = doc.styles["Normal"]
+        normal.font.name = self.valves.default_font
+        normal.font.size = Pt(self.valves.default_font_size_pt)
+        normal.paragraph_format.space_after = Pt(6)
+        normal.paragraph_format.line_spacing_rule = WD_LINE_SPACING.MULTIPLE
+        normal.paragraph_format.line_spacing = 1.15
+
+        # Set the East Asian / complex-script font as well so that the
+        # Word "Font" dialog shows the right name for non-Latin text.
+        rpr = normal.element.get_or_add_rPr()
+        rfonts = rpr.find(qn("w:rFonts"))
+        if rfonts is None:
+            rfonts = OxmlElement("w:rFonts")
+            rpr.append(rfonts)
+        rfonts.set(qn("w:ascii"), self.valves.default_font)
+        rfonts.set(qn("w:hAnsi"), self.valves.default_font)
+        rfonts.set(qn("w:cs"), self.valves.default_font)
+
+    def _ensure_paragraph_style(
+        self,
+        doc: Document,
+        style_name: str,
+        size_pt: int,
+        color: RGBColor,
+        space_before_pt: int = 12,
+        space_after_pt: int = 6,
+        bold: bool = True,
+        based_on: Optional[str] = None,
+    ) -> None:
+        """Override (or create) a paragraph style with m3llm branding.
+
+        ``style_name`` must be the user-visible style name (e.g. ``"Title"``,
+        ``"heading 1"``, ``"List Bullet"``). python-docx's built-in heading
+        styles use lowercase "heading N" and a space in "List Bullet".
+        """
+        styles = doc.styles
+        existing_names = {s.name for s in styles}
+        if style_name in existing_names:
+            style = styles[style_name]
+        else:
+            style = styles.add_style(style_name, WD_STYLE_TYPE.PARAGRAPH)
+            if based_on and based_on in existing_names:
+                style.base_style = styles[based_on]
+        style.font.name = self.valves.default_font
+        style.font.size = Pt(size_pt)
+        style.font.bold = bold
+        style.font.color.rgb = color
+        style.paragraph_format.space_before = Pt(space_before_pt)
+        style.paragraph_format.space_after = Pt(space_after_pt)
+        style.paragraph_format.keep_with_next = True
+
+        rpr = style.element.get_or_add_rPr()
+        rfonts = rpr.find(qn("w:rFonts"))
+        if rfonts is None:
+            rfonts = OxmlElement("w:rFonts")
+            rpr.append(rfonts)
+        rfonts.set(qn("w:ascii"), self.valves.default_font)
+        rfonts.set(qn("w:hAnsi"), self.valves.default_font)
+        rfonts.set(qn("w:cs"), self.valves.default_font)
+
+    def _ensure_border_below_style(self, doc: Document, style_name: str, color_hex: str) -> None:
+        """Attach a bottom border to a paragraph style (used for the title)."""
+        style = doc.styles[style_name]
+        ppr = style.element.get_or_add_pPr()
+        # Remove existing bottom border to avoid duplicates
+        for existing in ppr.findall(qn("w:pBdr")):
+            ppr.remove(existing)
+        pBdr = OxmlElement("w:pBdr")
+        bottom = OxmlElement("w:bottom")
+        bottom.set(qn("w:val"), "single")
+        bottom.set(qn("w:sz"), "12")
+        bottom.set(qn("w:space"), "1")
+        bottom.set(qn("w:color"), color_hex)
+        pBdr.append(bottom)
+        ppr.append(pBdr)
+
+    def _build_resume_template(self) -> Document:
+        """Resume template: Title with bottom border, Heading1/2 sections, ListBullet."""
+        doc = Document()
+        self._shared_setup(doc)
+
+        # Title (Name with accent bottom border)
+        self._ensure_paragraph_style(
+            doc,
+            style_name="Title",
+            size_pt=24,
+            color=COLOR_DARK,
+            space_before_pt=0,
+            space_after_pt=4,
+            bold=True,
+        )
+        self._ensure_border_below_style(doc, "Title", "4A3A30")
+
+        # Contact line (single muted paragraph)
+        self._ensure_paragraph_style(
+            doc,
+            style_name="Contact",
+            size_pt=10,
+            color=COLOR_MUTED,
+            space_before_pt=0,
+            space_after_pt=12,
+            bold=False,
+            based_on="Normal",
+        )
+
+        # Heading 1 (section headings)
+        self._ensure_paragraph_style(
+            doc,
+            style_name="Heading 1",
+            size_pt=13,
+            color=COLOR_DEEP_MOCHA,
+            space_before_pt=12,
+            space_after_pt=4,
+            bold=True,
+        )
+        self._ensure_border_below_style(doc, "heading 1", "D4C4B4")
+
+        # Heading 2 (job titles, degrees)
+        self._ensure_paragraph_style(
+            doc,
+            style_name="Heading 2",
+            size_pt=11,
+            color=COLOR_DARK,
+            space_before_pt=8,
+            space_after_pt=2,
+            bold=True,
+        )
+
+        # List Bullet (built-in style name is "List Bullet" with a space)
+        self._ensure_paragraph_style(
+            doc,
+            style_name="List Bullet",
+            size_pt=10,
+            color=COLOR_DARK,
+            space_before_pt=0,
+            space_after_pt=2,
+            bold=False,
+        )
+        # Reduce indent on List Bullet
+        bullet_style = doc.styles["List Bullet"]
+        bullet_style.paragraph_format.left_indent = Cm(0.6)
+
+        return doc
+
+    def _build_cover_letter_template(self) -> Document:
+        """Cover-letter template: loads the bundled ``templates/cover_letter.docx``.
+
+        The bundled template ships in the repo (A4, white background, m3llm
+        Deep Mocha accent line, Title / Subtitle / Heading 2 styles). Loading
+        it preserves the original visual design while letting us render any
+        cover-letter JSON content on top.
+
+        Falls back to a fresh ``Document()`` if the template file is missing
+        (e.g. during partial test runs in a stripped checkout).
+        """
+        template_path = TEMPLATES_DIR / "cover_letter.docx"
+        if template_path.is_file():
+            return Document(str(template_path))
+        doc = Document()
+        self._shared_setup(doc)
+        return doc
+
+    # -----------------------------------------------------------------------
+    # Renderers — map JSON content to python-docx calls
+    # -----------------------------------------------------------------------
+
+    def _render(self, doc: Document, canonical: str, content: Dict[str, Any]) -> None:
+        """Dispatch to the right renderer based on template name."""
+        if canonical == "resume":
+            self._render_resume(doc, content)
+        elif canonical == "cover_letter":
+            self._render_cover_letter(doc, content)
+        else:
+            raise ValueError(f"No renderer registered for template '{canonical}'")
+
+    def _render_resume(self, doc: Document, content: Dict[str, Any]) -> None:
+        """Render a resume from JSON content."""
+        # Detect RTL language (Arabic / Hebrew / Persian / Urdu). When set, every
+        # paragraph gets ``bidi=True`` and right-aligned so the document flows
+        # the way the reader expects.
+        language = (content.get("language") or "").lower()
+        is_rtl = language in ("ar", "arabic", "arabe", "he", "hebrew", "fa", "ur")
+
+        # Name (Title)
+        name = content.get("name")
+        if name:
+            p = doc.add_paragraph(name, style="Title")
+            if is_rtl:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+
+        # Role subtitle — placed directly under the name, above the contact line.
+        # Lets the same resume be re-targeted to a specific job offer without
+        # touching the underlying profile data.
+        role = content.get("role")
+        if role:
+            p = doc.add_paragraph()
+            run = p.add_run(str(role))
+            run.bold = True
+            run.font.size = Pt(12)
+            run.font.color.rgb = COLOR_DEEP_MOCHA
+            if is_rtl:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+            p.paragraph_format.space_after = Pt(4)
+
+        # Contact (single line OR list)
+        contact_lines = content.get("contact_lines")
+        if contact_lines:
+            p = doc.add_paragraph(" | ".join(str(line) for line in contact_lines), style="Contact")
+            if is_rtl:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+        else:
+            contact = content.get("contact")
+            if contact:
+                p = doc.add_paragraph(str(contact), style="Contact")
+                if is_rtl:
+                    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                    self._set_rtl(p)
+
+        # Sections
+        for section in content.get("sections", []):
+            if not isinstance(section, dict):
+                continue
+            heading = section.get("heading")
+            if heading:
+                p = doc.add_paragraph(str(heading), style="Heading1")
+                if is_rtl:
+                    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                    self._set_rtl(p)
+
+            for block in section.get("content", []):
+                if isinstance(block, dict):
+                    self._render_resume_block(doc, block, rtl=is_rtl)
+
+    def _render_resume_block(self, doc: Document, block: Dict[str, Any], rtl: bool = False) -> None:
+        """Render a single resume content block.
+
+        ``rtl`` (right-to-left) switches paragraph alignment and BiDi for
+        Arabic / Hebrew resumes. Defaults to ``False`` so existing call
+        sites that pre-date this argument keep their left-to-left layout.
+        """
+        btype = block.get("type", "paragraph")
+
+        if btype == "paragraph":
+            text = block.get("text", "")
+            p = doc.add_paragraph(str(text))
+            if rtl:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+
+        elif btype == "entry":
+            # Subheading line: "Restaurant Manager | Contoso | Sept 20XX – Present"
+            title = block.get("title")
+            if title:
+                p = doc.add_paragraph(str(title), style="Heading2")
+                if rtl:
+                    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                    self._set_rtl(p)
+            for bullet in block.get("bullets", []) or []:
+                p = doc.add_paragraph(str(bullet), style="ListBullet")
+                if rtl:
+                    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                    self._set_rtl(p)
+
+        elif btype == "bullets":
+            for bullet in block.get("items", []) or []:
+                p = doc.add_paragraph(str(bullet), style="ListBullet")
+                if rtl:
+                    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                    self._set_rtl(p)
+
+        elif btype == "skills_columns":
+            cols = block.get("columns", []) or []
+            cols = [c for c in cols if c]
+            if not cols:
+                return
+            table = doc.add_table(rows=1, cols=len(cols))
+            for i, items in enumerate(cols):
+                cell = table.cell(0, i)
+                # Remove default empty paragraph
+                cell._element.clear_content()
+                for item in items:
+                    doc.add_paragraph  # noqa: B018 — touch to keep linter happy
+                    p = cell.add_paragraph(str(item), style="ListBullet")
+                    if rtl:
+                        p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                        self._set_rtl(p)
+
+        elif btype == "table":
+            # Generic 2D table
+            rows = block.get("rows", []) or []
+            if not rows:
+                return
+            table = doc.add_table(rows=len(rows), cols=len(rows[0]))
+            for r, row in enumerate(rows):
+                for c, value in enumerate(row):
+                    table.cell(r, c).text = str(value)
+
+        elif btype == "divider":
+            p = doc.add_paragraph()
+            pPr = p._p.get_or_add_pPr()
+            pBdr = OxmlElement("w:pBdr")
+            bottom = OxmlElement("w:bottom")
+            bottom.set(qn("w:val"), "single")
+            bottom.set(qn("w:sz"), "6")
+            bottom.set(qn("w:space"), "1")
+            bottom.set(qn("w:color"), "D4C4B4")
+            pBdr.append(bottom)
+            pPr.append(pBdr)
+
+        elif btype == "page_break":
+            from docx.enum.text import WD_BREAK
+
+            p = doc.add_paragraph()
+            run = p.add_run()
+            run.add_break(WD_BREAK.PAGE)
+
+        # Unknown block types are silently skipped — defensive default.
+
+    def _render_cover_letter(self, doc: Document, content: Dict[str, Any]) -> None:
+        """Render a cover letter (French or Arabic) from JSON content."""
+        # Strip the template's example body content (paragraphs + tables) but
+        # preserve ``<w:sectPr>`` (page setup) so each call produces clean
+        # output without leftover "Danielle Brasseur" placeholders etc.
+        body = doc.element.body
+        for child in list(body):
+            if child.tag.endswith("}sectPr"):
+                continue
+            body.remove(child)
+
+        language = (content.get("language") or "fr").lower()
+        is_arabic = language in ("ar", "arabic", "arabe")
+
+        # --- Header block: name + contact ---
+        name = content.get("name")
+        if name:
+            p = doc.add_paragraph(str(name), style="Title")
+            if is_arabic:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+
+        # Contact: collapse ``contact_lines`` into a single Subtitle paragraph
+        # (matches the template's "Danielle Brasseur / 4567 8th Avenue…" style).
+        contact_lines = content.get("contact_lines", []) or []
+        if contact_lines:
+            contact_text = " | ".join(str(line) for line in contact_lines)
+            p = doc.add_paragraph(contact_text, style="Subtitle")
+            if is_arabic:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+
+        # --- m3llm divider line (single-cell table with top border) ---
+        self._add_divider(doc)
+
+        # --- Date ---
+        date_text = content.get("date")
+        if date_text:
+            p = doc.add_paragraph(str(date_text), style="Heading 2")
+            if is_arabic:
+                p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+                self._set_rtl(p)
+            else:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+
+        # Spacer between date and recipient
+        if content.get("recipient"):
+            doc.add_paragraph()
+
+        # --- Recipient ---
+        for line in content.get("recipient", []) or []:
+            self._add_rich_paragraph(
+                doc,
+                str(line),
+                base_size=11,
+                color=COLOR_MUTED,
+                bold_default=False,
+                rtl=is_arabic,
+                alignment=(
+                    WD_ALIGN_PARAGRAPH.RIGHT if is_arabic else WD_ALIGN_PARAGRAPH.LEFT
+                ),
+                space_after_pt=2,
+            )
+
+        # Spacer between recipient and body
+        if content.get("subject") or content.get("body_paragraphs"):
+            doc.add_paragraph()
+
+        # --- Subject (greeting) ---
+        subject = content.get("subject")
+        if subject:
+            p = doc.add_paragraph(str(subject), style="Heading 2")
+            if is_arabic:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+
+        if content.get("body_paragraphs"):
+            doc.add_paragraph()
+
+        # --- Body paragraphs ---
+        for paragraph_text in content.get("body_paragraphs", []) or []:
+            self._add_rich_paragraph(
+                doc,
+                str(paragraph_text),
+                base_size=11,
+                color=COLOR_DARK,
+                bold_default=False,
+                rtl=is_arabic,
+                alignment=WD_ALIGN_PARAGRAPH.JUSTIFY,
+                space_after_pt=6,
+            )
+
+        # --- Closing ---
+        closing = content.get("closing")
+        if closing:
+            p = doc.add_paragraph()
+            run = p.add_run(str(closing))
+            run.font.size = Pt(11)
+            run.font.color.rgb = COLOR_MUTED
+            run.italic = True
+            if is_arabic:
+                self._set_rtl(p)
+            p.paragraph_format.space_after = Pt(6)
+
+        # --- Signature ---
+        signature = content.get("signature") or name
+        if signature:
+            # Strip **bold** markers — the signature is always rendered bold
+            # anyway, so the markers add visual noise if left in.
+            sig_text = re.sub(r"\*\*(.*?)\*\*", r"\1", str(signature))
+            p = doc.add_paragraph()
+            run = p.add_run(sig_text)
+            run.bold = True
+            run.font.size = Pt(11)
+            run.font.color.rgb = COLOR_DARK
+            if is_arabic:
+                p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+                self._set_rtl(p)
+            else:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            p.paragraph_format.space_after = Pt(0)
+
+    def _add_divider(self, doc: Document) -> None:
+        """Insert an m3llm-branded horizontal divider line.
+
+        Implementation: a single-cell, zero-border-padding table whose
+        only visible element is a top border in Deep Mocha ``#4A3A30``.
+        Matches the design of the bundled ``templates/cover_letter.docx``
+        while staying self-contained — no reliance on the template's
+        existing divider table.
+        """
+        from docx.oxml import OxmlElement as _Oxml
+        from docx.oxml.ns import qn as _qn
+        from docx.shared import Twips as _Twips
+
+        table = doc.add_table(rows=1, cols=1)
+        # Zero out all cell padding so the line is flush.
+        for cell in table._cells:
+            tcPr = cell._tc.get_or_add_tcPr()
+            tcMar = _Oxml("w:tcMar")
+            for side in ("top", "bottom", "left", "right"):
+                node = _Oxml(f"w:{side}")
+                node.set(_qn("w:w"), "0")
+                node.set(_qn("w:type"), "dxa")
+                tcMar.append(node)
+            tcPr.append(tcMar)
+        # Make the row short so the divider doesn't take vertical space.
+        tr = table.rows[0]._tr
+        trPr = tr.get_or_add_trPr()
+        trHeight = _Oxml("w:trHeight")
+        trHeight.set(_qn("w:val"), "60")  # ~3pt tall
+        trHeight.set(_qn("w:hRule"), "exact")
+        trPr.append(trHeight)
+        # Top border on the row (Word renders borders per-row).
+        tblPr = table._element.find(_qn("w:tblPr"))
+        tblBorders = _Oxml("w:tblBorders")
+        for side in ("top", "left", "bottom", "right", "insideH", "insideV"):
+            border = _Oxml(f"w:{side}")
+            if side == "top":
+                border.set(_qn("w:val"), "single")
+                border.set(_qn("w:sz"), "24")
+                border.set(_qn("w:space"), "0")
+                border.set(_qn("w:color"), "4A3A30")
+            else:
+                border.set(_qn("w:val"), "nil")
+            tblBorders.append(border)
+        tblPr.append(tblBorders)
+
+    def _add_rich_paragraph(
+        self,
+        doc: Document,
+        text: str,
+        base_size: int,
+        color: RGBColor,
+        bold_default: bool = False,
+        rtl: bool = False,
+        alignment: Optional[int] = None,
+        space_after_pt: int = 6,
+    ) -> None:
+        """Add a paragraph that parses **bold** markdown markers into runs."""
+        p = doc.add_paragraph()
+        parts = re.split(r"(\*\*.*?\*\*)", text)
+        for part in parts:
+            if not part:
+                continue
+            if part.startswith("**") and part.endswith("**") and len(part) >= 4:
+                run = p.add_run(part[2:-2])
+                run.bold = True
+            else:
+                run = p.add_run(part)
+                if bold_default:
+                    run.bold = True
+            run.font.size = Pt(base_size)
+            run.font.color.rgb = color
+
+        if alignment is not None:
+            p.alignment = alignment
+        if rtl:
+            self._set_rtl(p)
+        p.paragraph_format.space_after = Pt(space_after_pt)
+        p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.MULTIPLE
+        p.paragraph_format.line_spacing = 1.15

@@ -1,0 +1,376 @@
+"""
+Unit tests for json2docx plugin
+"""
+
+import json
+import os
+import tempfile
+
+import pytest
+
+
+@pytest.fixture
+def tools():
+    """Create a Tools instance with a tmp output dir."""
+    from json2docx import Tools
+    t = Tools()
+    t.valves.default_output_dir = tempfile.mkdtemp(prefix="json2docx_test_")
+    return t
+
+
+@pytest.fixture
+def output_path():
+    """Yield a tmp path for a DOCX file and clean up after."""
+    fd, path = tempfile.mkstemp(suffix=".docx", prefix="json2docx_test_")
+    os.close(fd)
+    yield path
+    if os.path.exists(path):
+        os.remove(path)
+
+
+class TestValves:
+    def test_default_output_dir(self, tools):
+        assert tools.valves.default_output_dir.startswith("/tmp") or \
+               tools.valves.default_output_dir.startswith("/var/folders")
+
+    def test_default_font(self, tools):
+        assert tools.valves.default_font == "Calibri"
+
+    def test_default_font_size(self, tools):
+        assert tools.valves.default_font_size_pt == 11
+
+
+class TestTemplateAliases:
+    def test_resume_canonical(self, tools):
+        assert tools._canonical_template_name("resume") == "resume"
+        assert tools._canonical_template_name("cv") == "resume"
+
+    def test_cover_letter_canonical(self, tools):
+        assert tools._canonical_template_name("cover_letter") == "cover_letter"
+        assert tools._canonical_template_name("coverletter") == "cover_letter"
+        assert tools._canonical_template_name("lm") == "cover_letter"
+        assert tools._canonical_template_name("lettre_motivation") == "cover_letter"
+
+    def test_unknown_template(self, tools):
+        assert tools._canonical_template_name("nope") is None
+        assert tools._canonical_template_name("") is None
+
+    def test_list_templates(self, tools):
+        names = tools.list_templates()
+        assert "resume" in names
+        assert "cover_letter" in names
+
+
+class TestGenerateDocxCoverLetter:
+    def test_french_returns_path(self, tools, output_path):
+        content = {
+            "language": "fr",
+            "name": "Ali Ben Ali",
+            "contact_lines": ["ali@email.com", "Tunis"],
+            "date": "01/06/2026",
+            "recipient": ["TechCorp", "Tunis"],
+            "subject": "Candidature au poste de Dev",
+            "body_paragraphs": [
+                "Madame, Monsieur,",
+                "Candidature pour le poste de **Dev**.",
+            ],
+            "signature": "Ali Ben Ali",
+        }
+        result = tools.generate_docx("cover_letter", content, output_path=output_path)
+        assert result == output_path
+        assert os.path.exists(output_path)
+        assert os.path.getsize(output_path) > 1000
+        # DOCX = ZIP → PK magic bytes
+        with open(output_path, "rb") as f:
+            assert f.read(2) == b"PK"
+
+    def test_arabic_runs_without_error(self, tools, output_path):
+        content = {
+            "language": "ar",
+            "name": "محمد بن محمد",
+            "contact_lines": ["تونس"],
+            "date": "01/06/2026",
+            "recipient": ["السيد/ة مدير/ة الموارد البشرية"],
+            "subject": "الموضوع: طلب توظيف",
+            "body_paragraphs": ["يشرفني التقدم لشغل منصب **مطور**."],
+            "signature": "محمد بن محمد",
+        }
+        result = tools.generate_docx("cover_letter", content, output_path=output_path)
+        assert result == output_path
+        assert os.path.exists(output_path)
+
+    def test_accepts_json_string(self, tools, output_path):
+        content_dict = {
+            "language": "fr",
+            "name": "X",
+            "contact_lines": ["y"],
+            "body_paragraphs": ["Bonjour"],
+            "signature": "X",
+        }
+        result = tools.generate_docx("cover_letter", json.dumps(content_dict), output_path=output_path)
+        assert result == output_path
+
+    def test_invalid_json_returns_error(self, tools, output_path):
+        result = tools.generate_docx("cover_letter", "not json {{{", output_path=output_path)
+        assert result.startswith("{")
+        assert "error" in json.loads(result)
+
+    def test_unknown_template_returns_error(self, tools, output_path):
+        result = tools.generate_docx("nonexistent", {}, output_path=output_path)
+        assert result.startswith("{")
+        assert "error" in json.loads(result)
+
+    def test_empty_content_returns_error(self, tools, output_path):
+        result = tools.generate_docx("cover_letter", [], output_path=output_path)
+        assert result.startswith("{")
+        assert "error" in json.loads(result)
+
+    def test_auto_output_path(self, tools):
+        content = {"language": "fr", "name": "Auto", "body_paragraphs": ["Hi"]}
+        result = tools.generate_docx("cover_letter", content)
+        assert not result.startswith("{")
+        assert os.path.exists(result)
+        os.remove(result)
+
+
+class TestGenerateDocxResume:
+    def test_resume_returns_path(self, tools, output_path):
+        content = {
+            "name": "May Riley",
+            "contact_lines": ["email", "phone"],
+            "sections": [
+                {"heading": "Profile", "content": [
+                    {"type": "paragraph", "text": "Experienced manager."},
+                ]},
+                {"heading": "Experience", "content": [
+                    {"type": "entry", "title": "Manager | Co", "bullets": ["Did X", "Did Y"]},
+                ]},
+                {"heading": "Skills", "content": [
+                    {"type": "skills_columns", "columns": [
+                        ["Python", "Django"],
+                        ["React", "Vue"],
+                    ]},
+                ]},
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+        assert os.path.exists(output_path)
+        assert os.path.getsize(output_path) > 1000
+
+    def test_resume_alias_cv(self, tools, output_path):
+        content = {"name": "Test", "sections": []}
+        result = tools.generate_docx("cv", content, output_path=output_path)
+        assert result == output_path
+        assert os.path.exists(output_path)
+
+
+class TestCoverLetterTemplate:
+    """The cover-letter template is bundled in ``templates/cover_letter.docx``."""
+
+    def test_template_file_exists(self):
+        from pathlib import Path
+        path = Path(__file__).parent / "templates" / "cover_letter.docx"
+        assert path.is_file(), f"Missing bundled template: {path}"
+        assert path.stat().st_size > 5000  # ~25 KB expected
+
+    def test_cover_letter_uses_title_subtitle_heading_styles(self, tools, output_path):
+        """The bundled template provides Title / Subtitle / Heading 2 styles;
+        the renderer must use them so the design carries through."""
+        from docx import Document
+
+        tools.generate_docx(
+            "cover_letter",
+            {
+                "language": "fr",
+                "name": "Test Name",
+                "contact_lines": ["Paris", "test@x.fr"],
+                "date": "01/06/2026",
+                "subject": "Candidature",
+                "body_paragraphs": ["Madame, Monsieur,", "Texte du corps."],
+                "signature": "Test Name",
+            },
+            output_path=output_path,
+        )
+        doc = Document(output_path)
+        styles_used = {p.style.name for p in doc.paragraphs if p.text.strip()}
+        assert "Title" in styles_used, "name should be styled as Title"
+        assert "Subtitle" in styles_used, "contact line should be styled as Subtitle"
+        assert "Heading 2" in styles_used, "date and subject should be Heading 2"
+
+    def test_cover_letter_has_divider_table(self, tools, output_path):
+        """The m3llm divider (single-cell table with top border) must appear
+        between the contact block and the date."""
+        from docx import Document
+
+        tools.generate_docx(
+            "cover_letter",
+            {
+                "language": "fr",
+                "name": "Test",
+                "contact_lines": ["Paris"],
+                "date": "01/06/2026",
+                "body_paragraphs": ["Bonjour"],
+                "signature": "Test",
+            },
+            output_path=output_path,
+        )
+        doc = Document(output_path)
+        # At least one table (the divider)
+        assert len(doc.tables) >= 1
+        # The divider table has a top border in m3llm Deep Mocha #4A3A30
+        tbl = doc.tables[0]
+        tblPr = tbl._element.find(
+            "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}tblPr"
+        )
+        assert tblPr is not None
+        tblBorders = tblPr.find(
+            "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}tblBorders"
+        )
+        assert tblBorders is not None, "divider must declare table borders"
+        top = tblBorders.find(
+            "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}top"
+        )
+        assert top is not None
+        assert top.get(
+            "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}color"
+        ) == "4A3A30"
+
+    def test_cover_letter_page_is_a4(self, tools, output_path):
+        """m3llm standardises on A4 (210×297 mm = 11906×16838 DXA) for both
+        resume and cover letter. Verify via the section's pgSz element."""
+        from docx import Document
+        from docx.oxml.ns import qn
+
+        tools.generate_docx(
+            "cover_letter",
+            {"name": "T", "body_paragraphs": ["Hi"]},
+            output_path=output_path,
+        )
+        doc = Document(output_path)
+        sectPr = doc.sections[0]._sectPr
+        pgSz = sectPr.find(qn("w:pgSz"))
+        assert pgSz.get(qn("w:w")) == "11906"
+        assert pgSz.get(qn("w:h")) == "16838"
+
+
+class TestContentRendering:
+    """Validate the actual rendered DOCX content."""
+
+    def test_cover_letter_contains_name_and_signature(self, tools, output_path):
+        from docx import Document
+
+        content = {
+            "language": "fr",
+            "name": "UniqueNameMarker",
+            "contact_lines": [],
+            "body_paragraphs": ["UniqueBodyMarker"],
+            "signature": "UniqueSignatureMarker",
+        }
+        tools.generate_docx("cover_letter", content, output_path=output_path)
+        doc = Document(output_path)
+        all_text = "\n".join(p.text for p in doc.paragraphs)
+        assert "UniqueNameMarker" in all_text
+        assert "UniqueBodyMarker" in all_text
+        assert "UniqueSignatureMarker" in all_text
+        # ** markers should be stripped
+        assert "**" not in all_text
+
+    def test_resume_uses_title_style(self, tools, output_path):
+        from docx import Document
+
+        content = {
+            "name": "ResumeName",
+            "sections": [
+                {"heading": "SectionOne", "content": [
+                    {"type": "entry", "title": "JobTitle", "bullets": ["BulletOne"]},
+                ]},
+            ],
+        }
+        tools.generate_docx("resume", content, output_path=output_path)
+        doc = Document(output_path)
+        # First paragraph should be Title style
+        assert doc.paragraphs[0].style.name == "Title"
+        assert doc.paragraphs[0].text == "ResumeName"
+        # Find a heading 1 and a list bullet (built-in python-docx names)
+        style_names = [p.style.name for p in doc.paragraphs]
+        assert "Heading 1" in style_names
+        assert "List Bullet" in style_names
+
+    def test_resume_role_appears_under_name(self, tools, output_path):
+        """The optional ``role`` field renders as a subtitle directly under the name."""
+        from docx import Document
+
+        content = {
+            "name": "TargetName",
+            "role": "Senior Product Manager — CRM/CDP",
+            "sections": [],
+        }
+        tools.generate_docx("resume", content, output_path=output_path)
+        doc = Document(output_path)
+        # First paragraph: name in Title style
+        assert doc.paragraphs[0].style.name == "Title"
+        assert doc.paragraphs[0].text == "TargetName"
+        # Second paragraph: role subtitle (not Title, not Heading)
+        role_p = doc.paragraphs[1]
+        assert "Senior Product Manager" in role_p.text
+        assert role_p.style.name not in ("Title", "Heading 1", "Heading 2")
+
+    def test_resume_arabic_rtl_alignment(self, tools, output_path):
+        """``language='ar'`` switches every paragraph to right-aligned + bidi."""
+        from docx import Document
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        from docx.oxml.ns import qn
+
+        content = {
+            "language": "ar",
+            "name": "اسم تجريبي",
+            "contact_lines": ["تونس", "+216"],
+            "sections": [
+                {"heading": "الخبرة", "content": [
+                    {"type": "entry", "title": "دور — شركة", "bullets": ["إنجاز ١", "إنجاز ٢"]},
+                ]},
+            ],
+        }
+        tools.generate_docx("resume", content, output_path=output_path)
+        doc = Document(output_path)
+        # Title should be right-aligned + bidi
+        title_p = doc.paragraphs[0]
+        assert title_p.alignment == WD_ALIGN_PARAGRAPH.RIGHT
+        assert title_p._p.find(qn("w:pPr")) is not None
+        assert title_p._p.find(qn("w:pPr")).find(qn("w:bidi")) is not None
+        # Every non-empty paragraph should be RTL
+        for p in doc.paragraphs:
+            if p.text.strip():
+                assert p.alignment == WD_ALIGN_PARAGRAPH.RIGHT, f"'{p.text[:30]}' not RTL"
+                pPr = p._p.find(qn("w:pPr"))
+                assert pPr is not None and pPr.find(qn("w:bidi")) is not None
+
+
+class TestReusability:
+    """Ensure the plugin can be called from another module (not just OpenWebUI)."""
+
+    def test_direct_import(self):
+        from json2docx import Tools
+        t = Tools()
+        assert t is not None
+        assert hasattr(t, "generate_docx")
+        assert hasattr(t, "list_templates")
+
+    def test_repeated_calls_dont_accumulate(self, tools, output_path):
+        """Calling generate_docx multiple times should not concatenate content."""
+        from docx import Document
+
+        content1 = {"language": "fr", "name": "First", "body_paragraphs": ["First body"]}
+        tools.generate_docx("cover_letter", content1, output_path=output_path)
+        doc1 = Document(output_path)
+        text1 = "\n".join(p.text for p in doc1.paragraphs)
+
+        content2 = {"language": "fr", "name": "Second", "body_paragraphs": ["Second body"]}
+        tools.generate_docx("cover_letter", content2, output_path=output_path)
+        doc2 = Document(output_path)
+        text2 = "\n".join(p.text for p in doc2.paragraphs)
+
+        # Second call's output should NOT contain "First"
+        assert "First" not in text2 or "First body" not in text2
+        assert "Second" in text2

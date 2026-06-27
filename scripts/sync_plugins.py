@@ -1126,6 +1126,7 @@ M3LLM_REQUIRED_TOOL_IDS = [
     "sub_agent",
     "flashcards",
     "tunisian_devoirs",
+    "json2docx",
 ]
 
 M3LLM_REQUIRED_FILTER_IDS = [

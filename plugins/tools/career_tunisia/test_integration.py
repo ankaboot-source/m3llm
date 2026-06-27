@@ -58,7 +58,7 @@ class TestDocumentGeneration:
         assert b"**" not in pdf_bytes
 
     def test_markdown_to_docx_french(self):
-        """Test _markdown_to_docx with French cover letter markdown text."""
+        """Cover letter markdown → JSON → DOCX via json2docx (French)."""
         cl_markdown = (
             "**Ali Ben Ali**\n"
             "Tunis\n"
@@ -74,15 +74,24 @@ class TestDocumentGeneration:
             "Je vous prie d'agreer, Madame, Monsieur, l'expression de mes salutations distinguees.\n\n"
             "**Ali Ben Ali**\n"
         )
-
-        docx_bytes = self.tools._markdown_to_docx(cl_markdown)
+        profile = {"name": "Ali Ben Ali", "email": "ali@email.com"}
+        offer = {"title": "Developpeur", "company": "TechCorp", "language": "fr"}
+        content = self.tools._markdown_cover_letter_to_json(cl_markdown, profile, offer)
+        docx_path = self.tools.json2docx.generate_docx(
+            template_name="cover_letter",
+            content=content,
+            output_path="",
+        )
+        assert not docx_path.startswith("{"), f"json2docx returned error: {docx_path}"
+        with open(docx_path, "rb") as f:
+            docx_bytes = f.read()
         assert isinstance(docx_bytes, bytes)
         assert len(docx_bytes) > 100
         # DOCX starts with PK (ZIP magic bytes)
         assert docx_bytes[:2] == b"PK"
 
     def test_markdown_to_docx_arabic(self):
-        """Test _markdown_to_docx with Arabic cover letter markdown text."""
+        """Cover letter markdown → JSON → DOCX via json2docx (Arabic)."""
         cl_markdown_ar = (
             "## محمد بن محمد\n"
             "تونس\n\n"
@@ -95,8 +104,17 @@ class TestDocumentGeneration:
             "تفضلوا بقبول فائق الاحترام والتقدير.\n\n"
             "**محمد بن محمد**\n"
         )
-
-        docx_bytes = self.tools._markdown_to_docx(cl_markdown_ar)
+        profile = {"name": "محمد بن محمد"}
+        offer = {"title": "مطور ويب", "language": "ar"}
+        content = self.tools._markdown_cover_letter_to_json(cl_markdown_ar, profile, offer)
+        docx_path = self.tools.json2docx.generate_docx(
+            template_name="cover_letter",
+            content=content,
+            output_path="",
+        )
+        assert not docx_path.startswith("{"), f"json2docx returned error: {docx_path}"
+        with open(docx_path, "rb") as f:
+            docx_bytes = f.read()
         assert isinstance(docx_bytes, bytes)
         assert len(docx_bytes) > 100
         assert docx_bytes[:2] == b"PK"
