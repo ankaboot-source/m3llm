@@ -1,4 +1,4 @@
-"""Unit tests for flashcards plugin."""
+"""Unit tests for flashcards plugin (multiple-choice)."""
 
 import pytest
 from fastapi.responses import HTMLResponse
@@ -26,8 +26,14 @@ class TestStartFlashcardSession:
         from flashcards import Tools
         self.tools = Tools()
         self.deck = [
-            {"id": "c1", "front": "Qu'est-ce qu'une fourchette ?", "back": "Attaque de deux pièces.", "hint": "Cavalier."},
-            {"id": "c2", "front": "Qu'est-ce que le clouage ?", "back": "Pièce immobilisée.", "hint": "Fou."},
+            {
+                "id": "c1",
+                "front": "Quelle est la capitale de la France ?",
+                "options": ["Paris", "Londres", "Berlin", "Madrid"],
+                "correct_index": 0,
+                "back": "Paris est la capitale de la France.",
+                "hint": "C'est aussi la ville de la tour Eiffel.",
+            },
         ]
 
     async def test_returns_htmlresponse(self):
@@ -45,13 +51,18 @@ class TestDeckTruncation:
         self.tools = Tools()
         self.tools.valves.cards_per_session = 2
         self.deck = [
-            {"id": f"c{i}", "front": f"Q{i}", "back": f"A{i}"} for i in range(5)
+            {
+                "id": f"c{i}",
+                "front": f"Q{i}",
+                "options": [f"opt{i}a", f"opt{i}b"],
+                "correct_index": 0,
+            }
+            for i in range(5)
         ]
 
     async def test_truncates_to_cards_per_session(self):
         result = await self.tools.start_flashcard_session(self.deck)
         body = result.body.decode("utf-8")
-        # Only c0 and c1 should appear; c2/c3/c4 must not.
         assert '"id":"c0"' in body or '"id": "c0"' in body
         assert '"id":"c4"' not in body and '"id": "c4"' not in body
 
@@ -62,23 +73,25 @@ class TestJsonEscaping:
         self.tools = Tools()
 
     async def test_xss_script_in_front_is_neutralized(self):
-        deck = [{"id": "x", "front": "<script>alert(1)</script>", "back": "ok"}]
+        deck = [{
+            "id": "x",
+            "front": "<script>alert(1)</script>",
+            "options": ["a", "b"],
+            "correct_index": 0,
+        }]
         result = await self.tools.start_flashcard_session(deck)
         body = result.body.decode("utf-8")
-        # The raw <script> tag from the deck must not appear verbatim in the HTML
-        # outside of the JSON payload (which is itself escaped). We check that no
-        # executable <script> with the alert payload survives in a way the
-        # browser would parse as a tag. The JSON payload uses json.dumps which
-        # escapes < as \u003c, so the literal "<script>alert(1)</script>" must
-        # NOT appear anywhere in body.
         assert "<script>alert(1)</script>" not in body
 
-    async def test_quotes_in_back_are_escaped(self):
-        deck = [{"id": "q", "front": "Q", "back": 'He said "hello"'}]
+    async def test_quotes_in_options_are_escaped(self):
+        deck = [{
+            "id": "q",
+            "front": "Q",
+            "options": ['He said "hello"', 'world'],
+            "correct_index": 0,
+        }]
         result = await self.tools.start_flashcard_session(deck)
         body = result.body.decode("utf-8")
-        # json.dumps escapes double quotes, so the back text survives intact
-        # without breaking the embedded JSON.
         assert "hello" in body
 
 
@@ -87,38 +100,47 @@ class TestHtmlStructure:
         from flashcards import Tools
         self.tools = Tools()
         self.deck = [
-            {"id": "c1", "front": "Qu'est-ce qu'une fourchette ?", "back": "Attaque de deux pièces.", "hint": "Cavalier."},
+            {
+                "id": "c1",
+                "front": "Qu'est-ce qu'une fourchette aux échecs ?",
+                "options": ["Attaque du roi", "Attaque de deux pièces", "Défense", "Mat"],
+                "correct_index": 1,
+                "back": "Une fourchette attaque deux pièces à la fois.",
+                "hint": "Cavalier.",
+            },
         ]
 
     async def test_has_doctype(self):
         body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert body.startswith("<!DOCTYPE html>")
 
-    async def test_contains_card_front_text(self):
+    async def test_contains_question_text(self):
         body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "fourchette" in body
 
     async def test_contains_brand_color_light(self):
         body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
-        assert "#fff8ed" in body  # Floral White (card face light)
+        assert "#fff8ed" in body  # Floral White
 
     async def test_contains_brand_color_dark(self):
         body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "#171717" in body  # dark bg
-
-    async def test_contains_flip_transform(self):
-        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
-        assert "rotateY(180deg)" in body
 
     async def test_contains_height_postmessage(self):
         body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "iframe:height" in body
 
     async def test_contains_supermemo_absence(self):
-        # No external CDN dependency — self-contained.
         body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "esm.sh" not in body
         assert "supermemo" not in body
+
+    async def test_contains_options_container(self):
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
+        # The options container is in the static template; individual option
+        # buttons are created dynamically in JS via createElement('button').
+        assert 'id="options"' in body
+        assert "createElement" in body  # JS dynamically creates .option buttons
 
     async def test_contains_grade_buttons_0_to_5(self):
         body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
@@ -136,11 +158,20 @@ class TestHtmlStructure:
     async def test_respects_show_hints_false(self):
         self.tools.valves.show_hints = False
         body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
-        # When hints are disabled, the hint button must not be rendered.
-        # The deck still carries the hint field, but the UI flag is off.
         assert 'id="hint-btn"' not in body
 
     async def test_respects_show_hints_true(self):
         self.tools.valves.show_hints = True
         body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert 'id="hint-btn"' in body
+
+    async def test_no_3d_flip_card(self):
+        # Multiple-choice version has no flip card.
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
+        assert "rotateY" not in body
+        assert "preserve-3d" not in body
+
+    async def test_contains_correct_index_in_js(self):
+        body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
+        # correct_index value is embedded in the JSON payload for the JS to read.
+        assert "correct_index" in body

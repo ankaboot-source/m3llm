@@ -1,4 +1,4 @@
-"""Integration smoke tests for flashcards plugin."""
+"""Integration smoke tests for flashcards plugin (multiple-choice)."""
 
 from flashcards import Tools
 
@@ -9,7 +9,12 @@ class TestIntegrationSmoke:
     def setup_method(self):
         self.tools = Tools()
         self.deck = [
-            {"id": "a", "front": "F", "back": "B"},
+            {
+                "id": "a",
+                "front": "F",
+                "options": ["A", "B"],
+                "correct_index": 0,
+            },
         ]
 
     def test_import_plugin(self):
@@ -21,8 +26,6 @@ class TestIntegrationSmoke:
         """A 1-card deck returns valid HTML containing the front text."""
         body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
         assert "<!DOCTYPE html>" in body
-        # The front text from the deck should appear somewhere in the rendered page
-        assert "<!DOCTYPE html>" in body
         assert "F" in body
 
     async def test_brand_colors_present(self):
@@ -31,11 +34,10 @@ class TestIntegrationSmoke:
         assert "#fff8ed" in body  # Floral White
         assert "#3d2b20" in body  # Dark Coffee
 
-    async def test_flip_structure_present(self):
-        """3D flip card CSS transforms are present."""
+    async def test_options_container_present(self):
+        """Multiple-choice options container is present in the HTML."""
         body = (await self.tools.start_flashcard_session(self.deck)).body.decode("utf-8")
-        assert "rotateY(180deg)" in body
-        assert "preserve-3d" in body
+        assert 'id="options"' in body
 
     async def test_no_external_cdn(self):
         """No external CDN dependencies — self-contained, offline."""
