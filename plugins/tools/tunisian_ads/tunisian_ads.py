@@ -8,8 +8,10 @@ version: 1.0.0
 
 import json
 import re
+import html
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict
+from urllib.parse import quote, urlparse, urlunparse
 from pydantic import BaseModel, Field
 import requests
 from bs4 import BeautifulSoup
@@ -19,53 +21,103 @@ CATEGORIES = {
     "immobilier": {
         "tayara": "immobilier",
         "affare": "immobilier",
-        "forsa": "immobilier",
-        "tunisie_annonce": "AnnoncesImmobilier.asp"
+        "forsa": "",
+        "tunisie_annonce": "AnnoncesImmobilier.asp",
+        "sparkauto": "",
+        # E-commerce sites don't sell real estate.
+        "mytek": "",
+        "spacenet": "",
+        "tunisianet": ""
     },
     "véhicules": {
         "tayara": "véhicules",
         "affare": "voiture-neuve-occassion-prix-tayara-a-vendre",
-        "forsa": "vehicules",
-        "tunisie_annonce": "AnnoncesAuto.asp"
+        "forsa": "",
+        "tunisie_annonce": "AnnoncesAuto.asp",
+        # Spark Auto is a used-car dealership — only the véhicules category applies.
+        "sparkauto": "véhicules",
+        # MyTek has a moto/sports section; Spacenet/Tunisianet don't sell vehicles.
+        "mytek": "sports",
+        "spacenet": "",
+        "tunisianet": ""
     },
     "multimédia": {
         "tayara": "informatique-et-multimedias",
         "affare": "multimedia-high-tech-a-vendre",
-        "forsa": "multimedia",
-        "tunisie_annonce": "AnnoncesInformatique.asp"
+        "forsa": "",
+        "tunisie_annonce": "AnnoncesInformatique.asp",
+        "sparkauto": "",
+        "mytek": "informatique",
+        "spacenet": "high-tech",
+        "tunisianet": "informatique"
     },
     "maison": {
         "tayara": "pour-la-maison-et-jardin",
         "affare": "equipements-maison-a-vendre",
-        "forsa": "pour-la-maison",
-        "tunisie_annonce": "AnnoncesElectromenager.asp"
+        "forsa": "",
+        "tunisie_annonce": "AnnoncesElectromenager.asp",
+        "sparkauto": "",
+        "mytek": "electromenager",
+        "spacenet": "electromenager",
+        "tunisianet": "electromenager"
     },
     "mode": {
         "tayara": "habillement-et-bien-etre",
         "affare": "vetements-objets-a-vendre",
-        "forsa": "mode",
+        "forsa": "",
         # Tunisie Annonce has no equivalent category.
-        "tunisie_annonce": ""
+        "tunisie_annonce": "",
+        "sparkauto": "",
+        # MyTek has a mode/beauté section; Spacenet/Tunisianet don't sell clothing.
+        "mytek": "beaute",
+        "spacenet": "",
+        "tunisianet": ""
     },
     "emploi": {
         "tayara": "emploi-et-services",
         "affare": "emploi-formation-service",
-        "forsa": "emploi",
-        "tunisie_annonce": "AnnoncesEmploi.asp"
+        "forsa": "",
+        "tunisie_annonce": "AnnoncesEmploi.asp",
+        "sparkauto": "",
+        # E-commerce sites don't have job listings.
+        "mytek": "",
+        "spacenet": "",
+        "tunisianet": ""
     },
     "loisirs": {
         "tayara": "loisirs-et-divertissement",
         "affare": "loisir",
-        "forsa": "loisirs",
+        "forsa": "",
         # Tunisie Annonce has no equivalent category.
-        "tunisie_annonce": ""
+        "tunisie_annonce": "",
+        "sparkauto": "",
+        "mytek": "gaming",
+        "spacenet": "sport",
+        "tunisianet": "gaming"
     },
     "autres": {
         "tayara": "autres",
         "affare": "autres",
-        "forsa": "autres",
-        "tunisie_annonce": "AnnoncesAffaire.asp"
+        "forsa": "",
+        "tunisie_annonce": "AnnoncesAffaire.asp",
+        "sparkauto": "",
+        "mytek": "promotion",
+        "spacenet": "promotions",
+        "tunisianet": "promotion"
     }
+}
+
+# Category name aliases (accented vs unaccented, common typos, etc.)
+CATEGORY_ALIASES = {
+    "multimedia":   "multimédia",
+    "vehicules":    "véhicules",
+    "vehicule":     "véhicules",
+    "immobilier":   "immobilier",
+    "maison":       "maison",
+    "emploi":       "emploi",
+    "loisirs":      "loisirs",
+    "mode":         "mode",
+    "autres":       "autres",
 }
 
 
@@ -86,7 +138,8 @@ SITES = {
         "name": "Forsa",
         "base_url": "https://www.forsa.tn",
         "search_url": "https://www.forsa.tn/category/{category}",
-        "date_filter": ""
+        "date_filter": "",
+        "dead": True   # Domain now shows "Coming Soon" — no longer a classifieds site.
     },
     "tunisie_annonce": {
         "name": "Tunisie Annonce",
@@ -94,6 +147,35 @@ SITES = {
         "base_url": "http://www.tunisie-annonce.com",
         "search_url": "http://www.tunisie-annonce.com/{category}",
         "date_filter": ""
+    },
+    # E-commerce sites (new products only). Search-based; the {keyword} placeholder
+    # is URL-encoded at request time. No date filter — listings are evergreen.
+    "mytek": {
+        "name": "MyTek",
+        "base_url": "https://www.mytek.tn",
+        "search_url": "https://www.mytek.tn/catalogsearch/result/?q={keyword}",
+        "date_filter": ""
+    },
+    "spacenet": {
+        "name": "Spacenet",
+        # Spacenet serves on http (no www); HTTPS redirects to HTTP.
+        "base_url": "https://spacenet.tn",
+        "search_url": "https://spacenet.tn/recherche?controller=search&s={keyword}",
+        "date_filter": ""
+    },
+    "tunisianet": {
+        "name": "Tunisianet",
+        "base_url": "https://www.tunisianet.com.tn",
+        "search_url": "https://www.tunisianet.com.tn/recherche?controller=search&s={keyword}",
+        "date_filter": ""
+    },
+    "sparkauto": {
+        "name": "Spark Auto",
+        "base_url": "https://www.sparkauto.tn",
+        # Listings are loaded via AJAX; the static page is just a shell.
+        # The endpoint returns an HTML fragment of car cards.
+        "search_url": "https://www.sparkauto.tn/search-listing-result",
+        "date_filter": "?page={page}"
     }
 }
 
@@ -112,8 +194,12 @@ class Tools:
         max_results_per_site: int = Field(default=10, description="Max results per site")
         timeout_seconds: int = Field(default=15, description="Request timeout")
         enabled_sites: List[str] = Field(
-            # forsa.tn domain no longer resolves (dead); excluded from defaults.
-            default=["tayara", "affare", "tunisie_annonce"],
+            # forsa.tn domain is dead (Coming Soon landing); excluded from defaults.
+            # E-commerce sites (mytek, spacenet, tunisianet) are opt-in to keep
+            # used-goods searches fast; users can enable them via the `sites` arg.
+            # Spark Auto is a used-car dealership — included by default since it's
+            # the only source for véhicules with structured specs (year/km/fuel).
+            default=["tayara", "affare", "tunisie_annonce", "sparkauto"],
             description="Sites to search"
         )
 
@@ -201,8 +287,11 @@ class Tools:
             # but __NEXT_DATA__ only exposes `id` (no slug/subcategory), so the old
             # /ad/{id}/{slug}/ construction 404'd. The real hrefs are server-rendered
             # in the HTML, so build an id -> href map and look the URL up by id.
+            # hrefs may contain HTML entities (e.g. &#x27; for ') — decode them so
+            # the constructed URL is valid and doesn't trigger 30-redirect chains.
             href_map = {}
             for href in re.findall(r'href="(/item/[^"]+)"', resp.text):
+                href = html.unescape(href)
                 parts = href.strip("/").split("/")
                 if len(parts) >= 2:
                     href_map[parts[-1]] = href
@@ -356,7 +445,7 @@ class Tools:
     def _search_tunisie_annonce(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
         results = []
         errors = []
-        cat_slug = CATEGORIES.get(category, {}).get("tunisie_annonce", "autres")
+        cat_slug = CATEGORIES.get(category, {}).get("tunisie_annonce", "AnnoncesAffaire.asp")
         # Some m3llm categories have no equivalent on Tunisie Annonce.
         if not cat_slug:
             return results, errors
@@ -388,7 +477,15 @@ class Tools:
                     title = tds[7].get_text(strip=True) or "Sans titre"
                     price = tds[9].get_text(strip=True) or "-"
                     date_text = tds[11].get_text(strip=True)
-                    link = href if href.startswith("http") else SITES["tunisie_annonce"]["base_url"] + "/" + href
+                    href = str(anchor.get("href", ""))
+                    # Tunisie Annonce hrefs contain unencoded spaces in query params
+                    # (e.g. `&titre=Bureau 500m haut standing`). URL-encode the path
+                    # so the link is valid and doesn't 404.
+                    if href.startswith("http"):
+                        parsed = urlparse(href)
+                        link = urlunparse(parsed._replace(path=quote(parsed.path, safe="/")))
+                    else:
+                        link = SITES["tunisie_annonce"]["base_url"] + "/" + quote(href, safe="/?&=")
 
                     if self._filter_by_date(date_text, target_date) and self._filter_by_keyword(title, keyword):
                         results.append({
@@ -408,6 +505,306 @@ class Tools:
 
         return results, errors
 
+    def _search_sparkauto(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("sparkauto", "")
+        # Spark Auto is a used-car dealership — only the véhicules category applies.
+        if not cat_slug:
+            return results, errors
+
+        # Listings are loaded via AJAX; the static page is just a shell.
+        # The endpoint returns an HTML fragment of car cards.
+        url = SITES["sparkauto"]["search_url"]
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.text, "html.parser")
+
+            # Card structure:
+            #   div.box-product.listing-item
+            #     a[href*="listing-detail"]  -> detail URL
+            #     h3.lib-car                 -> title (model)
+            #     div.price div.fw-bold      -> price (e.g. "63 000 DT")
+            #     div.options > div > span   -> [year, km, fuel, transmission]
+            for card in soup.select("div.box-product.listing-item")[:self.valves.max_results_per_site]:
+                try:
+                    anchor = card.select_one("a[href*='listing-detail']")
+                    if not anchor or not anchor.get("href"):
+                        continue
+                    link = str(anchor.get("href"))
+                    if not link.startswith("http"):
+                        link = SITES["sparkauto"]["base_url"] + link
+
+                    title_elem = card.select_one("h3.lib-car")
+                    title = title_elem.get_text(strip=True) if title_elem else "Sans titre"
+
+                    price_elem = card.select_one("div.price div.fw-bold")
+                    price = price_elem.get_text(strip=True) if price_elem else "-"
+
+                    # Options: 4 spans in order — year, km, fuel, transmission.
+                    # Spark Auto is a dealership (no city/date fields).
+                    options = card.select("div.options > div > span")
+                    year = options[0].get_text(strip=True) if len(options) >= 1 else ""
+                    km = options[1].get_text(strip=True) if len(options) >= 2 else ""
+                    fuel = options[2].get_text(strip=True) if len(options) >= 3 else ""
+                    transmission = options[3].get_text(strip=True) if len(options) >= 4 else ""
+
+                    # Enrich title with specs so users can distinguish listings.
+                    specs = " ".join(filter(None, [year, km, fuel, transmission]))
+                    full_title = f"{title} ({specs})" if specs else title
+
+                    if self._filter_by_keyword(full_title, keyword):
+                        results.append({
+                            "site": "Spark Auto",
+                            "title": full_title[:80],
+                            "price": price,
+                            "city": "Tunis",  # dealership, no per-listing city
+                            "date": "",       # no date field on the site
+                            "url": link
+                        })
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "Spark Auto", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "Spark Auto", "error": str(e)})
+
+        return results, errors
+
+    def _normalize_price(self, price_text: str) -> str:
+        """Normalize e-commerce price strings to a clean display form.
+
+        Handles Tunisian formats like:
+          - "1 219,000 DT"  (space as thousands sep)
+          - "1\u202f219,000 DT"  (narrow no-break space)
+          - "1\xa0219,000 DT"  (no-break space)
+          - "45,000 DT"  (no thousands sep)
+          - "1.219,000 DT"  (period as thousands sep, comma as decimal)
+        Returns the cleaned price string with " DT" suffix preserved.
+        """
+        if not price_text:
+            return "-"
+        cleaned = price_text.strip()
+        # Strip currency suffix for normalization, then re-add.
+        for suffix in (" DT", " TND"):
+            if cleaned.endswith(suffix):
+                cleaned = cleaned[: -len(suffix)].strip()
+                break
+        # Remove all whitespace (regular + non-breaking + narrow no-break).
+        cleaned = re.sub(r"[\s\u00a0\u202f\u2009]+", "", cleaned)
+        if not cleaned:
+            return "-"
+
+        # Disambiguate period vs comma as decimal separator.
+        # When both are present, the rightmost one is the decimal separator.
+        has_period = "." in cleaned
+        has_comma = "," in cleaned
+        if has_period and has_comma:
+            if cleaned.rfind(".") > cleaned.rfind(","):
+                # Period is decimal: "1.299" -> keep as-is, commas are thousands.
+                cleaned = cleaned.replace(",", "")
+            else:
+                # Comma is decimal: "1.299,50" -> drop periods, comma stays.
+                cleaned = cleaned.replace(".", "")
+        elif has_period:
+            # Only periods. If there are multiple periods, the last group is
+            # the decimal and earlier groups are thousands separators
+            # (e.g. "1.299.00" -> "1299.00"). If there's a single period with
+            # exactly 3 digits after it, it's a thousands separator
+            # (e.g. "1.299" -> "1299"). Otherwise it's a decimal point.
+            parts = cleaned.split(".")
+            if len(parts) > 2:
+                # Multiple periods: last is decimal, rest are thousands.
+                decimal = parts[-1]
+                integer = "".join(parts[:-1])
+                cleaned = f"{integer}.{decimal}" if decimal != "00" else integer
+            elif len(parts) == 2 and len(parts[1]) == 3:
+                # Single period with 3 digits after = thousands separator.
+                cleaned = cleaned.replace(".", "")
+            # else: single period, not 3 digits = decimal point, keep as-is.
+        # If only commas, leave as-is (already in Tunisian decimal format).
+
+        # Drop trailing ".00" / ",00" decimals that are just zero-padding.
+        cleaned = re.sub(r"[.,]00$", "", cleaned)
+        if not cleaned:
+            return "-"
+        return f"{cleaned} DT"
+
+    def _search_spacenet(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        """Search Spacenet.tn (PrestaShop) for new products.
+
+        Uses the site's internal search endpoint. If no keyword is provided,
+        falls back to the category's mapped search term (e.g. "high-tech"
+        for multimédia). Returns empty results for categories that don't
+        exist on Spacenet (immobilier, véhicules, mode, emploi).
+        """
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("spacenet", "")
+        if not cat_slug and not keyword:
+            return results, errors  # No equivalent category on Spacenet.
+
+        search_term = keyword or cat_slug
+        url = SITES["spacenet"]["search_url"].format(keyword=quote(search_term))
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            # PrestaShop product card: <article class="product-miniature ...">
+            # or <div class="product-miniature ...">. Title in h3.product-title,
+            # price in .product-price .price, link on .thumbnail.product-thumbnail.
+            for product in soup.select("article.product-miniature, div.product-miniature")[:self.valves.max_results_per_site]:
+                try:
+                    title_el = product.select_one("h3.product-title a, .product-title a")
+                    price_el = product.select_one(".product-price .price, .price")
+                    link_el = product.select_one("a.thumbnail.product-thumbnail, a.product-thumbnail, h3.product-title a")
+
+                    title = title_el.get_text(strip=True) if title_el else "Sans titre"
+                    price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
+
+                    link = ""
+                    if link_el and link_el.get("href"):
+                        link = str(link_el.get("href"))
+                        if not link.startswith("http"):
+                            link = SITES["spacenet"]["base_url"] + link
+
+                    if link and self._filter_by_keyword(title, keyword):
+                        results.append({
+                            "site": "Spacenet",
+                            "title": title[:60],
+                            "price": price,
+                            "city": "-",
+                            "date": "",
+                            "url": link
+                        })
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "Spacenet", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "Spacenet", "error": str(e)})
+
+        return results, errors
+
+    def _search_tunisianet(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        """Search Tunisianet.com.tn (PrestaShop) for new products.
+
+        Same approach as Spacenet — both sites share PrestaShop's product
+        card markup. Returns empty results for categories that don't exist
+        on Tunisianet (immobilier, véhicules, mode, emploi).
+        """
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("tunisianet", "")
+        if not cat_slug and not keyword:
+            return results, errors
+
+        search_term = keyword or cat_slug
+        url = SITES["tunisianet"]["search_url"].format(keyword=quote(search_term))
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            for product in soup.select("article.product-miniature, div.product-miniature")[:self.valves.max_results_per_site]:
+                try:
+                    title_el = product.select_one("h3.product-title a, .product-title a, h2.product-title a")
+                    price_el = product.select_one(".product-price .price, .price")
+                    link_el = product.select_one("a.thumbnail.product-thumbnail, a.product-thumbnail, h3.product-title a")
+
+                    title = title_el.get_text(strip=True) if title_el else "Sans titre"
+                    price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
+
+                    link = ""
+                    if link_el and link_el.get("href"):
+                        link = str(link_el.get("href"))
+                        if not link.startswith("http"):
+                            link = SITES["tunisianet"]["base_url"] + link
+
+                    if link and self._filter_by_keyword(title, keyword):
+                        results.append({
+                            "site": "Tunisianet",
+                            "title": title[:60],
+                            "price": price,
+                            "city": "-",
+                            "date": "",
+                            "url": link
+                        })
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "Tunisianet", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "Tunisianet", "error": str(e)})
+
+        return results, errors
+
+    def _search_mytek(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        """Search MyTek.tn (Magento) for new products.
+
+        MyTek's search endpoint often redirects to a category page when the
+        query is empty or generic. We handle both cases by parsing whatever
+        HTML comes back and looking for Magento product listings.
+        Returns empty results for categories that don't exist on MyTek
+        (immobilier, emploi).
+        """
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("mytek", "")
+        if not cat_slug and not keyword:
+            return results, errors
+
+        search_term = keyword or cat_slug
+        url = SITES["mytek"]["search_url"].format(keyword=quote(search_term))
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            # Magento 2 product listing: <li class="product-item"> inside
+            # <ol class="products list">. Title in .product-item-link,
+            # price in .price-box .price or .price.
+            for product in soup.select(
+                "li.product-item, div.product-item-info, ol.products li"
+            )[:self.valves.max_results_per_site]:
+                try:
+                    title_el = product.select_one("a.product-item-link, .product-item-name a, h3.product-name a")
+                    price_el = product.select_one(".price-box .price, .price, span.price")
+                    link_el = product.select_one("a.product-item-link, a.product-item-photo")
+
+                    title = title_el.get_text(strip=True) if title_el else "Sans titre"
+                    price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
+
+                    link = ""
+                    if link_el and link_el.get("href"):
+                        link = str(link_el.get("href"))
+                        if not link.startswith("http"):
+                            link = SITES["mytek"]["base_url"] + link
+
+                    if link and self._filter_by_keyword(title, keyword):
+                        results.append({
+                            "site": "MyTek",
+                            "title": title[:60],
+                            "price": price,
+                            "city": "-",
+                            "date": "",
+                            "url": link
+                        })
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "MyTek", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "MyTek", "error": str(e)})
+
+        return results, errors
+
     def _filter_by_keyword(self, title: str, keyword: Optional[str]) -> bool:
         if not keyword:
             return True
@@ -422,6 +819,9 @@ class Tools:
         sites: Optional[List[str]] = None,
         keyword: Optional[str] = None
     ) -> str:
+        # Normalize category (handle accent variations like multimedia → multimédia)
+        category = CATEGORY_ALIASES.get(category.lower().strip(), category)
+
         enabled = sites or self.valves.enabled_sites
         all_results = []
         all_errors = []
@@ -437,12 +837,36 @@ class Tools:
             all_errors.extend(errors)
 
         if "forsa" in enabled:
-            results, errors = self._search_forsa(category, date, keyword)
-            all_results.extend(results)
-            all_errors.extend(errors)
+            forsa_cfg = SITES.get("forsa", {})
+            if forsa_cfg.get("dead"):
+                all_errors.append({"site": "Forsa", "error": "Forsa.tn n'est plus un site d'annonces (domaine en 'Coming Soon'). Ignoré."})
+            else:
+                results, errors = self._search_forsa(category, date, keyword)
+                all_results.extend(results)
+                all_errors.extend(errors)
 
         if "tunisie_annonce" in enabled:
             results, errors = self._search_tunisie_annonce(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
+        if "sparkauto" in enabled:
+            results, errors = self._search_sparkauto(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
+        if "spacenet" in enabled:
+            results, errors = self._search_spacenet(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
+        if "tunisianet" in enabled:
+            results, errors = self._search_tunisianet(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
+        if "mytek" in enabled:
+            results, errors = self._search_mytek(category, date, keyword)
             all_results.extend(results)
             all_errors.extend(errors)
 

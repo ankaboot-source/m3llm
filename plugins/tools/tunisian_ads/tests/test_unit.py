@@ -20,7 +20,8 @@ class TestCategories:
 
     def test_category_structure(self):
         """Each category should have all site mappings"""
-        expected_sites = ["tayara", "affare", "forsa", "tunisie_annonce"]
+        expected_sites = ["tayara", "affare", "forsa", "tunisie_annonce",
+                          "mytek", "spacenet", "tunisianet"]
         for cat_name, sites in CATEGORIES.items():
             for site in expected_sites:
                 assert site in sites, f"{cat_name} missing {site}"
@@ -29,27 +30,53 @@ class TestCategories:
         """Immobilier category should map to correct slugs"""
         assert CATEGORIES["immobilier"]["tayara"] == "immobilier"
         assert CATEGORIES["immobilier"]["affare"] == "immobilier"
-        assert CATEGORIES["immobilier"]["forsa"] == "immobilier"
+        # forsa.tn domain is dead (Coming Soon); slugs are empty.
+        assert CATEGORIES["immobilier"]["forsa"] == ""
+        # E-commerce sites don't sell real estate.
+        assert CATEGORIES["immobilier"]["mytek"] == ""
+        assert CATEGORIES["immobilier"]["spacenet"] == ""
+        assert CATEGORIES["immobilier"]["tunisianet"] == ""
 
     def test_vehicules_category(self):
         """Véhicules category should map to correct slugs"""
         assert CATEGORIES["véhicules"]["tayara"] == "véhicules"
         assert CATEGORIES["véhicules"]["affare"] == "voiture-neuve-occassion-prix-tayara-a-vendre"
-        assert CATEGORIES["véhicules"]["forsa"] == "vehicules"
+        assert CATEGORIES["véhicules"]["forsa"] == ""
+        # MyTek has a moto/sports section.
+        assert CATEGORIES["véhicules"]["mytek"] == "sports"
+        # Spacenet/Tunisianet don't sell vehicles.
+        assert CATEGORIES["véhicules"]["spacenet"] == ""
+        assert CATEGORIES["véhicules"]["tunisianet"] == ""
 
     def test_emploi_category(self):
         """Emploi category should map to correct slugs"""
         assert CATEGORIES["emploi"]["tayara"] == "emploi-et-services"
         assert CATEGORIES["emploi"]["affare"] == "emploi-formation-service"
-        assert CATEGORIES["emploi"]["forsa"] == "emploi"
+        assert CATEGORIES["emploi"]["forsa"] == ""
+        # E-commerce sites don't have job listings.
+        assert CATEGORIES["emploi"]["mytek"] == ""
+        assert CATEGORIES["emploi"]["spacenet"] == ""
+        assert CATEGORIES["emploi"]["tunisianet"] == ""
+
+    def test_multimedia_category_ecommerce(self):
+        """Multimedia category should map to e-commerce search terms"""
+        assert CATEGORIES["multimédia"]["mytek"] == "informatique"
+        assert CATEGORIES["multimédia"]["spacenet"] == "high-tech"
+        assert CATEGORIES["multimédia"]["tunisianet"] == "informatique"
+
+    def test_maison_category_ecommerce(self):
+        """Maison category should map to e-commerce search terms"""
+        assert CATEGORIES["maison"]["mytek"] == "electromenager"
+        assert CATEGORIES["maison"]["spacenet"] == "electromenager"
+        assert CATEGORIES["maison"]["tunisianet"] == "electromenager"
 
 
 class TestSites:
     """Test SITES configuration"""
 
     def test_site_count(self):
-        """Should have at least 4 sites"""
-        assert len(SITES) >= 4
+        """Should have at least 7 sites (4 classifieds + 3 e-commerce)"""
+        assert len(SITES) >= 7
 
     def test_tayara_config(self):
         """Tayara should have correct base URL"""
@@ -69,6 +96,24 @@ class TestSites:
     def test_tunisie_annonce_config(self):
         """Tunisie Annonce should use HTTP (HTTPS is down on this host)"""
         assert SITES["tunisie_annonce"]["base_url"] == "http://www.tunisie-annonce.com"
+
+    def test_mytek_config(self):
+        """MyTek should have correct base URL and search endpoint"""
+        assert SITES["mytek"]["base_url"] == "https://www.mytek.tn"
+        assert "catalogsearch/result" in SITES["mytek"]["search_url"]
+        assert "{keyword}" in SITES["mytek"]["search_url"]
+
+    def test_spacenet_config(self):
+        """Spacenet should have correct base URL and search endpoint"""
+        assert SITES["spacenet"]["base_url"] == "https://spacenet.tn"
+        assert "recherche" in SITES["spacenet"]["search_url"]
+        assert "{keyword}" in SITES["spacenet"]["search_url"]
+
+    def test_tunisianet_config(self):
+        """Tunisianet should have correct base URL and search endpoint"""
+        assert SITES["tunisianet"]["base_url"] == "https://www.tunisianet.com.tn"
+        assert "recherche" in SITES["tunisianet"]["search_url"]
+        assert "{keyword}" in SITES["tunisianet"]["search_url"]
 
 
 class TestTools:
@@ -159,6 +204,109 @@ class TestTools:
         assert "AAAAAAAAAA" in result
 
 
+class TestPriceNormalization:
+    """Test _normalize_price for e-commerce price formats"""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_normalize_empty(self):
+        """Empty input returns dash"""
+        assert self.tools._normalize_price("") == "-"
+        assert self.tools._normalize_price("") == "-"
+
+    def test_normalize_simple_dt(self):
+        """Simple 'X DT' format"""
+        assert self.tools._normalize_price("45,000 DT") == "45,000 DT"
+
+    def test_normalize_space_thousands(self):
+        """Space as thousands separator"""
+        assert self.tools._normalize_price("1 219,000 DT") == "1219,000 DT"
+
+    def test_normalize_period_thousands(self):
+        """Period as thousands separator"""
+        assert self.tools._normalize_price("1.219,000 DT") == "1219,000 DT"
+
+    def test_normalize_no_thousands(self):
+        """No thousands separator"""
+        assert self.tools._normalize_price("45,000 DT") == "45,000 DT"
+
+    def test_normalize_strips_zero_decimals(self):
+        """Trailing .00 or ,00 are stripped"""
+        assert self.tools._normalize_price("1.299,00 DT") == "1299 DT"
+        assert self.tools._normalize_price("1.299.00 DT") == "1299 DT"
+
+    def test_normalize_preserves_non_zero_decimals(self):
+        """Non-zero decimals are preserved"""
+        assert self.tools._normalize_price("1.299,50 DT") == "1299,50 DT"
+
+    def test_normalize_no_currency_suffix(self):
+        """Price without currency suffix is still cleaned"""
+        assert self.tools._normalize_price("1 219") == "1219 DT"
+
+    def test_normalize_tnd_suffix(self):
+        """TND suffix is also handled"""
+        assert self.tools._normalize_price("45,000 TND") == "45,000 DT"
+
+
+class TestEcommerceSearchMethods:
+    """Test the 3 new e-commerce search methods exist and handle edge cases"""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_search_spacenet_method_exists(self):
+        """_search_spacenet method should exist"""
+        assert hasattr(self.tools, "_search_spacenet")
+        assert callable(self.tools._search_spacenet)
+
+    def test_search_tunisianet_method_exists(self):
+        """_search_tunisianet method should exist"""
+        assert hasattr(self.tools, "_search_tunisianet")
+        assert callable(self.tools._search_tunisianet)
+
+    def test_search_mytek_method_exists(self):
+        """_search_mytek method should exist"""
+        assert hasattr(self.tools, "_search_mytek")
+        assert callable(self.tools._search_mytek)
+
+    def test_search_spacenet_unsupported_category(self):
+        """Spacenet should return empty for immobilier (no equivalent)"""
+        results, errors = self.tools._search_spacenet("immobilier")
+        assert results == []
+        assert errors == []
+
+    def test_search_tunisianet_unsupported_category(self):
+        """Tunisianet should return empty for immobilier (no equivalent)"""
+        results, errors = self.tools._search_tunisianet("immobilier")
+        assert results == []
+        assert errors == []
+
+    def test_search_mytek_unsupported_category(self):
+        """MyTek should return empty for immobilier (no equivalent)"""
+        results, errors = self.tools._search_mytek("immobilier")
+        assert results == []
+        assert errors == []
+
+    def test_search_spacenet_returns_tuple(self):
+        """Spacenet should return (results, errors) tuple"""
+        results, errors = self.tools._search_spacenet("multimédia", keyword="laptop")
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
+
+    def test_search_tunisianet_returns_tuple(self):
+        """Tunisianet should return (results, errors) tuple"""
+        results, errors = self.tools._search_tunisianet("multimédia", keyword="laptop")
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
+
+    def test_search_mytek_returns_tuple(self):
+        """MyTek should return (results, errors) tuple"""
+        results, errors = self.tools._search_mytek("multimédia", keyword="laptop")
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
+
+
 class TestSearchParameters:
     """Test search parameter handling"""
 
@@ -239,3 +387,58 @@ class TestPriceFiltering:
         prices = [item["price"] for item in test_data]
         assert "85 000 DT" in prices
         assert "95 000 DT" in prices
+
+
+class TestURLEncoding:
+    """Unit tests for URL encoding fixes (spaces, HTML entities)."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_html_unescape_apostrophe(self):
+        """html.unescape should decode &#x27; to '"""
+        import html as html_module
+        assert html_module.unescape("l&#x27;annonce") == "l'annonce"
+        assert html_module.unescape("d&#39;occasion") == "d'occasion"
+
+    def test_url_quote_spaces(self):
+        """urllib.parse.quote should encode spaces as %20"""
+        from urllib.parse import quote
+        assert quote("Bureau 500m haut standing") == "Bureau%20500m%20haut%20standing"
+        assert quote("hello world", safe="/") == "hello%20world"
+
+    def test_url_quote_preserves_slashes(self):
+        """urllib.parse.quote with safe='/' should preserve path slashes"""
+        from urllib.parse import quote
+        assert quote("/path/to/file", safe="/") == "/path/to/file"
+        assert quote("/path/to/file with space", safe="/") == "/path/to/file%20with%20space"
+
+
+class TestSparkAutoConfig:
+    """Unit tests for Spark Auto configuration."""
+
+    def test_sparkauto_in_sites(self):
+        """Spark Auto must be in SITES dict"""
+        assert "sparkauto" in SITES
+        assert SITES["sparkauto"]["name"] == "Spark Auto"
+
+    def test_sparkauto_base_url(self):
+        """Spark Auto base URL must be sparkauto.tn"""
+        assert "sparkauto.tn" in SITES["sparkauto"]["base_url"]
+
+    def test_sparkauto_search_url(self):
+        """Spark Auto search URL must be the AJAX endpoint"""
+        assert "search-listing-result" in SITES["sparkauto"]["search_url"]
+
+    def test_sparkauto_only_in_vehicules_category(self):
+        """Spark Auto slug must only be set for véhicules category"""
+        assert CATEGORIES["véhicules"]["sparkauto"] == "véhicules"
+        # All other categories must have empty slug (sparkauto is car-only).
+        for cat_name, slugs in CATEGORIES.items():
+            if cat_name != "véhicules":
+                assert slugs["sparkauto"] == "", f"{cat_name} should have empty sparkauto slug"
+
+    def test_sparkauto_in_default_enabled_sites(self):
+        """Spark Auto must be in default enabled_sites"""
+        tools = Tools()
+        assert "sparkauto" in tools.valves.enabled_sites

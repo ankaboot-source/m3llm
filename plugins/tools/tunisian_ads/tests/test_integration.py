@@ -119,7 +119,8 @@ class TestApartmentsSousse:
         assert data["query"]["category"] == "immobilier"
         if data["results"]:
             for item in data["results"]:
-                assert item["site"] in ["Tayara", "Affare", "Forsa"]
+                # Tunisie Annonce and Spark Auto are now in default enabled_sites.
+                assert item["site"] in ["Tayara", "Affare", "Forsa", "Tunisie Annonce", "Spark Auto"]
 
 
 class TestSummerRentalsHaouaria:
@@ -351,7 +352,17 @@ class TestFullWorkflow:
             for item in data["results"]:
                 url = item["url"]
                 assert url.startswith("http")
-                assert item["site"] in url or "tn" in url
+                # URL must contain the site's domain (not just the site name).
+                # "Tunisie Annonce" and "Spark Auto" names don't appear in URLs,
+                # so check the base domain instead.
+                site_domains = {
+                    "Tayara": "tayara.tn",
+                    "Affare": "affare.tn",
+                    "Forsa": "forsa.tn",
+                    "Tunisie Annonce": "tunisie-annonce.com",
+                    "Spark Auto": "sparkauto.tn",
+                }
+                assert site_domains[item["site"]] in url, f"{item['site']} URL {url} missing domain"
 
     @pytest.mark.asyncio
     async def test_markdown_has_all_columns(self):
@@ -365,3 +376,351 @@ class TestFullWorkflow:
         assert "| Ville |" in table
         assert "| Date |" in table
         assert "| Lien |" in table
+
+
+class TestSpacenetNewProducts:
+    """End-to-end tests for Spacenet.tn (new products, PrestaShop)."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    @pytest.mark.asyncio
+    async def test_search_pc_gaming_spacenet(self):
+        """Search 'PC gaming' on Spacenet — should return new products."""
+        result = await self.tools.search_ads(
+            category="multimédia",
+            sites=["spacenet"],
+            keyword="PC gaming"
+        )
+        data = json.loads(result)
+        assert "results" in data
+        assert data["query"]["keyword"] == "PC gaming"
+        # If results exist, they should be Spacenet with valid URLs.
+        for item in data["results"]:
+            assert item["site"] == "Spacenet"
+            assert "url" in item
+            assert "spacenet.tn" in item["url"]
+
+    @pytest.mark.asyncio
+    async def test_search_climatiseur_spacenet(self):
+        """Search 'climatiseur' on Spacenet — should return AC units."""
+        result = await self.tools.search_ads(
+            category="maison",
+            sites=["spacenet"],
+            keyword="climatiseur"
+        )
+        data = json.loads(result)
+        assert "results" in data
+        for item in data["results"]:
+            assert item["site"] == "Spacenet"
+            assert "url" in item
+
+    @pytest.mark.asyncio
+    async def test_search_spacenet_no_keyword(self):
+        """Search Spacenet with category only (no keyword) — uses category slug."""
+        result = await self.tools.search_ads(
+            category="multimédia",
+            sites=["spacenet"]
+        )
+        data = json.loads(result)
+        assert "results" in data
+        # Should not crash; may return 0 results if category slug is empty.
+
+    @pytest.mark.asyncio
+    async def test_search_spacenet_unsupported_category(self):
+        """Spacenet should return empty for immobilier (no equivalent)."""
+        result = await self.tools.search_ads(
+            category="immobilier",
+            sites=["spacenet"]
+        )
+        data = json.loads(result)
+        assert data["total_results"] == 0
+
+
+class TestTunisianetNewProducts:
+    """End-to-end tests for Tunisianet.com.tn (new products, PrestaShop)."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    @pytest.mark.asyncio
+    async def test_search_iphone_tunisianet(self):
+        """Search 'iPhone' on Tunisianet — should return new iPhones."""
+        result = await self.tools.search_ads(
+            category="multimédia",
+            sites=["tunisianet"],
+            keyword="iPhone"
+        )
+        data = json.loads(result)
+        assert "results" in data
+        assert data["query"]["keyword"] == "iPhone"
+        for item in data["results"]:
+            assert item["site"] == "Tunisianet"
+            assert "url" in item
+            assert "tunisianet.com.tn" in item["url"]
+
+    @pytest.mark.asyncio
+    async def test_search_tv_tunisianet(self):
+        """Search 'TV LED' on Tunisianet — should return TVs."""
+        result = await self.tools.search_ads(
+            category="multimédia",
+            sites=["tunisianet"],
+            keyword="TV LED"
+        )
+        data = json.loads(result)
+        assert "results" in data
+        for item in data["results"]:
+            assert item["site"] == "Tunisianet"
+
+    @pytest.mark.asyncio
+    async def test_search_tunisianet_no_keyword(self):
+        """Search Tunisianet with category only."""
+        result = await self.tools.search_ads(
+            category="multimédia",
+            sites=["tunisianet"]
+        )
+        data = json.loads(result)
+        assert "results" in data
+
+    @pytest.mark.asyncio
+    async def test_search_tunisianet_unsupported_category(self):
+        """Tunisianet should return empty for immobilier."""
+        result = await self.tools.search_ads(
+            category="immobilier",
+            sites=["tunisianet"]
+        )
+        data = json.loads(result)
+        assert data["total_results"] == 0
+
+
+class TestMyTekNewProducts:
+    """End-to-end tests for MyTek.tn (new products, Magento)."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    @pytest.mark.asyncio
+    async def test_search_tv_led_mytek(self):
+        """Search 'TV LED' on MyTek — should return TVs."""
+        result = await self.tools.search_ads(
+            category="multimédia",
+            sites=["mytek"],
+            keyword="TV LED"
+        )
+        data = json.loads(result)
+        assert "results" in data
+        assert data["query"]["keyword"] == "TV LED"
+        for item in data["results"]:
+            assert item["site"] == "MyTek"
+            assert "url" in item
+            assert "mytek.tn" in item["url"]
+
+    @pytest.mark.asyncio
+    async def test_search_laptop_mytek(self):
+        """Search 'laptop' on MyTek — should return laptops."""
+        result = await self.tools.search_ads(
+            category="multimédia",
+            sites=["mytek"],
+            keyword="laptop"
+        )
+        data = json.loads(result)
+        assert "results" in data
+        for item in data["results"]:
+            assert item["site"] == "MyTek"
+
+    @pytest.mark.asyncio
+    async def test_search_mytek_no_keyword(self):
+        """Search MyTek with category only."""
+        result = await self.tools.search_ads(
+            category="multimédia",
+            sites=["mytek"]
+        )
+        data = json.loads(result)
+        assert "results" in data
+
+    @pytest.mark.asyncio
+    async def test_search_mytek_unsupported_category(self):
+        """MyTek should return empty for immobilier."""
+        result = await self.tools.search_ads(
+            category="immobilier",
+            sites=["mytek"]
+        )
+        data = json.loads(result)
+        assert data["total_results"] == 0
+
+
+class TestAllEcommerceSites:
+    """End-to-end tests searching across all 3 e-commerce sites."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    @pytest.mark.asyncio
+    async def test_search_climatiseur_all_ecommerce(self):
+        """Search 'climatiseur' across all 3 e-commerce sites."""
+        result = await self.tools.search_ads(
+            category="maison",
+            sites=["mytek", "spacenet", "tunisianet"],
+            keyword="climatiseur"
+        )
+        data = json.loads(result)
+        assert "results" in data
+        assert "markdown_table" in data
+        # All results should be from one of the 3 e-commerce sites.
+        for item in data["results"]:
+            assert item["site"] in ["MyTek", "Spacenet", "Tunisianet"]
+
+    @pytest.mark.asyncio
+    async def test_search_smartphone_all_ecommerce(self):
+        """Search 'smartphone' across all 3 e-commerce sites."""
+        result = await self.tools.search_ads(
+            category="multimédia",
+            sites=["mytek", "spacenet", "tunisianet"],
+            keyword="smartphone"
+        )
+        data = json.loads(result)
+        assert "results" in data
+        for item in data["results"]:
+            assert item["site"] in ["MyTek", "Spacenet", "Tunisianet"]
+
+    @pytest.mark.asyncio
+    async def test_ecommerce_results_have_valid_urls(self):
+        """All e-commerce results should have valid HTTP URLs."""
+        result = await self.tools.search_ads(
+            category="multimédia",
+            sites=["mytek", "spacenet", "tunisianet"],
+            keyword="iPhone"
+        )
+        data = json.loads(result)
+        for item in data["results"]:
+            assert item["url"].startswith("http")
+            assert ".tn" in item["url"]
+
+    @pytest.mark.asyncio
+    async def test_ecommerce_results_have_prices(self):
+        """All e-commerce results should have a price field."""
+        result = await self.tools.search_ads(
+            category="multimédia",
+            sites=["mytek", "spacenet", "tunisianet"],
+            keyword="laptop"
+        )
+        data = json.loads(result)
+        for item in data["results"]:
+            assert "price" in item
+            # Price should either be "-" or contain "DT"
+            assert item["price"] == "-" or "DT" in item["price"]
+
+    @pytest.mark.asyncio
+    async def test_ecommerce_mixed_with_classifieds(self):
+        """E-commerce sites can be mixed with classifieds sites."""
+        result = await self.tools.search_ads(
+            category="multimédia",
+            sites=["tayara", "spacenet", "tunisianet"],
+            keyword="iPhone"
+        )
+        data = json.loads(result)
+        assert "results" in data
+        # Results can be from any of the enabled sites.
+        valid_sites = {"Tayara", "Spacenet", "Tunisianet"}
+        for item in data["results"]:
+            assert item["site"] in valid_sites
+
+
+class TestURLFormatValidation:
+    """Regression tests for URL encoding bugs (spaces, HTML entities)."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    @pytest.mark.asyncio
+    async def test_tunisie_annonce_urls_have_no_spaces(self):
+        """Tunisie Annonce URLs must not contain unencoded spaces."""
+        result = await self.tools.search_ads(
+            category="immobilier",
+            sites=["tunisie_annonce"]
+        )
+        data = json.loads(result)
+        if data["results"]:
+            for item in data["results"]:
+                assert " " not in item["url"], f"URL has unencoded space: {item['url']}"
+
+    @pytest.mark.asyncio
+    async def test_tayara_urls_have_no_html_entities(self):
+        """Tayara URLs must not contain raw HTML entities like &#x27;."""
+        result = await self.tools.search_ads(
+            category="véhicules",
+            sites=["tayara"]
+        )
+        data = json.loads(result)
+        if data["results"]:
+            for item in data["results"]:
+                assert "&#" not in item["url"], f"URL has HTML entity: {item['url']}"
+
+    @pytest.mark.asyncio
+    async def test_all_urls_are_valid_http(self):
+        """All result URLs must be valid http(s) URLs."""
+        result = await self.tools.search_ads(category="immobilier")
+        data = json.loads(result)
+        if data["results"]:
+            for item in data["results"]:
+                assert item["url"].startswith("http"), f"Invalid URL: {item['url']}"
+
+
+class TestSparkAutoIntegration:
+    """Tests for Spark Auto (used-car dealership) integration."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    @pytest.mark.asyncio
+    async def test_sparkauto_in_sites_config(self):
+        """Spark Auto must be registered in SITES dict."""
+        from tunisian_ads import SITES
+        assert "sparkauto" in SITES
+        assert SITES["sparkauto"]["name"] == "Spark Auto"
+        assert "sparkauto.tn" in SITES["sparkauto"]["base_url"]
+
+    @pytest.mark.asyncio
+    async def test_sparkauto_in_default_enabled_sites(self):
+        """Spark Auto must be in default enabled_sites."""
+        assert "sparkauto" in self.tools.valves.enabled_sites
+
+    @pytest.mark.asyncio
+    async def test_sparkauto_only_for_vehicules(self):
+        """Spark Auto should only return results for véhicules category."""
+        # For immobilier, sparkauto should return empty (no slug).
+        result = await self.tools.search_ads(
+            category="immobilier",
+            sites=["sparkauto"]
+        )
+        data = json.loads(result)
+        assert data["total_results"] == 0
+
+    @pytest.mark.asyncio
+    async def test_sparkauto_vehicules_returns_results(self):
+        """Spark Auto should return car listings for véhicules."""
+        result = await self.tools.search_ads(
+            category="véhicules",
+            sites=["sparkauto"]
+        )
+        data = json.loads(result)
+        assert "results" in data
+        if data["results"]:
+            for item in data["results"]:
+                assert item["site"] == "Spark Auto"
+                assert "sparkauto.tn" in item["url"]
+                assert item["url"].startswith("http")
+
+    @pytest.mark.asyncio
+    async def test_sparkauto_results_have_required_fields(self):
+        """Spark Auto results must have all required fields."""
+        result = await self.tools.search_ads(
+            category="véhicules",
+            sites=["sparkauto"]
+        )
+        data = json.loads(result)
+        if data["results"]:
+            required = ["site", "title", "price", "city", "date", "url"]
+            for item in data["results"]:
+                for field in required:
+                    assert field in item, f"Missing field {field} in {item}"
