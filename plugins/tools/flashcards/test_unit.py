@@ -1,5 +1,7 @@
 """Unit tests for flashcards plugin."""
 
+import re
+
 import pytest
 from fastapi.responses import HTMLResponse
 
@@ -221,6 +223,50 @@ class TestHtmlStructure:
         # Options array should be present in the embedded JSON
         assert "Attaque du roi" in body
         assert "Attaque de deux pièces" in body
+
+    async def test_embedded_deck_json_is_valid(self):
+        """The deck JSON embedded in the HTML must be parseable by JSON.parse in the browser.
+
+        Regression test for the JSON.parse bug where the f-string produced
+        `JSON.parse([{...}])` (array literal) instead of `JSON.parse('[{...}]')` (string).
+        """
+        import json
+        import re
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        # Extract the DECK assignment from the script
+        match = re.search(r"const DECK = (\[.*?\]);", body, re.DOTALL)
+        assert match, "const DECK = [...] not found in HTML"
+        deck_literal = match.group(1)
+        # The literal must be valid JSON (which is also valid JS for an array)
+        parsed = json.loads(deck_literal)
+        assert isinstance(parsed, list)
+        assert len(parsed) == len(SAMPLE_DECK)
+        assert parsed[0]["front"] == SAMPLE_DECK[0]["front"]
+
+    async def test_embedded_title_json_is_valid(self):
+        """The title JSON embedded in the HTML must be parseable."""
+        import json
+        import re
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK, title="Test Title")).body.decode("utf-8")
+        match = re.search(r'const TITLE = ("[^"]*");', body)
+        assert match, "const TITLE = \"...\"; not found in HTML"
+        title_literal = match.group(1)
+        parsed = json.loads(title_literal)
+        assert parsed == "Test Title"
+
+    async def test_no_json_parse_in_script(self):
+        """Regression: the script must not call JSON.parse on the deck/title.
+
+        The deck_json and title_json are already valid JSON; embedding them
+        directly avoids the f-string quoting bug where JSON.parse received
+        an array literal instead of a string.
+        """
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        # Extract just the IIFE script
+        script_match = re.search(r"<script>\s*\(function\(\) \{(.*?)\}\)\(\);\s*</script>", body, re.DOTALL)
+        assert script_match, "IIFE script not found"
+        script_body = script_match.group(1)
+        assert "JSON.parse(" not in script_body, "Script should embed JSON directly, not call JSON.parse"
 
 
 class TestDeckValidation:
