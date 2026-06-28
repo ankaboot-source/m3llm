@@ -693,6 +693,7 @@ footer {{
     document.querySelector('footer').hidden = false;
     document.getElementById('card').classList.remove('flipped');
     showCard();
+    reportHeight();
   }}
 
   function showCard() {{
@@ -956,14 +957,25 @@ footer {{
     }}
   }});
 
-  // Height reporting for iframe
+  // Height reporting for iframe — ensure layout is settled before measuring
   function reportHeight() {{
-    const h = document.documentElement.scrollHeight;
-    if (window.parent && window.parent !== window) {{
-      window.parent.postMessage({{ type: 'iframe:height', height: h }}, '*');
-    }}
+    // Defer to next frame + small delay so fonts/layout finish settling
+    requestAnimationFrame(() => {{
+      setTimeout(() => {{
+        const rect = document.documentElement.getBoundingClientRect();
+        const h = Math.max(
+          document.documentElement.scrollHeight,
+          document.body.scrollHeight,
+          rect.height
+        ) + 16;  // padding-bottom buffer so last element has breathing room
+        if (window.parent && window.parent !== window) {{
+          window.parent.postMessage({{ type: 'iframe:height', height: h }}, '*');
+        }}
+      }}, 50);
+    }});
   }}
   window.addEventListener('load', reportHeight);
+  window.addEventListener('pageshow', reportHeight);
   if (typeof ResizeObserver !== 'undefined') {{
     new ResizeObserver(reportHeight).observe(document.body);
   }}
