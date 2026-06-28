@@ -906,6 +906,22 @@ class Tools:
         "/filtre/",
     )
 
+    def _is_sidebar_noise(self, url: str) -> bool:
+        """True si l'URL pointe vers du bruit (sidebar pub, boutique, RS).
+
+        Utilisé par les deux chemins de _search_devoir_tn (2-level crawl ET
+        broad-selector fallback) — sans ce filtre, les pages lycée/collège
+        (sans div.zippy-container) font remonter les widgets sidebar.
+        """
+        if not url:
+            return False
+        u = url.lower()
+        if any(h in u for h in self._DTN_SIDEBAR_HOST_PATTERNS):
+            return True
+        if any(p in u for p in self._DTN_SIDEBAR_PATH_PATTERNS):
+            return True
+        return False
+
     def _extract_devoir_tn_subpages(self, soup: BeautifulSoup) -> List[Dict]:
         """Extrait les sous-pages de navigation d'une year page devoir.tn.
 
@@ -1198,6 +1214,13 @@ class Tools:
                             if href in seen:
                                 continue
                             seen.add(href)
+
+                            # Filter sidebar / commercial noise (Tadris.TN ad,
+                            # boutique, RS widgets). Sans ce filtre, le
+                            # broad-selector matche les widgets sidebar sur
+                            # les pages lycée/collège (sans div.zippy-container).
+                            if self._is_sidebar_noise(href):
+                                continue
 
                             if not self._filter_by_keyword(title, keyword):
                                 continue
