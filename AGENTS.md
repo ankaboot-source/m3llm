@@ -5,17 +5,119 @@
 - Install deps: `pip install litellm pydantic aladhan hijridate requests feedparser beautifulsoup4 python-dateutil python-chess oikb`
 
 ## Plugin Architecture
-- Plugins in `plugins/functions/` (filters) and `plugins/tools/` (external tools).
-- Each plugin uses a `Valves` class (pydantic.BaseModel) for user-configurable settings.
-- Filters implement `outlet(body: dict) -> dict`; tools expose async methods (e.g., `search_papers`).
+- Plugins live in `plugins/functions/` (filters) and `plugins/tools/` (tools). Each is a self-contained directory that OpenWebUI's sync mechanism (`scripts/sync_plugins.py`) registers into the m3llm workspace model.
+- **Tools** expose async methods the LLM can call. A tool plugin must:
+  - Provide a `<plugin>.py` module docstring declaring `title`, `author`, `description`, `requirements`, `version`.
+  - Define `class Tools:` with a nested `class Valves(BaseModel)` for user-configurable settings (each valve uses `Field(default=..., description=...)`).
+  - `__init__` creates `self.valves = self.Valves()` and (for HTTP tools) `self.session = requests.Session()`.
+  - Async methods on the class become tool calls (no extra decorator — naming + docstring is enough).
+  - An `__init__.py` re-exports `Tools` so the plugin is importable.
+- **Functions** (filters) wrap every LLM message. Same `Valves` pattern but live in a `class Pipe:` with an `outlet(body: dict) -> dict` method.
+- Plugin dependencies are listed in the docstring `requirements:` line; `scripts/build_openwebui.sh` installs them in the container.
+- A4 (210×297 mm) is the standard paper size for every generated document (resume + cover letter). Override per-call only when a user explicitly asks for US Letter.
 
-## Key Tools
-- **scisearch**: Academic papers (OpenAlex/arXiv/Sci-Hub). Use for paper search/download queries.
-- **gardener**: Tunisia weather (100+ cities) + plant care. Uses Trefle/Open-Meteo APIs.
-- **error_handler**: Converts API errors to bilingual (Arabic/French) user messages. Use in all error paths.
-- **msa_tunisien_filter**: Translates MSA to Tunisian dialect via exact word matches (no partial regex).
-- **tunisian_news**: Aggregates news from Tunisian + international RSS/scraped sources. Dependencies: `feedparser`, `beautifulsoup4`, `python-dateutil`.
-- **chitranj** (chess): Interactive chess engine plugin with Stockfish (TCP daemon) / Sunfish fallback and SVG board rendering. Requires `stockfish` service in docker-compose. Dependencies: `python-chess`.
+### Adding a new tool — checklist
+1. Create `plugins/tools/<name>/<name>.py` with the `Tools` class + module docstring header.
+2. Create `plugins/tools/<name>/__init__.py` re-exporting `Tools`.
+3. Add the plugin id to `M3LLM_REQUIRED_TOOL_IDS` in `scripts/sync_plugins.py` so the m3llm workspace model auto-assigns it.
+4. Create `plugins/tools/<name>/test_unit.py` and (if needed) `test_integration.py`. Each test class groups related assertions; one fixture provides a fresh `Tools()` instance.
+5. If the tool bundles static assets (e.g. a `.docx` template), place them in `plugins/tools/<name>/templates/` or `plugins/tools/<name>/fonts/` — these directories sync to OpenWebUI alongside the `.py`.
+6. All user-facing errors must route through `plugins/functions/error_handler/error_handler.py`.
+
+## Tools catalog
+
+### `plugins/tools/` — 16 tools
+
+| Plugin | Purpose |
+|---|---|
+| **career_tunisia** | Tunisia career assistant — CV PDF + cover-letter DOCX uploaded to Supabase Storage. |
+| **chitranj** | Play chess against Stockfish (with Sunfish fallback); SVG board rendering. Needs `stockfish` service in docker-compose. |
+| **flashcards** | Multiple-choice flashcard sessions — self-contained HTML iframe with brand-consistent 3D-flip UI. |
+| **football_tunisia** | Tunisian football data — standings, fixtures, team/player stats, club history. |
+| **gardener** | Gardening assistant for Tunisia / Maghreb — Trefle + Open-Meteo APIs. |
+| **json2docx** | Reusable DOCX generator from structured JSON. See schema below. |
+| **openstreetmap** | OpenStreetMap utilities (geocoding, reverse geocoding, routing). |
+| **openui** | Generative UI components (charts, forms, tables, cards, follow-ups) via OpenUI Lang. |
+| **scisearch** | Scientific paper search (OpenAlex, arXiv) + PDF download via Sci-Hub mirror (`sci-hub.africa`). |
+| **sub_agent** | Run autonomous, tool-heavy tasks in a sub-agent and keep the main chat context clean. |
+| **tunisian_ads** | Tunisian classifieds search (Tayara, Affare, Forsa) by category and date. |
+| **tunisian_devoirs** | Tunisian homework / exam-paper search (devoirat.net, devoir.tn, tunisiecollege.net, reviserbac.tn). |
+| **tunisian_islamic_tools** | Islamic utilities — prayer times, Quran + Hadith citations, Quran audio (Rich UI). |
+| **tunisian_news** | News aggregation from Tunisian + international RSS/scraped sources, multi-language categorization. |
+| **visuals_core** | High-quality tables, charts, heatmaps, timelines, flowcharts, trees (Markdown/ASCII + HTML + optional Plotly CDN). |
+| **weather** | Interactive bilingual weather map with swimming conditions. |
+
+### `plugins/functions/` — 5 filters
+
+| Plugin | Purpose |
+|---|---|
+| **error_handler** | Converts API errors to bilingual (Arabic/French) user messages. Route every user-facing error through it. |
+| **msa_tunisien_filter** | Translates Modern Standard Arabic to Tunisian dialect via exact word matches (no partial regex). |
+| **tunisian_holiday_filter** | Holiday greetings on Tunisian civil + Islamic holidays. |
+| **wisdom** | Welcome messages with Tunisian proverbs, hadith, Quran verses, cultural quotes. |
+
+## json2docx — reusable DOCX generator
+
+`plugins/tools/json2docx/` is the canonical tool for any DOCX output the m3llm model produces. Other tools (career_tunisia, future plugins) call into it via direct import rather than going through the LLM loop.
+
+```python
+from plugins.tools.json2docx.json2docx import Tools
+tools = Tools()
+out = tools.generate_docx("resume", content, output_path="/tmp/x.docx")
+# Returns the output_path on success, or JSON {"error": "..."} on failure
+```
+
+**Template names** (no paths exposed to the agent):
+
+| Aliases | Canonical | Source |
+|---|---|---|
+| `resume`, `cv` | `resume` | Built programmatically (Title with m3llm Deep Mocha bottom border, Heading 1/2, List Bullet, 2-column skills table) |
+| `cover_letter`, `coverletter`, `lm`, `lettre_motivation` | `cover_letter` | Bundled `templates/cover_letter.docx` (A4, white background, m3llm Deep Mocha divider line, Title / Subtitle / Heading 2 styles) |
+
+**Resume JSON shape:**
+
+```json
+{
+  "name": "Jane Doe",
+  "role": "Senior Data Engineer",          // optional subtitle under name
+  "language": "ar",                          // optional: ar/he/fa/ur → RTL
+  "contact_lines": ["email", "phone"],      // joined with " | "
+  "sections": [
+    {
+      "heading": "Experience",
+      "content": [
+        {"type": "entry", "title": "Role | Company", "bullets": ["..."]},
+        {"type": "paragraph", "text": "..."},
+        {"type": "bullets", "items": ["..."]},
+        {"type": "skills_columns", "columns": [["a","b"], ["c","d"]]},
+        {"type": "table", "rows": [["a","b"],["c","d"]]},
+        {"type": "divider"},
+        {"type": "page_break"}
+      ]
+    }
+  ]
+}
+```
+
+**Cover-letter JSON shape:**
+
+```json
+{
+  "language": "fr",                          // fr or ar (auto-RTL)
+  "name": "Jane Doe",
+  "contact_lines": ["email", "phone"],
+  "date": "27 juin 2026",
+  "recipient": ["Company", "HR Manager", "Address"],
+  "subject": "Candidature au poste de ...",
+  "body_paragraphs": ["Madame, Monsieur,", "..."],
+  "closing": "Salutations distinguées,",     // optional
+  "signature": "Jane Doe"
+}
+```
+
+**Markdown in JSON values:** `**bold**` markers are parsed into real bold runs in subject / body / recipient / signature. Plain paragraphs render verbatim.
+
+**Reusability:** any tool can import `Tools` from `plugins.tools.json2docx.json2docx` and call `generate_docx(...)` directly — no need to round-trip through the LLM. See `career_tunisia.career_tunisia._markdown_cover_letter_to_json` for a working example.
 
 ## Testing
 - Run all tests: `pytest`
