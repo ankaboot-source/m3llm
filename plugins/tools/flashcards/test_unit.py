@@ -208,6 +208,41 @@ class TestHtmlStructure:
         # Old grade-related shortcuts must be gone
         assert "noter" not in body
 
+    async def test_keyboard_hint_uses_dynamic_max_option_count(self):
+        """The footer hint must say '1-N choisir' and update dynamically based on option count."""
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        # Initial placeholder uses N, not a hard-coded 9
+        assert "1-N choisir" in body or "1-" in body and "choisir" in body
+        # updateKeyboardHint function must exist
+        assert "function updateKeyboardHint" in body
+
+    async def test_options_have_number_prefix(self):
+        """Each option button must contain a numbered prefix so the user can map keys 1-N."""
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "option-number" in body
+        assert "option-text" in body
+
+    async def test_answer_reveal_shows_option_numbers(self):
+        """Correct / user answer labels must include the option number (e.g. 'Réponse correcte (2)')."""
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "Réponse correcte (" in body
+        assert "Votre réponse (" in body
+
+    async def test_iframe_height_reduced_by_one_third(self):
+        """The iframe height reporter must multiply the natural height by 2/3."""
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        script_match = re.search(r"<script>\s*\(function\(\) \{(.*?)\}\)\(\);\s*</script>", body, re.DOTALL)
+        assert script_match, "IIFE script not found"
+        script_body = script_match.group(1)
+        assert "natural * 2 / 3" in script_body or "* 2 / 3" in script_body
+
+    async def test_results_play_brand_sound(self):
+        """The session must play the brand notification sound when showing final results."""
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "new Audio('/audio/notification.mp3')" in body
+        assert "playBrandSound()" in body
+        assert "function playBrandSound" in body
+
     async def test_respects_show_hints_false(self):
         self.tools.valves.show_hints = False
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")

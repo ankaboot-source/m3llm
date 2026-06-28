@@ -350,6 +350,9 @@ header {{
   flex: 1;
 }}
 .option {{
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   background: var(--card-light);
   color: var(--text-light);
   border: 2px solid var(--border-light);
@@ -362,6 +365,14 @@ header {{
   transition: border-color 0.15s ease, background 0.15s ease;
   line-height: 1.35;
 }}
+.option-number {{
+  flex-shrink: 0;
+  font-family: 'Lexend Deca', 'Archivo', system-ui, sans-serif;
+  font-weight: 700;
+  color: var(--mocha);
+  min-width: 1.5em;
+}}
+.option-text {{ flex: 1; }}
 .option:hover:not(:disabled) {{
   border-color: var(--mocha);
 }}
@@ -611,7 +622,7 @@ footer {{
   </div>
   <footer>
     {hint_btn}
-    <span id="keyboard-hint">1-9 choisir · Space suivant · I indice · R recommencer · C copier</span>
+    <span id="keyboard-hint">1-N choisir · Space suivant · I indice · R recommencer · C copier</span>
   </footer>
   <div id="summary" hidden>
     <h2>Session terminée</h2>
@@ -717,10 +728,19 @@ footer {{
       btn.dir = 'auto';
       btn.setAttribute('role', 'button');
       btn.setAttribute('aria-label', 'Option ' + (i + 1));
-      btn.innerHTML = sanitizeHtml(opt);
+      const num = document.createElement('span');
+      num.className = 'option-number';
+      num.textContent = (i + 1) + '.';
+      const text = document.createElement('span');
+      text.className = 'option-text';
+      text.innerHTML = sanitizeHtml(opt);
+      btn.appendChild(num);
+      btn.appendChild(text);
       btn.addEventListener('click', () => selectOption(i));
       opts.appendChild(btn);
     }});
+
+    updateKeyboardHint(c.options.length);
 
     document.getElementById('hint-area').hidden = true;
     const hintBtn = document.getElementById('hint-btn');
@@ -748,7 +768,7 @@ footer {{
     correctLine.className = 'answer-line correct-pick';
     const correctLabel = document.createElement('div');
     correctLabel.className = 'answer-label';
-    correctLabel.textContent = '✓ Réponse correcte';
+    correctLabel.textContent = '✓ Réponse correcte (' + (c.correct_index + 1) + ')';
     const correctText = document.createElement('div');
     correctText.className = 'answer-text';
     correctText.innerHTML = sanitizeHtml(c.options[c.correct_index]);
@@ -761,7 +781,7 @@ footer {{
       yourLine.className = 'answer-line your-pick';
       const yourLabel = document.createElement('div');
       yourLabel.className = 'answer-label';
-      yourLabel.textContent = '✗ Votre réponse';
+      yourLabel.textContent = '✗ Votre réponse (' + (i + 1) + ')';
       const yourText = document.createElement('div');
       yourText.className = 'answer-text';
       yourText.innerHTML = sanitizeHtml(c.options[i]);
@@ -822,6 +842,12 @@ footer {{
     reportHeight();
   }}
 
+  function updateKeyboardHint(optionCount) {{
+    const n = Math.max(1, Math.min(9, optionCount || 1));
+    document.getElementById('keyboard-hint').textContent =
+      '1-' + n + ' choisir · Space suivant · I indice · R recommencer · C copier';
+  }}
+
   function updateProgress() {{
     const done = Object.values(state.cards).filter(c => c.mastered).length;
     const pct = state.total > 0 ? (done / state.total) * 100 : 0;
@@ -839,7 +865,14 @@ footer {{
     stats.textContent = correctCount + ' / ' + state.total + ' correctes (' + pct + '%)';
 
     document.getElementById('summary').hidden = false;
+    playBrandSound();
     reportHeight();
+  }}
+
+  function playBrandSound() {{
+    const audio = new Audio('/audio/notification.mp3');
+    audio.volume = 0.6;
+    audio.play().catch(function() {{}});
   }}
 
   function buildMarkdown() {{
@@ -957,17 +990,19 @@ footer {{
     }}
   }});
 
-  // Height reporting for iframe — ensure layout is settled before measuring
+  // Height reporting for iframe — ensure layout is settled before measuring.
+  // User asked for 1/3 less height, so report 2/3 of the measured natural height.
   function reportHeight() {{
     // Defer to next frame + small delay so fonts/layout finish settling
     requestAnimationFrame(() => {{
       setTimeout(() => {{
         const rect = document.documentElement.getBoundingClientRect();
-        const h = Math.max(
+        const natural = Math.max(
           document.documentElement.scrollHeight,
           document.body.scrollHeight,
           rect.height
         ) + 16;  // padding-bottom buffer so last element has breathing room
+        const h = Math.round(natural * 2 / 3);
         if (window.parent && window.parent !== window) {{
           window.parent.postMessage({{ type: 'iframe:height', height: h }}, '*');
         }}
