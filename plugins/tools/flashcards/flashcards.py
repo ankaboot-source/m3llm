@@ -991,7 +991,7 @@ footer {{
   }});
 
   // Height reporting for iframe — ensure layout is settled before measuring.
-  // User asked for 1/3 less height, so report 2/3 of the measured natural height.
+  // User asked for 1/3 less height then 25% taller, so report 5/6 of the measured natural height.
   function reportHeight() {{
     // Defer to next frame + small delay so fonts/layout finish settling
     requestAnimationFrame(() => {{
@@ -1002,7 +1002,7 @@ footer {{
           document.body.scrollHeight,
           rect.height
         ) + 16;  // padding-bottom buffer so last element has breathing room
-        const h = Math.round(natural * 2 / 3);
+        const h = Math.round(natural * 5 / 6);
         if (window.parent && window.parent !== window) {{
           window.parent.postMessage({{ type: 'iframe:height', height: h }}, '*');
         }}

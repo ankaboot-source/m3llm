@@ -228,13 +228,13 @@ class TestHtmlStructure:
         assert "Réponse correcte (" in body
         assert "Votre réponse (" in body
 
-    async def test_iframe_height_reduced_by_one_third(self):
-        """The iframe height reporter must multiply the natural height by 2/3."""
+    async def test_iframe_height_reduced_then_increased(self):
+        """The iframe height reporter must multiply the natural height by 5/6 (1/3 less then +25%)."""
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
         script_match = re.search(r"<script>\s*\(function\(\) \{(.*?)\}\)\(\);\s*</script>", body, re.DOTALL)
         assert script_match, "IIFE script not found"
         script_body = script_match.group(1)
-        assert "natural * 2 / 3" in script_body or "* 2 / 3" in script_body
+        assert "natural * 5 / 6" in script_body or "* 5 / 6" in script_body
 
     async def test_results_play_brand_sound(self):
         """The session must play the brand notification sound when showing final results."""
