@@ -289,6 +289,34 @@ class TestHtmlStructure:
             "Script body contains raw </script> which would close the script tag prematurely"
         )
 
+    async def test_embedded_script_is_valid_javascript(self):
+        """Regression: the embedded IIFE must be syntactically valid JS.
+
+        A Python escape sequence inside the f-string (e.g. '\n') can become a
+        literal newline in the rendered JS, breaking the script and preventing
+        the title/card from rendering. node --check catches these syntax errors.
+        """
+        import re
+        import shutil
+        import subprocess
+
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        script_match = re.search(r"<script>\s*\(function\(\) \{(.*?)\}\)\(\);\s*</script>", body, re.DOTALL)
+        assert script_match, "IIFE script not found"
+        script_body = "(function() {\n" + script_match.group(1) + "\n})();\n"
+
+        node = shutil.which("node")
+        if not node:
+            pytest.skip("node not available")
+
+        result = subprocess.run(
+            [node, "--check", "-"],
+            input=script_body,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, f"Embedded script has JS syntax error:\n{result.stderr}\n--- script ---\n{script_body[:500]}"
+
 
 class TestDeckValidation:
     """When the deck is malformed (missing options, invalid correct_index, etc.),

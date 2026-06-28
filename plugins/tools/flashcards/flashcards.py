@@ -651,7 +651,7 @@ footer {{
 
   // deck_json is already valid JSON (output of json.dumps with ensure_ascii=False).
   // Embed directly as a JS literal — no JSON.parse needed. The `<` escaping
-  // (to \u003c) prevents <\/script> injection. json.dumps already escapes `"`.
+  // (to \\u003c) prevents <\\/script> injection. json.dumps already escapes `"`.
   const DECK = {deck_json};
   const TITLE = {title_json};
   const SHOW_HINTS = {str(show_hints).lower()};
@@ -868,7 +868,7 @@ footer {{
       }}
       lines.push('');
     }});
-    return lines.join('\n');
+    return lines.join('\\n');
   }}
 
   function copyResultsAsMarkdown() {{
