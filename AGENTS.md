@@ -24,6 +24,20 @@
 5. If the tool bundles static assets (e.g. a `.docx` template), place them in `plugins/tools/<name>/templates/` or `plugins/tools/<name>/fonts/` — these directories sync to OpenWebUI alongside the `.py`.
 6. All user-facing errors must route through `plugins/functions/error_handler/error_handler.py`.
 
+### Assignment vs visibility — what the sync actually does
+
+`M3LLM_REQUIRED_TOOL_IDS` does **not** control whether a tool is public. It only sets `meta.toolIds` on the m3llm workspace model so the **model** can call the listed tools during a chat.
+
+Public visibility is handled **automatically and per-plugin** by `scripts/sync_plugins.py` (`main()` lines 1661-1663):
+
+| Step | What it does | Where |
+|---|---|---|
+| `upsert_plugin()` | Registers the plugin with OpenWebUI (create or update) | every plugin in `plugins/` |
+| `ensure_function_active_and_global()` | For filters: activates + makes global + makes public via `/toggle`, `/toggle/global`, `/access/update` | functions only |
+| `ensure_tool_access()` | For tools: checks `access_control`; calls `_make_plugin_public()` if not already public | tools only |
+
+So any plugin dropped under `plugins/tools/<name>/` or `plugins/functions/<name>/` becomes **public by default** on next sync. Adding the id to `M3LLM_REQUIRED_TOOL_IDS` is a **separate** concern — it tells the m3llm workspace model which tools it may call. A tool can be public but not in the model (visible but never invoked), or in the model but not public (model-invoked but invisible to users). The two settings are independent.
+
 ## Tools catalog
 
 ### `plugins/tools/` — 16 tools
