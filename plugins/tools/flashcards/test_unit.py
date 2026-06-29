@@ -247,9 +247,10 @@ class TestHtmlStructure:
     async def test_results_play_brand_sound(self):
         """The session must play the brand notification sound when showing final results."""
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
-        assert "new Audio('/audio/notification.mp3')" in body
-        assert "playBrandSound()" in body
         assert "function playBrandSound" in body
+        assert "playBrandSound()" in body
+        assert "new Audio(origin + '/audio/notification.mp3')" in body
+        assert "window.parent.location.origin" in body
 
     async def test_respects_show_hints_false(self):
         self.tools.valves.show_hints = False

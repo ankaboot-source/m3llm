@@ -870,7 +870,10 @@ footer {{
   }}
 
   function playBrandSound() {{
-    const audio = new Audio('/audio/notification.mp3');
+    // Resolve audio against the parent origin because the iframe may be loaded
+    // from a blob: or srcdoc context where a bare '/audio/...' path fails.
+    const origin = (window.parent && window.parent.location && window.parent.location.origin) || window.location.origin || '';
+    const audio = new Audio(origin + '/audio/notification.mp3');
     audio.volume = 0.6;
     audio.play().catch(function() {{}});
   }}
