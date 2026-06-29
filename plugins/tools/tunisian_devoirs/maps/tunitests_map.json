@@ -1,0 +1,3838 @@
+{
+  "primaire": {
+    "1ère-année-primaire": {
+      "الرياضيات": {
+        "التقييمات": {
+          "category_id": 715,
+          "pages": 1
+        }
+      },
+      "القراءة": {
+        "التقييمات": {
+          "category_id": 716,
+          "pages": 1
+        }
+      },
+      "الايقاظ العلمي": {
+        "التقييمات": {
+          "category_id": 717,
+          "pages": 1
+        }
+      },
+      "الخط و الاملاء": {
+        "التقييمات": {
+          "category_id": 718,
+          "pages": 1
+        }
+      },
+      "التربية الاسلامية": {
+        "التقييمات": {
+          "category_id": 719,
+          "pages": 1
+        }
+      },
+      "الانتاج الكتابي": {
+        "التقييمات": {
+          "category_id": 720,
+          "pages": 1
+        }
+      },
+      "+ وثائق المعلم": {
+        "الكتب المدرسية": {
+          "category_id": 721,
+          "pages": 1
+        },
+        "الجذاذات": {
+          "category_id": 722,
+          "pages": 1
+        }
+      },
+      "كتب مجانية": {
+        "كتب حرة": {
+          "category_id": 799,
+          "pages": 1
+        }
+      }
+    },
+    "2ème-année-primaire": {
+      "الرياضيات": {
+        "تقييمات": {
+          "category_id": 749,
+          "pages": 1
+        }
+      },
+      "القراءة": {
+        "التقييمات ": {
+          "category_id": 756,
+          "pages": 1
+        }
+      },
+      "الايقاظ العلمي": {
+        "التقييمات ": {
+          "category_id": 750,
+          "pages": 1
+        },
+        "دروس و تمارين": {
+          "category_id": 751,
+          "pages": 1
+        }
+      },
+      "الخط و الاملاء": {
+        "تمارين": {
+          "category_id": 752,
+          "pages": 1
+        }
+      },
+      "التربية الاسلامية": {
+        "التقييمات ": {
+          "category_id": 755,
+          "pages": 1
+        }
+      },
+      "الانتاج الكتابي": {
+        "التقييمات ": {
+          "category_id": 754,
+          "pages": 1
+        }
+      },
+      "وثائق المعلم": {
+        "الجذاذات ": {
+          "category_id": 753,
+          "pages": 1
+        }
+      },
+      "كتب مجانية": {
+        "كتب حرة": {
+          "category_id": 801,
+          "pages": 1
+        }
+      }
+    },
+    "3ème-année-primaire": {
+      "الرياضيات": {
+        "التقييمات": {
+          "category_id": 733,
+          "pages": 1
+        },
+        "تمارين": {
+          "category_id": 809,
+          "pages": 1
+        }
+      },
+      "القراءة": {
+        "املاء": {
+          "category_id": 727,
+          "pages": 1
+        },
+        "التقييمات": {
+          "category_id": 728,
+          "pages": 1
+        }
+      },
+      "الايقاظ العلمي": {
+        "التقييمات ": {
+          "category_id": 742,
+          "pages": 1
+        },
+        "دروس و تمارين": {
+          "category_id": 757,
+          "pages": 1
+        }
+      },
+      "وثائق المعلم": {
+        "فرنسية": {
+          "category_id": 746,
+          "pages": 1
+        },
+        "علوم": {
+          "category_id": 772,
+          "pages": 1
+        },
+        "عربية": {
+          "category_id": 773,
+          "pages": 1
+        }
+      },
+      "التربية الاسلامية": {
+        "التقييمات ": {
+          "category_id": 760,
+          "pages": 1
+        }
+      },
+      "lecture": {
+        "evaluations": {
+          "category_id": 759,
+          "pages": 1
+        }
+      },
+      "production ecrite": {
+        "devoirs": {
+          "category_id": 758,
+          "pages": 1
+        }
+      },
+      "الانتاج الكتابي": {
+        "التقييمات ": {
+          "category_id": 739,
+          "pages": 1
+        },
+        "قصص و عبر": {
+          "category_id": 795,
+          "pages": 1
+        }
+      },
+      "dictée": {
+        "des exercices ": {
+          "category_id": 761,
+          "pages": 1
+        }
+      },
+      "قواعد اللغة": {
+        "التقييمات ": {
+          "category_id": 736,
+          "pages": 1
+        }
+      },
+      "كتب مجانية": {
+        "كتب حرة": {
+          "category_id": 802,
+          "pages": 1
+        }
+      }
+    },
+    "4ème-année-primaire": {
+      "الرياضيات": {
+        "التقييمات": {
+          "category_id": 734,
+          "pages": 1
+        }
+      },
+      "القراءة": {
+        "الاملاء": {
+          "category_id": 729,
+          "pages": 1
+        },
+        "التقييمات": {
+          "category_id": 730,
+          "pages": 1
+        }
+      },
+      "الايقاظ العلمي": {
+        "التقييمات ": {
+          "category_id": 743,
+          "pages": 1
+        }
+      },
+      "وثائق المعلم": {
+        "الجذاذات ": {
+          "category_id": 765,
+          "pages": 1
+        }
+      },
+      "التربية الاسلامية": {
+        "التقييمات ": {
+          "category_id": 764,
+          "pages": 1
+        }
+      },
+      "lecture": {
+        "des examens": {
+          "category_id": 808,
+          "pages": 1
+        }
+      },
+      "production ecrite": {
+        "devoirs ": {
+          "category_id": 763,
+          "pages": 1
+        }
+      },
+      "الانتاج الكتابي": {
+        "التقييمات ": {
+          "category_id": 740,
+          "pages": 1
+        }
+      },
+      "dictée": {
+        "des exercices ": {
+          "category_id": 762,
+          "pages": 1
+        }
+      },
+      "قواعد اللغة": {
+        "التقييمات ": {
+          "category_id": 737,
+          "pages": 1
+        }
+      },
+      "كتب مجانية": {
+        "كتب حرة": {
+          "category_id": 800,
+          "pages": 1
+        }
+      }
+    },
+    "5ème-année-primaire": {
+      "Anglais": {
+        "التقييمات ": {
+          "category_id": 769,
+          "pages": 1
+        }
+      },
+      "الجغرافيا": {
+        "التقييمات ": {
+          "category_id": 768,
+          "pages": 1
+        }
+      },
+      "التربية المدنية": {
+        "التقييمات ": {
+          "category_id": 767,
+          "pages": 1
+        }
+      },
+      "التربية التكنولوجية": {
+        "التقييمات ": {
+          "category_id": 766,
+          "pages": 1
+        }
+      },
+      "الرياضيات": {
+        "التقييمات": {
+          "category_id": 735,
+          "pages": 1
+        },
+        "التمارين": {
+          "category_id": 783,
+          "pages": 1
+        }
+      },
+      "القراءة": {
+        "الاملاء": {
+          "category_id": 731,
+          "pages": 1
+        },
+        "التقييمات": {
+          "category_id": 732,
+          "pages": 1
+        }
+      },
+      "الايقاظ العلمي": {
+        "التقييمات ": {
+          "category_id": 744,
+          "pages": 1
+        },
+        "التمارين": {
+          "category_id": 784,
+          "pages": 1
+        }
+      },
+      "production ecrite": {
+        "devoirs": {
+          "category_id": 780,
+          "pages": 1
+        },
+        "expression ecrite et orale ": {
+          "category_id": 781,
+          "pages": 1
+        }
+      },
+      "الانتاج الكتابي": {
+        "التقييمات ": {
+          "category_id": 741,
+          "pages": 1
+        },
+        "تمارين": {
+          "category_id": 777,
+          "pages": 1
+        },
+        "كتب مجانية": {
+          "category_id": 782,
+          "pages": 1
+        }
+      },
+      "وثائق المعلم": {
+        "جذاذات فرنسية": {
+          "category_id": 774,
+          "pages": 1
+        },
+        "جذاذات في مجال العلوم": {
+          "category_id": 776,
+          "pages": 1
+        },
+        "جذاذات في مجال العربية ": {
+          "category_id": 779,
+          "pages": 1
+        }
+      },
+      "التربية الاسلامية": {
+        "اختبارات": {
+          "category_id": 804,
+          "pages": 1
+        }
+      },
+      "lecture": {
+        "evaluations ": {
+          "category_id": 770,
+          "pages": 1
+        }
+      },
+      "قواعد اللغة": {
+        "التقييمات ": {
+          "category_id": 738,
+          "pages": 1
+        },
+        "التمارين": {
+          "category_id": 778,
+          "pages": 1
+        }
+      },
+      "كتب مجانية": {
+        "كتب حرة": {
+          "category_id": 803,
+          "pages": 1
+        }
+      }
+    },
+    "6ème-année-primaire": {
+      "Anglais": {
+        "free books": {
+          "category_id": 1,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 2,
+          "pages": 1
+        }
+      },
+      "langue": {
+        "Cours": {
+          "category_id": 3,
+          "pages": 1
+        }
+      },
+      "Lecture": {
+        "Devoirs": {
+          "category_id": 6,
+          "pages": 1
+        }
+      },
+      "Production écrite": {
+        "Cours": {
+          "category_id": 7,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 8,
+          "pages": 1
+        }
+      },
+      "الإنتاج الكتابي": {
+        "Cours": {
+          "category_id": 9,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 10,
+          "pages": 1
+        }
+      },
+      "الإيقاظ العلمي": {
+        "دروس": {
+          "category_id": 11,
+          "pages": 1
+        },
+        "تقييمات": {
+          "category_id": 12,
+          "pages": 1
+        }
+      },
+      "التاريخ": {
+        "دروس": {
+          "category_id": 13,
+          "pages": 1
+        },
+        "تقييمات": {
+          "category_id": 14,
+          "pages": 1
+        }
+      },
+      "التربية الإسلامية": {
+        "دروس": {
+          "category_id": 15,
+          "pages": 1
+        },
+        "تقييمات": {
+          "category_id": 16,
+          "pages": 1
+        }
+      },
+      "التربية المدنية": {
+        "دروس": {
+          "category_id": 17,
+          "pages": 1
+        },
+        "تقييمات": {
+          "category_id": 18,
+          "pages": 1
+        }
+      },
+      "الجغرافيا": {
+        "دروس": {
+          "category_id": 19,
+          "pages": 1
+        },
+        "تقييمات": {
+          "category_id": 20,
+          "pages": 1
+        }
+      },
+      "الرياضيات": {
+        "دروس و تمارين": {
+          "category_id": 21,
+          "pages": 1
+        },
+        "تقييمات": {
+          "category_id": 22,
+          "pages": 1
+        }
+      },
+      "القراءة": {
+        "تقييمات": {
+          "category_id": 24,
+          "pages": 1
+        },
+        "قصص": {
+          "category_id": 796,
+          "pages": 1
+        }
+      },
+      "إملاء": {
+        "تقييمات": {
+          "category_id": 26,
+          "pages": 1
+        }
+      },
+      "قواعد اللغة": {
+        "دروس": {
+          "category_id": 27,
+          "pages": 1
+        },
+        "تقييمات": {
+          "category_id": 28,
+          "pages": 1
+        }
+      },
+      "إمتحانات المناظرة": {
+        "الرياضيات": {
+          "category_id": 29,
+          "pages": 1
+        },
+        "الانقليزية": {
+          "category_id": 723,
+          "pages": 1
+        },
+        "العربية": {
+          "category_id": 724,
+          "pages": 1
+        },
+        "الفرنسية": {
+          "category_id": 725,
+          "pages": 1
+        },
+        "العلوم": {
+          "category_id": 726,
+          "pages": 1
+        }
+      },
+      "free books": {
+        "francais": {
+          "category_id": 710,
+          "pages": 1
+        },
+        "رياضيات": {
+          "category_id": 711,
+          "pages": 1
+        },
+        "عربية": {
+          "category_id": 712,
+          "pages": 1
+        },
+        "English": {
+          "category_id": 713,
+          "pages": 1
+        }
+      },
+      "وثائق المعلم": {
+        "فرنسية": {
+          "category_id": 745,
+          "pages": 1
+        },
+        "علوم": {
+          "category_id": 771,
+          "pages": 1
+        },
+        "عربية ": {
+          "category_id": 775,
+          "pages": 1
+        }
+      }
+    }
+  },
+  "base": {
+    "7ème-année-de-base": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 30,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 31,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 32,
+          "pages": 1
+        },
+        "teacher's documents ": {
+          "category_id": 786,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 33,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 34,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 35,
+          "pages": 1
+        }
+      },
+      "Éducation civique": {
+        "Cours": {
+          "category_id": 36,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 37,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 38,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 39,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 40,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 41,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 42,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 43,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 44,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 45,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 46,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 47,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 48,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 49,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 50,
+          "pages": 1
+        }
+      },
+      "Pensée islamique": {
+        "Cours": {
+          "category_id": 51,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 52,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 53,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 54,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 55,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 56,
+          "pages": 1
+        }
+      },
+      "Sciences SVT": {
+        "Cours": {
+          "category_id": 57,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 58,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 59,
+          "pages": 1
+        }
+      },
+      "Technologie": {
+        "Cours": {
+          "category_id": 60,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 61,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 62,
+          "pages": 1
+        }
+      },
+      "writing": {
+        "topic": {
+          "category_id": 706,
+          "pages": 1
+        }
+      },
+      "free books": {
+        "كتب حرة": {
+          "category_id": 709,
+          "pages": 1
+        }
+      }
+    },
+    "8ème-année-de-base": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 63,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 64,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 65,
+          "pages": 1
+        },
+        "teacher's documents ": {
+          "category_id": 787,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 66,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 67,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 68,
+          "pages": 1
+        }
+      },
+      "Éducation civique": {
+        "Cours": {
+          "category_id": 69,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 70,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 71,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 72,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 73,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 74,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 75,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 76,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 77,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 78,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 79,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 80,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 81,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 82,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 83,
+          "pages": 1
+        }
+      },
+      "Pensée islamique": {
+        "Cours": {
+          "category_id": 84,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 85,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 86,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 87,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 88,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 89,
+          "pages": 1
+        }
+      },
+      "Sciences SVT": {
+        "Cours": {
+          "category_id": 90,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 91,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 92,
+          "pages": 1
+        }
+      },
+      "Technologie": {
+        "Cours": {
+          "category_id": 93,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 94,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 95,
+          "pages": 1
+        }
+      },
+      "writing": {
+        "topics ": {
+          "category_id": 806,
+          "pages": 1
+        }
+      },
+      "free books": {
+        "كتب حرة": {
+          "category_id": 714,
+          "pages": 1
+        }
+      }
+    },
+    "9ème-année-de-base": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 96,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 97,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 98,
+          "pages": 1
+        },
+        "teacher's documents ": {
+          "category_id": 788,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "الانشاء العربي": {
+          "category_id": 99,
+          "pages": 1
+        },
+        "الاختبارات": {
+          "category_id": 100,
+          "pages": 1
+        }
+      },
+      "Éducation civique": {
+        "Cours": {
+          "category_id": 102,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 103,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 104,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 105,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 106,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 107,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 108,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 109,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 110,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 111,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 112,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 113,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 114,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 115,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 116,
+          "pages": 1
+        }
+      },
+      "Pensée islamique": {
+        "Cours": {
+          "category_id": 117,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 118,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 119,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 120,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 121,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 122,
+          "pages": 1
+        }
+      },
+      "Sciences SVT": {
+        "Cours": {
+          "category_id": 123,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 124,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 125,
+          "pages": 1
+        }
+      },
+      "Technologie": {
+        "Cours": {
+          "category_id": 126,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 127,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 128,
+          "pages": 1
+        }
+      },
+      "concours": {
+        "math": {
+          "category_id": 129,
+          "pages": 1
+        },
+        "arabe ": {
+          "category_id": 130,
+          "pages": 1
+        },
+        "SVT": {
+          "category_id": 131,
+          "pages": 1
+        },
+        "Francais": {
+          "category_id": 789,
+          "pages": 1
+        },
+        "Anglais": {
+          "category_id": 790,
+          "pages": 1
+        }
+      },
+      "free books ": {
+        "كتب حرة ": {
+          "category_id": 798,
+          "pages": 1
+        }
+      }
+    }
+  },
+  "secondaire": {
+    "3ème-année-secondaire-Sciences-techniques": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 450,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 451,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 452,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 453,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 454,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 455,
+          "pages": 1
+        }
+      },
+      "Electrique": {
+        "Cours": {
+          "category_id": 456,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 457,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 458,
+          "pages": 1
+        }
+      },
+      "Allemand": {
+        "Cours": {
+          "category_id": 459,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 460,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 461,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 462,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 463,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 464,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 465,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 466,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 467,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 468,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 469,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 470,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 471,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 472,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 473,
+          "pages": 1
+        }
+      },
+      "Espagnol": {
+        "Cours": {
+          "category_id": 474,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 475,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 476,
+          "pages": 1
+        }
+      },
+      "Italien": {
+        "Cours": {
+          "category_id": 477,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 478,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 479,
+          "pages": 1
+        }
+      },
+      "Philosophie": {
+        "Cours": {
+          "category_id": 480,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 481,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 482,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 483,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 484,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 485,
+          "pages": 1
+        }
+      },
+      "Mécanique": {
+        "Cours": {
+          "category_id": 486,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 487,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 488,
+          "pages": 1
+        }
+      }
+    },
+    "3ème-année-secondaire-Sciences-expérimentales": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 414,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 415,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 416,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 417,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 418,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 419,
+          "pages": 1
+        }
+      },
+      "Sciences SVT": {
+        "Cours": {
+          "category_id": 420,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 421,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 422,
+          "pages": 1
+        }
+      },
+      "Allemand": {
+        "Cours": {
+          "category_id": 423,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 424,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 425,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 426,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 427,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 428,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 429,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 430,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 431,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 432,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 433,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 434,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 435,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 436,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 437,
+          "pages": 1
+        }
+      },
+      "Espagnol": {
+        "Cours": {
+          "category_id": 438,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 439,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 440,
+          "pages": 1
+        }
+      },
+      "Italien": {
+        "Cours": {
+          "category_id": 441,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 442,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 443,
+          "pages": 1
+        }
+      },
+      "Philosophie": {
+        "Cours": {
+          "category_id": 444,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 445,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 446,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 447,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 448,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 449,
+          "pages": 1
+        }
+      }
+    },
+    "3ème-année-secondaire-Sciences-de-l'informatique": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 381,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 382,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 383,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 384,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 385,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 386,
+          "pages": 1
+        }
+      },
+      "Algorithme et programmation": {
+        "Cours": {
+          "category_id": 387,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 388,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 389,
+          "pages": 1
+        }
+      },
+      "Espagnol": {
+        "Cours": {
+          "category_id": 390,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 391,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 392,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 393,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 394,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 395,
+          "pages": 1
+        }
+      },
+      "Systéme d'exploitation": {
+        "Cours": {
+          "category_id": 396,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 397,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 398,
+          "pages": 1
+        }
+      },
+      "Italien": {
+        "Cours": {
+          "category_id": 399,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 400,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 401,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 402,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 403,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 404,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 405,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 406,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 407,
+          "pages": 1
+        }
+      },
+      "Tic": {
+        "Cours": {
+          "category_id": 408,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 409,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 410,
+          "pages": 1
+        }
+      },
+      "Philosophie": {
+        "Cours": {
+          "category_id": 411,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 412,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 413,
+          "pages": 1
+        }
+      }
+    },
+    "3ème-année-secondaire-Mathématiques": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 345,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 346,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 347,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 348,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 349,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 350,
+          "pages": 1
+        }
+      },
+      "Espagnol": {
+        "Cours": {
+          "category_id": 351,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 352,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 353,
+          "pages": 1
+        }
+      },
+      "Allemand": {
+        "Cours": {
+          "category_id": 354,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 355,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 356,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 357,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 358,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 359,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 360,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 361,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 362,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 363,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 364,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 365,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 366,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 367,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 368,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 369,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 370,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 371,
+          "pages": 1
+        }
+      },
+      "Italien": {
+        "Cours": {
+          "category_id": 372,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 373,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 374,
+          "pages": 1
+        }
+      },
+      "Philosophie": {
+        "Cours": {
+          "category_id": 375,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 376,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 377,
+          "pages": 1
+        }
+      },
+      "Sciences SVT": {
+        "Cours": {
+          "category_id": 378,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 379,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 380,
+          "pages": 1
+        }
+      }
+    },
+    "3ème-année-secondaire-Lettres": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 315,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 316,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 317,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 318,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 319,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 320,
+          "pages": 1
+        }
+      },
+      "Pensée islamique": {
+        "Cours": {
+          "category_id": 321,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 322,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 323,
+          "pages": 1
+        }
+      },
+      "Allemand": {
+        "Cours": {
+          "category_id": 324,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 325,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 326,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 327,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 328,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 329,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 330,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 331,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 332,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 333,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 334,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 335,
+          "pages": 1
+        }
+      },
+      "Espagnol": {
+        "Cours": {
+          "category_id": 336,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 337,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 338,
+          "pages": 1
+        }
+      },
+      "Italien": {
+        "Cours": {
+          "category_id": 339,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 340,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 341,
+          "pages": 1
+        }
+      },
+      "Philosophie": {
+        "Cours": {
+          "category_id": 342,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 343,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 344,
+          "pages": 1
+        }
+      }
+    },
+    "2ème-année-secondaire-Sciences": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 249,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 250,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 251,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 252,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 253,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 254,
+          "pages": 1
+        }
+      },
+      "Technologie": {
+        "Cours": {
+          "category_id": 255,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 256,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 257,
+          "pages": 1
+        }
+      },
+      "Education Civique": {
+        "Cours": {
+          "category_id": 258,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 259,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 260,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 261,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 262,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 263,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 264,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 265,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 266,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 267,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 268,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 269,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 270,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 271,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 272,
+          "pages": 1
+        }
+      },
+      "Pensée islamique": {
+        "Cours": {
+          "category_id": 273,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 274,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 275,
+          "pages": 1
+        }
+      },
+      "Sciences SVT": {
+        "Cours": {
+          "category_id": 276,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 277,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 278,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 279,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 280,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 281,
+          "pages": 1
+        }
+      }
+    },
+    "2ème-année-secondaire-Lettres": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 228,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 229,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 230,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 231,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 232,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 233,
+          "pages": 1
+        }
+      },
+      "Education Civique": {
+        "Cours": {
+          "category_id": 234,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 235,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 236,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 237,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 238,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 239,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 240,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 241,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 242,
+          "pages": 1
+        }
+      },
+      "Pensée islamique": {
+        "Cours": {
+          "category_id": 243,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 244,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 245,
+          "pages": 1
+        }
+      },
+      "Sciences SVT": {
+        "Cours": {
+          "category_id": 246,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 247,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 248,
+          "pages": 1
+        }
+      }
+    },
+    "2ème-année-secondaire-Informatique": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 195,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 196,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 197,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 198,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 199,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 200,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 201,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 202,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 203,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 204,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 205,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 206,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 207,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 208,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 209,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 210,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 211,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 212,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 213,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 214,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 215,
+          "pages": 1
+        }
+      },
+      "Education Civique": {
+        "Cours": {
+          "category_id": 216,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 217,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 218,
+          "pages": 1
+        }
+      },
+      "Pensée islamique": {
+        "Cours": {
+          "category_id": 219,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 220,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 221,
+          "pages": 1
+        }
+      },
+      "Sciences SVT": {
+        "Cours": {
+          "category_id": 222,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 223,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 224,
+          "pages": 1
+        }
+      },
+      "Technologie": {
+        "Cours": {
+          "category_id": 225,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 226,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 227,
+          "pages": 1
+        }
+      }
+    },
+    "3ère-année-secondaire-Economie-et-gestion": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 282,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 283,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 284,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 285,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 286,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 287,
+          "pages": 1
+        }
+      },
+      "Economie et gestion": {
+        "Cours": {
+          "category_id": 288,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 289,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 290,
+          "pages": 1
+        }
+      },
+      "Allemand": {
+        "Cours": {
+          "category_id": 291,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 292,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 293,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 294,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 295,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 296,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 297,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 298,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 299,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 300,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 301,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 302,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 303,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 304,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 305,
+          "pages": 1
+        }
+      },
+      "Espagnol": {
+        "Cours": {
+          "category_id": 306,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 307,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 308,
+          "pages": 1
+        }
+      },
+      "Italien": {
+        "Cours": {
+          "category_id": 309,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 310,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 311,
+          "pages": 1
+        }
+      },
+      "Philosophie": {
+        "Cours": {
+          "category_id": 312,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 313,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 314,
+          "pages": 1
+        }
+      }
+    },
+    "2ème-année-secondaire-Economie-et-gestion": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 165,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 166,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 167,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 168,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 169,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 170,
+          "pages": 1
+        }
+      },
+      "Economie et gestion": {
+        "Cours": {
+          "category_id": 171,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 172,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 173,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 174,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 175,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 176,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 177,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 178,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 179,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 180,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 181,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 182,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 183,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 184,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 185,
+          "pages": 1
+        }
+      },
+      "Education Civique": {
+        "Cours": {
+          "category_id": 186,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 187,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 188,
+          "pages": 1
+        }
+      },
+      "Pensée islamique": {
+        "Cours": {
+          "category_id": 189,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 190,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 191,
+          "pages": 1
+        }
+      },
+      "Sciences SVT": {
+        "Cours": {
+          "category_id": 192,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 193,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 194,
+          "pages": 1
+        }
+      }
+    },
+    "1ère-année-secondaire": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 132,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 133,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 134,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 135,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 136,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 137,
+          "pages": 1
+        }
+      },
+      "Éducation civique": {
+        "Cours": {
+          "category_id": 138,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 139,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 140,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 141,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 142,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 143,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 144,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 145,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 146,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 147,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 148,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 149,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 150,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 151,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 152,
+          "pages": 1
+        }
+      },
+      "Pensée islamique": {
+        "Cours": {
+          "category_id": 153,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 154,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 155,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 156,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 157,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 158,
+          "pages": 1
+        }
+      },
+      "Sciences SVT": {
+        "Cours": {
+          "category_id": 159,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 160,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 161,
+          "pages": 1
+        }
+      },
+      "Technologie": {
+        "Cours": {
+          "category_id": 162,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 163,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 164,
+          "pages": 1
+        }
+      },
+      "writing": {
+        "topics ": {
+          "category_id": 807,
+          "pages": 1
+        }
+      }
+    }
+  },
+  "bac": {
+    "Bac-Sciences-techniques": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 666,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 667,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 668,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 669,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 670,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 671,
+          "pages": 1
+        }
+      },
+      "Electrique": {
+        "Cours": {
+          "category_id": 672,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 673,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 674,
+          "pages": 1
+        }
+      },
+      "Allemand": {
+        "Cours": {
+          "category_id": 675,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 676,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 677,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 678,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 679,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 680,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 681,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 682,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 683,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 684,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 685,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 686,
+          "pages": 1
+        }
+      },
+      "Espagnol": {
+        "Cours": {
+          "category_id": 687,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 688,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 689,
+          "pages": 1
+        }
+      },
+      "Italien": {
+        "Cours": {
+          "category_id": 690,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 691,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 692,
+          "pages": 1
+        }
+      },
+      "Philosophie": {
+        "Cours": {
+          "category_id": 693,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 694,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 695,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 696,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 697,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 698,
+          "pages": 1
+        }
+      },
+      "Mécanique": {
+        "Cours": {
+          "category_id": 699,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 700,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 701,
+          "pages": 1
+        }
+      },
+      "Concours BAC": {
+        "الفلسفة": {
+          "category_id": 702,
+          "pages": 1
+        }
+      }
+    },
+    "Bac-Sciences-expérimentales": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 630,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 631,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 632,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 633,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 634,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 635,
+          "pages": 1
+        }
+      },
+      "Sciences SVT": {
+        "Cours": {
+          "category_id": 636,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 637,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 638,
+          "pages": 1
+        }
+      },
+      "Allemand": {
+        "Cours": {
+          "category_id": 639,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 640,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 641,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 642,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 643,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 644,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 645,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 646,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 647,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 648,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 649,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 650,
+          "pages": 1
+        }
+      },
+      "Espagnol": {
+        "Cours": {
+          "category_id": 651,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 652,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 653,
+          "pages": 1
+        }
+      },
+      "Italien": {
+        "Cours": {
+          "category_id": 654,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 655,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 656,
+          "pages": 1
+        }
+      },
+      "Philosophie": {
+        "Cours": {
+          "category_id": 657,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 658,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 659,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 660,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 661,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 662,
+          "pages": 1
+        }
+      },
+      "Concours BAC": {
+        "Cours": {
+          "category_id": 663,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 664,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 665,
+          "pages": 1
+        }
+      }
+    },
+    "Bac-Sciences-de-linformatique": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 594,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 595,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 596,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 597,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 598,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 599,
+          "pages": 1
+        }
+      },
+      "Algorithme et programmation": {
+        "Cours": {
+          "category_id": 600,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 601,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 602,
+          "pages": 1
+        }
+      },
+      "Espagnol": {
+        "Cours": {
+          "category_id": 603,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 604,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 605,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 606,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 607,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 608,
+          "pages": 1
+        }
+      },
+      "Systéme d'exploitation et réseaux informatiques": {
+        "Cours": {
+          "category_id": 609,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 610,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 611,
+          "pages": 1
+        }
+      },
+      "Italien": {
+        "Cours": {
+          "category_id": 612,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 613,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 614,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 615,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 616,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 617,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 618,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 619,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 620,
+          "pages": 1
+        }
+      },
+      "Tic": {
+        "Cours": {
+          "category_id": 621,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 622,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 623,
+          "pages": 1
+        }
+      },
+      "Philosophie": {
+        "Cours": {
+          "category_id": 624,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 625,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 626,
+          "pages": 1
+        }
+      },
+      "Concours BAC": {
+        "Cours": {
+          "category_id": 627,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 628,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 629,
+          "pages": 1
+        }
+      }
+    },
+    "Bac-Mathématiques": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 558,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 559,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 560,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 561,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 562,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 563,
+          "pages": 1
+        }
+      },
+      "Espagnol": {
+        "Cours": {
+          "category_id": 564,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 565,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 566,
+          "pages": 1
+        }
+      },
+      "Allemand": {
+        "Cours": {
+          "category_id": 567,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 568,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 569,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 570,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 571,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 572,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 573,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 574,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 575,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 576,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 577,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 578,
+          "pages": 1
+        }
+      },
+      "Physique": {
+        "Cours": {
+          "category_id": 579,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 580,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 581,
+          "pages": 1
+        }
+      },
+      "Italien": {
+        "Cours": {
+          "category_id": 582,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 583,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 584,
+          "pages": 1
+        }
+      },
+      "Philosophie": {
+        "Cours": {
+          "category_id": 585,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 586,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 587,
+          "pages": 1
+        }
+      },
+      "Sciences SVT": {
+        "Cours": {
+          "category_id": 588,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 589,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 590,
+          "pages": 1
+        }
+      },
+      "Concours BAC": {
+        "Cours": {
+          "category_id": 591,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 592,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 593,
+          "pages": 1
+        }
+      }
+    },
+    "Bac-Lettres": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 525,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 526,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 527,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 528,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 529,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 530,
+          "pages": 1
+        }
+      },
+      "Pensée islamique": {
+        "Cours": {
+          "category_id": 531,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 532,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 533,
+          "pages": 1
+        }
+      },
+      "Allemand": {
+        "Cours": {
+          "category_id": 534,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 535,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 536,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 537,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 538,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 539,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 540,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 541,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 542,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 543,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 544,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 545,
+          "pages": 1
+        }
+      },
+      "Espagnol": {
+        "Cours": {
+          "category_id": 546,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 547,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 548,
+          "pages": 1
+        }
+      },
+      "Italien": {
+        "Cours": {
+          "category_id": 549,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 550,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 551,
+          "pages": 1
+        }
+      },
+      "Philosophie": {
+        "Cours": {
+          "category_id": 552,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 553,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 554,
+          "pages": 1
+        }
+      },
+      "concours bac": {
+        "Cours": {
+          "category_id": 555,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 556,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 557,
+          "pages": 1
+        }
+      }
+    },
+    "Bac-Economie-et-gestion": {
+      "Anglais": {
+        "Cours": {
+          "category_id": 489,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 490,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 491,
+          "pages": 1
+        }
+      },
+      "Arabe": {
+        "Cours": {
+          "category_id": 492,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 493,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 494,
+          "pages": 1
+        }
+      },
+      "Economie et gestion": {
+        "Cours": {
+          "category_id": 495,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 496,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 497,
+          "pages": 1
+        }
+      },
+      "Allemand": {
+        "Cours": {
+          "category_id": 498,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 499,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 500,
+          "pages": 1
+        }
+      },
+      "Français": {
+        "Cours": {
+          "category_id": 501,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 502,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 503,
+          "pages": 1
+        }
+      },
+      "Histoire et Geographie": {
+        "Cours": {
+          "category_id": 504,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 505,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 506,
+          "pages": 1
+        }
+      },
+      "Informatique": {
+        "Cours": {
+          "category_id": 507,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 508,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 509,
+          "pages": 1
+        }
+      },
+      "Maths": {
+        "Cours": {
+          "category_id": 510,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 511,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 512,
+          "pages": 1
+        }
+      },
+      "Espagnol": {
+        "Cours": {
+          "category_id": 513,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 514,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 515,
+          "pages": 1
+        }
+      },
+      "Italien": {
+        "Cours": {
+          "category_id": 516,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 517,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 518,
+          "pages": 1
+        }
+      },
+      "Philosophie": {
+        "Cours": {
+          "category_id": 519,
+          "pages": 1
+        },
+        "Devoirs": {
+          "category_id": 520,
+          "pages": 1
+        },
+        "séries": {
+          "category_id": 521,
+          "pages": 1
+        }
+      },
+      "Concours BAC": {
+        "math": {
+          "category_id": 522,
+          "pages": 1
+        },
+        "Anglais ": {
+          "category_id": 523,
+          "pages": 1
+        },
+        "Arabe": {
+          "category_id": 524,
+          "pages": 1
+        },
+        "economie ": {
+          "category_id": 791,
+          "pages": 1
+        },
+        "histoire géo": {
+          "category_id": 792,
+          "pages": 1
+        },
+        "Francais": {
+          "category_id": 793,
+          "pages": 1
+        },
+        "gestion ": {
+          "category_id": 794,
+          "pages": 1
+        }
+      }
+    }
+  }
+}

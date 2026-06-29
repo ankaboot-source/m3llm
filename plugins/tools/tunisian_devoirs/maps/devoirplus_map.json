@@ -1,0 +1,378 @@
+{
+  "documents": {
+    "3ème": {
+      "mathématiques": {
+        "ds": {
+          "count": 1,
+          "years": [
+            "2027-2028"
+          ]
+        }
+      },
+      "gestion": {
+        "ds": {
+          "count": 1,
+          "years": [
+            "2023-2024"
+          ]
+        }
+      },
+      "physique-chimie": {
+        "ds": {
+          "count": 1,
+          "years": [
+            "2027-2028"
+          ]
+        }
+      }
+    },
+    "2ème": {
+      "mathématiques": {
+        "ds": {
+          "count": 1,
+          "years": [
+            "2027-2028"
+          ]
+        }
+      },
+      "physique-chimie": {
+        "dc": {
+          "count": 4,
+          "years": [
+            "2027-2028",
+            "2016",
+            "2023"
+          ]
+        },
+        "serie": {
+          "count": 4,
+          "years": [
+            "2026-2027"
+          ]
+        },
+        "ds": {
+          "count": 1,
+          "years": [
+            "2025-2026"
+          ]
+        }
+      }
+    },
+    "1ère": {
+      "mathématiques": {
+        "dc": {
+          "count": 1,
+          "years": [
+            "2027-2028"
+          ]
+        }
+      }
+    },
+    "bac": {
+      "physique-chimie": {
+        "concours_bac": {
+          "count": 6,
+          "years": [
+            "2025-2026",
+            "2024-2025"
+          ]
+        },
+        "dc": {
+          "count": 4,
+          "years": [
+            "2027-2028",
+            "2026"
+          ]
+        },
+        "bac": {
+          "count": 1,
+          "years": [
+            "2022"
+          ]
+        }
+      },
+      "allemand": {
+        "concours_bac": {
+          "count": 1,
+          "years": [
+            "2025-2026"
+          ]
+        }
+      },
+      "sciences techniques": {
+        "ds": {
+          "count": 1,
+          "years": [
+            "2025-2026"
+          ]
+        }
+      },
+      "informatique": {
+        "bac": {
+          "count": 1,
+          "years": []
+        }
+      },
+      "mathématiques": {
+        "bac": {
+          "count": 4,
+          "years": []
+        },
+        "dc": {
+          "count": 1,
+          "years": []
+        }
+      }
+    },
+    "9ème année": {
+      "svt": {
+        "serie": {
+          "count": 2,
+          "years": []
+        }
+      }
+    },
+    "9ème": {
+      "svt": {
+        "serie": {
+          "count": 1,
+          "years": []
+        }
+      }
+    },
+    "3ème année secondaire": {
+      "physique-chimie": {
+        "ds": {
+          "count": 2,
+          "years": []
+        },
+        "serie": {
+          "count": 1,
+          "years": []
+        }
+      }
+    },
+    "université": {
+      "physique-chimie": {
+        "serie": {
+          "count": 9,
+          "years": []
+        },
+        "capes": {
+          "count": 22,
+          "years": [
+            "2025-2026",
+            "2026"
+          ]
+        }
+      },
+      "mathématiques": {
+        "capes": {
+          "count": 4,
+          "years": []
+        }
+      },
+      "technologie": {
+        "capes": {
+          "count": 6,
+          "years": [
+            "2026"
+          ]
+        }
+      },
+      "svt": {
+        "capes": {
+          "count": 9,
+          "years": [
+            "neant"
+          ]
+        },
+        "serie": {
+          "count": 23,
+          "years": []
+        }
+      },
+      "gestion": {
+        "capes": {
+          "count": 4,
+          "years": [
+            "2026"
+          ]
+        }
+      }
+    },
+    "2ème année secondaire": {
+      "physique-chimie": {
+        "serie": {
+          "count": 47,
+          "years": [
+            "2026"
+          ]
+        },
+        "dc": {
+          "count": 7,
+          "years": [
+            "neant"
+          ]
+        },
+        "ds": {
+          "count": 6,
+          "years": [
+            "2023-2024",
+            "2026",
+            "2024-2025"
+          ]
+        },
+        "exercice": {
+          "count": 1,
+          "years": [
+            "2026"
+          ]
+        },
+        "cours": {
+          "count": 2,
+          "years": []
+        }
+      },
+      "mathématiques": {
+        "serie": {
+          "count": 1,
+          "years": [
+            "2027-2028"
+          ]
+        }
+      }
+    },
+    "7ème année": {
+      "physique-chimie": {
+        "serie": {
+          "count": 87,
+          "years": []
+        }
+      }
+    },
+    "7ème": {
+      "physique-chimie": {
+        "ds": {
+          "count": 1,
+          "years": []
+        }
+      }
+    },
+    "1ère année secondaire": {
+      "physique-chimie": {
+        "ds": {
+          "count": 2,
+          "years": []
+        },
+        "serie": {
+          "count": 2,
+          "years": []
+        },
+        "cours": {
+          "count": 2,
+          "years": []
+        }
+      }
+    },
+    "baccalauréat": {
+      "informatique": {
+        "bac": {
+          "count": 1,
+          "years": []
+        }
+      },
+      "mathématiques": {
+        "serie": {
+          "count": 3,
+          "years": []
+        }
+      },
+      "gestion": {
+        "bac": {
+          "count": 11,
+          "years": []
+        }
+      },
+      "svt": {
+        "serie": {
+          "count": 1,
+          "years": []
+        }
+      },
+      "physique-chimie": {
+        "cours": {
+          "count": 2,
+          "years": [
+            "2025-2026"
+          ]
+        },
+        "serie": {
+          "count": 43,
+          "years": []
+        },
+        "bac": {
+          "count": 1,
+          "years": []
+        },
+        "dc": {
+          "count": 1,
+          "years": [
+            "neant"
+          ]
+        }
+      },
+      "économie": {
+        "cours": {
+          "count": 1,
+          "years": []
+        }
+      }
+    },
+    "terminale": {
+      "physique-chimie": {
+        "serie": {
+          "count": 2,
+          "years": []
+        }
+      }
+    }
+  },
+  "lessons": {
+    "baccalauréat": {
+      "physique-chimie": {
+        "count": 2
+      }
+    },
+    "2ème année secondaire": {
+      "physique-chimie": {
+        "count": 2
+      }
+    },
+    "7ème année pilote": {
+      "physique-chimie": {
+        "count": 1
+      }
+    },
+    "7ème année base": {
+      "physique-chimie": {
+        "count": 2
+      }
+    },
+    "3ème année secondaire": {
+      "physique-chimie": {
+        "count": 6
+      }
+    },
+    "1ère année secondaire": {
+      "physique-chimie": {
+        "count": 1
+      }
+    },
+    "9ème année pilote": {
+      "physique-chimie": {
+        "count": 2
+      }
+    }
+  }
+}
