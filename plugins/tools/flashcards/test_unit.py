@@ -236,6 +236,14 @@ class TestHtmlStructure:
         script_body = script_match.group(1)
         assert "natural * 5 / 6" in script_body or "* 5 / 6" in script_body
 
+    async def test_card_area_reduced_by_one_third(self):
+        """The card/options area min-height must be reduced by ~1/3 (500px -> 333px)."""
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "min-height: 333px;" in body
+        assert "padding: 11px;" in body
+        assert "padding: 7px 10px;" in body
+        assert "gap: 5px;" in body
+
     async def test_results_play_brand_sound(self):
         """The session must play the brand notification sound when showing final results."""
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")

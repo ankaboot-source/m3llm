@@ -313,13 +313,13 @@ header {{
 }}
 #card-stage {{
   perspective: 1000px;
-  min-height: 500px;
+  min-height: 333px;
   position: relative;
 }}
 #card {{
   position: relative;
   width: 100%;
-  min-height: 500px;
+  min-height: 333px;
   transform-style: preserve-3d;
   transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 }}
@@ -332,10 +332,10 @@ header {{
   background: var(--card-light);
   border: 1px solid var(--border-light);
   border-radius: 12px;
-  padding: 16px;
+  padding: 11px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
 }}
 .face.front {{ transform: rotateY(0deg); }}
 .face.back {{ transform: rotateY(180deg); }}
@@ -346,7 +346,7 @@ header {{
 #options {{
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
   flex: 1;
 }}
 .option {{
@@ -357,7 +357,7 @@ header {{
   color: var(--text-light);
   border: 2px solid var(--border-light);
   border-radius: 8px;
-  padding: 10px 14px;
+  padding: 7px 10px;
   font-family: 'Harmattan', 'Vazirmatn', system-ui, sans-serif;
   font-size: clamp(0.9rem, 2.3vw, 1.05rem);
   text-align: left;
