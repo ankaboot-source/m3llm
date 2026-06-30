@@ -1687,11 +1687,141 @@ class Tools:
 
         return results[:self.valves.max_results_per_site], errors
 
-    # ── Stub sites ───────────────────────────────────────────────
+    # ── DevoirPlus (Supabase-backed SPA) ─────────────────────────
 
-    def _search_devoirplus(self, **kwargs) -> tuple:
-        return [], [{"site": "DevoirPlus",
-                     "error": "Site SPA — scraping non supporté (API privée). Visitez devoirplus.tn/recherche directement."}]
+    def _search_devoirplus(self, level: str = "", subject: str = "",
+                           doc_type: str = "", trimester: str = "",
+                           section: str = "", keyword: str = "") -> tuple:
+        results = []
+        errors = []
+        site_map = self.site_maps.get("devoirplus", {})
+
+        norm_level = self._norm_level(level) if level else ""
+        norm_subject = self._norm_subject(subject) if subject else ""
+        norm_doc_type = self._norm_doc_type(doc_type) if doc_type else ""
+
+        # Map canonical subject to DevoirPlus subject values
+        subject_api_map = {
+            "maths": "maths",
+            "physique": "physique",
+            "svt": "svt",
+            "informatique": "informatique",
+            "technologie": "technologie",
+            "histoire-geo": "histoire-geo",
+            "anglais": "anglais",
+            "francais": "francais",
+            "arabe": "arabe",
+            "economie-gestion": "economie-gestion",
+            "philosophie": "philosophie",
+            "pensee-islamique": "pensee-islamique",
+            "allemand": "allemand",
+            "italien": "italien",
+            "espagnol": "espagnol",
+        }
+
+        # Map canonical doc_type to DevoirPlus type values
+        type_api_map = {
+            "devoir": "devoir",
+            "série": "serie",
+            "serie": "serie",
+            "cours": "cours",
+            "bac": "bac",
+        }
+
+        headers = {
+            "apikey": _DEVOIRPLUS_ANON_KEY,
+            "Authorization": f"Bearer {_DEVOIRPLUS_ANON_KEY}",
+            "accept-profile": "public",
+            "Origin": "https://devoirplus.tn",
+            "Referer": "https://devoirplus.tn/",
+            "Accept": "application/json",
+        }
+
+        # Determine which levels to query
+        levels_to_try = []
+        if norm_level:
+            concrete = self._resolve_levels(level=level)
+            levels_to_try = concrete
+        else:
+            levels_to_try = list(site_map.get("documents", {}).keys())
+
+        # Determine subjects to query
+        subjects_to_try = []
+        if norm_subject:
+            subjects_to_try = [subject_api_map.get(norm_subject, norm_subject)]
+        else:
+            subjects_to_try = list(subject_api_map.values())
+
+        # Determine types to query
+        types_to_try = []
+        if norm_doc_type:
+            types_to_try = [type_api_map.get(norm_doc_type, norm_doc_type)]
+        else:
+            types_to_try = ["devoir", "serie", "cours", "bac"]
+
+        for lv in levels_to_try:
+            for subj in subjects_to_try:
+                for dtype in types_to_try:
+                    filters = [
+                        "status=in.(published,approved,available)",
+                        f"level=eq.{lv}",
+                        f"subject=eq.{subj}",
+                        f"type=eq.{dtype}",
+                    ]
+                    if trimester:
+                        filters.append(f"trimester=eq.{trimester.strip()}")
+                    if section:
+                        filters.append(f"section=eq.{section.strip()}")
+
+                    url = (
+                        f"{_DEVOIRPLUS_SUPABASE_URL}/rest/v1/documents"
+                        f"?select=id,title,subject,level,type,year,trimester,section,system,pdf_url,corrected_pdf_url,thumbnail_url,status,views,downloads,created_at"
+                        f"&{'&'.join(filters)}"
+                        f"&order=created_at.desc"
+                        f"&limit={self.valves.max_results_per_site}"
+                    )
+                    try:
+                        resp = self.session.get(url, headers=headers, timeout=30)
+                        resp.raise_for_status()
+                        rows = resp.json() or []
+                    except requests.RequestException as e:
+                        errors.append({
+                            "site": "DevoirPlus",
+                            "error": f"Erreur HTTP DevoirPlus {lv}/{subj}/{dtype}: {e}",
+                        })
+                        continue
+                    except Exception as e:
+                        errors.append({
+                            "site": "DevoirPlus",
+                            "error": f"Erreur JSON DevoirPlus {lv}/{subj}/{dtype}: {e}",
+                        })
+                        continue
+
+                    for row in rows[:self.valves.max_results_per_site]:
+                        title = row.get("title") or "Document"
+                        if not self._filter_by_keyword(title, keyword):
+                            continue
+                        pdf_url = row.get("pdf_url") or ""
+                        results.append({
+                            "site": "DevoirPlus",
+                            "title": title[:120],
+                            "level": row.get("level", lv),
+                            "subject": row.get("subject", subj),
+                            "type": row.get("type", dtype),
+                            "trimester": row.get("trimester") or "-",
+                            "year": row.get("year") or "-",
+                            "url": pdf_url,
+                            "thumbnail": row.get("thumbnail_url") or "",
+                            "corrected_url": row.get("corrected_pdf_url") or "",
+                        })
+                        if len(results) >= self.valves.max_results_per_site:
+                            break
+                if len(results) >= self.valves.max_results_per_site:
+                    break
+            if len(results) >= self.valves.max_results_per_site:
+                break
+
+        return results[:self.valves.max_results_per_site], errors
 
     def _search_bacweb(self, level: str = "", subject: str = "",
                        section: str = "", year: str = "",
