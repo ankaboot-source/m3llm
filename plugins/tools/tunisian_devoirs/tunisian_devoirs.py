@@ -1697,9 +1697,103 @@ class Tools:
         return [], [{"site": "BacWeb",
                      "error": "Site inaccessible (certificat SSL expiré)."}]
 
-    def _search_tunitests(self, **kwargs) -> tuple:
-        return [], [{"site": "TuniTests",
-                     "error": "TuniTests propose des tests interactifs, pas d'archive PDF. Visitez tunitests.tn directement."}]
+    def _search_tunitests(self, level: str = "", subject: str = "",
+                          doc_type: str = "", keyword: str = "") -> tuple:
+        results = []
+        errors = []
+        base = "https://tunitests.tn"
+        site_map = self.site_maps.get("tunitests", {})
+
+        norm_level = self._norm_level(level) if level else ""
+        norm_subject = self._norm_subject(subject) if subject else ""
+        norm_doc_type = self._norm_doc_type(doc_type) if doc_type else ""
+
+        # Resolve concrete levels
+        concrete_levels = self._resolve_levels(level=level)
+        if not concrete_levels and norm_level in ("primaire", "base", "secondaire", "bac"):
+            concrete_levels = [norm_level]
+
+        for lv in concrete_levels:
+            if lv not in site_map:
+                continue
+            level_data = site_map[lv]
+            for class_slug, subjects in level_data.items():
+                for subj_key, types in subjects.items():
+                    if norm_subject and subj_key != norm_subject:
+                        continue
+                    for type_key, info in types.items():
+                        if norm_doc_type and type_key != norm_doc_type:
+                            continue
+                        cat_id = info.get("category_id")
+                        pages = info.get("pages", 1)
+                        for page in range(1, min(pages, 3) + 1):
+                            url = f"{base}/{lv}/{subj_key}/{class_slug}/{type_key}/{cat_id}/{page}"
+                            try:
+                                resp = self.session.get(
+                                    url, timeout=self.valves.timeout_seconds
+                                )
+                                resp.raise_for_status()
+                            except requests.RequestException as e:
+                                errors.append({
+                                    "site": "TuniTests",
+                                    "error": f"Erreur HTTP sur {url}: {e}",
+                                })
+                                continue
+
+                            try:
+                                soup = BeautifulSoup(resp.content, "html.parser")
+                                cards = soup.select("div.card.bg-light")
+                                for card in cards[:self.valves.max_results_per_site]:
+                                    title_el = card.select_one("div.card-body h4")
+                                    thumb_el = card.select_one("img.card-img-top")
+                                    link_el = card.select_one(
+                                        "div.card-header a[href*='/Document/']"
+                                    )
+                                    title = title_el.get_text(strip=True) if title_el else "Document"
+                                    detail_url = ""
+                                    if link_el:
+                                        detail_url = self._make_absolute_url(
+                                            str(link_el.get("href", "")), base
+                                        )
+                                    thumb = ""
+                                    if thumb_el:
+                                        thumb = self._make_absolute_url(
+                                            str(thumb_el.get("src", "")), base
+                                        )
+
+                                    if not self._filter_by_keyword(title, keyword):
+                                        continue
+
+                                    results.append({
+                                        "site": "TuniTests",
+                                        "title": title[:120],
+                                        "level": lv,
+                                        "subject": subj_key,
+                                        "type": type_key,
+                                        "trimester": "-",
+                                        "year": "-",
+                                        "url": detail_url or url,
+                                        "thumbnail": thumb,
+                                    })
+                                    if len(results) >= self.valves.max_results_per_site:
+                                        break
+                            except Exception as e:
+                                errors.append({
+                                    "site": "TuniTests",
+                                    "error": f"Erreur parsing {url}: {e}",
+                                })
+                            if len(results) >= self.valves.max_results_per_site:
+                                break
+                        if len(results) >= self.valves.max_results_per_site:
+                            break
+                    if len(results) >= self.valves.max_results_per_site:
+                        break
+                if len(results) >= self.valves.max_results_per_site:
+                    break
+            if len(results) >= self.valves.max_results_per_site:
+                break
+
+        return results[:self.valves.max_results_per_site], errors
 
     # ── Main search method ───────────────────────────────────────
 
