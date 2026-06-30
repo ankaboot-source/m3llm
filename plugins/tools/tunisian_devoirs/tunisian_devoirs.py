@@ -619,6 +619,31 @@ class Tools:
         from urllib.parse import urljoin
         return urljoin(base.rstrip("/") + "/", url)
 
+    def _extract_download_link(self, document_page_url: str) -> str:
+        """Fetch a document detail page and return the direct PDF/DOCX/DOC/ZIP URL.
+
+        Looks for anchors ending with common document extensions, resolves
+        relative URLs, and returns the first match. Returns an empty string
+        if none is found.
+        """
+        if not document_page_url:
+            return ""
+        try:
+            resp = self.session.get(
+                document_page_url, timeout=self.valves.timeout_seconds
+            )
+            resp.raise_for_status()
+        except requests.RequestException:
+            return ""
+
+        soup = BeautifulSoup(resp.content, "html.parser")
+        for ext in (".pdf", ".docx", ".doc", ".zip"):
+            for a in soup.select(f"a[href$='{ext}'], a[href*='{ext}']"):
+                href = str(a.get("href", "")).strip()
+                if href:
+                    return self._make_absolute_url(href, document_page_url)
+        return ""
+
     def _filter_by_keyword(self, title: str, keyword: str) -> bool:
         if not keyword:
             return True
@@ -2213,6 +2238,23 @@ class Tools:
     async def search_by_classe(self, classe: str, subject: str = "") -> str:
         """Recherche par classe (1-13) — niveau dérivé automatiquement."""
         return await self.search_devoirs(classe=classe, subject=subject)
+
+    async def get_download_link(self, document_url: str) -> str:
+        """Return the direct download URL for a document detail page."""
+        if not document_url:
+            return json.dumps({
+                "error": "URL du document manquante.",
+                "download_url": "",
+            }, ensure_ascii=False)
+        direct_url = self._extract_download_link(document_url)
+        if not direct_url:
+            return json.dumps({
+                "error": "Aucun lien de téléchargement trouvé sur cette page.",
+                "download_url": "",
+            }, ensure_ascii=False)
+        return json.dumps({
+            "download_url": direct_url,
+        }, ensure_ascii=False)
 
 
 class Meta:
