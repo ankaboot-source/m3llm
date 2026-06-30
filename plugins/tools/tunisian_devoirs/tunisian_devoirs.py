@@ -6,12 +6,35 @@ requirements: requests, beautifulsoup4
 version: 1.0.0
 """
 
+import importlib.util
 import json
+import os
 import re
 from typing import Optional, List, Dict
 from pydantic import BaseModel, Field
 import requests
 from bs4 import BeautifulSoup
+
+
+def _load_site_maps_module():
+    """Dynamically load site_maps.py from the same directory.
+
+    OpenWebUI loads tools as standalone modules, so a plain
+    `import site_maps` is unreliable. We load it by path.
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location(
+        "site_maps", os.path.join(here, "site_maps.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_site_maps = _load_site_maps_module()
+load_site_map = _site_maps.load_site_map
+_DEVOIRPLUS_SUPABASE_URL = _site_maps._DEVOIRPLUS_SUPABASE_URL
+_DEVOIRPLUS_ANON_KEY = _site_maps._DEVOIRPLUS_ANON_KEY
 
 
 # ── Level normalisation ─────────────────────────────────────────────
@@ -448,6 +471,11 @@ class Tools:
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
             "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"
         })
+        self.site_maps = {
+            "tunitests": load_site_map("tunitests"),
+            "bacweb": load_site_map("bacweb"),
+            "devoirplus": load_site_map("devoirplus"),
+        }
 
     class Valves(BaseModel):
         max_results_per_site: int = Field(default=10, description="Max results per site")
