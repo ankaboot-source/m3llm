@@ -226,3 +226,48 @@ The `caddy_data` volume contains all TLS certificates issued by Let's Encrypt / 
 
 ### ⚠️ No HTML Modifications
 **Never** modify `openweb-ui/src/app.html` (or any other HTML file) to inject styles, fonts, or titles. All UI customization must be done via CSS overrides in `openweb-ui/src/app.css` only. The HTML is reserved for structural upstream patches only.
+
+## Context Efficiency — Avoid Repeated Token-Heavy Scans
+
+The following patterns were identified by analysing prior OpenCode sessions for this project. They burned the most input tokens and are easy to avoid by reading this section first.
+
+### Most re-read files (read this instead of re-scanning)
+
+| File | Why it gets re-read | Fast path |
+|---|---|---|
+| `plugins/tools/chitranj/chitranj.py` | Large chess tool (~4 000+ chars); agents re-read to find methods | Use `grep -n "async def\|def " plugins/tools/chitranj/chitranj.py` or `ast_grep_search` with `class Tools:` / `async def $NAME` |
+| `plugins/tools/career_tunisia/career_tunisia.py` | CV/PDF generation logic; frequently consulted for signatures | Use grep for `def _markdown_to_docx`, `def generate_cv`, `def generate_cover_letter`; or read `plugins/tools/career_tunisia/README.md` |
+| `openweb-ui/src/app.css` | Brand styling overrides; read repeatedly for color/theme questions | Brand colors and rules are documented above in **Brand Identity** |
+| `scripts/sync_plugins.py` | Central sync logic; agents scan for `M3LLM_REQUIRED_TOOL_IDS`, `ensure_tool_access`, etc. | Use grep for `M3LLM_REQUIRED_TOOL_IDS`, `ensure_tool_access`, `assign_filters_to_models` (references in this file) |
+| `plugins/tools/flashcards/flashcards.py` | Rich UI iframe generator; large HTML/CSS block | Use grep for `IFRAME_CSP`, `generate_flashcards`, CSS selectors like `#card-stage` |
+| `.github/workflows/deploy.yml` | CI/CD steps; re-read to confirm deploy flow | Summary is in **CI/CD** above; grep for `deploy:` or `self-hosted-supabase-functions:` |
+
+### Anti-patterns to avoid
+
+1. **Broad globs (`**/*.py`, `**/*`)** — they return hundreds of files. Prefer a targeted glob (`plugins/tools/<name>/**/*.py`) or a grep with a concrete pattern.
+2. **Full-file re-reads of big plugins** — `chitranj.py` and `career_tunisia.py` were read 100+ times across sessions. Use `grep`/`ast_grep` to extract only the method signature or block you need.
+3. **Repeated `webfetch` of the same static pages** — e.g. the same Wikipedia chess game was fetched 800+ times. External references that do not change should be inlined as constants or comments in the source file, not fetched per session.
+4. **Re-discovering CI/CD details** — the deploy and migration workflows are summarised above; do not re-read the full YAML unless the summary is genuinely insufficient.
+5. **Re-scanning for tool/filter IDs in `sync_plugins.py`** — the relevant constants and functions are named in this file; grep by name instead of reading the whole script.
+
+### Cheap alternatives for common lookups
+
+| Need | Cheap way | Expensive way to avoid |
+|---|---|---|
+| List methods of a plugin | `ast_grep_search` / `grep -n "async def\|def "` | `read` the entire file |
+| Find a tool ID registration | `grep "M3LLM_REQUIRED_TOOL_IDS" scripts/sync_plugins.py` | Read all of `sync_plugins.py` |
+| Confirm brand colors | Read **Brand Identity** table above | `read openweb-ui/src/app.css` |
+| Confirm deploy steps | Read **CI/CD** section above | `read .github/workflows/deploy.yml` |
+| Find plugin structure | Read **Plugin Architecture** and checklist above | Glob `plugins/tools/**/*.py` |
+| Check running containers | `docker ps --format '{{.Names}}'` | Full `docker compose logs` |
+
+### Agent self-check before a heavy scan
+
+Before running a `read`, `glob`, `webfetch`, or `bash` that is likely to return >5 000 characters, ask:
+
+- Is this information already in `AGENTS.md`?
+- Can I get the same answer with `grep`/`ast_grep_search` on a specific file?
+- Have I already read this file in the current session? If yes, reuse the content rather than re-read.
+- Is the web resource static and already referenced in the codebase? If yes, do not fetch it again.
+
+Following these rules significantly reduces input-token burn on repetitive discovery work.

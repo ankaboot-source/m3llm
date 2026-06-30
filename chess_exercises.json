@@ -1,0 +1,382 @@
+{
+  "(echiquier, 1)": [
+    {
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "solution_uci": [],
+      "source_url": "https://en.wikipedia.org/wiki/Forsyth-Edwards_Notation",
+      "source_name": "Wikipedia — Starting Position FEN",
+      "hint": "Position de départ : 8 rangées, 8 colonnes. Les pièces blanches en bas (rang 1-2), noires en haut (rang 7-8). (وضعية البداية: 8 صفوف، 8 أعمدة)"
+    },
+    {
+      "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+      "solution_uci": [],
+      "source_url": "https://en.wikipedia.org/wiki/Forsyth-Edwards_Notation",
+      "source_name": "Wikipedia — After 1.e4",
+      "hint": "Après 1.e4 : le pion blanc avance de 2 cases. Le champ en passant indique e3. (بعد 1.e4: يتحركPawn الأبيض خانتين)"
+    }
+  ],
+  "(pieces, 1)": [
+    {
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "solution_uci": ["e2e4"],
+      "source_url": "https://en.wikipedia.org/wiki/Chess",
+      "source_name": "Wikipedia — Chess Starting Position",
+      "hint": "Le cavalier se déplace en L : 2 cases dans une direction puis 1 perpendiculairement. Ex: Cf3. (الحصان يتحرك على شكل L: خانتين ثم واحدة)"
+    },
+    {
+      "fen": "r1bqkbnr/pppppppp/2n5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2",
+      "solution_uci": ["f1c4"],
+      "source_url": "https://en.wikipedia.org/wiki/Chess_piece",
+      "source_name": "Wikipedia — Chess Pieces Movement",
+      "hint": "Le fou se déplace en diagonale. Bc4 vise f7, une case faible. (الفارس يتحرك قطرياً. Bc4 يستهدف f7)"
+    }
+  ],
+  "(mat, 1)": [
+    {
+      "fen": "5rk1/4Rppp/8/8/8/8/5PPP/6K1 w - - 0 1",
+      "solution_uci": ["e7e8"],
+      "source_url": "https://lichess.org/study/fE4k21MW",
+      "source_name": "Lichess Practice — Checkmate Patterns I: Back-Rank Mate #1",
+      "hint": "La tour donne mat sur la 8e rangée car le roi est bloqué par ses propres pions. (البرج يعطي كش مات على الصف الثامن because الملك محصور ببيادقه)"
+    },
+    {
+      "fen": "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
+      "solution_uci": ["h5f7"],
+      "source_url": "https://en.wikipedia.org/wiki/Scholar%27s_mate",
+      "source_name": "Wikipedia — Scholar's Mate (position before Qxf7#)",
+      "hint": "La dame et le fou attaquent f7 ensemble. Qxf7# est mat. (الوزير والفيل يهاجمان f7 معاً. Qxf7# كش مات)"
+    },
+    {
+      "fen": "6k1/5ppp/8/8/8/8/5PPP/R3K3 w Q - 0 1",
+      "solution_uci": ["a1a8"],
+      "source_url": "https://en.wikipedia.org/wiki/Back-rank_mate",
+      "source_name": "Wikipedia — Back-Rank Mate Example",
+      "hint": "La tour descend à a8 : le roi ne peut pas fuir à cause de ses pions f7-g7-h7. (البرج ينزل إلى a8: الملك لا يستطيع الهروب بسبب بيادقه)"
+    }
+  ],
+  "(ouverture, 1)": [
+    {
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "solution_uci": ["e2e4"],
+      "source_url": "https://en.wikipedia.org/wiki/Chess_opening",
+      "source_name": "Wikipedia — Chess Opening Principles",
+      "hint": "1.e4 contrôle le centre et libère le fou et la dame. Premier principe : occuper le centre ! (1.e4 يتحكم في المركز ويحرر الفيل والوزير)"
+    },
+    {
+      "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+      "solution_uci": ["e7e5"],
+      "source_url": "https://en.wikipedia.org/wiki/Open_Game",
+      "source_name": "Wikipedia — Open Game (1.e4 e5)",
+      "hint": "Les deux joueurs occupent le centre avec des pions. C'est le principe de base de l'ouverture. (كلا اللاعبين يشغلان المركز ببيادق. هذا المبدأ الأساسي)"
+    },
+    {
+      "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2",
+      "solution_uci": ["g1f3"],
+      "source_url": "https://en.wikipedia.org/wiki/King%27s_Pawn_Game",
+      "source_name": "Wikipedia — King's Pawn Game (1.e4 e5 2.Nf3)",
+      "hint": "Développez les pièces mineures avant la dame. Cf3 attaque e5 et prépare le roque. (طوّر القطع الصغيرة قبل الملكة. Cf3 يهاجم e5 ويُعدّ الروكاج)"
+    }
+  ],
+  "(tactique, 1)": [
+    {
+      "fen": "r1bqkbnr/pppppppp/2n5/8/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 2 2",
+      "solution_uci": ["c6b4"],
+      "source_url": "https://lichess.org/practice/basic-tactics/the-fork/Qj281y1p/hwO8cVo8",
+      "source_name": "Lichess Practice — The Fork",
+      "hint": "Le cavalier peut attaquer deux pièces en même temps. C'est une fourchette ! (الحصان يمكنه مهاجمة قطعتين في نفس الوقت. إنها خُطّاف!)"
+    },
+    {
+      "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
+      "solution_uci": ["c6d4"],
+      "source_url": "https://lichess.org/practice/basic-tactics/the-fork/Qj281y1p/hwO8cVo8",
+      "source_name": "Lichess Practice — Knight Fork Example",
+      "hint": "Regardez les cases attaquées par le cavalier. Nd4 attaque la dame ET la tour ! (انظر المربعات التي يهاجمها الحصان. Nd4 يهاجم الملكة والبرج!)"
+    }
+  ],
+  "(mat, 2)": [
+    {
+      "fen": "rnbqk2r/pppp1ppp/5n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "solution_uci": ["f3g5"],
+      "source_url": "https://en.wikipedia.org/wiki/Scholar%27s_mate",
+      "source_name": "Wikipedia — Scholar's Mate Pattern (Ng5 threatening Qxf7#)",
+      "hint": "Le fou et la dame visent f7. Après Ng5, Qxf7# est mat en 1. (الفيل والوزير يستهدفان f7. بعد Ng5، Qxf7# كش مات في حركة واحدة)"
+    },
+    {
+      "fen": "6k1/4Rppp/8/8/8/8/5PPP/6K1 w - - 0 1",
+      "solution_uci": ["e7e8"],
+      "source_url": "https://lichess.org/study/fE4k21MW",
+      "source_name": "Lichess Practice — Checkmate Patterns I: Back-Rank Mate #1",
+      "hint": "Mat du couloir : le roi est bloqué par ses pions sur la 2e rangée. La tour donne mat sur la 8e. (كش مات الممر: الملك محصور ببيادقه. البرج يعطي الكش مات على الصف الثامن)"
+    },
+    {
+      "fen": "2r1r1k1/5ppp/8/8/Q7/8/5PPP/4R1K1 w - - 0 1",
+      "solution_uci": ["a4e8"],
+      "source_url": "https://lichess.org/study/fE4k21MW",
+      "source_name": "Lichess Practice — Checkmate Patterns I: Back-Rank Mate #2",
+      "hint": "La dame va sur e8, défendue par la tour. Le roi ne peut fuir à cause de ses pions. (الوزير يذهب إلى e8، محمي بالبرج. الملك لا يستطيع الفرار بسبب بيادقه)"
+    }
+  ],
+  "(regles, 2)": [
+    {
+      "fen": "rnbqkbnr/pp1p1ppp/8/2pP4/8/8/PPP1PPPP/RNBQKBNR w KQkq c6 0 3",
+      "solution_uci": ["d5c6"],
+      "source_url": "https://en.wikipedia.org/wiki/En_passant",
+      "source_name": "Wikipedia — En Passant Rule",
+      "hint": "Le pion blanc peut prendre en passant : dxc6 e.p. Le pion noir a avancé 2 cases, il peut être capturé en passant. (يمكن للبيان الأبيض أخذه بالمرور: dxc6)"
+    },
+    {
+      "fen": "8/4P1k1/8/8/8/8/8/4K3 w - - 0 1",
+      "solution_uci": ["e7e8q"],
+      "source_url": "https://en.wikipedia.org/wiki/Promotion_(chess)",
+      "source_name": "Wikipedia — Pawn Promotion",
+      "hint": "Le pion arrive à la 8e rangée et se promeut en dame. C'est la promotion ! (البيان يصل الصف الثامن ويتحوّل إلى ملكة. إنها الترقية!)"
+    },
+    {
+      "fen": "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1",
+      "solution_uci": ["e1g1"],
+      "source_url": "https://en.wikipedia.org/wiki/Castling",
+      "source_name": "Wikipedia — Castling Rules",
+      "hint": "Le roi peut roquer : O-O (petit roque) ou O-O-O (grand roque). Le roi et la tour ne se sont pas déplacés. (يمكن للملك الروكاج: O-O أو O-O-O)"
+    }
+  ],
+  "(clouage, 2)": [
+    {
+      "fen": "r1bqk2r/ppp2ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "solution_uci": ["c4b5"],
+      "source_url": "https://en.wikipedia.org/wiki/Pin_(chess)",
+      "source_name": "Wikipedia — Pin: Bb5 absolutely pins Nc6 to Ke8",
+      "hint": "Le fou Bb5 cloue le cavalier c6 au roi e8. C'est un clouage absolu : le cavalier ne peut pas bouger. (الفيل Bb5 يُقيّد الحصان c6 بالملك e8. تقييد مطلق)"
+    },
+    {
+      "fen": "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "solution_uci": ["b1c3"],
+      "source_url": "https://en.wikipedia.org/wiki/Pin_(chess)",
+      "source_name": "Wikipedia — Pin (Absolute vs Relative)",
+      "hint": "Clouage absolu : une pièce ne peut pas bouger car elle protège le roi. Clouage relatif : elle protège une pièce de grande valeur. (تقييد مطلق: قطعة لا يمكنها الحركة لأنها تحمي الملك)"
+    }
+  ],
+  "(enfilade, 2)": [
+    {
+      "fen": "4k3/8/8/8/8/8/4R3/4K3 w - - 0 1",
+      "solution_uci": ["e2e8"],
+      "source_url": "https://lichess.org/practice/fundamental-tactics/the-skewer/tuoBxVE5/DXc6bhG2",
+      "source_name": "Lichess Practice — The Skewer",
+      "hint": "L'enfilade est l'inverse du clouage : on attaque une pièce de grande valeur qui doit bouger, révélant une pièce derrière elle. (الخُطّاف عكس التقييد: نهاجم قطعة ثمينة)"
+    },
+    {
+      "fen": "4r3/8/8/4k3/8/8/8/R3K3 w Q - 0 1",
+      "solution_uci": ["a1a5"],
+      "source_url": "https://en.wikipedia.org/wiki/Skewer_(chess)",
+      "source_name": "Wikipedia — Skewer: Ra5+ skewers Ke5 and Re8",
+      "hint": "La tour donne échec en a5. Le roi doit fuir, révélant la tour noire sur e8. C'est une enfilade. (البرج يهاجم بـ Ra5+. الملك يهرب، كاشفاً البرج على e8)"
+    }
+  ],
+  "(londres, 2)": [
+    {
+      "fen": "rnbqkb1r/ppp1pppp/5n2/3p4/3P1B2/5N2/PPP1PPPP/RN1QKB1R b KQkq - 3 3",
+      "solution_uci": [],
+      "source_url": "https://www.chess.com/openings/London-System",
+      "source_name": "Chess.com — London System (1.d4 d5 2.Nf3 Nf6 3.Bf4)",
+      "hint": "Système London : Blanc développe Cf3, Ff4, e3, c3, Cbd2, Fd3. Un setup solide et flexible. (نظام لندن: أبيض يطوّر Cf3, Ff4, e3, c3)"
+    },
+    {
+      "fen": "rnbqkb1r/pp2pppp/5n2/2pp4/3P1B2/4PN2/PPP2PPP/RN1QKB1R b KQkq - 0 4",
+      "solution_uci": [],
+      "source_url": "https://en.wikipedia.org/wiki/London_System",
+      "source_name": "Wikipedia — London System",
+      "hint": "Le fou est developpé avant e3, hors de la chaîne de pions. C'est la clé du London. (الفيل يُطوّر قبل e3، خارج سلسلة البيادق)"
+    }
+  ],
+  "(fianchetto, 2)": [
+    {
+      "fen": "rnbqkb1r/pppppppp/5n2/8/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 1 2",
+      "solution_uci": ["g1f3"],
+      "source_url": "https://en.wikipedia.org/wiki/Fianchetto",
+      "source_name": "Wikipedia — Fianchetto Concept",
+      "hint": "Le fianchetto consiste à developper le fou en g2 (ou b2) après avoir joué g3 (ou b3). Le fou contrôle la longue diagonale. (الفونشيطو: تطوير الفيل في g2 بعد لعب g3)"
+    },
+    {
+      "fen": "rnbqk2r/ppppppbp/5np1/8/3PP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 2 3",
+      "solution_uci": ["f1e2"],
+      "source_url": "https://en.wikipedia.org/wiki/King%27s_Indian_Defence",
+      "source_name": "Wikipedia — King's Indian Defence (Be2 preparing Bg2)",
+      "hint": "Après Be2, le fou ira en g2 (fianchetto). Il contrôlera la diagonale longue h1-a8. (بعد Be2، الفيل سيذهب إلى g2. سيتحكم بالdiagonale الطويلة)"
+    }
+  ],
+  "(mat_arabes, 3)": [
+    {
+      "fen": "5rk1/4Rppp/8/8/8/8/5PPP/6K1 w - - 0 1",
+      "solution_uci": ["e7e8"],
+      "source_url": "https://en.wikipedia.org/wiki/Checkmate_pattern#Arabian_mate",
+      "source_name": "Wikipedia — Arabian Mate (Rook + Knight pattern)",
+      "hint": "Mat des arabes : la tour et le cavalier combinent pour mater le roi dans un coin. Le cavalier protège la tour. (كش مات عربي: البرج والحصان يتعاونان لإعطاء الكش مات)"
+    },
+    {
+      "fen": "6k1/5ppp/4N3/8/8/8/5PPP/6K1 w - - 0 1",
+      "solution_uci": ["e6f8"],
+      "source_url": "https://en.wikipedia.org/wiki/Checkmate_pattern#Arabian_mate",
+      "source_name": "Wikipedia — Arabian Mate (Knight + Rook on 8th rank)",
+      "hint": "Le cavalier va en f8 avec découvrite : il donne échec et mat grâce à la tour qui contrôle la 8e rangée. (الحصان يذهب إلى f8 بإعطاء كش مات بفضل البرج)"
+    }
+  ],
+  "(mat_etouffee, 3)": [
+    {
+      "fen": "6rk/6pp/8/6N1/8/8/8/4R1K1 w - - 0 1",
+      "solution_uci": ["g5f7"],
+      "source_url": "https://en.wikipedia.org/wiki/Smothered_mate",
+      "source_name": "Wikipedia — Smothered Mate (Philidor's Legacy pattern)",
+      "hint": "Mat étouffé : le roi est entouré de ses propres pièces et ne peut pas fuir. Le cavalier donne mat car il saute par-dessus les pièces. (كش مات اختناق: الملك محصور بقطعه}}"
+    },
+    {
+      "fen": "r4rk1/5ppp/8/8/8/8/5PPP/R3R1K1 w - - 0 1",
+      "solution_uci": ["a1a8"],
+      "source_url": "https://en.wikipedia.org/wiki/Smothered_mate",
+      "source_name": "Wikipedia — Smothered Mate Pattern",
+      "hint": "Dans le mat étouffé classique, le cavalier mate le roi sur h8 (ou f8) alors que les pièces noires l'empêchent de fuir. (في الكش مات الكلاسيكي، الحصان يُعطي الكش مات)"
+    }
+  ],
+  "(surcharge, 3)": [
+    {
+      "fen": "2rq1rk1/3bbppp/p3pn2/1p1pN3/2nP1B2/P1NBP2Q/1P3PPP/2R2RK1 w - - 0 1",
+      "solution_uci": ["e5d7"],
+      "source_url": "https://en.wikipedia.org/wiki/Overloading_(chess)",
+      "source_name": "Wikipedia — Overloading (Krasenkow vs Karpov, 2003)",
+      "hint": "Le fou d7 est surchargé : il doit défendre le cavalier ET la case f6. On le force à choisir. (الفيل d7 مُثقَل: يجب عليه الدفاع عن الحصان ومربع f6)"
+    },
+    {
+      "fen": "r1bq1rk1/pp3pbp/2p1n1p1/3pN3/3P4/2N1BP2/PPP2QPP/R4RK1 w - - 0 1",
+      "solution_uci": ["e5c6"],
+      "source_url": "https://en.wikipedia.org/wiki/Overloading_(chess)",
+      "source_name": "Wikipedia — Overloading: Nxc6 exploits overloaded defender",
+      "hint": "Le cavalier e5 prend en c6. Le défenseur est surchargé : il ne peut pas tout défendre. (الحصان e5 يأخذ على c6. المدافع مُثقَل: لا يمكنه الدفاع عن كل شيء)"
+    }
+  ],
+  "(zwischenzug, 3)": [
+    {
+      "fen": "r1bq1rk1/pp2ppbp/2np1np1/8/3NP3/2N1BP2/PPP3PP/R2QKB1R w KQ - 0 8",
+      "solution_uci": ["d1d2"],
+      "source_url": "https://www.chessgames.com/perl/chessgame?gid=1076242",
+      "source_name": "Chessgames.com — Tartakower vs Capablanca, 1924 (Immortal Zwischenzug)",
+      "hint": "Un Zwischenzug est un coup intermédiaire inattendu avant la reprise attendue. Capablanca a joué Nd5! au lieu de reprendre. (الzischenzug هو حركة وسيطة غير متوقعة قبل إعادة الأخذ)"
+    },
+    {
+      "fen": "r1bq1rk1/pp2ppbp/2np1np1/8/3NP3/2N1BP2/PPP3PP/R2QKB1R w KQ - 0 8",
+      "solution_uci": ["d4c6"],
+      "source_url": "https://chess.ninja/anti-forcing-moves-the-zwischenzug/",
+      "source_name": "ChessNinja — Anti-Forcing Moves: The Zwischenzug",
+      "hint": "Au lieu de la reprise attendue, jouez d'abord un coup qui crée une menace immédiate. C'est un Zwischenzug. (بدلاً من إعادة الأخذ المتوقعة، العب حركة تخلق تهديداً فورياً)"
+    }
+  ],
+  "(decouverte, 3)": [
+    {
+      "fen": "5q2/3k2pp/8/8/8/5N2/6PP/5RK1 w - - 0 1",
+      "solution_uci": ["f3e5"],
+      "source_url": "https://lichess.org/study/MnsJEWnI",
+      "source_name": "Lichess Practice — Discovered Attack #1",
+      "hint": "L'attaque découverte : quand une pièce bouge, elle révèle une attaque d'une autre pièce. Le cavalier bouge et la tour attaque la dame. (هجوم مكتشف: عندما تتحرك قطعة، تكشف هجوم قطعة أخرى)"
+    },
+    {
+      "fen": "4qk2/8/8/4N3/8/8/8/4RRK1 w - - 0 1",
+      "solution_uci": ["e5d3"],
+      "source_url": "https://en.wikipedia.org/wiki/Discovered_attack",
+      "source_name": "Wikipedia — Discovered Attack: Nd3 reveals Re1 attacking Qe8",
+      "hint": "L'attaque découverte : le cavalier Nd3 bouge, révélant l'attaque de la tour Re1 sur la dame Qe8. (هجوم مكتشف: الحصان Nd3 يتحرك، كاشفاً هجوم البرج Re1 على الملكة Qe8)"
+    }
+  ],
+  "(sicilienne, 3)": [
+    {
+      "fen": "rnbqkb1r/pp2pp1p/3p1np1/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "solution_uci": [],
+      "source_url": "https://en.wikipedia.org/wiki/Sicilian_Dragon",
+      "source_name": "Wikipedia — Sicilian Defense: Dragon Variation (1.e4 c5 2.Nf3 d6 3.d4 cxd4 4.Nxd4 Nf6 5.Nc3 g6)",
+      "hint": "Sicilienne Dragon : Noir fianchetto le fou en g7. Le nom vient de la ressemblance avec la constellation du Dragon. (الصقلية تنين: أسود يُفونشيطو الفيل في g7)"
+    },
+    {
+      "fen": "rnbq1rk1/pp2ppbp/3p1np1/8/3NP3/2N1BP2/PPP3PP/R2QKB1R w KQ - 1 8",
+      "solution_uci": [],
+      "source_url": "https://en.wikipedia.org/wiki/Sicilian_Dragon,_Yugoslav_Attack",
+      "source_name": "Wikipedia — Sicilian Dragon: Yugoslav Attack Setup",
+      "hint": "L'attaque yougoslave : Blanc joue Be3, f3, Qd2, O-O-O puis lance un pstorm sur l'aile roi. (الهجوم اليوغوسلافي: أبيض يلعب Be3, f3, Qd2 ثم هجوم على جناح الملك)"
+    }
+  ],
+  "(sacrifice, 4)": [
+    {
+      "fen": "b2r3r/k4p1p/p2q1np1/NppP4/3p1Q2/P4PPB/1PP4P/1K1RR3 w - - 0 24",
+      "solution_uci": ["d1d4"],
+      "source_url": "https://en.wikipedia.org/wiki/Kasparov%27s_Immortal",
+      "source_name": "Wikipedia — Kasparov's Immortal (Kasparov vs Topalov, 1999): 24.Rxd4!!",
+      "hint": "Sacrifice de tour ! Kasparov joue Rxd4!! pour ouvrir la colonne d et lancer un attaque dévastatrice sur le roi noir. (تقديم تضحية بالبرج! كاسباروف يلعب Rxd4!!)"
+    },
+    {
+      "fen": "r1bq1rk1/ppp2ppp/2n5/3N4/2BnP3/8/PPP2PPP/R1BQ1RK1 w - - 0 1",
+      "solution_uci": ["d5f6"],
+      "source_url": "https://en.wikipedia.org/wiki/Queen_sacrifice",
+      "source_name": "Wikipedia — Queen Sacrifice Pattern",
+      "hint": "Le sacrifice de dame est la tactique la plus spectaculaire. On sacrifie la pièce la plus précieuse pour un gain décisif. (تقديم تضحية بالوزير هو أروع تكتيك في الشطرنج)"
+    }
+  ],
+  "(combinaisons, 4)": [
+    {
+      "fen": "r1bq1rk1/pp3pbp/2p1n1p1/3p4/3Pn3/1BN1BP2/PPP2QPP/R4RK1 w - - 0 1",
+      "solution_uci": ["c3d5"],
+      "source_url": "https://en.wikipedia.org/wiki/Combination_(chess)",
+      "source_name": "Wikipedia — Combination Concept",
+      "hint": "Une combinaison est une série de coups calculés impliquant un sacrifice pour un gain tactique. (التنسيق هو سلسلة من الحسابات تتضمن تضحية لتحقيق مكسب تكتيكي)"
+    },
+    {
+      "fen": "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "solution_uci": ["f3g5"],
+      "source_url": "https://en.wikipedia.org/wiki/Fried_Liver_Attack",
+      "source_name": "Wikipedia — Fried Liver Attack (Ng5 attacking f7)",
+      "hint": "Combinaison sur f7 : Ng5 puis Nxf7 (sacrifice de cavalier) ouce un attaque dévastatrice. (تنسيق على f7: Ng5 ثم Nxf7)"
+    }
+  ],
+  "(plans_milieu, 4)": [
+    {
+      "fen": "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/3P4/PPP2PPP/RNBQK1NR w KQkq - 2 3",
+      "solution_uci": [],
+      "source_url": "https://en.wikipedia.org/wiki/Italian_Game",
+      "source_name": "Wikipedia — Italian Game (Plan: control center, develop pieces, castle)",
+      "hint": "Plan de milieu : 1) Contrôler le centre (p4, d4), 2) Développer les pièces, 3) Roquer, 4) Lancer l'attaque. (خطة منتصف اللعب: التحكم في المركز، تطوير القطع، الروكاج)"
+    },
+    {
+      "fen": "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "solution_uci": [],
+      "source_url": "https://en.wikipedia.org/wiki/Giuoco_Piano",
+      "source_name": "Wikipedia — Giuoco Piano (Quiet Italian Game)",
+      "hint": "Plan blanc : d3, Cbd2, c3, Fb3, 0-0, puis attaque sur l'aile roi. Plan noir : d6, Cbd7, Fb6, 0-0. (خطة أبيض: d3, Cbd2, c3, Fb3, 0-0)"
+    }
+  ],
+  "(mat_compose, 4)": [
+    {
+      "fen": "6k1/5ppp/8/8/8/8/5PPP/R3K3 w Q - 0 1",
+      "solution_uci": ["a1a8"],
+      "source_url": "https://en.wikipedia.org/wiki/Checkmate_pattern",
+      "source_name": "Wikipedia — Composed Mate Patterns Collection",
+      "hint": "Les mats composés combinent plusieurs pièces. Ici la tour et le roi travaillent ensemble pour le mat. (الكش مات المُؤلَّف يجمع عدة قطع. البرج والملك يعملان معاً)"
+    },
+    {
+      "fen": "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
+      "solution_uci": ["h5f7"],
+      "source_url": "https://en.wikipedia.org/wiki/Scholar%27s_mate",
+      "source_name": "Wikipedia — Scholar's Mate (Composed Pattern: Q+B on f7)",
+      "hint": "Mat composé classique : la dame et le fou combinent sur f7. Pattern réutilisable dans beaucoup de parties. (كش مات مؤلف كلاسيكي: الوزير والفيل يتعاونان على f7)"
+    }
+  ],
+  "(etudes, 4)": [
+    {
+      "fen": "8/8/4np2/4pk1p/RNr4P/P3KP2/1P6/8 w - - 1 1",
+      "solution_uci": ["a4a8"],
+      "source_url": "https://lichess.org/study/MnsJEWnI",
+      "source_name": "Lichess Practice — Discovered Attack Study",
+      "hint": "Étude de fin de partie : trouvez le coup qui gagne la dame grâce à une attaque découverte. (دراسة نهاية اللعبة: اجد الحركة التي تكسب الملكة بهجوم مكتشف)"
+    },
+    {
+      "fen": "3r4/1R1P1k1p/1p1q2p1/1Pp5/2P5/6P1/4Q1KP/8 w - - 6 51",
+      "solution_uci": ["b7b8"],
+      "source_url": "https://lichess.org/study/MnsJEWnI",
+      "source_name": "Lichess Practice — Endgame Study with Promotion",
+      "hint": "Étude : le pion se promeut en dame après une série de coups tactiques. La promotion est la clé. (دراسة: البيان يتحوّل إلى ملكة بعد سلسلة من الحركات التكتيكية)"
+    }
+  ]
+}

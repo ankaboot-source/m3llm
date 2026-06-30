@@ -21,7 +21,7 @@
   },
   {
     "title": ["📰 Actualités", "أخبار تونس ودولي"],
-    "content": "Donne-moi les actualités principales des [nombre] derniers jours : d'abord celles de ma région en Tunisie, puis les actualités nationales, et enfin les faits marquants internationaux qui concernent la Tunisie ou le monde arabe"
+    "content": "Donne-moi les actualités principales par catégorie : [politique / économie / sport / culture / société / technologie / international / toutes]. Commence par celles de la Tunisie, puis les faits marquants internationaux qui concernent la Tunisie ou le monde arabe."
   },
   {
     "title": ["🫀 Santé", "طب طبيعي"],

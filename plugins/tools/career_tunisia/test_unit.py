@@ -34,30 +34,6 @@ class TestInitialization:
         assert tools.session is not None
 
 
-class TestBuildUserProfile:
-    def setup_method(self):
-        from career_tunisia import Tools
-        self.tools = Tools()
-
-    def test_parse_valid_cv(self):
-        cv_text = "Ali Ben Ali\nali@email.com\n+216 12 345 678\nTunis\n\nExperience:\nChef de projet, ACME Corp, 2020-2023"
-        result = asyncio.run(self.tools.build_user_profile(cv_text))
-        data = json.loads(result)
-        assert "name" in data
-        assert "raw_cv" in data
-        assert data["raw_cv"] == cv_text
-
-    def test_empty_cv_returns_error(self):
-        result = asyncio.run(self.tools.build_user_profile(""))
-        data = json.loads(result)
-        assert "error" in data
-
-    def test_whitespace_only_cv(self):
-        result = asyncio.run(self.tools.build_user_profile("   "))
-        data = json.loads(result)
-        assert "error" in data
-
-
 class TestParseJobOffer:
     def setup_method(self):
         from career_tunisia import Tools

@@ -7,13 +7,27 @@ license: AGPL-3.0+
 required_open_webui_version: 0.6.31
 requirements: openrouteservice, pygments
 """
+import asyncio
 import itertools
 import json
 import math
 import os
+import random
 import requests
 
 AGENT_NAME = "m3llm"
+
+OVERPASS_FALLBACK_URLS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://lz4.overpass-api.de/api/interpreter",
+    "https://z.overpass-api.de/api/interpreter",
+]
+OVERPASS_REQUEST_TIMEOUT = 30
+
+
+def is_overpass_rate_limited(response_text: str) -> bool:
+    text = response_text.lower()
+    return "rate_limited" in text or "quota" in text
 
 from fastapi.responses import HTMLResponse
 from pygments import highlight
@@ -1531,6 +1545,7 @@ class OrsRouter:
 
 class OsmSearcher:
     def __init__(self, valves, user_valves, event_emitter):
+        self.valves = valves
         self.events = event_emitter
 
         # config settings
@@ -1881,6 +1896,67 @@ class OsmSearcher:
             print(response.text)
             return None
 
+    async def _call_overpass(self, query_data: dict, headers: dict) -> requests.Response:
+        """
+        Query the Overpass API with retries and fallback endpoints.
+        """
+        max_retries = getattr(self.valves, 'overpass_max_retries', 3)
+        base_delay = getattr(self.valves, 'overpass_retry_delay_seconds', 1.0)
+
+        urls = [self.overpass_turbo_url]
+        for url in OVERPASS_FALLBACK_URLS:
+            if url != self.overpass_turbo_url and url not in urls:
+                urls.append(url)
+
+        last_error = None
+        for url in urls:
+            for attempt in range(max_retries):
+                try:
+                    print(f"[OSM] Calling Overpass at {url} (attempt {attempt + 1}/{max_retries})")
+                    response = requests.get(
+                        url, params=query_data, headers=headers, timeout=OVERPASS_REQUEST_TIMEOUT
+                    )
+
+                    if response.status_code == 200:
+                        if is_overpass_rate_limited(response.text):
+                            last_error = f"Rate limited by {url}"
+                            print(f"[OSM] Overpass rate-limit response from {url}")
+                            if attempt < max_retries - 1:
+                                delay = base_delay * (2 ** attempt) + random.uniform(0, 1)
+                                await asyncio.sleep(delay)
+                                continue
+                            break
+                        return response
+                    else:
+                        last_error = f"{url} returned HTTP {response.status_code}"
+                        print(f"[OSM] Overpass error from {url}: {response.status_code}")
+                        if response.status_code in (429, 502, 503, 504) or is_overpass_rate_limited(response.text):
+                            if attempt < max_retries - 1:
+                                delay = base_delay * (2 ** attempt) + random.uniform(0, 1)
+                                await asyncio.sleep(delay)
+                                continue
+                        break
+                except requests.exceptions.Timeout:
+                    last_error = f"{url} timed out after {OVERPASS_REQUEST_TIMEOUT}s"
+                    print(f"[OSM] Overpass timeout from {url}")
+                    if attempt < max_retries - 1:
+                        delay = base_delay * (2 ** attempt) + random.uniform(0, 1)
+                        await asyncio.sleep(delay)
+                        continue
+                    break
+                except Exception as e:
+                    last_error = f"{url} request failed: {e}"
+                    print(f"[OSM] Overpass request error from {url}: {e}")
+                    if attempt < max_retries - 1:
+                        delay = base_delay * (2 ** attempt) + random.uniform(0, 1)
+                        await asyncio.sleep(delay)
+                        continue
+                    break
+
+        raise Exception(
+            f"Overpass API is temporarily unavailable. Please try again in a few moments. (Last error: {last_error})"
+        )
+
     async def search_osm(
             self, place, tags, bbox, limit=5, radius=4000, not_tag_groups={}
     ) -> (List[dict], List[dict]):
@@ -1942,7 +2018,7 @@ class OsmSearcher:
 
         print(query)
         data = { "data": query }
-        response = requests.get(self.overpass_turbo_url, params=data, headers=headers)
+        response = await self._call_overpass(data, headers)
         if response.status_code == 200:
             # nodes have have exact GPS coordinates. we also include
             # useful way entries, post-processed to remove extra data
@@ -2190,7 +2266,7 @@ class OsmNavigator:
             route = router.calculate_route(start, destination)
 
             if not route:
-                await self.evnts.event_navigating(done=True)
+                await self.events.navigating(done=True)
                 return NO_RESULTS
 
             total_distance = round(route.get('summary', {}).get('distance', ''), 2)
@@ -2456,6 +2532,14 @@ class Tools:
         overpass_turbo_url: str = Field(
             default="https://overpass-api.de/api/interpreter",
             description="URL of Overpass Turbo API for searching OpenStreetMap."
+        )
+        overpass_max_retries: int = Field(
+            default=3,
+            description="Maximum retry attempts per Overpass API endpoint before falling back or failing."
+        )
+        overpass_retry_delay_seconds: float = Field(
+            default=1.0,
+            description="Base delay in seconds between Overpass API retries (exponential backoff)."
         )
         instruction_oriented_interpretation: bool = Field(
             default=True,

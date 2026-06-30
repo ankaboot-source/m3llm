@@ -830,6 +830,22 @@ class Tools:
         exclude_categories: Optional[List[str]] = None,
         older_than: Optional[str] = None
     ) -> str:
+        """Fetch news articles by category.
+
+        Ask the user for the desired category (or "all") before calling.
+        Date filtering is optional and should not be the first question.
+
+        Args:
+            scope: "tunisie", "international", or "both".
+            max_articles: Max articles per source.
+            include_categories: List of categories to include, e.g. ["sport", "economie"].
+                Categories: politique, economie, sport, culture, societe, technologie, international, autres.
+            exclude_categories: List of categories to exclude.
+            older_than: Optional date filter: "today", "yesterday", "week", "month", "lastNdays".
+
+        Returns:
+            JSON string with articles and metadata.
+        """
         max_per = max_articles or self.valves.max_articles_per_source
         sources = self._get_sources_for_scope(scope)
         
@@ -883,6 +899,7 @@ class Tools:
         exclude_categories: Optional[List[str]] = None,
         older_than: Optional[str] = None
     ) -> str:
+        """Fetch Tunisian news. Ask for category first; date filter is optional."""
         return await self.get_news(
             scope="tunisie",
             max_articles=max_articles,
@@ -898,6 +915,7 @@ class Tools:
         exclude_categories: Optional[List[str]] = None,
         older_than: Optional[str] = None
     ) -> str:
+        """Fetch international news. Ask for category first; date filter is optional."""
         return await self.get_news(
             scope="international",
             max_articles=max_articles,
@@ -913,6 +931,7 @@ class Tools:
         exclude_categories: Optional[List[str]] = None,
         older_than: Optional[str] = None
     ) -> str:
+        """Fetch both Tunisian and international news. Ask for category first; date filter is optional."""
         return await self.get_news(
             scope="both",
             max_articles=max_articles,
@@ -928,6 +947,17 @@ class Tools:
         exclude_categories: Optional[List[str]] = None,
         older_than: Optional[str] = None
     ) -> str:
+        """Fetch news from a specific source.
+
+        Args:
+            source_name: Source key or name, e.g. "tekiano", "La Presse", "BBC World".
+            include_categories: Optional categories to include.
+            exclude_categories: Optional categories to exclude.
+            older_than: Optional date filter.
+
+        Returns:
+            JSON string with articles from the requested source.
+        """
         source_key = source_name.lower()
         
         if source_key in TUNISIA_SOURCES:
@@ -957,6 +987,18 @@ class Tools:
         exclude_categories: Optional[List[str]] = None,
         older_than: Optional[str] = None
     ) -> str:
+        """Search news by keyword.
+
+        Args:
+            query: Keyword or phrase to search in titles and summaries.
+            scope: "tunisie", "international", or "both".
+            include_categories: Optional categories to include.
+            exclude_categories: Optional categories to exclude.
+            older_than: Optional date filter.
+
+        Returns:
+            JSON string with matching articles.
+        """
         result = await self.get_news(
             scope=scope,
             max_articles=50,
@@ -984,6 +1026,6 @@ class Tools:
 
     class Meta:
         name = "News"
-        description = "Récupère les actualités tunisiennes et internationales avec catégorisation multi-langue et filtrage par date"
+        description = "Récupère les actualités tunisiennes et internationales par catégorie (politique, économie, sport, culture, société, technologie, international, autres). Demande d'abord la ou les catégories souhaitées, ou 'toutes'. Le filtrage par date est optionnel."
         icon_url = "https://favicon.shopeer.com/https://www.webdo.tn"
         category = "information"

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 RATE_LIMIT_PATTERNS = [
     r"Rate limit exceeded for end_user:",
     r"rate_limit_exceeded",
+    r"rate_limited",
     r"Rate limit",
     r"tokens.*limit",
     r"quota.*exceeded",
