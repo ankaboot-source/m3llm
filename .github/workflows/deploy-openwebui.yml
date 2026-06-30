@@ -25,6 +25,34 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Determine if build is needed
+        id: build_check
+        run: |
+          CHANGED_FILES=$(git diff --name-only ${{ github.event.before }} ${{ github.event.after }} || true)
+          echo "Changed files:"
+          echo "$CHANGED_FILES"
+
+          # Default to building if we cannot determine the changed files.
+          if [ -z "$CHANGED_FILES" ]; then
+            echo "skip_build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Skip the Docker build only when every changed file is a static asset
+          # that is mounted into the container at runtime (e.g. custom.css).
+          SKIP=true
+          while IFS= read -r file; do
+            case "$file" in
+              openweb-ui/static/*)
+                ;;
+              *)
+                SKIP=false
+                ;;
+            esac
+          done <<< "$CHANGED_FILES"
+
+          echo "skip_build=$SKIP" >> "$GITHUB_OUTPUT"
+
       - name: Build & restart open-webui only
         uses: appleboy/ssh-action@master
         with:
@@ -32,7 +60,7 @@ jobs:
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           command_timeout: 30m
-          envs: DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN,ZERO_SSL_API_KEY,DOCLING_API_KEY,RAG_OPENAI_API_BASE_URL,SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,SUPABASE_PUBLIC_PROJECT_URL
+          envs: SKIP_BUILD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN,ZERO_SSL_API_KEY,DOCLING_API_KEY,RAG_OPENAI_API_BASE_URL,SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,SUPABASE_PUBLIC_PROJECT_URL
           script: |
             set -e
 
@@ -44,9 +72,11 @@ jobs:
             bash scripts/generate_env.sh
 
             # Build patched open-webui image + restart open-webui only.
-            bash scripts/deploy_openwebui.sh
+            # SKIP_BUILD=1 avoids the full image build for static-only changes.
+            SKIP_BUILD=${SKIP_BUILD:-0} bash scripts/deploy_openwebui.sh
 
         env:
+          SKIP_BUILD: ${{ steps.build_check.outputs.skip_build }}
           DATABASE_URL: ${{ secrets.SH_SUPABASE_DOCKER_NETWORK_DB_URL }}
           WEBUI_SECRET_KEY: ${{ secrets.WEBUI_SECRET_KEY }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
