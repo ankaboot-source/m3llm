@@ -232,26 +232,98 @@ class TestMarkdownTable:
         assert "http://b.com/2" in table
 
 
-# ── Stubs (devoirplus, bacweb, tunitests) ──────────────────────────
+# ── Map loading ─────────────────────────────────────────────────────
 
-class TestStubs:
-    def test_devoirplus_stub_returns_error(self, tools):
+class TestSiteMapLoading:
+    def test_maps_loaded_for_new_sites(self, tools):
+        assert "tunitests" in tools.site_maps
+        assert "bacweb" in tools.site_maps
+        assert "devoirplus" in tools.site_maps
+
+    def test_load_site_map_returns_dict(self):
+        from site_maps import load_site_map
+        assert isinstance(load_site_map("tunitests"), dict)
+
+
+# ── Download link extraction (mocked) ───────────────────────────────
+
+class TestDownloadLinkExtraction:
+    def test_extract_download_link_finds_pdf(self, tools, monkeypatch):
+        from unittest.mock import MagicMock
+
+        html = b'<html><body><a href="/files/doc.pdf">Telecharger</a></body></html>'
+
+        def mock_get(url, **kwargs):
+            resp = MagicMock()
+            resp.raise_for_status = lambda: None
+            resp.content = html
+            return resp
+
+        monkeypatch.setattr(tools.session, "get", mock_get)
+        url = tools._extract_download_link("https://example.com/doc/123")
+        assert url == "https://example.com/files/doc.pdf"
+
+    def test_extract_download_link_prefers_pdf_over_docx(self, tools, monkeypatch):
+        from unittest.mock import MagicMock
+
+        html = b'<html><body><a href="/files/doc.docx">DOCX</a><a href="/files/doc.pdf">PDF</a></body></html>'
+
+        def mock_get(url, **kwargs):
+            resp = MagicMock()
+            resp.raise_for_status = lambda: None
+            resp.content = html
+            return resp
+
+        monkeypatch.setattr(tools.session, "get", mock_get)
+        url = tools._extract_download_link("https://example.com/doc/123")
+        assert url.endswith(".pdf")
+
+    def test_extract_download_link_empty_url(self, tools):
+        assert tools._extract_download_link("") == ""
+
+
+# ── Activated sites return lists (no stub errors) ──────────────────
+
+class TestActivatedSites:
+    def test_devoirplus_returns_list(self, tools, monkeypatch):
+        from unittest.mock import MagicMock
+        def mock_get(url, **kwargs):
+            resp = MagicMock()
+            resp.raise_for_status = lambda: None
+            resp.content = b'[]'
+            resp.json = lambda: []
+            return resp
+        monkeypatch.setattr(tools.session, "get", mock_get)
+        monkeypatch.setattr(tools.session, "post", mock_get)
         results, errors = tools._search_devoirplus()
-        assert results == []
-        assert len(errors) == 1
-        assert "SPA" in errors[0]["error"] or "scraping" in errors[0]["error"].lower()
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
 
-    def test_bacweb_stub_returns_error(self, tools):
+    def test_bacweb_returns_list(self, tools, monkeypatch):
+        from unittest.mock import MagicMock
+        def mock_post(url, **kwargs):
+            resp = MagicMock()
+            resp.raise_for_status = lambda: None
+            resp.content = b'{"data": []}'
+            resp.json = lambda: {"data": []}
+            return resp
+        monkeypatch.setattr(tools.session, "get", mock_post)
+        monkeypatch.setattr(tools.session, "post", mock_post)
         results, errors = tools._search_bacweb()
-        assert results == []
-        assert len(errors) == 1
-        assert "SSL" in errors[0]["error"] or "inaccessible" in errors[0]["error"].lower()
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
 
-    def test_tunitests_stub_returns_error(self, tools):
+    def test_tunitests_returns_list(self, tools, monkeypatch):
+        from unittest.mock import MagicMock
+        def mock_get(url, **kwargs):
+            resp = MagicMock()
+            resp.raise_for_status = lambda: None
+            resp.content = b'<html></html>'
+            return resp
+        monkeypatch.setattr(tools.session, "get", mock_get)
         results, errors = tools._search_tunitests()
-        assert results == []
-        assert len(errors) == 1
-        assert "interactif" in errors[0]["error"].lower() or "tunitests" in errors[0]["error"].lower()
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
 
 
 # ── SITE_CAPABILITIES consistency ──────────────────────────────────
@@ -653,10 +725,8 @@ class TestValves:
     def test_default_valves(self, tools):
         assert tools.valves.max_results_per_site == 10
         assert tools.valves.timeout_seconds == 15
-        assert "devoirat" in tools.valves.enabled_sites
-        assert "devoir_tn" in tools.valves.enabled_sites
-        assert "tunisiecollege" in tools.valves.enabled_sites
-        assert "reviserbac" in tools.valves.enabled_sites
+        for site in ["devoirat", "devoir_tn", "tunisiecollege", "reviserbac", "devoirplus", "bacweb", "tunitests"]:
+            assert site in tools.valves.enabled_sites
 
     def test_session_headers(self, tools):
         assert "User-Agent" in tools.session.headers
@@ -686,6 +756,9 @@ class TestSearchResponseStructure:
         monkeypatch.setattr(tools, "_search_devoir_tn", lambda **kw: ([], []))
         monkeypatch.setattr(tools, "_search_tunisiecollege", lambda **kw: ([], []))
         monkeypatch.setattr(tools, "_search_reviserbac", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_devoirplus", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_bacweb", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_tunitests", lambda **kw: ([], []))
 
         result = await tools.search_devoirs(level="bac", subject="maths")
         data = json.loads(result)
@@ -703,6 +776,9 @@ class TestSearchResponseStructure:
         monkeypatch.setattr(tools, "_search_devoir_tn", lambda **kw: ([], []))
         monkeypatch.setattr(tools, "_search_tunisiecollege", lambda **kw: ([], []))
         monkeypatch.setattr(tools, "_search_reviserbac", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_devoirplus", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_bacweb", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_tunitests", lambda **kw: ([], []))
 
         result = await tools.search_devoirs(level="bac", subject="maths")
         data = json.loads(result)
@@ -722,6 +798,9 @@ class TestSearchResponseStructure:
         monkeypatch.setattr(tools, "_search_devoir_tn", mock_devoir_tn)
         monkeypatch.setattr(tools, "_search_tunisiecollege", lambda **kw: ([], []))
         monkeypatch.setattr(tools, "_search_reviserbac", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_devoirplus", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_bacweb", lambda **kw: ([], []))
+        monkeypatch.setattr(tools, "_search_tunitests", lambda **kw: ([], []))
 
         await tools.search_devoirs(level="bac", subject="maths", sites=["devoirat"])
         assert "devoirat" in calls
