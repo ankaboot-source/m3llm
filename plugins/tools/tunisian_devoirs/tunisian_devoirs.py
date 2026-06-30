@@ -23,9 +23,10 @@ def _load_site_maps_module():
     `import site_maps` is unreliable. We load it by path.
     """
     here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location(
-        "site_maps", os.path.join(here, "site_maps.py")
-    )
+    site_maps_path = os.path.join(here, "site_maps.py")
+    spec = importlib.util.spec_from_file_location("site_maps", site_maps_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Could not load site_maps module from {site_maps_path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -1715,43 +1716,94 @@ class Tools:
     # ── DevoirPlus (Supabase-backed SPA) ─────────────────────────
 
     def _search_devoirplus(self, level: str = "", subject: str = "",
-                           doc_type: str = "", trimester: str = "",
-                           section: str = "", keyword: str = "") -> tuple:
+                            doc_type: str = "", trimester: str = "",
+                            section: str = "", keyword: str = "") -> tuple:
         results = []
         errors = []
         site_map = self.site_maps.get("devoirplus", {})
+        docs_map = site_map.get("documents", {})
 
         norm_level = self._norm_level(level) if level else ""
         norm_subject = self._norm_subject(subject) if subject else ""
         norm_doc_type = self._norm_doc_type(doc_type) if doc_type else ""
 
-        # Map canonical subject to DevoirPlus subject values
-        subject_api_map = {
-            "maths": "maths",
-            "physique": "physique",
-            "svt": "svt",
-            "informatique": "informatique",
-            "technologie": "technologie",
-            "histoire-geo": "histoire-geo",
-            "anglais": "anglais",
-            "francais": "francais",
-            "arabe": "arabe",
-            "economie-gestion": "economie-gestion",
-            "philosophie": "philosophie",
-            "pensee-islamique": "pensee-islamique",
-            "allemand": "allemand",
-            "italien": "italien",
-            "espagnol": "espagnol",
-        }
+        # Build dynamic mappings from the static map so we query the exact API values.
+        def _normalize_api_value(value: str) -> str:
+            return (
+                value.lower()
+                .replace("é", "e")
+                .replace("è", "e")
+                .replace("ê", "e")
+                .replace("à", "a")
+                .replace("ù", "u")
+                .replace("ç", "c")
+                .replace(" ", "-")
+                .replace("\u00e8", "e")
+                .replace("\u00e9", "e")
+                .strip("-")
+            )
 
-        # Map canonical doc_type to DevoirPlus type values
-        type_api_map = {
-            "devoir": "devoir",
-            "série": "serie",
-            "serie": "serie",
-            "cours": "cours",
-            "bac": "bac",
-        }
+        def _map_level(canonical: str) -> List[str]:
+            if not canonical:
+                return []
+            norm = _normalize_api_value(canonical)
+            # Group patterns
+            group_patterns = {
+                "primaire": ["primaire", "7eme", "8eme", "9eme"],
+                "base": ["base", "7eme", "8eme", "9eme"],
+                "secondaire": ["2eme", "1ere", "3eme", "bac", "baccalaureat", "terminale", "secondaire"],
+                "bac": ["bac", "baccalaureat", "terminale"],
+            }
+            patterns = group_patterns.get(norm, [norm])
+            matches: List[str] = []
+            for api_level in docs_map.keys():
+                norm_api = _normalize_api_value(api_level)
+                if any(p in norm_api for p in patterns):
+                    matches.append(api_level)
+            return list(dict.fromkeys(matches))
+
+        def _map_subject(canonical: str) -> List[str]:
+            if not canonical:
+                return []
+            # Expand canonical key to known French/Arabic aliases from SUBJECT_MAP
+            aliases = {canonical}
+            for k, v in SUBJECT_MAP.items():
+                if v == canonical:
+                    aliases.add(k)
+                    aliases.add(_normalize_api_value(k))
+            aliases.add(_normalize_api_value(canonical))
+
+            matches: List[str] = []
+            for lv_data in docs_map.values():
+                for api_subject in lv_data.keys():
+                    norm_api = _normalize_api_value(api_subject)
+                    if api_subject in aliases or norm_api in aliases:
+                        matches.append(api_subject)
+                        continue
+                    # Fuzzy prefix/suffix match
+                    for alias in aliases:
+                        if len(alias) >= 4 and (
+                            norm_api.startswith(alias)
+                            or alias.startswith(norm_api)
+                            or alias in norm_api
+                            or norm_api in alias
+                        ):
+                            matches.append(api_subject)
+                            break
+            return list(dict.fromkeys(matches))
+
+        def _map_doc_type(canonical: str) -> List[str]:
+            if not canonical:
+                return []
+            # API type values observed in the map
+            type_map = {
+                "devoir": ["ds", "dc", "devoir"],
+                "série": ["serie"],
+                "serie": ["serie"],
+                "cours": ["cours"],
+                "bac": ["bac"],
+            }
+            return type_map.get(canonical, [canonical])
 
         headers = {
             "apikey": _DEVOIRPLUS_ANON_KEY,
@@ -1763,30 +1815,41 @@ class Tools:
         }
 
         # Determine which levels to query
-        levels_to_try = []
+        levels_to_try: List[str] = []
         if norm_level:
-            concrete = self._resolve_levels(level=level)
-            levels_to_try = concrete
+            levels_to_try = _map_level(norm_level)
         else:
-            levels_to_try = list(site_map.get("documents", {}).keys())
+            levels_to_try = list(docs_map.keys())
 
         # Determine subjects to query
-        subjects_to_try = []
+        subjects_to_try: List[str] = []
         if norm_subject:
-            subjects_to_try = [subject_api_map.get(norm_subject, norm_subject)]
+            subjects_to_try = _map_subject(norm_subject)
         else:
-            subjects_to_try = list(subject_api_map.values())
+            # Collect all subjects across levels
+            seen: set = set()
+            for lv_data in docs_map.values():
+                for subj in lv_data.keys():
+                    if subj not in seen:
+                        seen.add(subj)
+                        subjects_to_try.append(subj)
 
         # Determine types to query
-        types_to_try = []
+        types_to_try: List[str] = []
         if norm_doc_type:
-            types_to_try = [type_api_map.get(norm_doc_type, norm_doc_type)]
+            types_to_try = _map_doc_type(norm_doc_type)
         else:
-            types_to_try = ["devoir", "serie", "cours", "bac"]
+            types_to_try = ["ds", "dc", "serie", "cours", "bac", "devoir"]
 
         for lv in levels_to_try:
             for subj in subjects_to_try:
+                # Skip subject/level combinations not present in the map to avoid useless API calls
+                if subj not in docs_map.get(lv, {}):
+                    continue
+                available_types = set(docs_map[lv][subj].keys())
                 for dtype in types_to_try:
+                    if dtype not in available_types:
+                        continue
                     filters = [
                         "status=in.(published,approved,available)",
                         f"level=eq.{lv}",
@@ -1967,22 +2030,72 @@ class Tools:
         norm_subject = self._norm_subject(subject) if subject else ""
         norm_doc_type = self._norm_doc_type(doc_type) if doc_type else ""
 
-        # Resolve concrete levels
-        concrete_levels = self._resolve_levels(level=level)
-        if not concrete_levels and norm_level in ("primaire", "base", "secondaire", "bac"):
+        # Resolve concrete levels. TuniTests map is indexed by group keys
+        # (primaire/base/secondaire/bac), so prefer the normalized group key.
+        concrete_levels: List[str] = []
+        if norm_level in ("primaire", "base", "secondaire", "bac"):
             concrete_levels = [norm_level]
+        else:
+            concrete_levels = self._resolve_levels(level=level)
+            if not concrete_levels and norm_level:
+                concrete_levels = [norm_level]
+
+        # Build dynamic subject mapping from the static map: canonical -> Arabic keys present
+        def _map_subject_to_arabic(canonical: str) -> List[str]:
+            if not canonical:
+                return []
+            matches: List[str] = []
+            for lv_data in site_map.values():
+                for subjects in lv_data.values():
+                    for arabic_subj in subjects.keys():
+                        norm_arabic = self._norm_subject(arabic_subj)
+                        if norm_arabic == canonical:
+                            matches.append(arabic_subj)
+            return list(dict.fromkeys(matches))
+
+        # Common Arabic doc-type keywords mapped to canonical forms
+        TYPE_KEYWORDS = {
+            "devoir": ["تقييمات", "فرض", "اختبارات", "امتحان", "تقييم"],
+            "série": ["سلسلة", "سلاسل", "تسلسل"],
+            "cours": ["درس", "دروس", "ملخص", "ملخصات"],
+            "bac": ["بكالوريا", "bac"],
+        }
+
+        def _map_doc_type_to_arabic(canonical: str) -> List[str]:
+            if not canonical:
+                return []
+            return TYPE_KEYWORDS.get(canonical, [canonical])
 
         for lv in concrete_levels:
             if lv not in site_map:
                 continue
             level_data = site_map[lv]
             for class_slug, subjects in level_data.items():
-                for subj_key, types in subjects.items():
-                    if norm_subject and subj_key != norm_subject:
+                # Determine Arabic subject keys to scan
+                if norm_subject:
+                    arabic_subjects = _map_subject_to_arabic(norm_subject)
+                    if not arabic_subjects:
                         continue
-                    for type_key, info in types.items():
-                        if norm_doc_type and type_key != norm_doc_type:
+                else:
+                    arabic_subjects = list(subjects.keys())
+
+                for subj_key in arabic_subjects:
+                    if subj_key not in subjects:
+                        continue
+                    types = subjects[subj_key]
+
+                    # Determine Arabic type keys to scan
+                    if norm_doc_type:
+                        arabic_types = _map_doc_type_to_arabic(norm_doc_type)
+                        # Keep only types that exist in the map for this subject
+                        arabic_types = [t for t in arabic_types if t in types]
+                        if not arabic_types:
                             continue
+                    else:
+                        arabic_types = list(types.keys())
+
+                    for type_key in arabic_types:
+                        info = types[type_key]
                         cat_id = info.get("category_id")
                         pages = info.get("pages", 1)
                         for page in range(1, min(pages, 3) + 1):

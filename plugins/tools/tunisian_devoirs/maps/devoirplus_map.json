@@ -1,7 +1,7 @@
 {
   "documents": {
     "3ème": {
-      "mathématiques": {
+      "Mathématiques": {
         "ds": {
           "count": 1,
           "years": [
@@ -9,7 +9,7 @@
           ]
         }
       },
-      "gestion": {
+      "Gestion": {
         "ds": {
           "count": 1,
           "years": [
@@ -17,7 +17,7 @@
           ]
         }
       },
-      "physique-chimie": {
+      "Physique-Chimie": {
         "ds": {
           "count": 1,
           "years": [
@@ -27,7 +27,7 @@
       }
     },
     "2ème": {
-      "mathématiques": {
+      "Mathématiques": {
         "ds": {
           "count": 1,
           "years": [
@@ -35,7 +35,7 @@
           ]
         }
       },
-      "physique-chimie": {
+      "Physique-Chimie": {
         "dc": {
           "count": 4,
           "years": [
@@ -59,7 +59,7 @@
       }
     },
     "1ère": {
-      "mathématiques": {
+      "Mathématiques": {
         "dc": {
           "count": 1,
           "years": [
@@ -68,8 +68,8 @@
         }
       }
     },
-    "bac": {
-      "physique-chimie": {
+    "Bac": {
+      "Physique-Chimie": {
         "concours_bac": {
           "count": 6,
           "years": [
@@ -91,7 +91,7 @@
           ]
         }
       },
-      "allemand": {
+      "Allemand": {
         "concours_bac": {
           "count": 1,
           "years": [
@@ -99,7 +99,7 @@
           ]
         }
       },
-      "sciences techniques": {
+      "Sciences techniques": {
         "ds": {
           "count": 1,
           "years": [
@@ -107,13 +107,13 @@
           ]
         }
       },
-      "informatique": {
+      "Informatique": {
         "bac": {
           "count": 1,
           "years": []
         }
       },
-      "mathématiques": {
+      "Mathématiques": {
         "bac": {
           "count": 4,
           "years": []
@@ -125,7 +125,7 @@
       }
     },
     "9ème année": {
-      "svt": {
+      "SVT": {
         "serie": {
           "count": 2,
           "years": []
@@ -133,7 +133,7 @@
       }
     },
     "9ème": {
-      "svt": {
+      "SVT": {
         "serie": {
           "count": 1,
           "years": []
@@ -141,7 +141,7 @@
       }
     },
     "3ème année secondaire": {
-      "physique-chimie": {
+      "Physique-Chimie": {
         "ds": {
           "count": 2,
           "years": []
@@ -152,8 +152,8 @@
         }
       }
     },
-    "université": {
-      "physique-chimie": {
+    "Université": {
+      "Physique-Chimie": {
         "serie": {
           "count": 9,
           "years": []
@@ -166,13 +166,13 @@
           ]
         }
       },
-      "mathématiques": {
+      "Mathématiques": {
         "capes": {
           "count": 4,
           "years": []
         }
       },
-      "technologie": {
+      "Technologie": {
         "capes": {
           "count": 6,
           "years": [
@@ -180,7 +180,7 @@
           ]
         }
       },
-      "svt": {
+      "SVT": {
         "capes": {
           "count": 9,
           "years": [
@@ -192,7 +192,7 @@
           "years": []
         }
       },
-      "gestion": {
+      "Gestion": {
         "capes": {
           "count": 4,
           "years": [
@@ -202,7 +202,7 @@
       }
     },
     "2ème année secondaire": {
-      "physique-chimie": {
+      "Physique-Chimie": {
         "serie": {
           "count": 47,
           "years": [
@@ -234,7 +234,7 @@
           "years": []
         }
       },
-      "mathématiques": {
+      "Mathématiques": {
         "serie": {
           "count": 1,
           "years": [
@@ -244,7 +244,7 @@
       }
     },
     "7ème année": {
-      "physique-chimie": {
+      "Physique-Chimie": {
         "serie": {
           "count": 87,
           "years": []
@@ -252,7 +252,7 @@
       }
     },
     "7ème": {
-      "physique-chimie": {
+      "Physique-Chimie": {
         "ds": {
           "count": 1,
           "years": []
@@ -260,7 +260,7 @@
       }
     },
     "1ère année secondaire": {
-      "physique-chimie": {
+      "Physique-Chimie": {
         "ds": {
           "count": 2,
           "years": []
@@ -275,32 +275,32 @@
         }
       }
     },
-    "baccalauréat": {
-      "informatique": {
+    "Baccalauréat": {
+      "Informatique": {
         "bac": {
           "count": 1,
           "years": []
         }
       },
-      "mathématiques": {
+      "Mathématiques": {
         "serie": {
           "count": 3,
           "years": []
         }
       },
-      "gestion": {
+      "Gestion": {
         "bac": {
           "count": 11,
           "years": []
         }
       },
-      "svt": {
+      "SVT": {
         "serie": {
           "count": 1,
           "years": []
         }
       },
-      "physique-chimie": {
+      "Physique-Chimie": {
         "cours": {
           "count": 2,
           "years": [
@@ -322,15 +322,15 @@
           ]
         }
       },
-      "économie": {
+      "Économie": {
         "cours": {
           "count": 1,
           "years": []
         }
       }
     },
-    "terminale": {
-      "physique-chimie": {
+    "Terminale": {
+      "Physique-Chimie": {
         "serie": {
           "count": 2,
           "years": []
@@ -339,38 +339,38 @@
     }
   },
   "lessons": {
-    "baccalauréat": {
-      "physique-chimie": {
+    "Baccalauréat": {
+      "Physique-Chimie": {
         "count": 2
       }
     },
     "2ème année secondaire": {
-      "physique-chimie": {
+      "Physique-Chimie": {
         "count": 2
       }
     },
     "7ème année pilote": {
-      "physique-chimie": {
+      "Physique-Chimie": {
         "count": 1
       }
     },
     "7ème année base": {
-      "physique-chimie": {
+      "Physique-Chimie": {
         "count": 2
       }
     },
     "3ème année secondaire": {
-      "physique-chimie": {
+      "Physique-Chimie": {
         "count": 6
       }
     },
     "1ère année secondaire": {
-      "physique-chimie": {
+      "Physique-Chimie": {
         "count": 1
       }
     },
     "9ème année pilote": {
-      "physique-chimie": {
+      "Physique-Chimie": {
         "count": 2
       }
     }

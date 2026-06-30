@@ -359,9 +359,9 @@ def discover_devoirplus(session: Optional[requests.Session] = None) -> str:
 
     docs_map: Dict[str, Dict] = {}
     for doc in docs:
-        level = str(doc.get("level") or "").strip().lower()
-        subject = str(doc.get("subject") or "").strip().lower()
-        doc_type = str(doc.get("type") or "").strip().lower()
+        level = str(doc.get("level") or "").strip()
+        subject = str(doc.get("subject") or "").strip()
+        doc_type = str(doc.get("type") or "").strip()
         year = str(doc.get("year") or "").strip()
         if not level or not subject or not doc_type:
             continue
@@ -375,8 +375,8 @@ def discover_devoirplus(session: Optional[requests.Session] = None) -> str:
 
     lessons_map: Dict[str, Dict] = {}
     for lesson in lessons:
-        level = str(lesson.get("level") or "").strip().lower()
-        subject = str(lesson.get("subject") or "").strip().lower()
+        level = str(lesson.get("level") or "").strip()
+        subject = str(lesson.get("subject") or "").strip()
         if not level or not subject:
             continue
         lessons_map.setdefault(level, {}).setdefault(subject, {"count": 0})
