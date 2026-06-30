@@ -308,33 +308,78 @@ class TestSpecificFilters:
         assert isinstance(e, list)
 
 
-# ── Tests des stubs (devoirplus, bacweb, tunitests) ────────────────
+# ── Tests des sites activés (devoirplus, bacweb, tunitests) ──────────
 
 @pytest.mark.integration
-class TestStubsBehavior:
-    """Les stubs doivent retourner un message informatif, pas planter."""
+class TestActivatedSitesContent:
+    """Les sites précédemment stubs doivent maintenant retourner du contenu."""
 
-    def test_devoirplus_stub_message(self, tools):
-        r, e = tools._search_devoirplus()
-        assert r == []
-        assert len(e) == 1
-        assert "site" in e[0]
-        assert "error" in e[0]
-        assert len(e[0]["error"]) > 10  # message substantiel
+    @pytest.mark.skipif(not NETWORK_AVAILABLE, reason=SKIP_REASON)
+    def test_tunitests_returns_content(self, tools):
+        """tunitests.tn doit retourner au moins un résultat pour une combinaison valide."""
+        caps = SITE_CAPABILITIES["tunitests"]
+        found_any = False
+        errors = []
+        for level in caps["levels"]:
+            for subject in caps["subjects"][:5]:
+                r, e = tools._search_tunitests(level=level, subject=subject, doc_type="devoir")
+                if r:
+                    found_any = True
+                    for item in r:
+                        _assert_valid_result_structure(item, "TuniTests")
+                    break
+                errors.extend(e)
+            if found_any:
+                break
+        assert found_any, f"tunitests.tn n'a retourné aucun résultat. Erreurs: {errors[:3]}"
 
-    def test_bacweb_stub_message(self, tools):
-        r, e = tools._search_bacweb()
-        assert r == []
-        assert len(e) == 1
-        assert "site" in e[0]
-        assert "error" in e[0]
+    @pytest.mark.skipif(not NETWORK_AVAILABLE, reason=SKIP_REASON)
+    def test_bacweb_returns_content(self, tools):
+        """bacweb.tn doit retourner au moins un sujet Bac."""
+        r, e = tools._search_bacweb(level="bac", subject="maths")
+        if not r:
+            # Try a few subjects/sections before giving up
+            for subject in ["physique", "svt", "francais"]:
+                r, e = tools._search_bacweb(level="bac", subject=subject)
+                if r:
+                    break
+        assert r, f"bacweb.tn n'a retourné aucun résultat. Erreurs: {e[:3]}"
+        for item in r:
+            _assert_valid_result_structure(item, "BacWeb")
 
-    def test_tunitests_stub_message(self, tools):
-        r, e = tools._search_tunitests()
-        assert r == []
-        assert len(e) == 1
-        assert "site" in e[0]
-        assert "error" in e[0]
+    @pytest.mark.skipif(not NETWORK_AVAILABLE, reason=SKIP_REASON)
+    def test_devoirplus_returns_content(self, tools):
+        """devoirplus.tn doit retourner au moins un document."""
+        caps = SITE_CAPABILITIES["devoirplus"]
+        found_any = False
+        errors = []
+        for level in caps["levels"]:
+            for subject in caps["subjects"][:5]:
+                r, e = tools._search_devoirplus(level=level, subject=subject, doc_type="devoir")
+                if r:
+                    found_any = True
+                    for item in r:
+                        _assert_valid_result_structure(item, "DevoirPlus")
+                    break
+                errors.extend(e)
+            if found_any:
+                break
+        assert found_any, f"devoirplus.tn n'a retourné aucun résultat. Erreurs: {errors[:3]}"
+
+
+@pytest.mark.integration
+class TestDownloadLinkExtraction:
+    """Extraction du lien de téléchargement direct."""
+
+    @pytest.mark.skipif(not NETWORK_AVAILABLE, reason=SKIP_REASON)
+    def test_extract_download_link_from_tunitests(self, tools):
+        """Le premier résultat tunitests doit avoir une page détail extractable."""
+        r, _ = tools._search_tunitests(level="6eme-annee-primaire", subject="maths", doc_type="تقييمات")
+        assert r, "Aucun résultat tunitests pour le test d'extraction"
+        detail_url = r[0]["url"]
+        direct = tools._extract_download_link(detail_url)
+        assert direct, f"Aucun lien direct trouvé pour {detail_url}"
+        assert direct.startswith(("http://", "https://"))
 
 
 # ── Tests de l'API publique search_devoirs ─────────────────────────
