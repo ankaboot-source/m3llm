@@ -2153,16 +2153,24 @@ class Tools:
             )
 
         if "devoirplus" in enabled:
-            r, e = self._search_devoirplus()
-            all_errors.extend(e)
+            await _run_site(
+                "devoirplus", "_search_devoirplus",
+                subject=subject, doc_type=doc_type,
+                trimester=trimester, section=section, keyword=keyword,
+            )
 
         if "bacweb" in enabled:
-            r, e = self._search_bacweb()
-            all_errors.extend(e)
+            await _run_site(
+                "bacweb", "_search_bacweb",
+                subject=subject, section=section,
+                year=year, keyword=keyword,
+            )
 
         if "tunitests" in enabled:
-            r, e = self._search_tunitests()
-            all_errors.extend(e)
+            await _run_site(
+                "tunitests", "_search_tunitests",
+                subject=subject, doc_type=doc_type, keyword=keyword,
+            )
 
         table = self._build_markdown_table(all_results)
 
