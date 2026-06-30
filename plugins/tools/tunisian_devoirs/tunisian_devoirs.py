@@ -1693,9 +1693,113 @@ class Tools:
         return [], [{"site": "DevoirPlus",
                      "error": "Site SPA — scraping non supporté (API privée). Visitez devoirplus.tn/recherche directement."}]
 
-    def _search_bacweb(self, **kwargs) -> tuple:
-        return [], [{"site": "BacWeb",
-                     "error": "Site inaccessible (certificat SSL expiré)."}]
+    def _search_bacweb(self, level: str = "", subject: str = "",
+                       section: str = "", year: str = "",
+                       keyword: str = "") -> tuple:
+        results = []
+        errors = []
+        base = "http://bacweb.tn"
+        site_map = self.site_maps.get("bacweb", {})
+
+        norm_subject = self._norm_subject(subject) if subject else ""
+        norm_section = section.strip().lower() if section else ""
+
+        # Subject mapping to API values
+        subject_api_map = {
+            "maths": "maths",
+            "physique": "physique",
+            "svt": "svt",
+            "informatique": "informatique",
+            "histoire-geo": "histoire-geo",
+            "francais": "francais",
+            "arabe": "arabe",
+            "anglais": "anglais",
+            "philosophie": "philosophie",
+            "economie-gestion": "economie-gestion",
+        }
+
+        subjects_to_try = []
+        if norm_subject:
+            if norm_subject in subject_api_map:
+                subjects_to_try.append(subject_api_map[norm_subject])
+        else:
+            subjects_to_try = list(subject_api_map.values())
+
+        sections_to_try = []
+        if norm_section:
+            sections_to_try = [norm_section]
+        else:
+            sections_to_try = list(site_map.get("sections", {}).keys()) or [
+                "m", "s", "e", "t", "l", "p", "i"
+            ]
+
+        years_to_try = []
+        if year:
+            years_to_try = [str(year)]
+        else:
+            years_to_try = site_map.get("years", []) or [str(y) for y in range(2024, 1993, -1)]
+
+        for yr in years_to_try[:10]:
+            for sec in sections_to_try:
+                for subj_api in subjects_to_try:
+                    payload = {
+                        "annee": yr,
+                        "section": sec,
+                        "matiere": subj_api,
+                        "type": "sujet",
+                        "draw": "1",
+                        "start": "0",
+                        "length": str(self.valves.max_results_per_site),
+                    }
+                    try:
+                        resp = self.session.post(
+                            f"{base}/get_subjects.php",
+                            data=payload,
+                            timeout=self.valves.timeout_seconds,
+                        )
+                        resp.raise_for_status()
+                        data = resp.json()
+                        rows = data.get("data", [])
+                    except requests.RequestException as e:
+                        errors.append({
+                            "site": "BacWeb",
+                            "error": f"Erreur HTTP BacWeb {yr}/{sec}/{subj_api}: {e}",
+                        })
+                        continue
+                    except Exception as e:
+                        errors.append({
+                            "site": "BacWeb",
+                            "error": f"Erreur JSON BacWeb {yr}/{sec}/{subj_api}: {e}",
+                        })
+                        continue
+
+                    for row in rows[:self.valves.max_results_per_site]:
+                        title = row.get("titre") or f"Sujet Bac {yr} — {subj_api} ({sec})"
+                        pdf_url = row.get("sujet") or ""
+                        corrige_url = row.get("corrige") or ""
+                        if not pdf_url:
+                            continue
+                        if not self._filter_by_keyword(title, keyword):
+                            continue
+                        results.append({
+                            "site": "BacWeb",
+                            "title": title[:120],
+                            "level": "bac",
+                            "subject": subj_api,
+                            "type": "Bac",
+                            "trimester": "-",
+                            "year": yr,
+                            "url": self._make_absolute_url(pdf_url, base),
+                            "corrige_url": self._make_absolute_url(corrige_url, base) if corrige_url else "",
+                        })
+                        if len(results) >= self.valves.max_results_per_site:
+                            break
+                if len(results) >= self.valves.max_results_per_site:
+                    break
+            if len(results) >= self.valves.max_results_per_site:
+                break
+
+        return results[:self.valves.max_results_per_site], errors
 
     def _search_tunitests(self, level: str = "", subject: str = "",
                           doc_type: str = "", keyword: str = "") -> tuple:
