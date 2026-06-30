@@ -432,7 +432,7 @@ SITE_CAPABILITIES = {
         "sections": ["m", "s", "e", "t", "l", "p", "i"],  # codes internes
         "trimesters": [],
         "years": [],
-        "notes": "Bac uniquement. HTTP-only (SSL expiré). Stub actuel.",
+        "notes": "Bac uniquement. API DataTables get_subjects.php.",
     },
     "tunitests": {
         "levels": ["primaire", "7eme", "8eme", "9eme",
@@ -443,7 +443,7 @@ SITE_CAPABILITIES = {
         "sections": [],
         "trimesters": [],
         "years": [],
-        "notes": "Tests interactifs + archives PDF. Stub actuel.",
+        "notes": "Tests interactifs + archives PDF. Static navigation map.",
     },
     "devoirplus": {
         "levels": ["7eme", "8eme", "9eme", "1ere-annee", "2eme-annee",
@@ -457,7 +457,7 @@ SITE_CAPABILITIES = {
         "sections": ["sciences", "maths", "informatique", "lettres", "economie-gestion"],
         "trimesters": ["1er", "2ème", "3ème"],
         "years": [],
-        "notes": "SPA — scraping non supporté. Stub informatif.",
+        "notes": "Supabase-backed SPA. Public REST API.",
     },
 }
 
@@ -481,8 +481,8 @@ class Tools:
         max_results_per_site: int = Field(default=10, description="Max results per site")
         timeout_seconds: int = Field(default=15, description="Request timeout")
         enabled_sites: List[str] = Field(
-            default=["devoirat", "devoir_tn", "tunisiecollege", "reviserbac"],
-            description="Sites to search (devoirplus/bacweb/tunitests are stubs)"
+            default=["devoirat", "devoir_tn", "tunisiecollege", "reviserbac", "devoirplus", "bacweb", "tunitests"],
+            description="Sites to search"
         )
 
     # ── Helpers ──────────────────────────────────────────────────
