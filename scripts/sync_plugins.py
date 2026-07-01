@@ -845,7 +845,12 @@ def refresh_models_cache(token):
     url = f"{OPENWEBUI_URL}/api/v1/models?refresh=true"
     status, body = api_request(url, "GET", token)
     if 200 <= status < 300:
-        count = len(body) if isinstance(body, list) else "?"
+        if isinstance(body, list):
+            count = len(body)
+        elif isinstance(body, dict):
+            count = len(body.get("data", body.get("items", [])))
+        else:
+            count = "?"
         print(f"[OK] Refreshed OpenWebUI in-memory MODELS cache ({count} model(s))")
         return True
     print(f"[WARN] Failed to refresh MODELS cache: {status} {body}")
@@ -865,8 +870,10 @@ def verify_knowledge_link(token, expected_kb_ids=None):
     if expected_kb_ids:
         kb_ids_info = f" (expected: {[kb.get('id') for kb in expected_kb_ids]})"
 
-    # Read model from cache (should be fresh after refresh_models_cache)
-    model = get_model_by_id(token, M3LLM_MODEL_ID)
+    # Read model from cache (should be fresh after refresh_models_cache).
+    # Use ensure_m3llm_workspace_model (not get_model_by_id) because m3llm
+    # is a base model and /api/v1/models/list only returns workspace models.
+    model = ensure_m3llm_workspace_model(token)
     if not model:
         print(f"[WARN] verify_knowledge_link: model {M3LLM_MODEL_ID} not found in cache")
         return False
@@ -886,7 +893,7 @@ def verify_knowledge_link(token, expected_kb_ids=None):
     refresh_models_cache(token)
     time.sleep(2)
 
-    model = get_model_by_id(token, M3LLM_MODEL_ID)
+    model = ensure_m3llm_workspace_model(token)
     if model:
         meta = model.get("meta") or {}
         knowledge = meta.get("knowledge") or []

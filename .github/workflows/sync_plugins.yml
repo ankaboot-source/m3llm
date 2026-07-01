@@ -80,8 +80,16 @@ jobs:
             docker compose restart open-webui
 
             # Verify KB link after restart
-            sleep 10
-            bash scripts/verify_kb_link.sh || true
+            # Wait for open-webui to be healthy (up to 60s)
+            OWUI_PORT="${OPEN_WEBUI_PORT:-3000}"
+            for i in $(seq 1 30); do
+              if curl -sf "http://localhost:${OWUI_PORT}/health" > /dev/null 2>&1; then
+                echo "open-webui is healthy (attempt ${i})"
+                break
+              fi
+              sleep 2
+            done
+            bash scripts/verify_kb_link.sh "http://localhost:${OWUI_PORT}" || true
         env:
           WEBUI_ADMIN_EMAIL: ${{ vars.WEBUI_ADMIN_EMAIL }}
           WEBUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}
