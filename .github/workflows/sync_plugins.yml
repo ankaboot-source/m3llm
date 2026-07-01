@@ -53,6 +53,7 @@ jobs:
           host: ${{ vars.SSH_IP_M3LLM }}
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          envs: WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD
           command_timeout: 30m
           script: |
             set -e
@@ -65,6 +66,12 @@ jobs:
             # Ensure services are running (no rebuild if already up)
             docker compose up -d
 
+            # Export credentials for docker compose variable substitution.
+            # The .env from the last deploy should already have these, but
+            # exporting them here makes the sync self-contained and resilient.
+            export WEBUI_ADMIN_EMAIL="${WEBUI_ADMIN_EMAIL}"
+            export WEBUI_ADMIN_PASSWORD="${WEBUI_ADMIN_PASSWORD}"
+
             # Run plugin sync in foreground so GH action captures output and
             # we can verify RAG ingestion actually completed.
             docker compose --profile sync run --rm plugin-sync
@@ -73,3 +80,6 @@ jobs:
             # Verify KB link after restart
             sleep 10
             bash scripts/verify_kb_link.sh || true
+        env:
+          WEBUI_ADMIN_EMAIL: ${{ vars.WEBUI_ADMIN_EMAIL }}
+          WEBUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}
