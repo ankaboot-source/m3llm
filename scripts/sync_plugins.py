@@ -1349,6 +1349,7 @@ def sync_workspace_prompts(token):
 
         command = fm.get("command", "")
         title = fm.get("title", "")
+        name = fm.get("name", title)  # OpenWebUI requires 'name'; default to title
         access_control = fm.get("access_control")
 
         if not command:
@@ -1359,6 +1360,7 @@ def sync_workspace_prompts(token):
         payload = {
             "command": command,
             "title": title,
+            "name": name,
             "content": body,
             "access_control": access_control,
         }
