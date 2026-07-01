@@ -15,6 +15,16 @@
 - **UNICEF** — Soins essentiels du nouveau-né
 - **SF2H + SFN** — Soins du cordon ombilical (2023)
 
+### Sources originelles (documents complets à consulter)
+- **OMS** — *Care of the umbilical cord: a review of the evidence* (document complet 1998, ~40p): https://www.who.int/publications/i/item/WHO_RHT_MSM_98.4
+- **OMS/UNICEF** — *Pregnancy, childbirth, postpartum and newborn care: a guide for essential practice* (PCPNC, guide complet ~200p): https://www.who.int/publications/i/item/924159084X
+- **Cochrane** — *Umbilical cord care: antiseptics vs dry cord care* (revue systématique complète): https://www.cochranelibrary.com/
+- **UNICEF/OMS** — *Essential Newborn Care* (cours complet en ligne, Breastfeeding, Thermal care, Cord care, Eye care, Immunization)
+- **SF2H + SFN** — *Soins du cordon ombilical chez le nouveau-né en maternité* (recommandation complète 2023): https://www.sf2h.net/
+- **AAP** — *Caring for Your Baby and Young Child: Birth to Age 5* (chapitre soins du cordon)
+- **Ibn Sina (Avicenna)** — *Al-Qanun fi al-Tibb*, Livre III (section pédiatrie, soins du cordon)
+- **ONFP + UNFPA Tunisie** — *Paniers des Soins Essentiels en Santé Maternelle et Néonatale* (document complet 2018)
+
 ### Sources traditionnelles et islamiques
 - **Ibn Sina (Avicenna)** — *Al-Qanun fi al-Tibb*: traitement du cordon (historique, non recommandé aujourd'hui)
 - **Moujahid 2023** — Pratiques traditionnelles marocaines (kohl + huile sur cordon)

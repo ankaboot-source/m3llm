@@ -16,6 +16,16 @@
 - **Santé publique France** — Recommandations canicule (nourrissons = population à risque)
 - **SF2H (Société Française d'Hygiène Hospitalière)** + **SFN (Société Française de Néonatologie)**
 
+### Sources originelles (documents complets à consulter)
+- **OMS** — *Thermal protection of the newborn: a practical guide* (document complet 1997, ~64p): https://www.who.int/publications/i/item/WHO-RHT-MSM-97.2
+- **OMS/UNICEF** — *Pregnancy, childbirth, postpartum and newborn care: a guide for essential practice* (PCPNC, guide complet ~200p): https://www.who.int/publications/i/item/924159084X
+- **AAP** — *Caring for Your Baby and Young Child: Birth to Age 5* (livre de référence complet, 7e éd.)
+- **AAP** — *Bathing Your Newborn* (fiche parent complète): https://www.healthychildren.org/English/ages-stages/baby/bathing-skin-care/Pages/default.aspx
+- **Santé publique France** — *Recommandations sanitaires pour les voyageurs* (inclut canicule/nourrissons): https://www.santepubliquefrance.fr/determinants-de-sante/climat/fortes-chaleurs-et-canicule
+- **INVS / Santé publique France** — *Gestion sanitaire des vagues de chaleur* (plan national canicule complet)
+- **Ibn Sina (Avicenne)** — *Al-Qanun fi al-Tibb*, Livre I (hygiène du nourrisson, bain, température)
+- **ONFP + UNFPA Tunisie** — *Paniers des Soins Essentiels en Santé Maternelle et Néonatale* (document complet 2018)
+
 ### Sources traditionnelles et islamiques
 - **Ibn Sina (Avicenna)** — *Al-Qanun fi al-Tibb*: chapitres dédiés au bain du nourrisson, comment tenir le bébé
 - **Dunn 1997** — Arch Dis Child (doi:10.1136/fn.77.1.f75)

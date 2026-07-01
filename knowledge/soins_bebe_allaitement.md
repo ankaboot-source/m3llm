@@ -21,6 +21,17 @@
 - **Santé publique France** — Guide de l'allaitement maternel
 - **Anses** — Avis alimentation du nourrisson (lait 1er/2e âge)
 
+### Sources originelles (documents complets à consulter)
+- **OMS/UNICEF** — *Protecting, promoting and supporting breastfeeding: the Baby-friendly Hospital Initiative* (révision 2018, document complet ~80p): https://www.who.int/publications/i/item/9789241516577
+- **OMS** — *Infant and young child feeding: model chapter for textbooks* (2009, ~112p, cours complet pour étudiants en médecine): https://www.who.int/publications/i/item/9789241597494
+- **OMS/UNICEF** — *Global Breastfeeding Collective* (scorecard mondial, données par pays): https://www.unicef.org/breastfeeding
+- **UNICEF** — *Breastfeeding: A Mother's Gift, for Every Child* (rapport complet 2018): https://www.unicef.org/reports/breastfeeding
+- **La Leche League International** — *The Womanly Art of Breastfeeding* (9e éd., livre de référence complet)
+- **HAS (France)** — *Allaitement maternel — Mise en œuvre et poursuite* (recommandation complète 2002): https://www.has-sante.fr/jcms/c_272409/fr/allaitement-maternel-mise-en-oeuvre-et-poursuite-dans-le-6-premiers-mois-de-vie-de-l-enfant
+- **Santé publique France** — *Guide de l'allaitement maternel* (livret complet ~100p): https://www.santepubliquefrance.fr/docs/guide-de-l-allaitement-maternel
+- **Ibn Sina (Avicenne)** — *Al-Qanun fi al-Tibb* (Le Canon de la Médecine), Livre I + Livre III (pédiatrie/nourrisson)
+- **ONFP + UNFPA Tunisie** — *Paniers des Soins Essentiels en Santé Maternelle et Néonatale* (document complet 2018): https://tunisia.unfpa.org/fr/publications/paniers-des-soins-essentiels-en-sant%C3%A9-maternelle-et-n%C3%A9onatale
+
 ### Sources traditionnelles et islamiques
 - **Coran 2:233** — « Les mères allaiteront leurs enfants deux années complètes »
 - **Ibn Sina (Avicenne, 980-1037)** — *Al-Qanun fi al-Tibb* (Le Canon de la Médecine): le lait maternel est « le plus semblable à ce que l'enfant recevait dans le ventre »

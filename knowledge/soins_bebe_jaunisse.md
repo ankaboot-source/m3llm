@@ -14,6 +14,15 @@
 - **OMS** — Soins du nouveau-né
 - **Merck Manual** — Édition professionnelle (FR): jaunisse néonatale
 
+### Sources originelles (documents complets à consulter)
+- **AAP** — *Clinical Practice Guideline: Management of Hyperbilirubinemia in the Newborn Infant 35+ Weeks* (guideline complet 2022, ~100p): https://publications.aap.org/pediatrics
+- **OMS** — *Pregnancy, childbirth, postpartum and newborn care: a guide for essential practice* (PCPNC, chapitre jaunisse): https://www.who.int/publications/i/item/924159084X
+- **Cochrane** — *Phototherapy for neonatal jaundice* (revue systématique complète): https://www.cochranelibrary.com/
+- **NICE (UK)** — *Jaundice in newborn babies under 28 days* (guideline complet CG98): https://www.nice.org.uk/guidance/cg98
+- **Merck Manual** — *Neonatal Hyperbilirubinemia* (édition professionnelle FR): https://www.merckmanuals.com/fr/professional/pédiatrie
+- **Ibn Sina (Avicenna)** — *Al-Qanun fi al-Tibb*, Livre III (section pédiatrie, ictère du nouveau-né)
+- **ONFP + UNFPA Tunisie** — *Paniers des Soins Essentiels en Santé Maternelle et Néonatale* (document complet 2018)
+
 ### Sources traditionnelles et islamiques
 - **Ibn Sina (Avicenna)** — *Al-Qanun fi al-Tibb*: description de l'ictère du nouveau-né
 - **Moujahid 2023** — Pratiques traditionnelles marocaines (bain de henné contre la jaunisse)

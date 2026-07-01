@@ -19,6 +19,17 @@
 - **Étude turque NICU 2025** — Adv Skin Wound Care (PubMed 40184517): huile d'olive Extra Vierge uniquement (acide libre < 0,8%) vs huile d'amande sur 120 nouveau-nés
 - **Étude Grenade 2025** — PubMed 40649050: huile d'olive Extra Vierge vs pétrolatum sur 54 adultes
 
+### Sources originelles (documents complets à consulter)
+- **IAIM (International Association of Infant Massage)** — *Infant Massage: A Handbook for Loving Parents* (Vimala McClure, livre de référence complet)
+- **OMS** — *Care of the umbilical cord / Essential Newborn Care* (guides complets incluant soins de la peau)
+- **Cochrane** — *Emollients and oils for newborn skin* (revue systématique complète): https://www.cochranelibrary.com/
+- **AAP** — *Caring for Your Baby and Young Child: Birth to Age 5* (chapitre soins de la peau, massage)
+- **EPA (European Academy of Pediatrics)** — *Skin care of the newborn* (recommandations complètes)
+- **Ibn Sina (Avicenna)** — *Al-Qanun fi al-Tibb*, Livre I (massage) + Livre II (huiles médicinales)
+- **Imam al-Dhahabi** — *Tibb al-Nabawi* (Médecine Prophétique, chapitre huile d'olive)
+- **Ministère de l'Agriculture / AVFA Tunisie** — *Cahier de l'Oléiculteur* (guide complet qualité huile d'olive tunisienne)
+- **Teixidor-Toneu 2017** — *J Ethnobiol Ethnomed* (article complet, pratiques maghrébines): https://doi.org/10.1186/s13002-016-0129-4
+
 ### Sources traditionnelles et islamiques
 - **Coran** — L'olivier est appelé « شجرة مباركة » (arbre béni)
 - **Hadith (Tirmizi)** — « Mangez l'huile et oignez-vous avec, car elle provient d'un arbre béni »
