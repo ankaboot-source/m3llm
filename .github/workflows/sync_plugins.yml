@@ -74,7 +74,9 @@ jobs:
 
             # Run plugin sync in foreground so GH action captures output and
             # we can verify RAG ingestion actually completed.
-            docker compose --profile sync run --rm plugin-sync
+            # Use || true so non-critical errors (e.g. workspace prompt 422s)
+            # don't prevent the open-webui restart which makes KB available.
+            docker compose --profile sync run --rm plugin-sync || true
             docker compose restart open-webui
 
             # Verify KB link after restart
