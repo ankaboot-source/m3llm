@@ -29,16 +29,6 @@ model_list:
       input_cost_per_token: 0.000000075
       output_cost_per_token: 0.000000625
 
-  - model_name: m3llm
-    litellm_params:
-      model: openrouter/owl-alpha
-      api_base: os.environ/OPENROUTER_UPSTREAM_URL
-      api_key: os.environ/OPENROUTER_API_KEY
-      rpm: 100
-    model_info:
-      input_cost_per_token: 0.0
-      output_cost_per_token: 0.0
-
   # Cloudflare Workers AI fallbacks (when OpenRouter is slow)
   - model_name: m3llm
     litellm_params:
