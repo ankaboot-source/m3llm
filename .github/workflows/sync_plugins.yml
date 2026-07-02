@@ -72,18 +72,14 @@ jobs:
             export WEBUI_ADMIN_EMAIL="${WEBUI_ADMIN_EMAIL}"
             export WEBUI_ADMIN_PASSWORD="${WEBUI_ADMIN_PASSWORD}"
 
-            # Force KB reset on this sync to re-embed all knowledge files.
-            # Previous syncs uploaded files but embedding may have failed silently
-            # (embedding model was down or concurrent_requests=0). oikb's diff
-            # sync would skip those "unmodified" files. Reset forces full re-upload.
-            export OIKB_FORCE_RESET=true
-
             # Run plugin sync in foreground so GH action captures output and
             # we can verify RAG ingestion actually completed.
-            # Use || true so non-critical errors (e.g. workspace prompt 422s)
-            # don't prevent the open-webui restart which makes KB available.
+            # Direct sync deduplicates by filename (skips files already in KB),
+            # so routine syncs are fast. Set OIKB_FORCE_RESET=true to wipe & re-embed.
+            # Use || true so non-critical errors don't prevent the open-webui
+            # restart which makes KB available.
             docker compose --profile sync run --rm plugin-sync || true
-            docker compose restart open-webui
+            docker compose restart open-webui || true
 
             # Verify KB link after restart
             # Wait for open-webui to be healthy (up to 60s)
@@ -96,6 +92,9 @@ jobs:
               sleep 2
             done
             bash scripts/verify_kb_link.sh "http://localhost:${OWUI_PORT}" || true
+
+            # Always exit 0 — sync errors are non-critical and logged above
+            exit 0
         env:
           WEBUI_ADMIN_EMAIL: ${{ vars.WEBUI_ADMIN_EMAIL }}
           WEBUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}

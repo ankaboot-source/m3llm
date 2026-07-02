@@ -541,7 +541,7 @@ def upload_file(token, file_path):
     }
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
-        resp = urllib.request.urlopen(req, timeout=120)
+        resp = urllib.request.urlopen(req, timeout=300)
         result = json.loads(resp.read().decode("utf-8"))
         file_id = result.get("id")
         print(f"    UPLOAD {filename} -> file_id={file_id}")
@@ -600,16 +600,20 @@ def collect_knowledge_files(knowledge_dir):
 
 
 def add_file_to_knowledge(token, kb_id, file_id):
-    """Attach an uploaded file to a knowledge base."""
+    """Attach an uploaded file to a knowledge base.
+
+    Uses a longer timeout (300s) because this endpoint triggers embedding
+    synchronously for large files.
+    """
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}/file/add"
-    status, body = api_request(url, "POST", token, {"file_id": file_id})
+    status, body = api_request(url, "POST", token, {"file_id": file_id}, timeout=300)
     if 200 <= status < 300:
         return True
     print(f"    ERROR  add file {file_id} to KB {kb_id} failed: {status} {body}")
     return False
 
 
-def wait_for_file_processing(token, file_id, timeout=300, interval=5):
+def wait_for_file_processing(token, file_id, timeout=600, interval=5):
     """Poll OpenWebUI until async file processing finishes.
 
     Returns:
@@ -633,6 +637,18 @@ def wait_for_file_processing(token, file_id, timeout=300, interval=5):
     return False
 
 
+def get_kb_filenames(token, kb_id):
+    """Return a set of filenames already present in the knowledge base."""
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}"
+    status, body = api_request(url, "GET", token, timeout=60)
+    if status != 200 or not isinstance(body, dict):
+        return set()
+    files = body.get("files", [])
+    if not isinstance(files, list):
+        return set()
+    return {f.get("filename", "") for f in files if isinstance(f, dict)}
+
+
 def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
     """Fallback knowledge sync that uses the OpenWebUI API directly.
 
@@ -640,6 +656,9 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
     must run ensure_oikb_kb() first). Scans knowledge_dir (defaults to
     KNOWLEDGE_DIR), uploads each matching file, waits for async processing,
     and adds the file to the KB.
+
+    Skips files already present in the KB (by filename) to avoid duplicates
+    and speed up routine syncs. Set OIKB_FORCE_RESET=true to wipe the KB first.
 
     Returns:
         (True, synced_kb_ids) on success, (False, []) on failure.
@@ -654,9 +673,18 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
         print(f"[SKIP] No knowledge files to sync in {knowledge_path}")
         return True, []
 
+    # Deduplicate: skip files already in the KB
+    existing = get_kb_filenames(token, kb_id)
+    if existing:
+        print(f"[INFO] KB already has {len(existing)} file(s); skipping duplicates")
+
     synced_files = 0
+    skipped = 0
     for file_path in files:
         filename = file_path.name
+        if filename in existing:
+            skipped += 1
+            continue
         file_id = upload_file(token, str(file_path))
         if not file_id:
             print(f"    SKIP {filename} (upload failed)")
@@ -669,8 +697,8 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
             continue
         synced_files += 1
 
-    print(f"[OK] Direct knowledge sync: {synced_files}/{len(files)} file(s) attached to KB {kb_id}")
-    if synced_files == 0 and len(files) > 0:
+    print(f"[OK] Direct knowledge sync: {synced_files} new, {skipped} skipped, {len(files)} total in KB {kb_id}")
+    if synced_files == 0 and skipped == 0 and len(files) > 0:
         return False, []
     return True, [{"id": kb_id, "name": OIKB_KB_NAME}]
 
