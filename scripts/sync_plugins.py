@@ -39,6 +39,10 @@ RAG_EMBEDDING_BATCH_SIZE = int(os.environ.get("RAG_EMBEDDING_BATCH_SIZE", "1"))
 ENABLE_ASYNC_EMBEDDING = os.environ.get("ENABLE_ASYNC_EMBEDDING", "True").lower() == "true"
 RAG_EMBEDDING_CONCURRENT_REQUESTS = int(os.environ.get("RAG_EMBEDDING_CONCURRENT_REQUESTS", "5"))
 OIKB_FORCE_RESET = os.environ.get("OIKB_FORCE_RESET", "false").lower() == "true"
+# Use direct OpenWebUI API sync (upload → wait for processing → attach to KB)
+# instead of oikb CLI. Direct sync is slower but gives per-file error reporting
+# and waits for embedding to complete before attaching to KB.
+USE_DIRECT_SYNC = os.environ.get("USE_DIRECT_SYNC", "true").lower() == "true"
 
 def list_models(token, page=1, per_page=1000):
     """List all models via /models/list endpoint.
@@ -706,11 +710,50 @@ def sync_rag_config(token):
     return False
 
 
-def sync_oikb_knowledge(token):
-    """Use oikb CLI to sync knowledge bases.
+def test_embedding(token):
+    """Test if the embedding model is reachable by making a simple embedding request.
 
-    Falls back to a direct OpenWebUI API implementation when oikb is
-    unavailable, so local-dev environments can still populate the KB.
+    This catches silent embedding failures before attempting a full knowledge sync.
+    Returns True if embedding works, False otherwise.
+    """
+    import urllib.request
+
+    base_url = RAG_OPENAI_API_BASE_URL or "http://litellm:4000/v1"
+    api_key = RAG_OPENAI_API_KEY or ""
+    url = f"{base_url}/embeddings"
+    payload = json.dumps({"model": RAG_EMBEDDING_MODEL, "input": "test"}).encode("utf-8")
+
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+            if "data" in body and len(body["data"]) > 0:
+                embedding = body["data"][0].get("embedding", [])
+                print(f"[OK] Embedding model '{RAG_EMBEDDING_MODEL}' is reachable (dim={len(embedding)})")
+                return True
+            print(f"[WARN] Embedding response has no data: {body}")
+            return False
+    except Exception as e:
+        log(f"[ERROR] Embedding model '{RAG_EMBEDDING_MODEL}' is NOT reachable at {url}: {e}")
+        log("[ERROR] RAG sync will fail — files will upload but never get embedded. Fix the embedding model before proceeding.")
+        return False
+
+
+def sync_oikb_knowledge(token):
+    """Sync knowledge bases via oikb CLI or direct OpenWebUI API.
+
+    When USE_DIRECT_SYNC=true (default), uses the direct API approach which
+    uploads each file, waits for embedding to complete, then attaches to KB.
+    This is slower but gives per-file error reporting and ensures embeddings
+    are actually generated before attaching to the KB.
     """
     import shutil
     import tempfile
@@ -725,16 +768,12 @@ def sync_oikb_knowledge(token):
         log("[WARN] Failed to ensure oikb KB — knowledge sync unavailable")
         return None
 
-    if not shutil.which("oikb"):
-        log("[INFO] oikb not installed — falling back to direct OpenWebUI API sync")
-        return sync_knowledge_files_directly(token, kb_id)
-
-    synced_kb_ids = [{"id": kb_id, "name": OIKB_KB_NAME}]
+    # Test embedding model before syncing — if it's down, no point uploading.
+    if not test_embedding(token):
+        log("[ERROR] Aborting knowledge sync — embedding model is not reachable")
+        return None
 
     # Optionally reset the KB before sync to force full re-upload + re-embedding.
-    # This is needed when files were uploaded before but embedding failed silently
-    # (e.g. embedding model was down). oikb's diff-based sync would skip those
-    # "unmodified" files, leaving them without embeddings → RAG returns [].
     if OIKB_FORCE_RESET:
         log(f"[INFO] OIKB_FORCE_RESET=true — resetting KB {kb_id} before sync")
         reset_url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}/reset"
@@ -743,6 +782,18 @@ def sync_oikb_knowledge(token):
             log(f"[OK] KB {kb_id} reset — all files removed, will re-upload from scratch")
         else:
             log(f"[WARN] KB reset failed ({rs}): {rb} — continuing with diff sync")
+
+    # Direct sync is the default — it's more robust than oikb because it waits
+    # for embedding to complete and gives per-file error reporting.
+    if USE_DIRECT_SYNC:
+        log("[INFO] USE_DIRECT_SYNC=true — using direct OpenWebUI API sync")
+        return sync_knowledge_files_directly(token, kb_id)
+
+    if not shutil.which("oikb"):
+        log("[INFO] oikb not installed — falling back to direct OpenWebUI API sync")
+        return sync_knowledge_files_directly(token, kb_id)
+
+    synced_kb_ids = [{"id": kb_id, "name": OIKB_KB_NAME}]
 
     # Build oikb config inline for this sync run
     # NOTE: oikb uses fnmatch (not pathlib glob) for filtering. fnmatch treats
