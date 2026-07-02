@@ -745,13 +745,17 @@ def sync_oikb_knowledge(token):
             log(f"[WARN] KB reset failed ({rs}): {rb} — continuing with diff sync")
 
     # Build oikb config inline for this sync run
+    # NOTE: oikb uses fnmatch (not pathlib glob) for filtering. fnmatch treats
+    # `**` literally — `**/*.md` only matches paths with at least one `/`.
+    # Root-level files like `soins_bebe_allaitement.md` would NOT match `**/*.md`.
+    # So we include both `*.md` (root) and `**/*.md` (subdirs) for each type.
     cfg_lines = [
         "sources:",
         "  - name: m3llm-knowledge",
         f"    source: {KNOWLEDGE_DIR}",
         f"    kb-id: {kb_id}",
         "    filter:",
-        '      include: ["**/*.md", "**/*.txt", "**/*.pdf", "**/*.csv", "**/*.json"]',
+        '      include: ["*.md", "**/*.md", "*.txt", "**/*.txt", "*.pdf", "**/*.pdf", "*.csv", "**/*.csv", "*.json", "**/*.json"]',
         '      exclude: ["knowledge_descriptions.json"]',
         "",
     ]
@@ -788,22 +792,34 @@ def sync_oikb_knowledge(token):
 
 
 def verify_kb_file_count(token, kb_id):
-    """Verify that the KB has files after sync."""
+    """Verify that the KB has files after sync.
+
+    Files are processed/embedded async by OpenWebUI after upload, so we
+    retry a few times before concluding the KB is empty.
+    """
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}"
-    status, body = api_request(url, "GET", token)
-    if status != 200:
-        log(f"[WARN] Could not verify KB file count: {status} {body}")
-        return
-    files = []
-    if isinstance(body, dict):
-        files = body.get("files", [])
-    elif isinstance(body, list) and body:
-        files = body[0].get("files", []) if isinstance(body[0], dict) else []
-    file_count = len(files) if isinstance(files, list) else 0
-    if file_count > 0:
-        print(f"[OK] KB {kb_id} has {file_count} file(s)")
-    else:
-        log(f"[WARN] KB {kb_id} has 0 files — RAG will return empty results")
+    max_attempts = 6
+    delay = 5
+    for attempt in range(1, max_attempts + 1):
+        status, body = api_request(url, "GET", token)
+        if status != 200:
+            log(f"[WARN] Could not verify KB file count (attempt {attempt}): {status} {body}")
+            time.sleep(delay)
+            continue
+        files = []
+        if isinstance(body, dict):
+            files = body.get("files", [])
+        elif isinstance(body, list) and body:
+            files = body[0].get("files", []) if isinstance(body[0], dict) else []
+        file_count = len(files) if isinstance(files, list) else 0
+        if file_count > 0:
+            print(f"[OK] KB {kb_id} has {file_count} file(s)")
+            return
+        # KB empty — wait and retry (async embedding may still be processing)
+        if attempt < max_attempts:
+            print(f"[INFO] KB has 0 files (attempt {attempt}/{max_attempts}) — waiting {delay}s for async processing...")
+            time.sleep(delay)
+    log(f"[WARN] KB {kb_id} has 0 files after {max_attempts} attempts — RAG will return empty results")
 
 
 def ensure_oikb_kb(token, name):
