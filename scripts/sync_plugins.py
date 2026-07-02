@@ -37,7 +37,8 @@ RAG_OPENAI_API_BASE_URL = os.environ.get("RAG_OPENAI_API_BASE_URL", "")
 RAG_OPENAI_API_KEY = os.environ.get("RAG_OPENAI_API_KEY", "")
 RAG_EMBEDDING_BATCH_SIZE = int(os.environ.get("RAG_EMBEDDING_BATCH_SIZE", "1"))
 ENABLE_ASYNC_EMBEDDING = os.environ.get("ENABLE_ASYNC_EMBEDDING", "True").lower() == "true"
-RAG_EMBEDDING_CONCURRENT_REQUESTS = int(os.environ.get("RAG_EMBEDDING_CONCURRENT_REQUESTS", "0"))
+RAG_EMBEDDING_CONCURRENT_REQUESTS = int(os.environ.get("RAG_EMBEDDING_CONCURRENT_REQUESTS", "5"))
+OIKB_FORCE_RESET = os.environ.get("OIKB_FORCE_RESET", "false").lower() == "true"
 
 def list_models(token, page=1, per_page=1000):
     """List all models via /models/list endpoint.
@@ -730,6 +731,19 @@ def sync_oikb_knowledge(token):
 
     synced_kb_ids = [{"id": kb_id, "name": OIKB_KB_NAME}]
 
+    # Optionally reset the KB before sync to force full re-upload + re-embedding.
+    # This is needed when files were uploaded before but embedding failed silently
+    # (e.g. embedding model was down). oikb's diff-based sync would skip those
+    # "unmodified" files, leaving them without embeddings → RAG returns [].
+    if OIKB_FORCE_RESET:
+        log(f"[INFO] OIKB_FORCE_RESET=true — resetting KB {kb_id} before sync")
+        reset_url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}/reset"
+        rs, rb = api_request(reset_url, "POST", token)
+        if 200 <= rs < 300:
+            log(f"[OK] KB {kb_id} reset — all files removed, will re-upload from scratch")
+        else:
+            log(f"[WARN] KB reset failed ({rs}): {rb} — continuing with diff sync")
+
     # Build oikb config inline for this sync run
     cfg_lines = [
         "sources:",
@@ -752,15 +766,44 @@ def sync_oikb_knowledge(token):
                 env={**os.environ, "OPEN_WEBUI_URL": OPENWEBUI_URL, "OPEN_WEBUI_API_KEY": token},
                 cwd=tmpdir,
             )
+            # Always print oikb output — even on success — for visibility into
+            # how many files were added/modified/unmodified/skipped.
+            if result.stdout.strip():
+                for line in result.stdout.strip().splitlines():
+                    print(f"  [oikb] {line}")
+            if result.stderr.strip():
+                for line in result.stderr.strip().splitlines():
+                    print(f"  [oikb:err] {line}")
             if result.returncode == 0:
                 print(f"[OK] oikb sync succeeded")
+                # Post-sync verification: check KB file count
+                verify_kb_file_count(token, kb_id)
                 return True, synced_kb_ids
             else:
-                log(f"[WARN] oikb failed: stdout={result.stdout.strip()}, stderr={result.stderr.strip()}")
+                log(f"[WARN] oikb failed (exit {result.returncode})")
                 return None
         except subprocess.TimeoutExpired:
             log(f"[WARN] oikb sync timed out after {OIKB_SYNC_TIMEOUT}s")
             return None
+
+
+def verify_kb_file_count(token, kb_id):
+    """Verify that the KB has files after sync."""
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}"
+    status, body = api_request(url, "GET", token)
+    if status != 200:
+        log(f"[WARN] Could not verify KB file count: {status} {body}")
+        return
+    files = []
+    if isinstance(body, dict):
+        files = body.get("files", [])
+    elif isinstance(body, list) and body:
+        files = body[0].get("files", []) if isinstance(body[0], dict) else []
+    file_count = len(files) if isinstance(files, list) else 0
+    if file_count > 0:
+        print(f"[OK] KB {kb_id} has {file_count} file(s)")
+    else:
+        log(f"[WARN] KB {kb_id} has 0 files — RAG will return empty results")
 
 
 def ensure_oikb_kb(token, name):
@@ -1366,14 +1409,18 @@ def sync_workspace_prompts(token):
 
         payload = {
             "command": command,
-            "title": title,
             "name": name,
             "content": body,
             "access_control": access_control,
         }
 
         if command in existing_prompts:
-            update_url = f"{OPENWEBUI_URL}/api/v1/prompts/{command}/update"
+            prompt_id = existing_prompts[command].get("id", existing_prompts[command].get("_id"))
+            if not prompt_id:
+                log(f"  ERROR   {pf.name}: existing prompt has no id")
+                errors += 1
+                continue
+            update_url = f"{OPENWEBUI_URL}/api/v1/prompts/id/{prompt_id}/update"
             status, resp = api_request(update_url, "POST", token, payload)
             if 200 <= status < 300:
                 log(f"  UPDATED prompt /{command}")

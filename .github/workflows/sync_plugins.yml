@@ -72,6 +72,12 @@ jobs:
             export WEBUI_ADMIN_EMAIL="${WEBUI_ADMIN_EMAIL}"
             export WEBUI_ADMIN_PASSWORD="${WEBUI_ADMIN_PASSWORD}"
 
+            # Force KB reset on this sync to re-embed all knowledge files.
+            # Previous syncs uploaded files but embedding may have failed silently
+            # (embedding model was down or concurrent_requests=0). oikb's diff
+            # sync would skip those "unmodified" files. Reset forces full re-upload.
+            export OIKB_FORCE_RESET=true
+
             # Run plugin sync in foreground so GH action captures output and
             # we can verify RAG ingestion actually completed.
             # Use || true so non-critical errors (e.g. workspace prompt 422s)
