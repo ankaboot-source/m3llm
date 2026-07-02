@@ -54,7 +54,7 @@ jobs:
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           envs: WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD
-          command_timeout: 30m
+          command_timeout: 45m
           script: |
             set -e
             cd ~/m3llm-prod

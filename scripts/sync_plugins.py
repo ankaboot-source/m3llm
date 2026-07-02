@@ -29,7 +29,7 @@ SKILLS_DIR = os.environ.get("SKILLS_DIR", "/plugins/skills")
 RAG_EMBEDDING_MODEL = os.environ.get("RAG_EMBEDDING_MODEL", "namoos")  # Embedding model for RAG processing
 M3LLM_MODEL_ID = os.environ.get("M3LLM_MODEL_ID", "m3llm")  # Model ID for m3llm in OpenWebUI
 OIKB_KB_NAME = os.environ.get("OIKB_KB_NAME", "m3llm-knowledge")
-OIKB_SYNC_TIMEOUT = int(os.environ.get("OIKB_SYNC_TIMEOUT", "600"))
+OIKB_SYNC_TIMEOUT = int(os.environ.get("OIKB_SYNC_TIMEOUT", "1800"))
 
 
 RAG_EMBEDDING_ENGINE = os.environ.get("RAG_EMBEDDING_ENGINE", "openai")

@@ -234,7 +234,7 @@ services:
       - RAG_EMBEDDING_CONCURRENT_REQUESTS=${RAG_EMBEDDING_CONCURRENT_REQUESTS:-5}
       - OIKB_FORCE_RESET=${OIKB_FORCE_RESET:-false}
       - OIKB_KB_NAME=${OIKB_KB_NAME:-m3llm-knowledge}
-      - OIKB_SYNC_TIMEOUT=${OIKB_SYNC_TIMEOUT:-600}
+      - OIKB_SYNC_TIMEOUT=${OIKB_SYNC_TIMEOUT:-1800}
     depends_on:
       open-webui:
         condition: service_healthy
