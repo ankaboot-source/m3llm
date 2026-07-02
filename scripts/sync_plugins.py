@@ -519,13 +519,33 @@ def get_content_type(file_path: str) -> str:
     return content_types.get(suffix, "application/octet-stream")
 
 
-def upload_file(token, file_path):
+def upload_file(token, file_path, knowledge_id=None):
+    """Upload a file to OpenWebUI.
+
+    When knowledge_id is provided, it's included in the upload metadata so
+    OpenWebUI auto-attaches the file to the KB and embeds it into the KB's
+    vector collection. Without knowledge_id, the file is processed (text
+    extraction + chunking + embedding) but the embeddings land in a generic
+    collection — NOT the KB's vector collection. query_knowledge_files only
+    searches the KB's vector collection, so files uploaded without
+    knowledge_id will return [] on RAG queries even though they appear in
+    the KB file list.
+    """
     filename = Path(file_path).name
     content_type = get_content_type(file_path)
     boundary = "----FormBoundary7MA4YWxkTrZu0gW"
     with open(file_path, "rb") as f:
         file_data = f.read()
     parts = []
+    # Include metadata with knowledge_id so OpenWebUI auto-attaches + embeds
+    # into the KB's vector collection (not a generic collection).
+    if knowledge_id:
+        metadata = json.dumps({"knowledge_id": knowledge_id})
+        parts.append(f"--{boundary}".encode())
+        parts.append(b'Content-Disposition: form-data; name="metadata"')
+        parts.append(b"Content-Type: application/json")
+        parts.append(b"")
+        parts.append(metadata.encode())
     parts.append(f"--{boundary}".encode())
     parts.append(f'Content-Disposition: form-data; name="file"; filename="{filename}"'.encode())
     parts.append(f"Content-Type: {content_type}".encode())
@@ -685,16 +705,22 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
         if filename in existing:
             skipped += 1
             continue
-        file_id = upload_file(token, str(file_path))
+        # Upload WITH knowledge_id so OpenWebUI auto-attaches the file to the
+        # KB and embeds it into the KB's vector collection. Without this,
+        # embeddings land in a generic collection and query_knowledge_files
+        # returns [] even though the file appears in the KB file list.
+        file_id = upload_file(token, str(file_path), knowledge_id=kb_id)
         if not file_id:
             print(f"    SKIP {filename} (upload failed)")
             continue
         if not wait_for_file_processing(token, file_id):
             print(f"    SKIP {filename} (processing failed/timed out)")
             continue
-        if not add_file_to_knowledge(token, kb_id, file_id):
-            print(f"    SKIP {filename} (could not attach to KB)")
-            continue
+        # Auto-attach should have linked the file already, but call
+        # add_file_to_knowledge as a best-effort fallback (auto-attach
+        # failures are caught silently in OWUI). Don't skip the file if
+        # this fails — the auto-attach may have succeeded.
+        add_file_to_knowledge(token, kb_id, file_id)
         synced_files += 1
 
     print(f"[OK] Direct knowledge sync: {synced_files} new, {skipped} skipped, {len(files)} total in KB {kb_id}")
