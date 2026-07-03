@@ -76,15 +76,18 @@ jobs:
             export WEBUI_ADMIN_EMAIL="${WEBUI_ADMIN_EMAIL}"
             export WEBUI_ADMIN_PASSWORD="${WEBUI_ADMIN_PASSWORD}"
 
-            # Run plugin sync in foreground so GH action captures output and
+            # Run plugin sync in background to reduce GH action time usage
             # we can verify RAG ingestion actually completed.
             # Direct sync deduplicates by filename (skips files already in KB),
             # so routine syncs are fast. Set OIKB_FORCE_RESET=true to wipe & re-embed.
             # Use || true so non-critical errors don't prevent the open-webui
-            # restart which makes KB available.
-            docker compose --profile sync run --rm plugin-sync || true
-            docker compose restart open-webui || true
-
+            # restart which makes KB availabe
+            
+            nohup bash -c '
+              docker compose --profile sync run --rm plugin-sync &&
+              docker compose restart open-webui
+            ' > /var/log/plugin-sync.log 2>&1 < /dev/null &
+            
             # Verify KB link after restart
             # Wait for open-webui to be healthy (up to 60s)
             OWUI_PORT="${OPEN_WEBUI_PORT:-3000}"
