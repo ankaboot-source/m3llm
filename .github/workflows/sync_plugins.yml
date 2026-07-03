@@ -13,6 +13,10 @@ on:
       - '.github/workflows/sync_plugins.yml'
   workflow_dispatch:
 
+concurrency:
+  group: sync-plugins
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest

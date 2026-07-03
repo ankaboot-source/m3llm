@@ -967,28 +967,20 @@ def ensure_kb_public(token, kb_id):
     users get 'No knowledge bases found' when trying to query it via RAG.
     Uses the same /access/update endpoint pattern as tools and functions.
     """
-    get_url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}"
-    status, body = api_request(get_url, "GET", token)
-    if status != 200:
-        print(f"  WARN    knowledge/{kb_id}: could not fetch state ({status})")
-        return False
-    # access_control is None when the KB is already public
-    if body.get("access_control") is None:
-        print(f"  OK      knowledge/{kb_id} already public")
-        return True
-    # Make it public via /access/update (KB endpoint has no /id/ prefix,
-    # unlike tools/functions which use /api/v1/tools/id/{id}/access/update)
+    # Always call /access/update — access_control=None means private to
+    # owner, NOT public.  The endpoint is idempotent: if a public grant
+    # already exists it is simply overwritten with the same value.
     access_url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}/access/update"
     payload = {
         "access_grants": [
             {"principal_type": "user", "principal_id": "*", "permission": "read"}
         ]
     }
-    status2, body2 = api_request(access_url, "POST", token, payload)
-    if 200 <= status2 < 300:
+    status, body = api_request(access_url, "POST", token, payload)
+    if 200 <= status < 300:
         print(f"  PUBLIC   knowledge/{kb_id}")
         return True
-    print(f"  ERROR   knowledge/{kb_id}: set public failed ({status2}) {body2}")
+    print(f"  ERROR   knowledge/{kb_id}: set public failed ({status}) {body}")
     return False
 
 
@@ -1736,14 +1728,8 @@ def _make_plugin_public(token, plugin_id, endpoint):
 def ensure_tool_access(token, plugin_id, category):
     if category != "tools":
         return True
-    get_url = f"{OPENWEBUI_URL}/api/v1/tools/id/{plugin_id}"
-    status, body = api_request(get_url, "GET", token)
-    if status != 200:
-        print(f"  WARN    {category}/{plugin_id}: could not fetch state ({status})")
-        return False
-    if body.get("access_control") is None:
-        print(f"  OK      {category}/{plugin_id} already public")
-        return True
+    # Always call /access/update — access_control=None means private to
+    # owner, NOT public (same fix as ensure_kb_public).
     ok, status2, body2 = _make_plugin_public(token, plugin_id, "tools")
     if ok:
         print(f"  PUBLIC   {category}/{plugin_id}")
@@ -1762,7 +1748,6 @@ def ensure_function_active_and_global(token, plugin_id, category):
         return False
     is_active = body.get("is_active", False)
     is_global = body.get("is_global", False)
-    is_public = body.get("access_control") is None
     ok = True
     if not is_active:
         toggle_url = f"{OPENWEBUI_URL}/api/v1/functions/id/{plugin_id}/toggle"
@@ -1780,15 +1765,15 @@ def ensure_function_active_and_global(token, plugin_id, category):
         else:
             print(f"  ERROR   {category}/{plugin_id}: set global failed ({s}) {b}")
             ok = False
-    if not is_public:
-        pub_ok, pub_status, pub_body = _make_plugin_public(token, plugin_id, "functions")
-        if pub_ok:
-            print(f"  PUBLIC   {category}/{plugin_id}")
-        else:
-            print(f"  ERROR   {category}/{plugin_id}: set public failed ({pub_status}) {pub_body}")
-            ok = False
-    if is_active and is_global and is_public:
-        print(f"  OK      {category}/{plugin_id} already active+global+public")
+    # Always call /access/update — access_control=None means private, NOT public.
+    pub_ok, pub_status, pub_body = _make_plugin_public(token, plugin_id, "functions")
+    if pub_ok:
+        print(f"  PUBLIC   {category}/{plugin_id}")
+    else:
+        print(f"  ERROR   {category}/{plugin_id}: set public failed ({pub_status}) {pub_body}")
+        ok = False
+    if is_active and is_global:
+        print(f"  OK      {category}/{plugin_id} already active+global")
     return ok
 
 
