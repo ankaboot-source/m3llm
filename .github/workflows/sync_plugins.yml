@@ -54,7 +54,7 @@ jobs:
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           envs: WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD
-          command_timeout: 45m
+          command_timeout: 60m
           script: |
             set -e
             cd ~/m3llm-prod
@@ -78,15 +78,6 @@ jobs:
             # so routine syncs are fast. Set OIKB_FORCE_RESET=true to wipe & re-embed.
             # Use || true so non-critical errors don't prevent the open-webui
             # restart which makes KB available.
-            #
-            # OIKB_FORCE_RESET=true (one-time): previous syncs uploaded files
-            # WITHOUT knowledge_id in metadata, so embeddings landed in a generic
-            # vector collection — not the KB's collection. query_knowledge_files
-            # searches the KB's collection, so it returned [] for everything.
-            # The upload_file fix now includes knowledge_id, but the 23 files
-            # already in the KB have no embeddings in the KB's collection.
-            # Force reset to clear them and re-upload with knowledge_id.
-            export OIKB_FORCE_RESET=true
             docker compose --profile sync run --rm plugin-sync || true
             docker compose restart open-webui || true
 

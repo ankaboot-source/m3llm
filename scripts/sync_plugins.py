@@ -927,6 +927,50 @@ def verify_kb_file_count(token, kb_id):
     log(f"[WARN] KB {kb_id} has 0 files after {max_attempts} attempts — RAG will return empty results")
 
 
+def test_rag_query(token, kb_id):
+    """Post-sync RAG query test — verifies embeddings actually work.
+
+    Uses POST /api/v1/knowledge/{kb_id}/search (the same endpoint
+    query_knowledge_files routes to internally). If this returns results,
+    the KB's ChromaDB collection has properly embedded vectors.
+    If it returns [], embeddings failed silently during upload.
+    """
+    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}/search"
+    test_queries = [
+        "allaitement maternel nouveau-né",
+        "soin cordon ombilical",
+        "jaunisse nouveau-né ictère",
+    ]
+    any_results = False
+    for query in test_queries:
+        payload = {"query": query, "limit": 3, "similarity_threshold": 0.0}
+        status, body = api_request(url, "POST", token, payload)
+        if status != 200:
+            print(f"[WARN] RAG query test failed ({status}): {query}")
+            continue
+        results = []
+        if isinstance(body, dict):
+            results = body.get("results", body.get("data", []))
+        elif isinstance(body, list):
+            results = body
+        count = len(results) if isinstance(results, list) else 0
+        if count > 0:
+            any_results = True
+            sample = ""
+            if isinstance(results[0], dict):
+                sample = (results[0].get("content", "") or results[0].get("title", ""))[:80]
+            print(f"[OK] RAG query '{query}' → {count} result(s) (e.g. '{sample}...')")
+        else:
+            print(f"[WARN] RAG query '{query}' → 0 results (embeddings may be missing)")
+    if any_results:
+        print("[OK] RAG query test passed — embeddings are working")
+    else:
+        log("[ERROR] RAG query test failed — all queries returned 0 results. "
+            "Embeddings are NOT in the KB's vector collection. "
+            "Check embedding model config and re-sync.")
+    return any_results
+
+
 def ensure_oikb_kb(token, name):
     """Ensure a knowledge base exists (by name), returning its ID."""
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/"
@@ -1898,6 +1942,13 @@ def main():
         log("\n--- Verify Knowledge Link ---")
         if not verify_knowledge_link(token, synced_kb_ids):
             errors += 1
+
+        # Post-sync RAG query test — verifies embeddings are actually in the
+        # KB's vector collection (not just uploaded as files). This catches
+        # the silent embedding failure that caused RAG to return [].
+        log("\n--- RAG Query Test ---")
+        for kb in synced_kb_ids:
+            test_rag_query(token, kb["id"])
 
     if errors:
         log(f"\nDone with {errors} error(s)")
