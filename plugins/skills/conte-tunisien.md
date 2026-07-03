@@ -16,6 +16,24 @@ description: Use when generating Tunisian children bedtime stories with a classi
 - **Cinq mots ne doivent jamais apparaître dans l'histoire** : Tawakol, Sabr, Sidq, Ihsan, Chokr. Ce sont des concepts que le héros **vit** à travers ses actes, pas des mots qu'il prononce ni des leçons que le narrateur explique. En revanche, les mots arabes naturels du quotidien tunisien — salutations, invocations courantes, expressions — sont bienvenus.
 - Génère **systématiquement et automatiquement** une illustration (planche BD sans texte), sans que l'utilisateur ait à la demander. Le style dépend de l'âge du héros.
 
+## Knowledge tunisien — source d'inspiration obligatoire
+
+**Avant d'écrire le conte**, interroge IMPÉRATIVEMENT la base de connaissances locale via `query_knowledge_files` → `view_knowledge_file`. Deux sources sont essentielles pour ce skill :
+
+1. **أمثال تونسية (Amthal Tounsi)** — proverbes tunisiens populaires (collection de Mohieddin Kherif, clé `mohieddin kherif - al amthal al chaabiya al tounsia`). Puise dans ce recueil pour :
+   - Intégrer un proverbe tunisien authentique comme morale implicite ou fil conducteur du récit.
+   - Enrichir le dialogue avec des expressions populaires vraies, jamais inventées.
+   - Laisser la sagesse du proverbe transparaître à travers les actes du héros, sans la citer comme une leçon magistrale.
+
+2. **حكايات العروي (Hkayat Laroui)** — contes et récits tunisiens en dialecte d'Abdelaziz Laroui (clé `hkayat laroui`). Inspire-toi de ce recueil pour :
+   - Emprunter des motifs narratifs, des structures d'intrigue ou des archétypes de personnages authentiquement tunisiens.
+   - Imprégner le conte de l'atmosphère et du ton du patrimoine oral tunisien.
+   - T'inspirer librement d'un récit existant quand cela sert le thème choisi par l'utilisateur.
+
+Tu peux également consulter `hkayat tourath tounsi` (conte populaire du patrimoine oral) et `joha` (anecdotes de Joha) pour enrichir l'univers narratif.
+
+**Règle** : ne recopie jamais un conte existant tel quel — inspire-t'en et crée une histoire originale adaptée à l'enfant. Les proverbes et expressions doivent être authentiques (tirés du knowledge) et non inventés de mémoire.
+
 ## Déroulement du récit
 
 Commence par présenter le héros — un enfant tunisien musulman — avec son prénom, son âge et un trait de caractère qui le rend attachant.
