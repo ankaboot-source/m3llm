@@ -51,14 +51,14 @@ jobs:
           # Proceed with the next step
           echo "All m3llm deploys are done. Proceeding with the next step..."
 
-      - name: Sync plugins on remote server
+      - name: Launch plugin sync in background on remote server
         uses: appleboy/ssh-action@master
         with:
           host: ${{ vars.SSH_IP_M3LLM }}
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           envs: WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD
-          command_timeout: 60m
+          command_timeout: 5m
           script: |
             set -e
             cd ~/m3llm-prod
@@ -76,27 +76,38 @@ jobs:
             export WEBUI_ADMIN_EMAIL="${WEBUI_ADMIN_EMAIL}"
             export WEBUI_ADMIN_PASSWORD="${WEBUI_ADMIN_PASSWORD}"
 
-            # Run plugin sync in foreground so GH action captures output and
-            # we can verify RAG ingestion actually completed.
+            # Acquire lock — skip if a sync is already running (concurrent push guard).
+            # The workflow concurrency group prevents overlapping runners, but this
+            # protects the window between runner exit and detached job completion.
+            exec 9>/tmp/m3llm-sync.lock
+            flock -n 9 || { echo "Sync already running, skipping"; exit 0; }
+
+            # Launch sync detached: sync → restart → verify, all logged to
+            # /var/log/plugin-sync.log (promtail scrapes /var/log/** → Grafana).
+            # Fire-and-forget so the GH runner exits in ~1-2 min instead of
+            # billing minutes for the full RAG ingestion (up to 45 min).
             # Direct sync deduplicates by filename (skips files already in KB),
             # so routine syncs are fast. Set OIKB_FORCE_RESET=true to wipe & re-embed.
-            # Use || true so non-critical errors don't prevent the open-webui
-            # restart which makes KB available.
-            docker compose --profile sync run --rm plugin-sync || true
-            docker compose restart open-webui || true
+            nohup bash -c '
+              set -e
+              cd ~/m3llm-prod
+              echo "=== sync started $(date -Is) sha=$(git rev-parse --short HEAD) ==="
+              docker compose --profile sync run --rm plugin-sync || true
+              docker compose restart open-webui || true
+              OWUI_PORT="${OPEN_WEBUI_PORT:-3000}"
+              for i in $(seq 1 30); do
+                if curl -sf "http://localhost:${OWUI_PORT}/health" >/dev/null 2>&1; then
+                  echo "open-webui is healthy (attempt ${i})"
+                  break
+                fi
+                sleep 2
+              done
+              bash scripts/verify_kb_link.sh "http://localhost:${OWUI_PORT}" || true
+              echo "=== sync finished $(date -Is) ==="
+            ' > /var/log/plugin-sync.log 2>&1 < /dev/null &
+            disown
 
-            # Verify KB link after restart
-            # Wait for open-webui to be healthy (up to 60s)
-            OWUI_PORT="${OPEN_WEBUI_PORT:-3000}"
-            for i in $(seq 1 30); do
-              if curl -sf "http://localhost:${OWUI_PORT}/health" > /dev/null 2>&1; then
-                echo "open-webui is healthy (attempt ${i})"
-                break
-              fi
-              sleep 2
-            done
-            bash scripts/verify_kb_link.sh "http://localhost:${OWUI_PORT}" || true
-
+            echo "Sync launched in background (log: /var/log/plugin-sync.log)"
             # Always exit 0 — sync errors are non-critical and logged above
             exit 0
         env:
