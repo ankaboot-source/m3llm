@@ -6,7 +6,8 @@ requirements: requests, beautifulsoup4
 version: 1.0.0
 """
 
-import importlib.util
+import base64
+import gzip
 import json
 import os
 import re
@@ -16,38 +17,146 @@ import requests
 from bs4 import BeautifulSoup
 
 
-def _load_site_maps_module():
-    """Dynamically load site_maps.py from the same directory.
+# ── Inlined site maps (from site_maps.py) ────────────────────────────
+# OpenWebUI loads each tool as a standalone single file from the
+# database, so we cannot load site_maps.py or maps/*.json from disk
+# in production. The map data is embedded as gzip-compressed base64
+# constants and decompressed at first access.
 
-    OpenWebUI loads tools as standalone modules from a temp file, so a plain
-    `import site_maps` is unreliable. We load it by path. In production the
-    plugins tree is mounted read-only at /plugins (see docker-compose.yml),
-    so we fall back to that mount when the file is not next to __file__.
+_DEVOIRPLUS_SUPABASE_URL = "https://bfioijvbyiowrrkbtvcs.supabase.co"
+_DEVOIRPLUS_ANON_KEY = (
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJmaW9panZieWlvd3Jya2J0dmNzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4MzA0NjUsImV4cCI6MjA5NDQwNjQ2NX0.JRTisG_0CvjPZn_TP40pKmu8xt2mevTYwPFBTbbBfN4"
+)
+
+_SITE_MAPS_B64 = {
+    "tunitests": (
+        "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"
+        "XLwW37Wv/g/aQ4NfTS4BAA=="
+    ),
+    "bacweb": (
+        "H4sIAAAAAAAC/81VS27CMBTcc4rIayo5lG9vUKldtTuEkHEfYBTi1HZQEeIAPQrn4GKNA0mGqmbbrDLz"
+        "5iUzz0nsQyeK2J6EsewpmhakoD3e67NujR8B9wDHgHmD4wngMeAR4CHgAWDwjcE3Bt8YfGPw5eDL"
+        "wZeDLwdfDr4cfDn4cvDl4Mtr33gymQAeAx4BHgIeAO6zAs48Z5akUzr17+Fw0bcFZK/Crc+nrXDq"
+        "Mydb3eq72JtUlEqyEX1l55NRW0qdSJom8k3nb6lTvVX0sCLrDSrVefWd5Dr1T66qia++kHOmeU5W"
+        "mmXauKqifOU5XWpzDebHOF7GyBebYhIco5igoUVBZGq+E0le5ruo3UqDVZhea+VKdBtikRAShyRB"
+        "kiFR7Ipn5fVYjbne23KWUNS6oQ1p7c4Fg3qtDRkVfiGhsDdNbUi9VtZpZfwPo4Opb5rakHppRCqF"
+        "Cv9odUMb0gojFuFP4qK2Ime6Su4taqW3Y/9Siba6uNzbwpqeNmSm34dTKDj9fYr9U/r6tPvQcu72"
+        "GcFxtxAyvDHnG3LsZgWkNkatwm+s0hvjzvEHunMH5LUJAAA="
+    ),
+    "devoirplus": (
+        "H4sIAAAAAAAC/81YzY7TMBC+9yminLMSTbLJlhtwQByQkLZwQQh53YFaSuwlThGrVR+AN9k+R14MB7rF"
+        "STaO/wK9VMkk9Xzz981M7hdBEG4Y3pVAax4+D+6FQIiS5qGE060QvEX1tjmUqCbfdsClJ+3/u/dC"
+        "gtmO1kK4jGTpHaCqffWjJBTi+FmcX4ifq1CSfzpd749X+8ezwtfAa8KobxBJCyLVBfFue8dbX1y8"
+        "2pKSwH/xyEKCFMbnHDK1t/AYmNQMTNR/sMyGsjgZAf33zZBD1QNpASprQeXTytxjcdlqykySZdk8"
+        "VPrJgv99Nr9EslJ1/mBGBaCKf75Bo0gzM1cOsyZtH1xqRHO2ZB6NsKRd4QHdWMW6Nf2iKKBEdGMe"
+        "DK95fcJzjQlQDDyoAW/pLKRnBugN/cKqY0l1kZj7RqVHVbsKTemkpsiBA6YKfNW2qwBR2hw6RHT9"
+        "Yd21QMnFsYNye62WJieSyQEHUSkbRLo0bDlVxCahnMO095R8h4qTujlom6PEsTKxCKNbGPdN7Er9"
+        "2gWvKkQlxtS86NctybGCfR10Q5Ui3TaoT7r9wlGqX+mop4DEy24zWpyYe/TJtcImbMbeHM7xDiyh"
+        "nl1zR8haLSH3GOaNcy4f97qn6tp+zIMfUGGCwXWi0PDz73HKvQFqsZRNb/Aw7ecjw4B9ol/ldo0s"
+        "708Gfvd8rb3szEcEo5M8JW9/N8SoQLuqOaBads05DNxK1/nqSipzLOyZa/qNNNd38xQx28y0v+wk"
+        "JqntlFORt88rqj46CETzU1AKMwuBJZWtoSoJRYUnQjflisURSVgA54xK37ZH6WMqS//gmGVoU58u"
+        "t8fglhSsNj95OX3yDeK+ECee/JHN0iXVPll58HY8TMbF/hfLokyObRkAAA=="
+    ),
+}
+
+_SITE_MAPS_CACHE: Dict[str, dict] = {}
+
+
+def load_site_map(site: str) -> dict:
+    """Load a site map from inlined compressed data.
+
+    Returns {} if the site is unknown or decompression fails.
     """
-    here = os.path.dirname(os.path.abspath(__file__))
-    candidates = [
-        os.path.join(here, "site_maps.py"),
-        # Production: OpenWebUI executes tools from /tmp/<id>.py but the
-        # plugins directory is mounted at /plugins in the container.
-        "/plugins/tools/tunisian_devoirs/site_maps.py",
-    ]
-    site_maps_path = next((p for p in candidates if os.path.isfile(p)), None)
-    if not site_maps_path:
-        raise RuntimeError(
-            "Could not find site_maps.py (tried: %s)" % ", ".join(candidates)
-        )
-    spec = importlib.util.spec_from_file_location("site_maps", site_maps_path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"Could not load site_maps module from {site_maps_path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-_site_maps = _load_site_maps_module()
-load_site_map = _site_maps.load_site_map
-_DEVOIRPLUS_SUPABASE_URL = _site_maps._DEVOIRPLUS_SUPABASE_URL
-_DEVOIRPLUS_ANON_KEY = _site_maps._DEVOIRPLUS_ANON_KEY
+    if site in _SITE_MAPS_CACHE:
+        return _SITE_MAPS_CACHE[site]
+    b64 = _SITE_MAPS_B64.get(site)
+    if not b64:
+        return {}
+    try:
+        raw = gzip.decompress(base64.b64decode(b64))
+        data = json.loads(raw)
+    except Exception:
+        data = {}
+    _SITE_MAPS_CACHE[site] = data
+    return data
 
 
 # ── Level normalisation ─────────────────────────────────────────────

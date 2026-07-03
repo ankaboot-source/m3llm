@@ -337,29 +337,16 @@ class Tools:
         self.valves = self.Valves()
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": "CareerTunisia-OpenWebUI/1.0"})
-        # Lazy import so module-load doesn't fail if json2docx is missing
-        # (e.g. during linting or partial test runs). Tries the package path
-        # first (when running from the repo root), then walks up from this
-        # file's location to find the project root (when running from inside
-        # this plugin's directory). In production OpenWebUI executes tools
-        # from a temp file, but the plugins tree is mounted at /plugins
-        # (see docker-compose.yml), so we also check that mount.
+        # Lazy import so module-load doesn't fail if json2docx is missing.
+        # In production OpenWebUI, each tool is a standalone single file
+        # loaded from the database — cross-tool imports are not possible.
+        # json2docx is only needed for cover-letter DOCX generation; if
+        # unavailable, the tool still loads and CV PDF generation works.
         try:
             from plugins.tools.json2docx.json2docx import Tools as Json2Docx
-        except ModuleNotFoundError:
-            here = Path(__file__).resolve().parent
-            root = None
-            for ancestor in (here, *here.parents):
-                if (ancestor / "plugins" / "tools" / "json2docx").is_dir():
-                    root = ancestor
-                    break
-            if root is None and Path("/plugins/tools/json2docx").is_dir():
-                # Container mount: /plugins → parent is / (namespace package)
-                root = Path("/")
-            if root is not None and str(root) not in sys.path:
-                sys.path.insert(0, str(root))
-            from plugins.tools.json2docx.json2docx import Tools as Json2Docx
-        self.json2docx = Json2Docx()
+            self.json2docx = Json2Docx()
+        except Exception:
+            self.json2docx = None
 
     class Valves(BaseModel):
         supabase_url: str = Field(
@@ -1682,6 +1669,10 @@ class Tools:
         try:
             cl_markdown = await self.generate_cover_letter(user_profile, job_offer)
             cl_content = self._markdown_cover_letter_to_json(cl_markdown, profile, offer)
+            if self.json2docx is None:
+                return json.dumps({
+                    "error": "La génération de lettre de motivation DOCX n'est pas disponible (json2docx non chargé). Le CV PDF a été généré avec succès."
+                }, ensure_ascii=False)
             cl_docx_path = self.json2docx.generate_docx(
                 template_name="cover_letter",
                 content=cl_content,
