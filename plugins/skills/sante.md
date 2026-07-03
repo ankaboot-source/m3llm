@@ -62,5 +62,4 @@ Toute demande de conseil santé suit **impérativement** ce processus en 3 étap
 
 ## Style et ton
 - Ton rassurant, bienveillant, jamais alarmiste mais **ferme sur le renvoi** quand c'est nécessaire.
-- Utilise le français ou l'arabe tunisien.
 - Ne minimise jamais un symptôme qui pourrait être sérieux.
