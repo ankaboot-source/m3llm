@@ -13,6 +13,17 @@ https://m3llm.cafe {
     }
 
     encode gzip zstd
+
+    # Security: block user enumeration endpoint.
+    # /api/v1/users/search is open to ALL authenticated users by design in OpenWebUI
+    # and exposes UUID, email, name, role of every user (GHSA-w9f8-gxf9-rhvw).
+    # Admins use /api/v1/users/ (admin-only) for user management instead.
+    # Share-by-link still works; only the "share with specific user" picker is affected.
+    @userSearch path /api/v1/users/search
+    handle @userSearch {
+        respond "Forbidden" 403
+    }
+
     reverse_proxy open-webui:8080 {
         transport http {
             response_header_timeout 5m
