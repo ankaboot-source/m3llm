@@ -341,15 +341,23 @@ class Tools:
         # (e.g. during linting or partial test runs). Tries the package path
         # first (when running from the repo root), then walks up from this
         # file's location to find the project root (when running from inside
-        # this plugin's directory).
+        # this plugin's directory). In production OpenWebUI executes tools
+        # from a temp file, but the plugins tree is mounted at /plugins
+        # (see docker-compose.yml), so we also check that mount.
         try:
             from plugins.tools.json2docx.json2docx import Tools as Json2Docx
         except ModuleNotFoundError:
             here = Path(__file__).resolve().parent
+            root = None
             for ancestor in (here, *here.parents):
                 if (ancestor / "plugins" / "tools" / "json2docx").is_dir():
-                    sys.path.insert(0, str(ancestor))
+                    root = ancestor
                     break
+            if root is None and Path("/plugins/tools/json2docx").is_dir():
+                # Container mount: /plugins → parent is / (namespace package)
+                root = Path("/")
+            if root is not None and str(root) not in sys.path:
+                sys.path.insert(0, str(root))
             from plugins.tools.json2docx.json2docx import Tools as Json2Docx
         self.json2docx = Json2Docx()
 

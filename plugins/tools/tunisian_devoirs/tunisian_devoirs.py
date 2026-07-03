@@ -19,11 +19,23 @@ from bs4 import BeautifulSoup
 def _load_site_maps_module():
     """Dynamically load site_maps.py from the same directory.
 
-    OpenWebUI loads tools as standalone modules, so a plain
-    `import site_maps` is unreliable. We load it by path.
+    OpenWebUI loads tools as standalone modules from a temp file, so a plain
+    `import site_maps` is unreliable. We load it by path. In production the
+    plugins tree is mounted read-only at /plugins (see docker-compose.yml),
+    so we fall back to that mount when the file is not next to __file__.
     """
     here = os.path.dirname(os.path.abspath(__file__))
-    site_maps_path = os.path.join(here, "site_maps.py")
+    candidates = [
+        os.path.join(here, "site_maps.py"),
+        # Production: OpenWebUI executes tools from /tmp/<id>.py but the
+        # plugins directory is mounted at /plugins in the container.
+        "/plugins/tools/tunisian_devoirs/site_maps.py",
+    ]
+    site_maps_path = next((p for p in candidates if os.path.isfile(p)), None)
+    if not site_maps_path:
+        raise RuntimeError(
+            "Could not find site_maps.py (tried: %s)" % ", ".join(candidates)
+        )
     spec = importlib.util.spec_from_file_location("site_maps", site_maps_path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Could not load site_maps module from {site_maps_path}")
@@ -650,6 +662,109 @@ class Tools:
             return True
         return keyword.lower() in title.lower()
 
+    def _is_pdf_url(self, url: str) -> bool:
+        """Return True if *url* points directly to a PDF file.
+
+        Strips query strings, URL-decodes the path, normalises trailing
+        slashes, and checks ``.pdf`` extension.
+        """
+        if not url:
+            return False
+        from urllib.parse import urlparse, unquote
+        parsed = urlparse(url)
+        path = unquote(parsed.path)
+        return path.rstrip("/").lower().endswith(".pdf")
+
+    def _scrape_jimdo_search_pdfs(self, search_url: str, site_name: str,
+                                   keyword: str, errors: list) -> tuple:
+        """Scrape une page de recherche Jimdo et ne retourne que les PDFs directs.
+
+        Parcourt les blocs ``.j-downloadDocument`` et les ancres ``.pdf``
+        directs sur la page, applique ``_is_pdf_url`` et ``_filter_by_keyword``.
+        Retourne ``(results, errors)``.
+        """
+        results = []
+        try:
+            resp = self.session.get(search_url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+        except requests.RequestException as e:
+            errors.append({"site": site_name, "error": f"Erreur HTTP {search_url}: {e}"})
+            return results, errors
+
+        try:
+            soup = BeautifulSoup(resp.content, "html.parser")
+            seen = set()
+
+            for dl in soup.select(".j-downloadDocument"):
+                try:
+                    title_el = dl.select_one(".cc-m-download-title")
+                    desc_el = dl.select_one(".cc-m-download-description")
+                    link_el = dl.select_one(".cc-m-download-link")
+                    title = title_el.get_text(strip=True) if title_el else ""
+                    desc = desc_el.get_text(strip=True) if desc_el else ""
+                    if not title:
+                        title = desc
+
+                    link = ""
+                    if link_el:
+                        link = str(link_el.get("href", ""))
+                    if not link:
+                        for a2 in dl.select("a[href]"):
+                            href2 = str(a2.get("href", ""))
+                            if self._is_pdf_url(href2) or ".pdf" in href2.lower():
+                                link = href2
+                                break
+                    if not link:
+                        continue
+
+                    link = self._make_absolute_url(link, search_url)
+                    if not self._is_pdf_url(link):
+                        continue
+                    if link in seen:
+                        continue
+                    seen.add(link)
+
+                    full_title = title or desc or "Document PDF"
+                    if self._filter_by_keyword(full_title, keyword):
+                        results.append({
+                            "site": site_name,
+                            "title": full_title,
+                            "level": "-", "subject": "-",
+                            "type": "PDF", "trimester": "-",
+                            "year": "-", "url": link,
+                        })
+                except Exception:
+                    continue
+
+            # Fallback: ancres PDF directes
+            if len(results) < self.valves.max_results_per_site:
+                for a in soup.select("a[href]"):
+                    try:
+                        href = str(a.get("href", ""))
+                        if not href:
+                            continue
+                        full = self._make_absolute_url(href, search_url)
+                        if not self._is_pdf_url(full):
+                            continue
+                        if full in seen:
+                            continue
+                        seen.add(full)
+                        title = a.get_text(strip=True) or "Document PDF"
+                        if self._filter_by_keyword(title, keyword):
+                            results.append({
+                                "site": site_name,
+                                "title": title,
+                                "level": "-", "subject": "-",
+                                "type": "PDF", "trimester": "-",
+                                "year": "-", "url": full,
+                            })
+                    except Exception:
+                        continue
+        except Exception as e:
+            errors.append({"site": site_name, "error": f"Erreur parsing {search_url}: {e}"})
+
+        return results[:self.valves.max_results_per_site], errors
+
     def _build_markdown_table(self, results: List[Dict]) -> str:
         if not results:
             return "Aucun devoir trouvé pour les critères spécifiés."
@@ -678,253 +793,135 @@ class Tools:
     def _search_devoirat(self, level: str = "", subject: str = "",
                          doc_type: str = "", trimester: str = "",
                          keyword: str = "") -> tuple:
+        """Recherche des PDFs sur devoirat.net en construisant directement
+        les URLs des pages trimestre (Jimdo CMS, secondaire uniquement).
+
+        Les PDFs sont sur des sous-pages trimestre de la forme::
+
+          /{subject}/devoirs-{subject}/{level_slug}-{tri_slug}-contrôle-{n}/
+
+        On n'utilise plus les pages listing (sans PDF directs).
+        """
         results = []
         errors = []
 
         norm_level = self._norm_level(level) if level else ""
 
         # Bug 1+3 fix: devoirat.net est secondaire uniquement.
-        # Refuser primaire/college pour éviter de scraper la homepage et
-        # retourner des PDFs d'autres niveaux étiquetés primaire (faux positifs).
         if norm_level and not self._site_supports_level("devoirat", norm_level):
             return results, errors
         norm_subject = self._norm_subject(subject) if subject else ""
         dev_subject = SUBJECT_TO_DEV_SLUG.get(norm_subject, "") if norm_subject else ""
-        # Accented level keyword for link matching on listing page
         dev_level = LEVEL_TO_DEV_MAP.get(norm_level, "") if norm_level else ""
 
-        # Accented trimester keywords
+        # Si on n'a ni niveau ni matière, on tombe sur la recherche par mot-clé
+        if not dev_subject or not dev_level:
+            if keyword:
+                # Essayer la page de recherche et ne garder que les PDFs directs
+                search_url = f"{SITES['devoirat']['base_url']}/rechercher/?q={keyword}"
+                return self._scrape_jimdo_search_pdfs(
+                    search_url, "Devoirat", keyword, errors
+                )
+            return results, errors
+
+        base = SITES["devoirat"]["base_url"]
         tri_map = {"1er": "1er-trimestre", "2ème": "2ème-trimestre", "3ème": "3ème-trimestre"}
-        tri_kw = tri_map.get(trimester.strip(), "") if trimester else ""
+        tri_slugs = list(tri_map.values())  # ["1er-trimestre", "2ème-trimestre", "3ème-trimestre"]
+        ctrl_slugs = ["contrôle-1", "contrôle-2"]
 
-        # Build level keywords list (accented + non-accented fallback)
-        level_kws = []
-        if dev_level:
-            level_kws.append(dev_level)  # e.g. "1ère-année"
-            # Non-accented fallback for links without accents
-            plain = dev_level.replace("è", "e").replace("é", "e").replace("ê", "e")
-            if plain != dev_level:
-                level_kws.append(plain)
-
+        # Construire les URLs de pages trimestre
         urls_to_try = []
+        for tri in tri_slugs:
+            for ctrl in ctrl_slugs:
+                urls_to_try.append(
+                    f"{base}/{dev_subject}/devoirs-{dev_subject}/{dev_level}-{tri}-{ctrl}/"
+                )
 
-        # Listing page: fetch subject index page
-        if dev_subject:
-            urls_to_try.append(
-                f"{SITES['devoirat']['base_url']}/{dev_subject}/devoirs-{dev_subject}/"
-            )
+        # Filtrer par trimestre si spécifié
+        if trimester:
+            tri_filter = tri_map.get(trimester.strip(), "")
+            if tri_filter:
+                urls_to_try = [u for u in urls_to_try if tri_filter in u]
 
-        if not urls_to_try and keyword:
-            urls_to_try.append(
-                f"{SITES['devoirat']['base_url']}/rechercher/?q={keyword}"
-            )
-        if not urls_to_try:
-            urls_to_try.append(f"{SITES['devoirat']['base_url']}/")
-
+        remaining = self.valves.max_results_per_site
         fetched = set()
+
         for url in urls_to_try:
+            if remaining <= 0:
+                break
             if url in fetched:
                 continue
             fetched.add(url)
+
             try:
                 resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+                if resp.status_code >= 400:
+                    continue  # 404 silencieux — la combinaison n'existe pas
                 resp.raise_for_status()
-            except requests.RequestException as e:
-                errors.append({"site": "Devoirat", "error": f"Erreur HTTP sur {url}: {e}"})
-                continue
+            except requests.RequestException:
+                continue  # 404/timout — passer à la combinaison suivante
 
             try:
                 soup = BeautifulSoup(resp.content, "html.parser")
 
-                # ── Step 1: Find links to individual devoir pages ──
-                devoir_page_urls = []
-                for a in soup.select("a[href]"):
-                    href = str(a.get("href", ""))
-                    text = a.get_text(strip=True)
-                    combined = f"{href} {text}".lower()
-
-                    # Skip non-page links
-                    if not href or href.startswith("#") or href.startswith("javascript:"):
-                        continue
-                    if href.rstrip("/") == url.rstrip("/"):
-                        continue
-                    if ".pdf" in href.lower():
-                        continue
-
-                    # Filter by level keyword (accented match)
-                    if level_kws:
-                        if not any(lk.lower() in combined for lk in level_kws):
-                            continue
-
-                    # Filter by trimester keyword
-                    if tri_kw:
-                        if tri_kw.lower() not in combined:
-                            continue
-
-                    full_url = self._make_absolute_url(href, SITES["devoirat"]["base_url"])
-                    if full_url not in fetched:
-                        devoir_page_urls.append(full_url)
-
-                # ── Step 2: Follow matching links and scrape PDFs ──
-                followed_count = 0
-                for page_url in devoir_page_urls:
-                    if page_url in fetched:
-                        continue
-                    fetched.add(page_url)
-                    followed_count += 1
-                    if followed_count > self.valves.max_results_per_site:
+                # Extraire le trimestre depuis l'URL pour l'étiqueter dans les résultats
+                url_tri = "-"
+                for tri_key, tri_val in tri_map.items():
+                    if tri_val in url:
+                        url_tri = tri_key
                         break
 
+                for dl in soup.select(".j-downloadDocument"):
+                    if remaining <= 0:
+                        break
                     try:
-                        page_resp = self.session.get(page_url, timeout=self.valves.timeout_seconds)
-                        page_resp.raise_for_status()
-                    except requests.RequestException as e:
-                        errors.append({"site": "Devoirat", "error": f"Erreur HTTP sur {page_url}: {e}"})
-                        continue
+                        title_el = dl.select_one(".cc-m-download-title")
+                        desc_el = dl.select_one(".cc-m-download-description")
+                        link_el = dl.select_one(".cc-m-download-link")
 
-                    try:
-                        page_soup = BeautifulSoup(page_resp.content, "html.parser")
+                        title = title_el.get_text(strip=True) if title_el else ""
+                        desc = desc_el.get_text(strip=True) if desc_el else ""
+                        if not title:
+                            title = desc
 
-                        for dl in page_soup.select(".j-downloadDocument")[:self.valves.max_results_per_site]:
-                            try:
-                                title_el = dl.select_one(".cc-m-download-title")
-                                desc_el = dl.select_one(".cc-m-download-description")
-                                link_el = dl.select_one(".cc-m-download-link")
-
-                                title = title_el.get_text(strip=True) if title_el else ""
-                                desc = desc_el.get_text(strip=True) if desc_el else ""
-                                if not title:
-                                    title = desc
-
-                                link = ""
-                                if link_el:
-                                    link = str(link_el.get("href", ""))
-                                if not link:
-                                    for a2 in dl.select("a[href]"):
-                                        href2 = str(a2.get("href", ""))
-                                        if ".pdf" in href2.lower() or "/devoir/" in href2:
-                                            link = href2
-                                            break
-                                if not link:
-                                    continue
-
-                                link = self._make_absolute_url(link, SITES["devoirat"]["base_url"])
-                                full_title = title or desc or "Sans titre"
-                                if self._filter_by_keyword(full_title, keyword):
-                                    results.append({
-                                        "site": "Devoirat",
-                                        "title": full_title,
-                                        "level": norm_level if norm_level else "-",
-                                        "subject": norm_subject or "-",
-                                        "type": self._norm_doc_type(doc_type) if doc_type else "Devoir",
-                                        "trimester": trimester if trimester else "-",
-                                        "year": "-",
-                                        "url": link,
-                                    })
-                            except Exception:
-                                continue
-
-                        # Fallback: PDF links on individual page
-                        if len(results) < self.valves.max_results_per_site:
-                            for a2 in page_soup.select("a[href$='.pdf'], a[href*='.pdf']"):
-                                try:
-                                    href2 = str(a2.get("href", ""))
-                                    if not href2:
-                                        continue
-                                    href2 = self._make_absolute_url(href2, SITES["devoirat"]["base_url"])
-                                    if href2 in fetched:
-                                        continue
-                                    fetched.add(href2)
-                                    title2 = a2.get_text(strip=True) or "Document PDF"
-                                    if self._filter_by_keyword(title2, keyword):
-                                        results.append({
-                                            "site": "Devoirat",
-                                            "title": title2,
-                                            "level": norm_level if norm_level else "-",
-                                            "subject": norm_subject or "-",
-                                            "type": "PDF",
-                                            "trimester": trimester if trimester else "-",
-                                            "year": "-",
-                                            "url": href2,
-                                        })
-                                except Exception:
-                                    continue
-
-                    except Exception as e:
-                        errors.append({"site": "Devoirat", "error": f"Erreur parsing {page_url}: {e}"})
-
-                # ── Step 3: Fallback — direct scrape on listing page ──
-                if not devoir_page_urls:
-                    # Direct .j-downloadDocument scrape
-                    for dl in soup.select(".j-downloadDocument")[:self.valves.max_results_per_site]:
-                        try:
-                            title_el = dl.select_one(".cc-m-download-title")
-                            desc_el = dl.select_one(".cc-m-download-description")
-                            link_el = dl.select_one(".cc-m-download-link")
-
-                            title = title_el.get_text(strip=True) if title_el else ""
-                            desc = desc_el.get_text(strip=True) if desc_el else ""
-                            if not title:
-                                title = desc
-
-                            link = ""
-                            if link_el:
-                                link = str(link_el.get("href", ""))
-                            if not link:
-                                for a2 in dl.select("a[href]"):
-                                    href2 = str(a2.get("href", ""))
-                                    if ".pdf" in href2.lower() or "/devoir/" in href2:
-                                        link = href2
-                                        break
-                            if not link:
-                                continue
-
-                            link = self._make_absolute_url(link, SITES["devoirat"]["base_url"])
-                            full_title = title or desc or "Sans titre"
-                            if self._filter_by_keyword(full_title, keyword):
-                                results.append({
-                                    "site": "Devoirat",
-                                    "title": full_title,
-                                    "level": norm_level if norm_level else "-",
-                                    "subject": norm_subject or "-",
-                                    "type": self._norm_doc_type(doc_type) if doc_type else "Devoir",
-                                    "trimester": trimester if trimester else "-",
-                                    "year": "-",
-                                    "url": link,
-                                })
-                        except Exception:
+                        link = ""
+                        if link_el:
+                            link = str(link_el.get("href", ""))
+                        if not link:
+                            for a2 in dl.select("a[href]"):
+                                href2 = str(a2.get("href", ""))
+                                if self._is_pdf_url(href2):
+                                    link = href2
+                                    break
+                        if not link:
                             continue
 
-                    # PDF fallback on listing page
-                    if len(results) < self.valves.max_results_per_site:
-                        for a in soup.select("a[href$='.pdf'], a[href*='.pdf']"):
-                            try:
-                                href = str(a.get("href", ""))
-                                if not href:
-                                    continue
-                                href = self._make_absolute_url(href, SITES["devoirat"]["base_url"])
-                                if href in fetched:
-                                    continue
-                                fetched.add(href)
-                                title = a.get_text(strip=True) or "Document PDF"
-                                if self._filter_by_keyword(title, keyword):
-                                    results.append({
-                                        "site": "Devoirat",
-                                        "title": title,
-                                        "level": norm_level if norm_level else "-",
-                                        "subject": norm_subject or "-",
-                                        "type": "PDF",
-                                        "trimester": trimester if trimester else "-",
-                                        "year": "-",
-                                        "url": href,
-                                    })
-                            except Exception:
-                                continue
+                        link = self._make_absolute_url(link, base)
+                        if not self._is_pdf_url(link):
+                            continue
+                        if link in fetched:
+                            continue
+                        fetched.add(link)
 
+                        full_title = title or desc or "Document PDF"
+                        if self._filter_by_keyword(full_title, keyword):
+                            results.append({
+                                "site": "Devoirat",
+                                "title": full_title,
+                                "level": norm_level if norm_level else "-",
+                                "subject": norm_subject or "-",
+                                "type": self._norm_doc_type(doc_type) if doc_type else "Devoir",
+                                "trimester": url_tri,
+                                "year": "-",
+                                "url": link,
+                            })
+                            remaining -= 1
+                    except Exception:
+                        continue
             except Exception as e:
-                errors.append({"site": "Devoirat", "error": str(e)})
+                errors.append({"site": "Devoirat", "error": f"Erreur parsing {url}: {e}"})
 
-        return results[:self.valves.max_results_per_site], errors
+        return results, errors
 
     # ── Devoir.tn (Custom PHP, bilingual) ────────────────────────
 
@@ -1135,15 +1132,13 @@ class Tools:
                 soup = BeautifulSoup(resp.content, "html.parser")
                 seen = set()
 
-                # ── 2-level crawl (Bug A fix) ──
-                # Year pages (e.g. /primaire/الس-N-نة.html) list subject sub-pages
-                # inside div.zippy-container > a.list-group-item. Real PDF links
-                # live one level deeper on those sub-pages (.file-box / .doc-item).
-                # Without this branch, the broad selectors below match sidebar
-                # widgets (uk-card / uk-alert / Tadris.TN ad / boutique link).
+                # ── 2-level crawl ──
+                # Year pages list subject sub-pages inside zippy containers.
+                # Real PDFs live on those sub-pages. We only keep direct PDF
+                # links (verified via _is_pdf_url). No navigation fallback.
                 if soup.select("div.zippy-container"):
                     sub_pages = self._extract_devoir_tn_subpages(soup)
-                    max_sub = max(1, self.valves.max_results_per_site // 2)
+                    max_sub = max(1, self.valves.max_results_per_site * 2)
                     for sp in sub_pages[:max_sub]:
                         if sp["url"] in fetched:
                             continue
@@ -1161,30 +1156,48 @@ class Tools:
                             continue
                         try:
                             sub_soup = BeautifulSoup(sub_resp.content, "html.parser")
-                            for doc in self._extract_devoir_tn_documents(sub_soup):
-                                if doc["url"] in seen:
+                            # Parcourt toutes les ancres de la sous-page et ne
+                            # garde que les liens directs vers des PDF.
+                            sub_pdf_count = 0
+                            for sub_a in sub_soup.select("a[href]"):
+                                sub_href = str(sub_a.get("href", "")).strip()
+                                if not sub_href or sub_href.startswith("#"):
                                     continue
-                                seen.add(doc["url"])
-                                if not self._filter_by_keyword(doc["title"], keyword):
+                                sub_full = self._make_absolute_url(
+                                    sub_href, sp["url"]
+                                )
+                                if not self._is_pdf_url(sub_full):
+                                    continue
+                                if sub_full in seen:
+                                    continue
+                                seen.add(sub_full)
+                                if self._is_sidebar_noise(sub_full):
+                                    continue
+                                sub_pdf_count += 1
+                                sub_title = sub_a.get_text(" ", strip=True) or "Document PDF"
+                                if not self._filter_by_keyword(sub_title, keyword):
                                     continue
                                 results.append({
                                     "site": "Devoir.tn",
-                                    "title": doc["title"][:80],
+                                    "title": sub_title[:80],
                                     "level": (
                                         LEVEL_TO_DTN_MAP.get(norm_level, level)
                                         if level else "-"
                                     ),
-                                    "subject": self._guess_subject(doc["title"], norm_subject),
+                                    "subject": self._guess_subject(sub_title, norm_subject),
                                     "type": (
                                         self._norm_doc_type(doc_type)
                                         if doc_type else "Document"
                                     ),
                                     "trimester": "-",
                                     "year": "-",
-                                    "url": doc["url"],
+                                    "url": sub_full,
                                 })
                                 if len(results) >= self.valves.max_results_per_site:
                                     break
+                            # Skip sub-page if it had zero direct PDF anchors
+                            if sub_pdf_count == 0:
+                                continue
                         except Exception as e:
                             errors.append({
                                 "site": "Devoir.tn",
@@ -1192,115 +1205,44 @@ class Tools:
                             })
                         if len(results) >= self.valves.max_results_per_site:
                             break
-                    # ── Fallback navigation (no JS-rendered PDFs at level 2) ──
-                    # devoir.tn primaire sub-pages contain more zippy/list-group
-                    # navigation rather than direct PDF links (PDFs are JS-rendered).
-                    # If level-2 crawl found zero documents, expose the sub-page
-                    # URLs themselves — they're real navigation by subject/category
-                    # and far more useful than 0 results or sidebar noise.
-                    if not results and sub_pages:
-                        for sp in sub_pages[: self.valves.max_results_per_site]:
-                            if sp["url"] in seen:
-                                continue
-                            seen.add(sp["url"])
-                            if not self._filter_by_keyword(sp["title"], keyword):
-                                continue
-                            results.append({
-                                "site": "Devoir.tn",
-                                "title": sp["title"][:80],
-                                "level": (
-                                    LEVEL_TO_DTN_MAP.get(norm_level, level)
-                                    if level else "-"
-                                ),
-                                "subject": self._guess_subject(sp["title"], norm_subject),
-                                "type": "Navigation",
-                                "trimester": "-",
-                                "year": "-",
-                                "url": sp["url"],
-                            })
-                            if len(results) >= self.valves.max_results_per_site:
-                                break
+                    # REMOVED: Navigation fallback — only PDFs, never nav pages
                 else:
-                    # Single-level page (e.g. /base/, /secondaire/, keyword
-                    # search, boutique/annuaire). Keep broad-selector fallback
-                    # for backward compatibility.
-                    candidates = soup.select(
-                        "div.preview, div.card, div.doc-item, article, "
-                        "div.files-item, div.file-box, div.item, "
-                        "div[class*=document], div[class*=doc-], "
-                        "div[class*=file-], div[class*=preview]"
-                    )[:self.valves.max_results_per_site * 2]
-
-                    if not candidates:
-                        candidates = soup.select(
-                            "a[href$='.pdf'], a[href*='.pdf'], a[href*='.doc']"
-                        )
-
-                    for item in candidates:
-                        try:
-                            if isinstance(item, BeautifulSoup) or item.name == "a":
-                                anchor = item
-                                title = anchor.get_text(strip=True) or "Document"
-                                href = str(anchor.get("href", ""))
-                            else:
-                                title_el = item.select_one(
-                                    "h2, h3, h4, .title, .file-title, "
-                                    ".doc-title, [class*=title], strong"
-                                )
-                                title = (
-                                    title_el.get_text(strip=True) if title_el
-                                    else "Sans titre"
-                                )
-                                anchor = item.select_one("a[href]")
-                                href = str(anchor.get("href", "")) if anchor else ""
-                                if not anchor or not href:
-                                    for fallback_a in item.select("a[href]"):
-                                        href = str(fallback_a.get("href", ""))
-                                        if href:
-                                            break
-
-                            if not href:
-                                continue
-
-                            href = self._make_absolute_url(
-                                href, SITES["devoir_tn"]["base_url"]
-                            )
-                            if href in seen:
-                                continue
-                            seen.add(href)
-
-                            # Filter sidebar / commercial noise (Tadris.TN ad,
-                            # boutique, RS widgets). Sans ce filtre, le
-                            # broad-selector matche les widgets sidebar sur
-                            # les pages lycée/collège (sans div.zippy-container).
-                            if self._is_sidebar_noise(href):
-                                continue
-
-                            if not self._filter_by_keyword(title, keyword):
-                                continue
-
-                            results.append({
-                                "site": "Devoir.tn",
-                                "title": title[:80],
-                                "level": (
-                                    LEVEL_TO_DTN_MAP.get(norm_level, level)
-                                    if level else "-"
-                                ),
-                                "subject": self._guess_subject(title, norm_subject),
-                                "type": (
-                                    self._norm_doc_type(doc_type)
-                                    if doc_type else "Document"
-                                ),
-                                "trimester": "-",
-                                "year": "-",
-                                "url": href,
-                            })
-
-                            if len(results) >= self.valves.max_results_per_site:
-                                break
-
-                        except Exception:
+                    # Single-level page: only keep direct PDF links.
+                    for a in soup.select("a[href]"):
+                        href = str(a.get("href", ""))
+                        if not href:
                             continue
+                        href = self._make_absolute_url(
+                            href, SITES["devoir_tn"]["base_url"]
+                        )
+                        if not self._is_pdf_url(href):
+                            continue
+                        if href in seen:
+                            continue
+                        seen.add(href)
+                        if self._is_sidebar_noise(href):
+                            continue
+                        title = a.get_text(strip=True) or "Document PDF"
+                        if not self._filter_by_keyword(title, keyword):
+                            continue
+                        results.append({
+                            "site": "Devoir.tn",
+                            "title": title[:80],
+                            "level": (
+                                LEVEL_TO_DTN_MAP.get(norm_level, level)
+                                if level else "-"
+                            ),
+                            "subject": self._guess_subject(title, norm_subject),
+                            "type": (
+                                self._norm_doc_type(doc_type)
+                                if doc_type else "Document"
+                            ),
+                            "trimester": "-",
+                            "year": "-",
+                            "url": href,
+                        })
+                        if len(results) >= self.valves.max_results_per_site:
+                            break
 
             except Exception as e:
                 errors.append({"site": "Devoir.tn", "error": str(e)})
@@ -1366,6 +1308,15 @@ class Tools:
     def _search_tunisiecollege(self, level: str = "", subject: str = "",
                                doc_type: str = "", trimester: str = "",
                                keyword: str = "") -> tuple:
+        """Recherche des PDFs sur tunisiecollege.net en construisant
+        directement les URLs des pages trimestre (Jimdo CMS, college only).
+
+        Les PDFs sont sur des sous-pages trimestre de la forme::
+
+          /{subject_slug}/{devoirs_path}/{level_slug}-{tri_slug}/
+
+        On n'utilise plus les pages listing (sans PDF directs).
+        """
         results = []
         errors = []
 
@@ -1376,242 +1327,118 @@ class Tools:
         if norm_level and norm_level not in ("7eme", "8eme", "9eme", ""):
             return results, errors
 
-        # Accented level keyword for link matching
         tc_level = LEVEL_TO_TC_MAP.get(norm_level, "") if norm_level else ""
-
-        # Separate subject/ path maps for tunisiecollege (different from devoirat)
         tc_subject_slug = TC_SUBJECT_SLUGS.get(norm_subject, "") if norm_subject else ""
         tc_devoirs_path = TC_DEVOIRS_PATH.get(norm_subject, "") if norm_subject else ""
 
-        # Accented trimester keywords
+        # Si on n'a ni niveau ni matière, essayer la recherche par mot-clé
+        if not tc_subject_slug or not tc_devoirs_path or not tc_level:
+            if keyword:
+                search_url = (
+                    f"{SITES['tunisiecollege']['base_url']}/"
+                    f"rechercher-sur-le-site/?q={keyword}"
+                )
+                return self._scrape_jimdo_search_pdfs(
+                    search_url, "TunisieCollege", keyword, errors
+                )
+            return results, errors
+
+        base = SITES["tunisiecollege"]["base_url"]
         tri_map = {"1er": "1er-trimestre", "2ème": "2ème-trimestre", "3ème": "3ème-trimestre"}
-        tri_kw = tri_map.get(trimester.strip(), "") if trimester else ""
+        tri_slugs = list(tri_map.values())
 
-        # Build level keywords (accented + non-accented fallback)
-        level_kws = []
-        if tc_level:
-            level_kws.append(tc_level)  # e.g. "7ème"
-            plain = tc_level.replace("è", "e").replace("é", "e").replace("ê", "e")
-            if plain != tc_level:
-                level_kws.append(plain)
-
+        # Construire les URLs de pages trimestre (format: 7ème-année-1er-trimestre/)
         urls_to_try = []
-
-        # Listing page using tunisiecollege-specific slugs
-        if tc_subject_slug and tc_devoirs_path:
+        for tri in tri_slugs:
             urls_to_try.append(
-                f"{SITES['tunisiecollege']['base_url']}/{tc_subject_slug}/{tc_devoirs_path}/"
+                f"{base}/{tc_subject_slug}/{tc_devoirs_path}/{tc_level}-année-{tri}/"
             )
 
-        if not urls_to_try:
-            if keyword:
-                urls_to_try.append(
-                    f"{SITES['tunisiecollege']['base_url']}/rechercher-sur-le-site/?q={keyword}"
-                )
-            else:
-                urls_to_try.append(f"{SITES['tunisiecollege']['base_url']}/")
+        # Filtrer par trimestre si spécifié
+        if trimester:
+            tri_filter = tri_map.get(trimester.strip(), "")
+            if tri_filter:
+                urls_to_try = [u for u in urls_to_try if tri_filter in u]
 
+        remaining = self.valves.max_results_per_site
         fetched = set()
+
         for url in urls_to_try:
+            if remaining <= 0:
+                break
             if url in fetched:
                 continue
             fetched.add(url)
+
             try:
                 resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+                if resp.status_code >= 400:
+                    continue  # 404 silencieux
                 resp.raise_for_status()
-            except requests.RequestException as e:
-                errors.append({"site": "TunisieCollege", "error": f"Erreur HTTP sur {url}: {e}"})
+            except requests.RequestException:
                 continue
 
             try:
                 soup = BeautifulSoup(resp.content, "html.parser")
 
-                # ── Step 1: Find links to individual devoir pages ──
-                devoir_page_urls = []
-                for a in soup.select("a[href]"):
-                    href = str(a.get("href", ""))
-                    text = a.get_text(strip=True)
-                    combined = f"{href} {text}".lower()
-
-                    if not href or href.startswith("#") or href.startswith("javascript:"):
-                        continue
-                    if href.rstrip("/") == url.rstrip("/"):
-                        continue
-                    if ".pdf" in href.lower():
-                        continue
-
-                    # Filter by level keyword
-                    if level_kws:
-                        if not any(lk.lower() in combined for lk in level_kws):
-                            continue
-
-                    # Filter by trimester
-                    if tri_kw:
-                        if tri_kw.lower() not in combined:
-                            continue
-
-                    full_url = self._make_absolute_url(href, SITES["tunisiecollege"]["base_url"])
-                    if full_url not in fetched:
-                        devoir_page_urls.append(full_url)
-
-                # ── Step 2: Follow matching links and scrape PDFs ──
-                followed_count = 0
-                for page_url in devoir_page_urls:
-                    if page_url in fetched:
-                        continue
-                    fetched.add(page_url)
-                    followed_count += 1
-                    if followed_count > self.valves.max_results_per_site:
+                # Extraire le trimestre depuis l'URL
+                url_tri = "-"
+                for tri_key, tri_val in tri_map.items():
+                    if tri_val in url:
+                        url_tri = tri_key
                         break
 
+                for dl in soup.select(".j-downloadDocument"):
+                    if remaining <= 0:
+                        break
                     try:
-                        page_resp = self.session.get(page_url, timeout=self.valves.timeout_seconds)
-                        page_resp.raise_for_status()
-                    except requests.RequestException as e:
-                        errors.append({"site": "TunisieCollege", "error": f"Erreur HTTP sur {page_url}: {e}"})
-                        continue
+                        title_el = dl.select_one(".cc-m-download-title")
+                        desc_el = dl.select_one(".cc-m-download-description")
+                        link_el = dl.select_one(".cc-m-download-link")
 
-                    try:
-                        page_soup = BeautifulSoup(page_resp.content, "html.parser")
+                        title = title_el.get_text(strip=True) if title_el else ""
+                        desc = desc_el.get_text(strip=True) if desc_el else ""
+                        if not title:
+                            title = desc
 
-                        for dl in page_soup.select(".j-downloadDocument")[:self.valves.max_results_per_site]:
-                            try:
-                                title_el = dl.select_one(".cc-m-download-title")
-                                desc_el = dl.select_one(".cc-m-download-description")
-                                link_el = dl.select_one(".cc-m-download-link")
-
-                                title = title_el.get_text(strip=True) if title_el else ""
-                                desc = desc_el.get_text(strip=True) if desc_el else ""
-                                if not title:
-                                    title = desc
-
-                                link = ""
-                                if link_el:
-                                    link = str(link_el.get("href", ""))
-                                if not link:
-                                    for a2 in dl.select("a[href]"):
-                                        href2 = str(a2.get("href", ""))
-                                        if ".pdf" in href2.lower():
-                                            link = href2
-                                            break
-                                if not link:
-                                    continue
-
-                                link = self._make_absolute_url(link, SITES["tunisiecollege"]["base_url"])
-                                full_title = title or desc or "Sans titre"
-                                if self._filter_by_keyword(full_title, keyword):
-                                    results.append({
-                                        "site": "TunisieCollege",
-                                        "title": full_title,
-                                        "level": norm_level if norm_level else "-",
-                                        "subject": norm_subject or "-",
-                                        "type": self._norm_doc_type(doc_type) if doc_type else "Devoir",
-                                        "trimester": trimester if trimester else "-",
-                                        "year": "-",
-                                        "url": link,
-                                    })
-                            except Exception:
-                                continue
-
-                        # Fallback: PDF links on individual page
-                        if len(results) < self.valves.max_results_per_site:
-                            for a2 in page_soup.select("a[href$='.pdf'], a[href*='.pdf']"):
-                                try:
-                                    href2 = str(a2.get("href", ""))
-                                    if not href2:
-                                        continue
-                                    href2 = self._make_absolute_url(href2, SITES["tunisiecollege"]["base_url"])
-                                    if href2 in fetched:
-                                        continue
-                                    fetched.add(href2)
-                                    title2 = a2.get_text(strip=True) or "Document PDF"
-                                    if self._filter_by_keyword(title2, keyword):
-                                        results.append({
-                                            "site": "TunisieCollege",
-                                            "title": title2,
-                                            "level": norm_level if norm_level else "-",
-                                            "subject": norm_subject or "-",
-                                            "type": "PDF",
-                                            "trimester": trimester if trimester else "-",
-                                            "year": "-",
-                                            "url": href2,
-                                        })
-                                except Exception:
-                                    continue
-
-                    except Exception as e:
-                        errors.append({"site": "TunisieCollege", "error": f"Erreur parsing {page_url}: {e}"})
-
-                # ── Step 3: Fallback — direct scrape on listing page ──
-                if not devoir_page_urls:
-                    for dl in soup.select(".j-downloadDocument")[:self.valves.max_results_per_site]:
-                        try:
-                            title_el = dl.select_one(".cc-m-download-title")
-                            desc_el = dl.select_one(".cc-m-download-description")
-                            link_el = dl.select_one(".cc-m-download-link")
-
-                            title = title_el.get_text(strip=True) if title_el else ""
-                            desc = desc_el.get_text(strip=True) if desc_el else ""
-                            if not title:
-                                title = desc
-
-                            link = ""
-                            if link_el:
-                                link = str(link_el.get("href", ""))
-                            if not link:
-                                for a2 in dl.select("a[href]"):
-                                    href2 = str(a2.get("href", ""))
-                                    if ".pdf" in href2.lower():
-                                        link = href2
-                                        break
-                            if not link:
-                                continue
-
-                            link = self._make_absolute_url(link, SITES["tunisiecollege"]["base_url"])
-                            full_title = title or desc or "Sans titre"
-                            if self._filter_by_keyword(full_title, keyword):
-                                results.append({
-                                    "site": "TunisieCollege",
-                                    "title": full_title,
-                                    "level": norm_level if norm_level else "-",
-                                    "subject": norm_subject or "-",
-                                    "type": self._norm_doc_type(doc_type) if doc_type else "Devoir",
-                                    "trimester": trimester if trimester else "-",
-                                    "year": "-",
-                                    "url": link,
-                                })
-                        except Exception:
+                        link = ""
+                        if link_el:
+                            link = str(link_el.get("href", ""))
+                        if not link:
+                            for a2 in dl.select("a[href]"):
+                                href2 = str(a2.get("href", ""))
+                                if self._is_pdf_url(href2):
+                                    link = href2
+                                    break
+                        if not link:
                             continue
 
-                    if len(results) < self.valves.max_results_per_site:
-                        for a in soup.select("a[href$='.pdf'], a[href*='.pdf']"):
-                            try:
-                                href = str(a.get("href", ""))
-                                if not href:
-                                    continue
-                                href = self._make_absolute_url(href, SITES["tunisiecollege"]["base_url"])
-                                if href in fetched:
-                                    continue
-                                fetched.add(href)
-                                title = a.get_text(strip=True) or "Document PDF"
-                                if self._filter_by_keyword(title, keyword):
-                                    results.append({
-                                        "site": "TunisieCollege",
-                                        "title": title,
-                                        "level": norm_level if norm_level else "-",
-                                        "subject": norm_subject or "-",
-                                        "type": "PDF",
-                                        "trimester": trimester if trimester else "-",
-                                        "year": "-",
-                                        "url": href,
-                                    })
-                            except Exception:
-                                continue
+                        link = self._make_absolute_url(link, base)
+                        if not self._is_pdf_url(link):
+                            continue
+                        if link in fetched:
+                            continue
+                        fetched.add(link)
 
+                        full_title = title or desc or "Document PDF"
+                        if self._filter_by_keyword(full_title, keyword):
+                            results.append({
+                                "site": "TunisieCollege",
+                                "title": full_title,
+                                "level": norm_level if norm_level else "-",
+                                "subject": norm_subject or "-",
+                                "type": self._norm_doc_type(doc_type) if doc_type else "Devoir",
+                                "trimester": url_tri,
+                                "year": "-",
+                                "url": link,
+                            })
+                            remaining -= 1
+                    except Exception:
+                        continue
             except Exception as e:
-                errors.append({"site": "TunisieCollege", "error": str(e)})
+                errors.append({"site": "TunisieCollege", "error": f"Erreur parsing {url}: {e}"})
 
-        return results[:self.valves.max_results_per_site], errors
+        return results, errors
 
     # ── ReviserBac.tn (Bac only, SPA Next.js — PDFs in RSC payload) ──
 
@@ -1917,13 +1744,23 @@ class Tools:
         results = []
         errors = []
         base = "http://bacweb.tn"
-        site_map = self.site_maps.get("bacweb", {})
 
         norm_subject = self._norm_subject(subject) if subject else ""
         norm_section = section.strip().lower() if section else ""
 
-        # Subject mapping to API values
-        subject_api_map = {
+        # API values accepted by get_subjects.php <select> filters.
+        _SECTION_CODE_TO_API = {
+            "m": "math",
+            "s": "sciences_ex",
+            "e": "economie_gestion",
+            "t": "technique",
+            "l": "lettre",
+            "i": "informatique",
+        }
+        _SECTION_API_TO_CODE = {v: k for k, v in _SECTION_CODE_TO_API.items()}
+
+        # Map canonical subject → API matiere value.
+        _SUBJECT_TO_API = {
             "maths": "maths",
             "physique": "physique",
             "svt": "svt",
@@ -1934,86 +1771,98 @@ class Tools:
             "anglais": "anglais",
             "philosophie": "philosophie",
             "economie-gestion": "economie-gestion",
+            "allemand": "allemand",
+            "italien": "italien",
+            "espagnol": "espagnol",
         }
 
-        subjects_to_try = []
-        if norm_subject:
-            if norm_subject in subject_api_map:
-                subjects_to_try.append(subject_api_map[norm_subject])
-        else:
-            subjects_to_try = list(subject_api_map.values())
+        # Translate requested filters to API values.
+        api_section = _SECTION_CODE_TO_API.get(norm_section, norm_section)
+        api_subject = _SUBJECT_TO_API.get(norm_subject, norm_subject)
 
-        sections_to_try = []
-        if norm_section:
-            sections_to_try = [norm_section]
-        else:
-            sections_to_try = list(site_map.get("sections", {}).keys()) or [
-                "m", "s", "e", "t", "l", "p", "i"
-            ]
+        # The endpoint only honors filters on GET; POST ignores them.
+        try:
+            params = {
+                "draw": "1",
+                "start": "0",
+                "length": str(self.valves.max_results_per_site * 3),
+            }
+            if api_section:
+                params["section"] = api_section
+            if api_subject:
+                params["matiere"] = api_subject
+            if year:
+                params["annee"] = str(year)
+            else:
+                # Default to current Tunisian Bac year when no filter requested.
+                params["annee"] = "2026"
 
-        years_to_try = []
-        if year:
-            years_to_try = [str(year)]
-        else:
-            years_to_try = site_map.get("years", []) or [str(y) for y in range(2024, 1993, -1)]
+            resp = self.session.get(
+                f"{base}/get_subjects.php",
+                params=params,
+                timeout=self.valves.timeout_seconds,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            rows = data.get("data", [])
+        except requests.RequestException as e:
+            errors.append({
+                "site": "BacWeb",
+                "error": f"Erreur HTTP BacWeb: {e}",
+            })
+            return results, errors
+        except Exception as e:
+            errors.append({
+                "site": "BacWeb",
+                "error": f"Erreur JSON BacWeb: {e}",
+            })
+            return results, errors
 
-        for yr in years_to_try[:10]:
-            for sec in sections_to_try:
-                for subj_api in subjects_to_try:
-                    payload = {
-                        "annee": yr,
-                        "section": sec,
-                        "matiere": subj_api,
-                        "type": "sujet",
-                        "draw": "1",
-                        "start": "0",
-                        "length": str(self.valves.max_results_per_site),
-                    }
-                    try:
-                        resp = self.session.post(
-                            f"{base}/get_subjects.php",
-                            data=payload,
-                            timeout=self.valves.timeout_seconds,
-                        )
-                        resp.raise_for_status()
-                        data = resp.json()
-                        rows = data.get("data", [])
-                    except requests.RequestException as e:
-                        errors.append({
-                            "site": "BacWeb",
-                            "error": f"Erreur HTTP BacWeb {yr}/{sec}/{subj_api}: {e}",
-                        })
-                        continue
-                    except Exception as e:
-                        errors.append({
-                            "site": "BacWeb",
-                            "error": f"Erreur JSON BacWeb {yr}/{sec}/{subj_api}: {e}",
-                        })
-                        continue
+        # ── Client-side filtering using row fields ──
+        for row in rows:
+            pdf_url = row.get("sujet") or ""
+            corrige_url = row.get("corrige") or ""
 
-                    for row in rows[:self.valves.max_results_per_site]:
-                        title = row.get("titre") or f"Sujet Bac {yr} — {subj_api} ({sec})"
-                        pdf_url = row.get("sujet") or ""
-                        corrige_url = row.get("corrige") or ""
-                        if not pdf_url:
-                            continue
-                        if not self._filter_by_keyword(title, keyword):
-                            continue
-                        results.append({
-                            "site": "BacWeb",
-                            "title": title[:120],
-                            "level": "bac",
-                            "subject": subj_api,
-                            "type": "Bac",
-                            "trimester": "-",
-                            "year": yr,
-                            "url": self._make_absolute_url(pdf_url, base),
-                            "corrige_url": self._make_absolute_url(corrige_url, base) if corrige_url else "",
-                        })
-                        if len(results) >= self.valves.max_results_per_site:
-                            break
-                if len(results) >= self.valves.max_results_per_site:
-                    break
+            abs_pdf_url = self._make_absolute_url(pdf_url, base)
+
+            # Only emit direct PDFs
+            if not pdf_url or not self._is_pdf_url(abs_pdf_url):
+                continue
+
+            # Extract metadata from API row fields
+            row_year = str(row.get("annee") or "")
+            row_section_api = (row.get("section") or "").strip().lower()
+            row_matiere_api = (row.get("matiere") or "").strip().lower()
+            row_canonical_subject = _SUBJECT_TO_API.get(row_matiere_api, row_matiere_api)
+            row_section_code = _SECTION_API_TO_CODE.get(row_section_api, row_section_api)
+
+            # ── Year matching ──
+            if year and str(year) != row_year:
+                continue
+
+            # ── Subject matching ──
+            if norm_subject and row_canonical_subject != norm_subject:
+                continue
+
+            # ── Section matching ──
+            if norm_section and row_section_code != norm_section:
+                continue
+
+            title = row.get("titre") or f"Sujet Bac {row_year} — {row_matiere_api}"
+            if not self._filter_by_keyword(title, keyword):
+                continue
+
+            results.append({
+                "site": "BacWeb",
+                "title": title[:120],
+                "level": "bac",
+                "subject": row_canonical_subject,
+                "type": "Bac",
+                "trimester": "-",
+                "year": row_year,
+                "url": abs_pdf_url,
+                "corrige_url": self._make_absolute_url(corrige_url, base) if corrige_url else "",
+            })
             if len(results) >= self.valves.max_results_per_site:
                 break
 
@@ -2030,132 +1879,235 @@ class Tools:
         norm_subject = self._norm_subject(subject) if subject else ""
         norm_doc_type = self._norm_doc_type(doc_type) if doc_type else ""
 
-        # Resolve concrete levels. TuniTests map is indexed by group keys
-        # (primaire/base/secondaire/bac), so prefer the normalized group key.
-        concrete_levels: List[str] = []
-        if norm_level in ("primaire", "base", "secondaire", "bac"):
-            concrete_levels = [norm_level]
-        else:
-            concrete_levels = self._resolve_levels(level=level)
-            if not concrete_levels and norm_level:
-                concrete_levels = [norm_level]
+        # ── Map requested level to TuniTests (group_key, class_slug) paths ──
+        def _level_to_tunitests_paths(target: str) -> List[tuple]:
+            """Return (group_key, class_slug) tuples for a group or concrete level."""
+            if not target:
+                # No level requested: scan every group/class.
+                paths: List[tuple] = []
+                for gk, classes in site_map.items():
+                    for cs in classes.keys():
+                        paths.append((gk, cs))
+                return paths
 
-        # Build dynamic subject mapping from the static map: canonical -> Arabic keys present
-        def _map_subject_to_arabic(canonical: str) -> List[str]:
+            # Group level already matches the site-map top-level keys.
+            if target in site_map:
+                return [(target, cs) for cs in site_map[target].keys()]
+
+            # Resolve a group keyword to its concrete members.
+            if target in LEVEL_GROUP_MEMBERS:
+                paths = []
+                for sub in LEVEL_GROUP_MEMBERS[target]:
+                    paths.extend(_level_to_tunitests_paths(sub))
+                return paths
+
+            # Concrete level → regex prefix for class_slug.
+            concrete_patterns = {
+                "1ere-annee-primaire": r"1[èeé]re-ann[ée]e-primaire",
+                "2eme-annee-primaire": r"2[èeé]me-ann[ée]e-primaire",
+                "3eme-annee-primaire": r"3[èeé]me-ann[ée]e-primaire",
+                "4eme-annee-primaire": r"4[èeé]me-ann[ée]e-primaire",
+                "5eme-annee-primaire": r"5[èeé]me-ann[ée]e-primaire",
+                "6eme-annee-primaire": r"6[èeé]me-ann[ée]e-primaire",
+                "7eme": r"7[èeé]me-ann[ée]e-de-base",
+                "8eme": r"8[èeé]me-ann[ée]e-de-base",
+                "9eme": r"9[èeé]me-ann[ée]e-de-base",
+                "1ere-annee": r"1[èeé]re-ann[ée]e-secondaire",
+                "2eme-annee": r"2[èeé]me-ann[ée]e-secondaire",
+                "3eme-annee": r"3[èeé]me-ann[ée]e-secondaire",
+                "4eme-annee": r"4[èeé]me-ann[ée]e-secondaire",
+                "bac": r"Bac-",
+            }
+            pat = concrete_patterns.get(target)
+            if not pat:
+                return []
+            paths = []
+            for gk, classes in site_map.items():
+                for cs in classes.keys():
+                    if re.search(pat, cs, re.IGNORECASE):
+                        paths.append((gk, cs))
+            return paths
+
+        paths = _level_to_tunitests_paths(norm_level)
+
+        # ── Subject mapping (Arabic + French keys) ──
+        TUNITESTS_SUBJECT_PATTERNS = {
+            "maths": [r"[Mm]ath", r"الرياضيات"],
+            "physique": [r"[Pp]hysique"],
+            "svt": [r"[Ss]ciences?\s*[Ss][Vv][Tt]"],
+            "informatique": [r"[Aa]lgorithme", r"[Ii]nformatique", r"info"],
+            "technologie": [r"[Tt]echnologie", r"[ÉE]lectrique", r"[Ee]lectrique"],
+            "histoire-geo": [r"[Hh]istoire\s*[Gg][ée]o"],
+            "anglais": [r"^[Aa]nglais$"],
+            "francais": [r"^[Ff]ran[cç]ais$"],
+            "arabe": [r"^[Aa]rabe$", r"العربية"],
+            "economie-gestion": [r"[Ee]conomie\s*et\s*[Gg]estion"],
+            "allemand": [r"^[Aa]llemand$"],
+            "espagnol": [r"^[Ee]spagnol$"],
+            "pensee-islamique": [r"[Pp]ens[ée]e\s*islamique", r"تربية\s*إسلامية"],
+        }
+
+        def _map_subject_to_tunitests_keys(canonical: str) -> List[str]:
             if not canonical:
                 return []
             matches: List[str] = []
-            for lv_data in site_map.values():
-                for subjects in lv_data.values():
-                    for arabic_subj in subjects.keys():
-                        norm_arabic = self._norm_subject(arabic_subj)
-                        if norm_arabic == canonical:
-                            matches.append(arabic_subj)
-            return list(dict.fromkeys(matches))
+            patterns = TUNITESTS_SUBJECT_PATTERNS.get(canonical)
+            if patterns:
+                for lv_data in site_map.values():
+                    for subjects in lv_data.values():
+                        for subj_key in subjects.keys():
+                            if subj_key in matches:
+                                continue
+                            # Arabic/normalised match
+                            if self._norm_subject(subj_key) == canonical:
+                                matches.append(subj_key)
+                                continue
+                            for pat in patterns:
+                                if re.search(pat, subj_key):
+                                    matches.append(subj_key)
+                                    break
+            else:
+                # Fallback: exact normalised Arabic match only.
+                for lv_data in site_map.values():
+                    for subjects in lv_data.values():
+                        for subj_key in subjects.keys():
+                            if self._norm_subject(subj_key) == canonical and subj_key not in matches:
+                                matches.append(subj_key)
+            return matches
 
-        # Common Arabic doc-type keywords mapped to canonical forms
-        TYPE_KEYWORDS = {
-            "devoir": ["تقييمات", "فرض", "اختبارات", "امتحان", "تقييم"],
-            "série": ["سلسلة", "سلاسل", "تسلسل"],
-            "cours": ["درس", "دروس", "ملخص", "ملخصات"],
-            "bac": ["بكالوريا", "bac"],
+        # ── Doc-type mapping (Arabic + French keys) ──
+        TUNITESTS_TYPE_PATTERNS = {
+            "devoir": [r"^[Dd]evoirs$", r"التقييمات", r"الاختبارات", r"فرض", r"اختبارات", r"امتحان", r"تقييم"],
+            "série": [r"^[Ss][ée]ries$", r"سلسلة", r"سلاسل", r"تسلسل"],
+            "cours": [r"^[Cc]ours$", r"درس", r"دروس", r"ملخص", r"ملخصات"],
+            "bac": [r"[Bb]ac", r"بكالوريا"],
         }
 
-        def _map_doc_type_to_arabic(canonical: str) -> List[str]:
+        def _map_doc_type_to_tunitests_keys(canonical: str) -> List[str]:
             if not canonical:
                 return []
-            return TYPE_KEYWORDS.get(canonical, [canonical])
+            patterns = TUNITESTS_TYPE_PATTERNS.get(canonical)
+            if not patterns:
+                return [canonical]
+            matches: List[str] = []
+            for lv_data in site_map.values():
+                for subjects in lv_data.values():
+                    for types in subjects.values():
+                        for type_key in types.keys():
+                            if type_key in matches:
+                                continue
+                            for pat in patterns:
+                                if re.search(pat, type_key):
+                                    matches.append(type_key)
+                                    break
+            return matches
 
-        for lv in concrete_levels:
-            if lv not in site_map:
-                continue
-            level_data = site_map[lv]
-            for class_slug, subjects in level_data.items():
-                # Determine Arabic subject keys to scan
-                if norm_subject:
-                    arabic_subjects = _map_subject_to_arabic(norm_subject)
-                    if not arabic_subjects:
+        # Global counter to limit _extract_download_link calls across
+        # all listing pages (prevents explosion of follow-up requests).
+        _followup_calls = 0
+        _max_followup = self.valves.max_results_per_site * 3
+
+        for group_key, class_slug in paths:
+            subjects = site_map[group_key][class_slug]
+
+            # Determine subject keys to scan
+            if norm_subject:
+                subject_keys = _map_subject_to_tunitests_keys(norm_subject)
+                subject_keys = [k for k in subject_keys if k in subjects]
+                if not subject_keys:
+                    continue
+            else:
+                subject_keys = list(subjects.keys())
+
+            for subj_key in subject_keys:
+                types = subjects[subj_key]
+
+                # Determine type keys to scan
+                if norm_doc_type:
+                    type_keys = _map_doc_type_to_tunitests_keys(norm_doc_type)
+                    type_keys = [k for k in type_keys if k in types]
+                    if not type_keys:
                         continue
                 else:
-                    arabic_subjects = list(subjects.keys())
+                    type_keys = list(types.keys())
 
-                for subj_key in arabic_subjects:
-                    if subj_key not in subjects:
-                        continue
-                    types = subjects[subj_key]
-
-                    # Determine Arabic type keys to scan
-                    if norm_doc_type:
-                        arabic_types = _map_doc_type_to_arabic(norm_doc_type)
-                        # Keep only types that exist in the map for this subject
-                        arabic_types = [t for t in arabic_types if t in types]
-                        if not arabic_types:
+                for type_key in type_keys:
+                    info = types[type_key]
+                    cat_id = info.get("category_id")
+                    pages = info.get("pages", 1)
+                    for page in range(1, min(pages, 3) + 1):
+                        url = f"{base}/{group_key}/{subj_key}/{class_slug}/{type_key}/{cat_id}/{page}"
+                        try:
+                            resp = self.session.get(
+                                url, timeout=self.valves.timeout_seconds
+                            )
+                            resp.raise_for_status()
+                        except requests.RequestException as e:
+                            errors.append({
+                                "site": "TuniTests",
+                                "error": f"Erreur HTTP sur {url}: {e}",
+                            })
                             continue
-                    else:
-                        arabic_types = list(types.keys())
 
-                    for type_key in arabic_types:
-                        info = types[type_key]
-                        cat_id = info.get("category_id")
-                        pages = info.get("pages", 1)
-                        for page in range(1, min(pages, 3) + 1):
-                            url = f"{base}/{lv}/{subj_key}/{class_slug}/{type_key}/{cat_id}/{page}"
-                            try:
-                                resp = self.session.get(
-                                    url, timeout=self.valves.timeout_seconds
+                        try:
+                            soup = BeautifulSoup(resp.content, "html.parser")
+                            cards = soup.select("div.card.bg-light")
+
+                            # Phase 1 — collect detail-URL entries from cards
+                            detail_entries = []
+                            for card in cards[:self.valves.max_results_per_site]:
+                                title_el = card.select_one("div.card-body h4")
+                                thumb_el = card.select_one("img.card-img-top")
+                                link_el = card.select_one(
+                                    "div.card-header a[href*='/Document/']"
                                 )
-                                resp.raise_for_status()
-                            except requests.RequestException as e:
-                                errors.append({
-                                    "site": "TuniTests",
-                                    "error": f"Erreur HTTP sur {url}: {e}",
-                                })
-                                continue
-
-                            try:
-                                soup = BeautifulSoup(resp.content, "html.parser")
-                                cards = soup.select("div.card.bg-light")
-                                for card in cards[:self.valves.max_results_per_site]:
-                                    title_el = card.select_one("div.card-body h4")
-                                    thumb_el = card.select_one("img.card-img-top")
-                                    link_el = card.select_one(
-                                        "div.card-header a[href*='/Document/']"
+                                title = title_el.get_text(strip=True) if title_el else "Document"
+                                detail_url = ""
+                                if link_el:
+                                    detail_url = self._make_absolute_url(
+                                        str(link_el.get("href", "")), base
                                     )
-                                    title = title_el.get_text(strip=True) if title_el else "Document"
-                                    detail_url = ""
-                                    if link_el:
-                                        detail_url = self._make_absolute_url(
-                                            str(link_el.get("href", "")), base
-                                        )
-                                    thumb = ""
-                                    if thumb_el:
-                                        thumb = self._make_absolute_url(
-                                            str(thumb_el.get("src", "")), base
-                                        )
+                                thumb = ""
+                                if thumb_el:
+                                    thumb = self._make_absolute_url(
+                                        str(thumb_el.get("src", "")), base
+                                    )
 
-                                    if not self._filter_by_keyword(title, keyword):
-                                        continue
+                                if not self._filter_by_keyword(title, keyword):
+                                    continue
 
-                                    results.append({
-                                        "site": "TuniTests",
-                                        "title": title[:120],
-                                        "level": lv,
-                                        "subject": subj_key,
-                                        "type": type_key,
-                                        "trimester": "-",
-                                        "year": "-",
-                                        "url": detail_url or url,
-                                        "thumbnail": thumb,
-                                    })
-                                    if len(results) >= self.valves.max_results_per_site:
-                                        break
-                            except Exception as e:
-                                errors.append({
-                                    "site": "TuniTests",
-                                    "error": f"Erreur parsing {url}: {e}",
+                                detail_entries.append({
+                                    "title": title,
+                                    "detail_url": detail_url or url,
+                                    "thumb": thumb,
                                 })
-                            if len(results) >= self.valves.max_results_per_site:
-                                break
+
+                            # Phase 2 — resolve detail URLs to direct PDFs
+                            for entry in detail_entries:
+                                if _followup_calls >= _max_followup:
+                                    break
+                                if len(results) >= self.valves.max_results_per_site:
+                                    break
+                                _followup_calls += 1
+                                pdf_url = self._extract_download_link(entry["detail_url"])
+                                if not pdf_url or not self._is_pdf_url(pdf_url):
+                                    continue
+                                results.append({
+                                    "site": "TuniTests",
+                                    "title": entry["title"][:120],
+                                    "level": group_key,
+                                    "subject": subj_key,
+                                    "type": type_key,
+                                    "trimester": "-",
+                                    "year": "-",
+                                    "url": pdf_url,
+                                    "thumbnail": entry["thumb"],
+                                })
+                        except Exception as e:
+                            errors.append({
+                                "site": "TuniTests",
+                                "error": f"Erreur parsing {url}: {e}",
+                            })
                         if len(results) >= self.valves.max_results_per_site:
                             break
                     if len(results) >= self.valves.max_results_per_site:

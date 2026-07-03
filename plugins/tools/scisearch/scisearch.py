@@ -1,9 +1,9 @@
 """
 title: SciSearch
 author: Badreddine
-description: Generic scientific paper search tool (OpenAlex, arXiv) with PDF download via Sci-Hub mirror (sci-hub.africa). Prioritizes Tunisian research when relevant. Can also synthesize the state of the art on a specific topic.
+description: Global scientific paper search tool (OpenAlex, arXiv, Semantic Scholar, PubMed) with PDF download via Sci-Hub mirror (sci-hub.africa). Prioritizes Tunisian research when relevant. Can also synthesize the state of the art on a specific topic.
 requirements: requests
-version: 1.3.0
+version: 2.0.0
 """
 
 import json
@@ -14,7 +14,10 @@ import requests
 
 
 OPENALEX_API = "https://api.openalex.org"
-ARXIV_API = "http://export.arxiv.org/api/query"
+ARXIV_API = "https://export.arxiv.org/api/query"
+SEMANTIC_SCHOLAR_API = "https://api.semanticscholar.org/graph/v1"
+PUBMED_ESEARCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
+PUBMED_ESUMMARY = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi"
 
 # Domains that should never be presented as primary open-access links
 BLACKLISTED_HOSTS = {
@@ -42,7 +45,7 @@ class Tools:
 
     class Valves(BaseModel):
         scihub_mirror: str = Field(default="https://sci-hub.africa", description="Sci-Hub mirror URL")
-        default_providers: str = Field(default="openalex,arxiv", description="Providers: openalex, arxiv")
+        default_providers: str = Field(default="openalex,arxiv,semantic_scholar,pubmed", description="Providers: openalex, arxiv, semantic_scholar, pubmed")
         max_results: int = Field(default=10, description="Max results")
         openalex_api_key: str = Field(default="", description="OpenAlex API key (optional)")
         use_scimesh: bool = Field(default=True, description="Use scimesh if available")
@@ -136,6 +139,163 @@ class Tools:
         except Exception as e:
             return []
 
+    def _search_semantic_scholar(self, query: str, max_results: int,
+                                  year_from: Optional[int] = None, year_to: Optional[int] = None) -> List[dict]:
+        url = f"{SEMANTIC_SCHOLAR_API}/paper/search"
+        params = {
+            "query": query,
+            "limit": min(max_results, 100),
+            "fields": "title,authors,year,abstract,openAccessPdf,externalIds,venue"
+        }
+        try:
+            resp = self.session.get(url, params=params, timeout=30)
+            if resp.status_code == 429:
+                return []  # Rate limited — graceful fallback
+            resp.raise_for_status()
+            data = resp.json().get("data", [])
+            papers = []
+            for item in data[:max_results]:
+                year = item.get("year")
+                if year_from and year and year < year_from:
+                    continue
+                if year_to and year and year > year_to:
+                    continue
+                ext_ids = item.get("externalIds") or {}
+                doi = ext_ids.get("DOI", "")
+                arxiv_id = ext_ids.get("ArXiv", "")
+                oa_pdf = item.get("openAccessPdf") or {}
+                oa_url = oa_pdf.get("url", "")
+                # Replace paywalled/uncertain URLs with Sci-Hub via DOI
+                if oa_url and self._is_blacklisted(oa_url):
+                    oa_url = ""
+                if not oa_url and arxiv_id:
+                    oa_url = f"https://arxiv.org/pdf/{arxiv_id}"
+                if not oa_url and doi:
+                    oa_url = f"{self.valves.scihub_mirror}/{doi}"
+                title = item.get("title", "")
+                if not title:
+                    continue
+                papers.append({
+                    "id": doi or item.get("paperId", ""),
+                    "doi": doi, "title": title,
+                    "authors": [a.get("name", "") for a in item.get("authors", [])[:5]],
+                    "year": year or "",
+                    "open_access": bool(oa_pdf.get("url")),
+                    "oa_url": oa_url,
+                    "host": item.get("venue", "") or "Semantic Scholar",
+                    "abstract": (item.get("abstract") or "")[:500]
+                })
+            return papers
+        except Exception:
+            return []
+
+    def _search_pubmed(self, query: str, max_results: int,
+                        year_from: Optional[int] = None, year_to: Optional[int] = None) -> List[dict]:
+        try:
+            # Step 1: esearch to get PMIDs
+            search_params = {
+                "db": "pubmed",
+                "term": query,
+                "retmax": max_results,
+                "retmode": "json",
+                "sort": "relevance"
+            }
+            if year_from:
+                search_params["mindate"] = f"{year_from}/01/01"
+                search_params["datetype"] = "pdat"
+            if year_to:
+                search_params["maxdate"] = f"{year_to}/12/31"
+                search_params["datetype"] = "pdat"
+
+            resp = self.session.get(PUBMED_ESEARCH, params=search_params, timeout=30)
+            resp.raise_for_status()
+            idlist = resp.json().get("esearchresult", {}).get("idlist", [])
+            if not idlist:
+                return []
+
+            # Step 2: esummary to get details
+            summary_params = {
+                "db": "pubmed",
+                "id": ",".join(idlist[:max_results]),
+                "retmode": "json"
+            }
+            resp = self.session.get(PUBMED_ESUMMARY, params=summary_params, timeout=30)
+            resp.raise_for_status()
+            result = resp.json().get("result", {})
+            papers = []
+            for pmid in result.get("uids", []):
+                item = result.get(pmid, {})
+                title = item.get("title", "")
+                if not title:
+                    continue
+                # Extract DOI from articleids or elocationid
+                doi = ""
+                for aid in item.get("articleids", []):
+                    if aid.get("idtype") == "doi":
+                        doi = aid.get("value", "")
+                        break
+                if not doi:
+                    eloc = item.get("elocationid", "")
+                    if eloc.startswith("doi: "):
+                        doi = eloc[5:]
+                # Extract year from pubdate
+                pubdate = item.get("pubdate", "")
+                year = pubdate[:4] if pubdate and pubdate[:4].isdigit() else ""
+                # OA URL: Sci-Hub via DOI (PubMed doesn't provide OA URLs directly)
+                oa_url = f"{self.valves.scihub_mirror}/{doi}" if doi else ""
+                papers.append({
+                    "id": doi or pmid,
+                    "doi": doi, "title": title,
+                    "authors": [a.get("name", "") for a in item.get("authors", [])[:5]],
+                    "year": year,
+                    "open_access": False,
+                    "oa_url": oa_url,
+                    "host": item.get("source", "") or "PubMed",
+                    "abstract": ""
+                })
+            return papers
+        except Exception:
+            return []
+
+    @staticmethod
+    def _normalize_title(title: str) -> str:
+        import re
+        t = title.lower().strip()
+        t = re.sub(r'[^\w\s]', '', t)
+        t = re.sub(r'\s+', ' ', t)
+        return t
+
+    @staticmethod
+    def _deduplicate(papers: List[dict]) -> List[dict]:
+        """Remove duplicates by normalized DOI and title similarity."""
+        seen_doi = set()
+        seen_title = set()
+        result = []
+        for p in papers:
+            doi = (p.get("doi") or "").lower().strip()
+            title_key = Tools._normalize_title(p.get("title", ""))
+            if doi and doi in seen_doi:
+                continue
+            if title_key and title_key in seen_title:
+                continue
+            if doi:
+                seen_doi.add(doi)
+            if title_key:
+                seen_title.add(title_key)
+            result.append(p)
+        return result
+
+    @staticmethod
+    def _interleave(provider_results: List[List[dict]]) -> List[dict]:
+        """Round-robin interleave results from multiple providers for balanced coverage."""
+        interleaved = []
+        max_len = max(len(r) for r in provider_results) if provider_results else 0
+        for i in range(max_len):
+            for results in provider_results:
+                if i < len(results):
+                    interleaved.append(results[i])
+        return interleaved
+
     @staticmethod
     def _reconstruct_abstract(work: dict) -> str:
         aii = work.get("abstract_inverted_index")
@@ -195,16 +355,17 @@ class Tools:
             if candidate and not self._is_blacklisted(candidate):
                 oa_url = candidate
 
-        # Strategy 3: Sci-Hub fallback via DOI
+        # Strategy 3: Sci-Hub fallback via DOI for paywalled or no-OA papers
         if not oa_url and doi:
             oa_url = f"{self.valves.scihub_mirror}/{doi}"
 
-        # Strategy 4: If still nothing, paper is excluded (no paywalls)
-        if not oa_url:
+        # Strategy 4: No longer exclude — return paper even without URL (like Google Scholar)
+        title = work.get("title", "")
+        if not title:
             return None
 
         return {
-            "id": doi, "doi": doi, "title": work.get("title", ""),
+            "id": doi, "doi": doi, "title": title,
             "authors": [a["author"]["display_name"] for a in work.get("authorships", [])[:5]],
             "year": work.get("publication_year", ""), "open_access": work.get("open_access", {}).get("is_oa", False),
             "oa_url": oa_url,
@@ -215,7 +376,7 @@ class Tools:
     async def search_papers(self, query: str, max_results: Optional[int] = None, 
                            providers: Optional[str] = None, output_format: str = "json",
                            year_from: Optional[int] = None, year_to: Optional[int] = None) -> str:
-        """Search for scientific and academic papers in OpenAlex and arXiv.
+        """Search for scientific and academic papers across OpenAlex, arXiv, Semantic Scholar, and PubMed.
         
         MANDATORY for any scientific article search — NEVER use search_web or web_search 
         for scientific papers. Always use this tool instead.
@@ -230,7 +391,7 @@ class Tools:
             query: Search keywords (e.g., "Tunisia", "climate change North Africa", "machine learning").
                    Do NOT include years/dates in the query.
             max_results: Max results to return (default: 10)
-            providers: Comma-separated providers (default: "openalex,arxiv")
+            providers: Comma-separated providers (default: "openalex,arxiv,semantic_scholar,pubmed")
             output_format: "json" or "bibtex"
             year_from: Filter papers published from this year. IMPORTANT: When user asks for 
                        "recent" or "latest" papers, set this to current_year - 1 or current_year.
@@ -238,7 +399,9 @@ class Tools:
             year_to: Filter papers published up to this year (e.g., 2025)
         
         Returns:
-            JSON list of articles with title, authors, DOI, year, open access status, abstract
+            JSON list of articles with title, authors, DOI, year, open access status, abstract.
+            Results are interleaved across providers and deduplicated by DOI/title.
+            Paywalled papers are included with Sci-Hub mirror URLs as fallback.
         """
         max_results = max_results or self.valves.max_results
         providers = providers or self.valves.default_providers
@@ -254,12 +417,20 @@ class Tools:
                 return result.get("output", "")
         
         results = []
+        provider_results = []
         for p in providers.split(","):
             p = p.strip()
             if p == "openalex":
-                results.extend(self._search_openalex(query, max_results, year_from, year_to))
+                provider_results.append(self._search_openalex(query, max_results, year_from, year_to))
             elif p == "arxiv":
-                results.extend(self._search_arxiv(query, max_results, year_from, year_to))
+                provider_results.append(self._search_arxiv(query, max_results, year_from, year_to))
+            elif p == "semantic_scholar":
+                provider_results.append(self._search_semantic_scholar(query, max_results, year_from, year_to))
+            elif p == "pubmed":
+                provider_results.append(self._search_pubmed(query, max_results, year_from, year_to))
+        
+        # Interleave results from all providers (round-robin) then deduplicate
+        results = self._deduplicate(self._interleave(provider_results))
         
         if not results:
             return json.dumps([{"error": "No results", "query": query}])

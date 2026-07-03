@@ -18,6 +18,8 @@ class TestToolsValves:
         from scisearch import Tools
         tools = Tools()
         assert "openalex" in tools.valves.default_providers
+        assert "semantic_scholar" in tools.valves.default_providers
+        assert "pubmed" in tools.valves.default_providers
 
     def test_default_max_results(self):
         from scisearch import Tools
@@ -39,7 +41,7 @@ class TestSearchOpenAlex:
         from scisearch import Tools
         self.tools = Tools()
 
-    @patch('plugins.tools.scisearch.scisearch.requests.Session.get')
+    @patch('scisearch.scisearch.requests.Session.get')
     def test_search_openalex(self, mock_get):
         mock_resp = Mock()
         mock_resp.json.return_value = {
@@ -65,7 +67,7 @@ class TestSearchOpenAlex:
         assert result[0]["host"] == "Nature"
         assert result[0]["abstract"] == "Test abstract"
 
-    @patch('plugins.tools.scisearch.scisearch.requests.Session.get')
+    @patch('scisearch.scisearch.requests.Session.get')
     def test_search_openalex_with_year_filter(self, mock_get):
         mock_resp = Mock()
         mock_resp.json.return_value = {"results": []}
@@ -78,7 +80,7 @@ class TestSearchOpenAlex:
         assert params["from_publication_date"] == "2020-01-01"
         assert params["to_publication_date"] == "2024-12-31"
 
-    @patch('plugins.tools.scisearch.scisearch.requests.Session.get')
+    @patch('scisearch.scisearch.requests.Session.get')
     def test_search_openalex_year_from_only(self, mock_get):
         mock_resp = Mock()
         mock_resp.json.return_value = {"results": []}
@@ -109,7 +111,8 @@ class TestBlacklistAndLinks:
         # Empty URL is treated as blacklisted so papers without links are excluded
         assert self.tools._is_blacklisted("")
 
-    def test_format_paper_excludes_no_doi_no_oa(self):
+    def test_format_paper_no_doi_no_oa_included(self):
+        """Papers without DOI or OA URL are now included (like Google Scholar), not excluded."""
         work = {
             "doi": None,
             "title": "Trapped Paper",
@@ -121,7 +124,10 @@ class TestBlacklistAndLinks:
             "abstract_inverted_index": None,
             "locations": []
         }
-        assert self.tools._format_paper(work) is None
+        result = self.tools._format_paper(work)
+        assert result is not None
+        assert result["title"] == "Trapped Paper"
+        assert result["oa_url"] == ""
 
     def test_format_paper_scihub_when_blacklisted_oa(self):
         work = {
@@ -171,8 +177,9 @@ class TestBlacklistAndLinks:
         assert result is not None
         assert result["oa_url"] == "https://arxiv.org/pdf/2201.00001"
 
-    @patch('plugins.tools.scisearch.scisearch.requests.Session.get')
-    def test_search_openalex_filters_none(self, mock_get):
+    @patch('scisearch.scisearch.requests.Session.get')
+    def test_search_openalex_includes_no_doi(self, mock_get):
+        """Both papers should be returned — no longer filtered by access status."""
         mock_resp = Mock()
         mock_resp.json.return_value = {
             "results": [
@@ -202,7 +209,185 @@ class TestBlacklistAndLinks:
         mock_get.return_value = mock_resp
 
         result = self.tools._search_openalex("test", 5)
+        assert len(result) == 2
+        titles = [r["title"] for r in result]
+        assert "Trapped" in titles
+        assert "Free" in titles
+
+
+class TestSearchSemanticScholar:
+    def setup_method(self):
+        from scisearch import Tools
+        self.tools = Tools()
+
+    @patch('scisearch.scisearch.requests.Session.get')
+    def test_search_semantic_scholar(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "data": [
+                {
+                    "paperId": "abc123",
+                    "title": "Attention Is All You Need",
+                    "authors": [{"name": "A. Vaswani"}, {"name": "N. Shazeer"}],
+                    "year": 2017,
+                    "abstract": "We propose a new architecture...",
+                    "openAccessPdf": {"url": "https://arxiv.org/pdf/1706.03762"},
+                    "externalIds": {"DOI": "10.5555/3295222.3295349", "ArXiv": "1706.03762"},
+                    "venue": "NeurIPS"
+                }
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_semantic_scholar("attention", 5)
         assert len(result) == 1
-        assert result[0]["title"] == "Free"
+        assert result[0]["title"] == "Attention Is All You Need"
+        assert result[0]["doi"] == "10.5555/3295222.3295349"
+        assert "arxiv.org/pdf" in result[0]["oa_url"]
+
+    @patch('scisearch.scisearch.requests.Session.get')
+    def test_search_semantic_scholar_rate_limited(self, mock_get):
+        """Should return empty list on 429 (rate limit), not crash."""
+        mock_resp = Mock()
+        mock_resp.status_code = 429
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_semantic_scholar("test", 5)
+        assert result == []
+
+    @patch('scisearch.scisearch.requests.Session.get')
+    def test_search_semantic_scholar_paywalled_uses_scihub(self, mock_get):
+        """Paywalled papers should get Sci-Hub URL via DOI."""
+        mock_resp = Mock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "data": [
+                {
+                    "paperId": "xyz",
+                    "title": "Paywalled Paper",
+                    "authors": [{"name": "J. Doe"}],
+                    "year": 2020,
+                    "abstract": None,
+                    "openAccessPdf": {"url": ""},
+                    "externalIds": {"DOI": "10.1234/paywalled"},
+                    "venue": "Nature"
+                }
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_semantic_scholar("test", 5)
+        assert len(result) == 1
+        assert "sci-hub.africa" in result[0]["oa_url"]
+        assert "10.1234/paywalled" in result[0]["oa_url"]
+
+
+class TestSearchPubMed:
+    def setup_method(self):
+        from scisearch import Tools
+        self.tools = Tools()
+
+    @patch('scisearch.scisearch.requests.Session.get')
+    def test_search_pubmed(self, mock_get):
+        """Two calls: esearch (IDs) then esummary (details)."""
+        search_resp = Mock()
+        search_resp.json.return_value = {
+            "esearchresult": {"idlist": ["12345"]}
+        }
+        search_resp.raise_for_status = Mock()
+
+        summary_resp = Mock()
+        summary_resp.json.return_value = {
+            "result": {
+                "uids": ["12345"],
+                "12345": {
+                    "title": "A Medical Paper",
+                    "source": "Nature Medicine",
+                    "pubdate": "2023 Jan 15",
+                    "authors": [{"name": "Smith J"}, {"name": "Doe A"}],
+                    "articleids": [{"idtype": "doi", "value": "10.1038/nmed.2023.001"}],
+                    "elocationid": "doi: 10.1038/nmed.2023.001"
+                }
+            }
+        }
+        summary_resp.raise_for_status = Mock()
+
+        mock_get.side_effect = [search_resp, summary_resp]
+
+        result = self.tools._search_pubmed("cancer", 5)
+        assert len(result) == 1
+        assert result[0]["title"] == "A Medical Paper"
+        assert result[0]["doi"] == "10.1038/nmed.2023.001"
+        assert result[0]["year"] == "2023"
+        assert "sci-hub.africa" in result[0]["oa_url"]
+
+    @patch('scisearch.scisearch.requests.Session.get')
+    def test_search_pubmed_empty(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {"esearchresult": {"idlist": []}}
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_pubmed("nonexistent", 5)
+        assert result == []
+
+
+class TestDeduplication:
+    def setup_method(self):
+        from scisearch import Tools
+        self.tools = Tools()
+
+    def test_deduplicate_by_doi(self):
+        papers = [
+            {"doi": "10.1234/a", "title": "Paper A"},
+            {"doi": "10.1234/a", "title": "Paper A Duplicate"},
+            {"doi": "10.1234/b", "title": "Paper B"},
+        ]
+        result = self.tools._deduplicate(papers)
+        assert len(result) == 2
+        assert result[0]["title"] == "Paper A"
+        assert result[1]["title"] == "Paper B"
+
+    def test_deduplicate_by_title(self):
+        papers = [
+            {"doi": "", "title": "Deep Learning for Medical Imaging"},
+            {"doi": "10.5678/x", "title": "Deep Learning for Medical Imaging!"},
+        ]
+        result = self.tools._deduplicate(papers)
+        assert len(result) == 1
+
+    def test_deduplicate_preserves_order(self):
+        papers = [
+            {"doi": "10.1/a", "title": "First"},
+            {"doi": "10.2/b", "title": "Second"},
+            {"doi": "10.3/c", "title": "Third"},
+        ]
+        result = self.tools._deduplicate(papers)
+        assert [r["title"] for r in result] == ["First", "Second", "Third"]
+
+
+class TestInterleave:
+    def setup_method(self):
+        from scisearch import Tools
+        self.tools = Tools()
+
+    def test_interleave_round_robin(self):
+        a = [{"title": "A1"}, {"title": "A2"}, {"title": "A3"}]
+        b = [{"title": "B1"}, {"title": "B2"}]
+        result = self.tools._interleave([a, b])
+        titles = [r["title"] for r in result]
+        assert titles == ["A1", "B1", "A2", "B2", "A3"]
+
+    def test_interleave_single_provider(self):
+        a = [{"title": "A1"}, {"title": "A2"}]
+        result = self.tools._interleave([a])
+        assert len(result) == 2
+
+    def test_interleave_empty(self):
+        result = self.tools._interleave([])
+        assert result == []
 
 

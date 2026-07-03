@@ -52,7 +52,7 @@ So any plugin dropped under `plugins/tools/<name>/` or `plugins/functions/<name>
 | **json2docx** | Reusable DOCX generator from structured JSON. See schema below. |
 | **openstreetmap** | OpenStreetMap utilities (geocoding, reverse geocoding, routing). |
 | **openui** | Generative UI components (charts, forms, tables, cards, follow-ups) via OpenUI Lang. |
-| **scisearch** | Scientific paper search (OpenAlex, arXiv) + PDF download via Sci-Hub mirror (`sci-hub.africa`). |
+| **scisearch** | Scientific paper search (OpenAlex, arXiv, Semantic Scholar, PubMed) + PDF download via Sci-Hub mirror (`sci-hub.africa`). |
 | **sub_agent** | Run autonomous, tool-heavy tasks in a sub-agent and keep the main chat context clean. |
 | **tunisian_ads** | Tunisian classifieds search (Tayara, Affare, Forsa) by category and date. |
 | **tunisian_devoirs** | Tunisian homework / exam-paper search (devoirat.net, devoir.tn, tunisiecollege.net, reviserbac.tn). |
@@ -68,7 +68,6 @@ So any plugin dropped under `plugins/tools/<name>/` or `plugins/functions/<name>
 | **error_handler** | Converts API errors to bilingual (Arabic/French) user messages. Route every user-facing error through it. |
 | **msa_tunisien_filter** | Translates Modern Standard Arabic to Tunisian dialect via exact word matches (no partial regex). |
 | **tunisian_holiday_filter** | Holiday greetings on Tunisian civil + Islamic holidays. |
-| **wisdom** | Welcome messages with Tunisian proverbs, hadith, Quran verses, cultural quotes. |
 
 ## json2docx — reusable DOCX generator
 

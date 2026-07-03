@@ -62,8 +62,8 @@ def _parse_results(result_json: str) -> dict:
     return json.loads(result_json)
 
 
-def _assert_valid_result_structure(result: dict, site_name: str):
-    """Vérifie qu'un résultat a la structure attendue."""
+def _assert_valid_result_structure(tools: Tools, result: dict, site_name: str):
+    """Vérifie qu'un résultat a la structure attendue et renvoie un PDF direct."""
     assert "site" in result, f"Résultat sans 'site': {result}"
     assert "title" in result, f"Résultat sans 'title': {result}"
     assert "url" in result, f"Résultat sans 'url': {result}"
@@ -71,6 +71,8 @@ def _assert_valid_result_structure(result: dict, site_name: str):
     assert isinstance(result["url"], str), f"URL non-string: {result}"
     assert result["url"].startswith(("http://", "https://")), \
         f"URL non-absolue: {result['url']}"
+    assert tools._is_pdf_url(result["url"]), \
+        f"URL non-PDF directe pour {site_name}: {result['url']}"
 
 
 def _site_returned_results(data: dict, site_name: str) -> bool:
@@ -102,7 +104,7 @@ class TestSiteContentRetrieval:
                 if r:
                     found_any = True
                     for item in r:
-                        _assert_valid_result_structure(item, "Devoirat")
+                        _assert_valid_result_structure(tools, item, "Devoirat")
                     break
                 errors.extend(e)
             if found_any:
@@ -125,7 +127,7 @@ class TestSiteContentRetrieval:
                 if r:
                     found_any = True
                     for item in r:
-                        _assert_valid_result_structure(item, "Devoir.tn")
+                        _assert_valid_result_structure(tools, item, "Devoir.tn")
                     break
                 errors.extend(e)
             if found_any:
@@ -149,7 +151,7 @@ class TestSiteContentRetrieval:
                 if r:
                     found_any = True
                     for item in r:
-                        _assert_valid_result_structure(item, "TunisieCollege")
+                        _assert_valid_result_structure(tools, item, "TunisieCollege")
                     break
                 errors.extend(e)
             if found_any:
@@ -171,7 +173,7 @@ class TestSiteContentRetrieval:
             if r:
                 found_any = True
                 for item in r:
-                    _assert_valid_result_structure(item, "ReviserBac")
+                    _assert_valid_result_structure(tools, item, "ReviserBac")
                 break
             errors.extend(e)
         assert found_any, (
@@ -203,7 +205,7 @@ class TestExhaustiveLevelSubjectCombinations:
         assert isinstance(r, list), f"Résultats non-list pour {level}/{subject}"
         assert isinstance(e, list), f"Erreurs non-list pour {level}/{subject}"
         for item in r:
-            _assert_valid_result_structure(item, "Devoirat")
+            _assert_valid_result_structure(tools, item, "Devoirat")
 
     @pytest.mark.skipif(not NETWORK_AVAILABLE, reason=SKIP_REASON)
     @pytest.mark.parametrize("level", SITE_CAPABILITIES["devoir_tn"]["levels"])
@@ -216,7 +218,7 @@ class TestExhaustiveLevelSubjectCombinations:
         assert isinstance(r, list)
         assert isinstance(e, list)
         for item in r:
-            _assert_valid_result_structure(item, "Devoir.tn")
+            _assert_valid_result_structure(tools, item, "Devoir.tn")
 
     @pytest.mark.skipif(not NETWORK_AVAILABLE, reason=SKIP_REASON)
     @pytest.mark.parametrize("level", SITE_CAPABILITIES["tunisiecollege"]["levels"])
@@ -230,7 +232,7 @@ class TestExhaustiveLevelSubjectCombinations:
         assert isinstance(r, list)
         assert isinstance(e, list)
         for item in r:
-            _assert_valid_result_structure(item, "TunisieCollege")
+            _assert_valid_result_structure(tools, item, "TunisieCollege")
 
     @pytest.mark.skipif(not NETWORK_AVAILABLE, reason=SKIP_REASON)
     @pytest.mark.parametrize("subject", SITE_CAPABILITIES["reviserbac"]["subjects"])
@@ -240,7 +242,7 @@ class TestExhaustiveLevelSubjectCombinations:
         assert isinstance(r, list)
         assert isinstance(e, list)
         for item in r:
-            _assert_valid_result_structure(item, "ReviserBac")
+            _assert_valid_result_structure(tools, item, "ReviserBac")
 
 
 # ── Tests des filtres spécifiques (trimester, section, year) ───────
@@ -260,7 +262,7 @@ class TestSpecificFilters:
         assert isinstance(r, list)
         assert isinstance(e, list)
         for item in r:
-            _assert_valid_result_structure(item, "Devoirat")
+            _assert_valid_result_structure(tools, item, "Devoirat")
 
     @pytest.mark.skipif(not NETWORK_AVAILABLE, reason=SKIP_REASON)
     @pytest.mark.parametrize("trimester", SITE_CAPABILITIES["tunisiecollege"]["trimesters"])
@@ -326,7 +328,7 @@ class TestActivatedSitesContent:
                 if r:
                     found_any = True
                     for item in r:
-                        _assert_valid_result_structure(item, "TuniTests")
+                        _assert_valid_result_structure(tools, item, "TuniTests")
                     break
                 errors.extend(e)
             if found_any:
@@ -345,7 +347,7 @@ class TestActivatedSitesContent:
                     break
         assert r, f"bacweb.tn n'a retourné aucun résultat. Erreurs: {e[:3]}"
         for item in r:
-            _assert_valid_result_structure(item, "BacWeb")
+            _assert_valid_result_structure(tools, item, "BacWeb")
 
     @pytest.mark.skipif(not NETWORK_AVAILABLE, reason=SKIP_REASON)
     def test_devoirplus_returns_content(self, tools):
@@ -359,7 +361,7 @@ class TestActivatedSitesContent:
                 if r:
                     found_any = True
                     for item in r:
-                        _assert_valid_result_structure(item, "DevoirPlus")
+                        _assert_valid_result_structure(tools, item, "DevoirPlus")
                     break
                 errors.extend(e)
             if found_any:
@@ -372,14 +374,14 @@ class TestDownloadLinkExtraction:
     """Extraction du lien de téléchargement direct."""
 
     @pytest.mark.skipif(not NETWORK_AVAILABLE, reason=SKIP_REASON)
-    def test_extract_download_link_from_tunitests(self, tools):
-        """Le premier résultat tunitests doit avoir une page détail extractable."""
-        r, _ = tools._search_tunitests(level="6eme-annee-primaire", subject="maths", doc_type="تقييمات")
-        assert r, "Aucun résultat tunitests pour le test d'extraction"
-        detail_url = r[0]["url"]
-        direct = tools._extract_download_link(detail_url)
-        assert direct, f"Aucun lien direct trouvé pour {detail_url}"
-        assert direct.startswith(("http://", "https://"))
+    def test_tunitests_returns_direct_pdf(self, tools):
+        """TuniTests doit renvoyer des URLs PDF directes, pas de pages détail."""
+        r, _ = tools._search_tunitests(level="6eme-annee-primaire", subject="maths", doc_type="devoir")
+        assert r, "Aucun résultat tunitests pour le test direct-PDF"
+        for item in r:
+            assert tools._is_pdf_url(item["url"]), (
+                f"URL non-PDF directe: {item['url']}"
+            )
 
 
 # ── Tests de l'API publique search_devoirs ─────────────────────────

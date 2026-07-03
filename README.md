@@ -263,7 +263,6 @@ The project uses OpenWebUI's plugin architecture:
 - `error_handler` — Converts API errors to bilingual (Arabic/French) messages
 - `msa_tunisien_filter` — Translates MSA to Tunisian dialect
 - `tunisian_holiday_filter` — Tunisian calendar integration
-- `wisdom` — Traditional Tunisian proverbs
 
 **Tools:**
 - `scisearch` — Academic papers (OpenAlex/arXiv/Sci-Hub)
