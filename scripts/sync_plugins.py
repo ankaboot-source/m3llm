@@ -1765,13 +1765,9 @@ def ensure_function_active_and_global(token, plugin_id, category):
         else:
             print(f"  ERROR   {category}/{plugin_id}: set global failed ({s}) {b}")
             ok = False
-    # Always call /access/update — access_control=None means private, NOT public.
-    pub_ok, pub_status, pub_body = _make_plugin_public(token, plugin_id, "functions")
-    if pub_ok:
-        print(f"  PUBLIC   {category}/{plugin_id}")
-    else:
-        print(f"  ERROR   {category}/{plugin_id}: set public failed ({pub_status}) {pub_body}")
-        ok = False
+    # Functions don't have /access/update endpoint (405) — is_global is the only
+    # access control mechanism for functions in OpenWebUI. The toggle/global call
+    # above already makes them available to all users.
     if is_active and is_global:
         print(f"  OK      {category}/{plugin_id} already active+global")
     return ok
