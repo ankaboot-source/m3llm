@@ -1022,7 +1022,7 @@ def link_knowledge_to_model(token, kb_ids):
 def refresh_models_cache(token):
     """Refresh OpenWebUI's in-memory MODELS cache.
 
-    OWUI v0.9.6's `POST /api/v1/models/model/update` (used by update_model(),
+    OWUI's `POST /api/v1/models/model/update` (used by update_model(),
     sync_system_prompt(), sync_model_config(), and link_knowledge_to_model())
     only writes to the DB — it does NOT refresh `app.state.MODELS`. The chat
     completion path reads model dicts from that in-memory cache (refreshed only
@@ -1294,7 +1294,7 @@ def sync_groups_and_config(token):
     if admin_updates:
         set_admin_config_if_unset(token, admin_updates)
 
-    # Force ENABLE_SIGNUP = True (OpenWebUI v0.9.6 sets it to False after first admin signup)
+    # Force ENABLE_SIGNUP = True (OpenWebUI sets it to False after first admin signup)
     _force_admin_config(token, {"ENABLE_SIGNUP": True})
 
     return errors == 0

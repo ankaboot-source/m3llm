@@ -1,6 +1,6 @@
-# Mise a Jour Open WebUI v0.9.6 - Guide Complet
+# Mise a Jour Open WebUI v0.10.2 - Guide Complet
 
-## Resume des Changements Majeurs (v0.9.6)
+## Resume des Changements Majeurs (v0.10.2)
 
 Les nouvelles fonctionnalites qui concernent directement M3LLM :
 

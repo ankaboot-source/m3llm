@@ -92,7 +92,7 @@
 					'position: absolute; width: auto; height: 6rem; top: 44%; left: 50%; transform: translateX(-50%); display:block;';
 				logo.loading = 'eager';
 				logo.fetchPriority = 'high';
-				// M3LLM custom splash: use coffee animation (renamed .gif → .png for volume mount hack)
+				// M3LLM custom splash: use coffee animation
 				logo.src = '/static/m3llm-coffee-animated.gif';
 
 				document.addEventListener('DOMContentLoaded', function () {
@@ -142,77 +142,108 @@
 					id="logo-her"
 					style="width: auto; height: 13rem"
 					src="/static/m3llm-coffee-animated.gif"
-					class="rounded-full"
-					draggable="false"
+					loading="eager"
+					fetchpriority="high"
+					class="animate-pulse-fast"
 				/>
 
-				<div
-					id="progress-bar"
-					style="
-						width: 10rem;
-						height: 0.25rem;
-						border-radius: 9999px;
-						background-color: rgba(0, 0, 0, 0.1);
-						margin-top: 2rem;
-						overflow: hidden;
-					"
-				>
+				<div style="position: relative; width: 24rem; margin-top: 0.5rem">
 					<div
-						id="progress"
+						id="progress-background"
 						style="
-							height: 100%;
+							position: absolute;
+							width: 100%;
+							height: 0.75rem;
+
+							border-radius: 9999px;
+							background-color: #fafafa9a;
+						"
+					></div>
+
+					<div
+						id="progress-bar"
+						style="
+							position: absolute;
 							width: 0%;
+							height: 0.75rem;
+							border-radius: 9999px;
 							background-color: #6d3b07;
-							transition: width 0.2s;
 						"
 					></div>
 				</div>
-
-				<div
-					id="loading-text"
-					style="
-						margin-top: 1rem;
-						font-size: 0.875rem;
-						color: #6b7280;
-					"
-				>
-					Loading...
-				</div>
 			</div>
 
-			<script>
-				(() => {
-					const progress = document.getElementById('progress');
-					const loadingText = document.getElementById('loading-text');
-					let progressValue = 0;
-
-					const interval = setInterval(() => {
-						if (progressValue >= 100) {
-							clearInterval(interval);
-							setTimeout(() => {
-								const splash = document.getElementById('splash-screen');
-								if (splash) {
-									splash.style.opacity = '0';
-									splash.style.transition = 'opacity 0.3s ease-out';
-									setTimeout(() => {
-										splash.style.display = 'none';
-									}, 300);
-								}
-							}, 200);
-						} else {
-							progressValue += 5;
-							progress.style.width = progressValue + '%';
-							loadingText.textContent = 'Loading... ' + progressValue + '%';
-						}
-					}, 100);
-
-					window.addEventListener('load', () => {
-						progressValue = 100;
-						progress.style.width = '100%';
-						loadingText.textContent = 'Loading... 100%';
-					});
-				})();
-			</script>
+			<!-- <span style="position: absolute; bottom: 32px; left: 50%; margin: -36px 0 0 -36px">
+				Footer content
+			</span> -->
 		</div>
 	</body>
+
+	<style type="text/css" nonce="">
+		html {
+			overflow-y: hidden !important;
+			overscroll-behavior-y: none;
+		}
+
+		#splash-screen {
+			background: #fff;
+		}
+
+		html.dark #splash-screen {
+			background: #000;
+		}
+
+		html.her #splash-screen {
+			background: #983724;
+		}
+
+		#logo-her {
+			display: none;
+		}
+
+		#progress-background {
+			display: none;
+		}
+
+		#progress-bar {
+			display: none;
+		}
+
+		html.her #logo {
+			display: none;
+		}
+
+		html.her #logo-her {
+			display: block;
+			filter: invert(1);
+		}
+
+		html.her #progress-background {
+			display: block;
+		}
+
+		html.her #progress-bar {
+			display: block;
+		}
+
+		@media (max-width: 24rem) {
+			html.her #progress-background {
+				display: none;
+			}
+
+			html.her #progress-bar {
+				display: none;
+			}
+		}
+
+		@keyframes pulse {
+			50% {
+				opacity: 0.65;
+			}
+		}
+
+		.animate-pulse-fast {
+			animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+		}
+	</style>
 </html>

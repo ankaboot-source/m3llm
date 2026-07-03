@@ -7,7 +7,7 @@ set -euo pipefail
 
 SRC="${OPENWEBUI_SRC:-/tmp/open-webui-src}"
 UPSTREAM_REPO="https://github.com/open-webui/open-webui.git"
-TAG="v0.9.6"
+TAG="v0.10.2"
 TAG_FILE="$SRC/.build-tag"
 
 echo "=== Cloning/updating open-webui upstream ${TAG} ==="
