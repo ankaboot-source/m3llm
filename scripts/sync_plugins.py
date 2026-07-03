@@ -822,6 +822,11 @@ def sync_oikb_knowledge(token):
         log("[WARN] Failed to ensure oikb KB — knowledge sync unavailable")
         return None
 
+    # Make the KB public so all users (including 'free' group) can access it.
+    # Without this, the KB is private to the admin and RAG returns [] for
+    # non-admin users.
+    ensure_kb_public(token, kb_id)
+
     # Test embedding model before syncing — if it's down, no point uploading.
     if not test_embedding(token):
         log("[ERROR] Aborting knowledge sync — embedding model is not reachable")
@@ -997,6 +1002,37 @@ def ensure_oikb_kb(token, name):
         return kb_id
     print(f"  ERROR creating knowledge {name}: {status} {body}")
     return None
+
+
+def ensure_kb_public(token, kb_id):
+    """Make a knowledge base public so all users (including 'free' group) can access it.
+
+    Without this, the KB is private to the admin who created it, and regular
+    users get 'No knowledge bases found' when trying to query it via RAG.
+    Uses the same /access/update endpoint pattern as tools and functions.
+    """
+    get_url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}"
+    status, body = api_request(get_url, "GET", token)
+    if status != 200:
+        print(f"  WARN    knowledge/{kb_id}: could not fetch state ({status})")
+        return False
+    # access_control is None when the KB is already public
+    if body.get("access_control") is None:
+        print(f"  OK      knowledge/{kb_id} already public")
+        return True
+    # Make it public via /access/update (same pattern as _make_plugin_public)
+    access_url = f"{OPENWEBUI_URL}/api/v1/knowledge/id/{kb_id}/access/update"
+    payload = {
+        "access_grants": [
+            {"grantee_type": "user", "grantee_id": "*", "permission": "read"}
+        ]
+    }
+    status2, body2 = api_request(access_url, "POST", token, payload)
+    if 200 <= status2 < 300:
+        print(f"  PUBLIC   knowledge/{kb_id}")
+        return True
+    print(f"  ERROR   knowledge/{kb_id}: set public failed ({status2}) {body2}")
+    return False
 
 
 def link_knowledge_to_model(token, kb_ids):
@@ -1347,7 +1383,6 @@ M3LLM_REQUIRED_TOOL_IDS = [
 M3LLM_REQUIRED_FILTER_IDS = [
     "tunisian_holiday_filter",
     "msa_tunisien_filter",
-    "wisdom",
     "error_handler",
 ]
 
