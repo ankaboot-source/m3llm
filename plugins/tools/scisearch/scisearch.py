@@ -3,9 +3,10 @@ title: SciSearch
 author: Badreddine
 description: Global scientific paper search tool (OpenAlex, arXiv, Semantic Scholar, PubMed) with PDF download via Sci-Hub mirror (sci-hub.africa). Prioritizes Tunisian research when relevant. Can also synthesize the state of the art on a specific topic.
 requirements: requests
-version: 2.0.0
+version: 2.0.1
 """
 
+import asyncio
 import json
 import subprocess
 from typing import Optional, List
@@ -418,16 +419,25 @@ class Tools:
         
         results = []
         provider_results = []
+        # Run all providers in parallel (each is a blocking HTTP method,
+        # so we offload to threads via asyncio.to_thread).
+        tasks = []
         for p in providers.split(","):
             p = p.strip()
             if p == "openalex":
-                provider_results.append(self._search_openalex(query, max_results, year_from, year_to))
+                tasks.append(asyncio.to_thread(self._search_openalex, query, max_results, year_from, year_to))
             elif p == "arxiv":
-                provider_results.append(self._search_arxiv(query, max_results, year_from, year_to))
+                tasks.append(asyncio.to_thread(self._search_arxiv, query, max_results, year_from, year_to))
             elif p == "semantic_scholar":
-                provider_results.append(self._search_semantic_scholar(query, max_results, year_from, year_to))
+                tasks.append(asyncio.to_thread(self._search_semantic_scholar, query, max_results, year_from, year_to))
             elif p == "pubmed":
-                provider_results.append(self._search_pubmed(query, max_results, year_from, year_to))
+                tasks.append(asyncio.to_thread(self._search_pubmed, query, max_results, year_from, year_to))
+
+        if tasks:
+            raw = await asyncio.gather(*tasks, return_exceptions=True)
+            for r in raw:
+                if isinstance(r, list):
+                    provider_results.append(r)
         
         # Interleave results from all providers (round-robin) then deduplicate
         results = self._deduplicate(self._interleave(provider_results))
