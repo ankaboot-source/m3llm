@@ -17,6 +17,8 @@ on:
       - 'fail2ban/**'
       - '.env.example'
       - 'scripts/generate_env.sh'
+      - 'scripts/build_openwebui.sh'
+      - 'openweb-ui/**'
   workflow_dispatch: {}
 
 jobs:
