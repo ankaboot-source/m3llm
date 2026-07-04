@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import hashlib
 import json
 import os
 import re
@@ -587,7 +588,7 @@ def upload_file(token, file_path, knowledge_id=None):
 
 # --- direct (oikb-less) knowledge sync helpers ---
 
-KNOWLEDGE_INCLUDE_GLOBS = ["**/*.md", "**/*.txt", "**/*.pdf", "**/*.csv", "**/*.json"]
+KNOWLEDGE_INCLUDE_GLOBS = ["**/*.md", "**/*.txt", "**/*.csv", "**/*.json"]
 KNOWLEDGE_EXCLUDE_NAMES = {"knowledge_descriptions.json"}
 
 
@@ -608,6 +609,9 @@ def _is_hidden_or_swap(path: Path) -> bool:
 
 def collect_knowledge_files(knowledge_dir):
     """Collect files matching oikb's include/exclude rules.
+
+    PDFs are intentionally excluded from RAG sync; they are kept as source
+    material in a dedicated folder but not embedded.
 
     Returns:
         list[Path]: Files to upload.
@@ -667,16 +671,98 @@ def wait_for_file_processing(token, file_id, timeout=600, interval=5):
     return False
 
 
-def get_kb_filenames(token, kb_id):
-    """Return a set of filenames already present in the knowledge base."""
+def get_kb_files(token, kb_id):
+    """Return a list of file dicts already present in the knowledge base.
+
+    Handles both API response shapes:
+      - dict:  {"files": [...], ...}
+      - list:  [{"files": [...]}, ...]  (older / some OWUI versions)
+
+    Each file dict is normalised to at least {"id", "filename", "size"}.
+    Returns [] on any API error so callers can treat it as "no known files"
+    (dedup is skipped, sync proceeds — safe default).
+    """
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}"
     status, body = api_request(url, "GET", token, timeout=60)
-    if status != 200 or not isinstance(body, dict):
-        return set()
-    files = body.get("files", [])
+    if status != 200:
+        return []
+    files = []
+    if isinstance(body, dict):
+        files = body.get("files", [])
+    elif isinstance(body, list) and body and isinstance(body[0], dict):
+        # Some OWUI versions wrap the KB object in a list
+        files = body[0].get("files", [])
     if not isinstance(files, list):
-        return set()
-    return {f.get("filename", "") for f in files if isinstance(f, dict)}
+        return []
+    out = []
+    for f in files:
+        if not isinstance(f, dict):
+            continue
+        out.append({
+            "id": f.get("id", ""),
+            "filename": f.get("filename", f.get("name", "")),
+            "size": f.get("size", 0),
+            "created_at": f.get("created_at", f.get("createdAt", 0)),
+        })
+    return out
+
+
+def get_kb_filenames(token, kb_id):
+    """Return a set of filenames already present in the knowledge base.
+
+    Thin wrapper around get_kb_files for backward compatibility.
+    """
+    return {f["filename"] for f in get_kb_files(token, kb_id) if f["filename"]}
+
+
+def delete_file(token, file_id):
+    """Delete a file from OpenWebUI (and detach it from any KB).
+
+    Uses DELETE /api/v1/files/{file_id}. Returns True on success.
+    """
+    url = f"{OPENWEBUI_URL}/api/v1/files/{file_id}"
+    status, body = api_request(url, "DELETE", token, timeout=60)
+    if 200 <= status < 300:
+        return True
+    print(f"    ERROR  delete file {file_id} failed: {status} {body}")
+    return False
+
+
+def dedup_kb_files(token, kb_id):
+    """Remove duplicate files from a knowledge base, keeping the oldest copy.
+
+    Groups files by filename. When a filename appears more than once, all but
+    the oldest (lowest created_at, or first in list as tie-breaker) are
+    deleted via DELETE /api/v1/files/{id}. This also detaches them from the
+    KB automatically.
+
+    Returns the number of duplicate files removed.
+    """
+    files = get_kb_files(token, kb_id)
+    if not files:
+        return 0
+
+    # Group by filename
+    by_name = {}
+    for f in files:
+        by_name.setdefault(f["filename"], []).append(f)
+
+    removed = 0
+    for filename, group in by_name.items():
+        if len(group) <= 1:
+            continue
+        # Sort by created_at ascending (oldest first); missing created_at
+        # (0) sorts first, which is the safe "keep the original" default.
+        group.sort(key=lambda f: f.get("created_at", 0))
+        keep = group[0]
+        dupes = group[1:]
+        print(f"[DEDUP] '{filename}': {len(group)} copies — keeping {keep['id']}, removing {len(dupes)} duplicate(s)")
+        for f in dupes:
+            if delete_file(token, f["id"]):
+                removed += 1
+    if removed:
+        print(f"[OK] Dedup: removed {removed} duplicate file(s) from KB {kb_id}")
+    return removed
 
 
 def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
@@ -703,7 +789,29 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
         print(f"[SKIP] No knowledge files to sync in {knowledge_path}")
         return True, []
 
-    # Deduplicate: skip files already in the KB
+    # Deduplicate: remove duplicate copies of files already in the KB
+    # (caused by prior syncs that re-uploaded everything). This keeps the
+    # oldest copy and deletes the rest before we upload anything new.
+    dedup_kb_files(token, kb_id)
+
+    # Remove KB files that are no longer present locally (deleted from repo or
+    # excluded by sync rules such as PDFs that have a text/Markdown version).
+    local_filenames = {p.name for p in files}
+    kb_files = get_kb_files(token, kb_id)
+    removed_from_kb = 0
+    for kb_file in kb_files:
+        filename = kb_file.get("filename", "")
+        if filename and filename not in local_filenames:
+            file_id = kb_file.get("id", "")
+            if file_id and delete_file(token, file_id):
+                print(f"    REMOVE {filename} from KB (no longer in local knowledge set)")
+                removed_from_kb += 1
+            else:
+                print(f"    WARN  could not remove {filename} from KB")
+    if removed_from_kb:
+        print(f"[OK] Removed {removed_from_kb} stale file(s) from KB {kb_id}")
+
+    # Deduplicate: skip files already present in the KB (by filename)
     existing = get_kb_filenames(token, kb_id)
     if existing:
         print(f"[INFO] KB already has {len(existing)} file(s); skipping duplicates")
@@ -733,8 +841,8 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
         add_file_to_knowledge(token, kb_id, file_id)
         synced_files += 1
 
-    print(f"[OK] Direct knowledge sync: {synced_files} new, {skipped} skipped, {len(files)} total in KB {kb_id}")
-    if synced_files == 0 and skipped == 0 and len(files) > 0:
+    print(f"[OK] Direct knowledge sync: {synced_files} new, {skipped} skipped, {removed_from_kb} removed, {len(files)} total in KB {kb_id}")
+    if synced_files == 0 and skipped == 0 and removed_from_kb == 0 and len(files) > 0:
         return False, []
     return True, [{"id": kb_id, "name": OIKB_KB_NAME}]
 
@@ -811,6 +919,65 @@ def test_embedding(token):
         return False
 
 
+# --- content-hash based sync skip ---
+# To avoid re-uploading + re-embedding the entire KB on every deploy when
+# nothing has changed, we compute a deterministic hash of all knowledge files
+# (relative path + size + content hash) and persist it. If the hash matches
+# the last sync, we skip the KB sync entirely. OIKB_FORCE_RESET=true bypasses
+# this check and forces a full reset + re-upload.
+
+SYNC_STATE_DIR = os.environ.get("SYNC_STATE_DIR", "/data/sync-state")
+SYNC_STATE_FILE = "knowledge_sync_state.json"
+
+
+def compute_knowledge_hash(knowledge_dir):
+    """Compute a deterministic hash of all knowledge files.
+
+    The hash is based on relative path + file size + SHA-256 of content, so
+    any addition, deletion, or content change produces a different hash.
+    Returns None if the directory doesn't exist or has no matching files.
+    """
+    knowledge_path = Path(knowledge_dir)
+    if not knowledge_path.is_dir():
+        return None
+    files = collect_knowledge_files(knowledge_path)
+    if not files:
+        return None
+    h = hashlib.sha256()
+    for f in sorted(files):
+        rel = str(f.relative_to(knowledge_path))
+        h.update(rel.encode("utf-8"))
+        h.update(b"\0")
+        h.update(str(f.stat().st_size).encode("ascii"))
+        h.update(b"\0")
+        with open(f, "rb") as fh:
+            h.update(hashlib.sha256(fh.read()).hexdigest().encode("ascii"))
+        h.update(b"\n")
+    return h.hexdigest()
+
+
+def load_sync_state():
+    """Load the last sync state from the state file. Returns dict or {}."""
+    state_path = Path(SYNC_STATE_DIR) / SYNC_STATE_FILE
+    if not state_path.is_file():
+        return {}
+    try:
+        return json.loads(state_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        log(f"[WARN] Could not read sync state {state_path}: {e}")
+        return {}
+
+
+def save_sync_state(state):
+    """Persist the sync state so the next run can skip if nothing changed."""
+    state_path = Path(SYNC_STATE_DIR) / SYNC_STATE_FILE
+    try:
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    except Exception as e:
+        log(f"[WARN] Could not write sync state {state_path}: {e}")
+
+
 def sync_oikb_knowledge(token):
     """Sync knowledge bases via oikb CLI or direct OpenWebUI API.
 
@@ -842,6 +1009,27 @@ def sync_oikb_knowledge(token):
         log("[ERROR] Aborting knowledge sync — embedding model is not reachable")
         return None
 
+    # --- Content-hash skip: avoid re-uploading + re-embedding when nothing changed ---
+    # OIKB_FORCE_RESET=true bypasses this and forces a full reset + re-upload.
+    current_hash = compute_knowledge_hash(KNOWLEDGE_DIR)
+    state = load_sync_state()
+    last_hash = state.get("knowledge_hash", "")
+    last_kb_id = state.get("kb_id", "")
+
+    if OIKB_FORCE_RESET:
+        log("[INFO] OIKB_FORCE_RESET=true — forcing full KB reset + re-upload")
+    elif current_hash and current_hash == last_hash and last_kb_id == kb_id:
+        log(f"[OK] Knowledge content unchanged (hash={current_hash[:12]}…) — skipping KB sync")
+        # Still link the KB to the model (in case model config changed)
+        return True, [{"id": kb_id, "name": OIKB_KB_NAME}]
+    else:
+        log(f"[INFO] Knowledge content changed (hash {last_hash[:12] if last_hash else 'none'} → {current_hash[:12] if current_hash else 'none'}…) — syncing")
+        # Dedup existing duplicates from prior buggy syncs before uploading new files.
+        # This cleans up the KB without a full reset (preserves already-embedded files).
+        removed = dedup_kb_files(token, kb_id)
+        if removed:
+            log(f"[OK] Pre-sync dedup removed {removed} duplicate file(s)")
+
     # Optionally reset the KB before sync to force full re-upload + re-embedding.
     if OIKB_FORCE_RESET:
         log(f"[INFO] OIKB_FORCE_RESET=true — resetting KB {kb_id} before sync")
@@ -856,11 +1044,17 @@ def sync_oikb_knowledge(token):
     # for embedding to complete and gives per-file error reporting.
     if USE_DIRECT_SYNC:
         log("[INFO] USE_DIRECT_SYNC=true — using direct OpenWebUI API sync")
-        return sync_knowledge_files_directly(token, kb_id)
+        result = sync_knowledge_files_directly(token, kb_id)
+        if result and result[0]:
+            save_sync_state({"knowledge_hash": current_hash or "", "kb_id": kb_id})
+        return result
 
     if not shutil.which("oikb"):
         log("[INFO] oikb not installed — falling back to direct OpenWebUI API sync")
-        return sync_knowledge_files_directly(token, kb_id)
+        result = sync_knowledge_files_directly(token, kb_id)
+        if result and result[0]:
+            save_sync_state({"knowledge_hash": current_hash or "", "kb_id": kb_id})
+        return result
 
     synced_kb_ids = [{"id": kb_id, "name": OIKB_KB_NAME}]
 
@@ -902,6 +1096,7 @@ def sync_oikb_knowledge(token):
                 print(f"[OK] oikb sync succeeded")
                 # Post-sync verification: check KB file count
                 verify_kb_file_count(token, kb_id)
+                save_sync_state({"knowledge_hash": current_hash or "", "kb_id": kb_id})
                 return True, synced_kb_ids
             else:
                 log(f"[WARN] oikb failed (exit {result.returncode})")
