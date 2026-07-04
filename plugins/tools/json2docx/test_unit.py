@@ -691,3 +691,144 @@ class TestFicheTemplate:
             if page_break_found:
                 break
         assert page_break_found, "page_break block must render as a w:br with w:type=page"
+
+    def test_fiche_alias_sheet(self, tools, output_path):
+        """The 'sheet' alias resolves to 'fiche'."""
+        result = tools.generate_docx(
+            "sheet",
+            {"title": "Alias", "sections": []},
+            output_path=output_path,
+        )
+        assert result == output_path
+        assert os.path.exists(output_path)
+
+    def test_fiche_alias_info_sheet(self, tools, output_path):
+        """The 'info_sheet' alias resolves to 'fiche'."""
+        result = tools.generate_docx(
+            "info_sheet",
+            {"title": "Alias", "sections": []},
+            output_path=output_path,
+        )
+        assert result == output_path
+        assert os.path.exists(output_path)
+
+    def test_fiche_minimal_content(self, tools, output_path):
+        """A fiche with only a title and no sections still generates valid DOCX."""
+        result = tools.generate_docx(
+            "fiche",
+            {"title": "Minimal"},
+            output_path=output_path,
+        )
+        assert result == output_path
+        assert os.path.getsize(output_path) > 1000
+        with open(output_path, "rb") as f:
+            assert f.read(2) == b"PK"  # DOCX = ZIP
+
+    def test_fiche_empty_sections_list(self, tools, output_path):
+        """Empty sections list → title + footer only, no error."""
+        result = tools.generate_docx(
+            "fiche",
+            {"title": "Empty", "sections": []},
+            output_path=output_path,
+        )
+        assert result == output_path
+
+    def test_fiche_accepts_json_string(self, tools, output_path):
+        """Content can be passed as a JSON string."""
+        import json as _json
+        content = {"title": "JSON", "sections": [{"heading": "S", "content": [
+            {"type": "paragraph", "text": "Hi"},
+        ]}]}
+        result = tools.generate_docx("fiche", _json.dumps(content), output_path=output_path)
+        assert result == output_path
+
+    def test_fiche_multiple_sections_each_has_frame(self, tools, output_path):
+        """Multiple sections → multiple 1×1 frame tables."""
+        from docx import Document
+
+        tools.generate_docx(
+            "fiche",
+            {
+                "title": "Multi",
+                "sections": [
+                    {"heading": "S1", "content": [{"type": "paragraph", "text": "A"}]},
+                    {"heading": "S2", "content": [{"type": "paragraph", "text": "B"}]},
+                    {"heading": "S3", "content": [{"type": "paragraph", "text": "C"}]},
+                ],
+            },
+            output_path=output_path,
+        )
+        doc = Document(output_path)
+        frame_tables = [t for t in doc.tables if len(t.rows) == 1 and len(t.columns) == 1]
+        assert len(frame_tables) >= 3, "each section must have its own frame"
+
+    def test_fiche_alias_sheet(self, tools, output_path):
+        """The 'sheet' alias resolves to 'fiche'."""
+        result = tools.generate_docx(
+            "sheet",
+            {"title": "Alias", "sections": []},
+            output_path=output_path,
+        )
+        assert result == output_path
+        assert os.path.exists(output_path)
+
+    def test_fiche_alias_info_sheet(self, tools, output_path):
+        """The 'info_sheet' alias resolves to 'fiche'."""
+        result = tools.generate_docx(
+            "info_sheet",
+            {"title": "Alias", "sections": []},
+            output_path=output_path,
+        )
+        assert result == output_path
+        assert os.path.exists(output_path)
+
+    def test_fiche_minimal_content(self, tools, output_path):
+        """A fiche with only a title and no sections still generates valid DOCX."""
+        result = tools.generate_docx(
+            "fiche",
+            {"title": "Minimal"},
+            output_path=output_path,
+        )
+        assert result == output_path
+        assert os.path.getsize(output_path) > 1000
+        with open(output_path, "rb") as f:
+            assert f.read(2) == b"PK"  # DOCX = ZIP
+
+    def test_fiche_empty_sections_list(self, tools, output_path):
+        """Empty sections list → title + footer only, no error."""
+        result = tools.generate_docx(
+            "fiche",
+            {"title": "Empty", "sections": []},
+            output_path=output_path,
+        )
+        assert result == output_path
+
+    def test_fiche_accepts_json_string(self, tools, output_path):
+        """Content can be passed as a JSON string."""
+        import json as _json
+        content = {"title": "JSON", "sections": [{"heading": "S", "content": [
+            {"type": "paragraph", "text": "Hi"},
+        ]}]}
+        result = tools.generate_docx("fiche", _json.dumps(content), output_path=output_path)
+        assert result == output_path
+
+    def test_fiche_multiple_sections_each_has_frame(self, tools, output_path):
+        """Multiple sections → multiple 1×1 frame tables."""
+        from docx import Document
+
+        tools.generate_docx(
+            "fiche",
+            {
+                "title": "Multi",
+                "sections": [
+                    {"heading": "S1", "content": [{"type": "paragraph", "text": "A"}]},
+                    {"heading": "S2", "content": [{"type": "paragraph", "text": "B"}]},
+                    {"heading": "S3", "content": [{"type": "paragraph", "text": "C"}]},
+                ],
+            },
+            output_path=output_path,
+        )
+        doc = Document(output_path)
+        # 3 section frames = 3 tables (no nested tables in this case)
+        frame_tables = [t for t in doc.tables if len(t.rows) == 1 and len(t.columns) == 1]
+        assert len(frame_tables) >= 3, "each section must have its own frame"
