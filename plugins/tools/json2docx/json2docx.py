@@ -792,11 +792,96 @@ class Tools:
     # Fiche template — branded A4 info sheet with section frames + avatar footer
     # -----------------------------------------------------------------------
 
+    def _add_page_border(self, doc: Document) -> None:
+        """Inject a thin Deep Mocha page border into the document's sectPr.
+
+        Uses ``<w:pgBorders w:offsetFrom="page">`` with ``w:sz="6"`` (0.75pt)
+        on all four sides. This is thinner than the section-frame borders
+        (``w:sz="18"`` ≈ 2.25pt) so the page border reads as a subtle frame
+        while section frames are the dominant visual containers.
+        """
+        sectPr = doc.sections[0]._sectPr
+        # Remove any existing pgBorders to avoid duplicates on re-build
+        for existing in sectPr.findall(qn("w:pgBorders")):
+            sectPr.remove(existing)
+        pgBorders = OxmlElement("w:pgBorders")
+        pgBorders.set(qn("w:offsetFrom"), "page")
+        for side in ("top", "left", "bottom", "right"):
+            border = OxmlElement(f"w:{side}")
+            border.set(qn("w:val"), "single")
+            border.set(qn("w:sz"), "6")
+            border.set(qn("w:space"), "24")
+            border.set(qn("w:color"), "4A3A30")
+            pgBorders.append(border)
+        # pgBorders must come before w:cols, w:formProt, w:vAlign, etc.
+        # Inserting right after pgSz/pgMar is safest — append to sectPr.
+        sectPr.append(pgBorders)
+
     def _build_fiche_template(self) -> Document:
-        """Fiche template: A4 with page border, Title/Subtitle/Heading styles."""
+        """Fiche template: A4 with thin page border, Title/Subtitle/Heading styles.
+
+        Visual identity:
+        - Title: 24pt Deep Mocha with bottom border (like resume but mocha)
+        - Subtitle: 12pt muted, no border
+        - Heading (section titles inside frames): 13pt Deep Mocha
+        - Body: 11pt Dark Coffee via Normal style (set by _shared_setup)
+        - List Bullet: 10pt Dark Coffee
+        - Page border: thin (0.75pt) Deep Mocha around the whole page
+        """
         doc = Document()
         self._shared_setup(doc)
-        # Styles + page border added in Task 2
+
+        # Title — large, Deep Mocha, with a bottom border accent
+        self._ensure_paragraph_style(
+            doc,
+            style_name="Title",
+            size_pt=24,
+            color=COLOR_DEEP_MOCHA,
+            space_before_pt=0,
+            space_after_pt=4,
+            bold=True,
+        )
+        self._ensure_border_below_style(doc, "Title", "4A3A30")
+
+        # Subtitle — muted, sits under the title
+        self._ensure_paragraph_style(
+            doc,
+            style_name="Subtitle",
+            size_pt=12,
+            color=COLOR_MUTED,
+            space_before_pt=0,
+            space_after_pt=12,
+            bold=False,
+            based_on="Normal",
+        )
+
+        # Heading 1 — section headings (rendered inside section frames)
+        self._ensure_paragraph_style(
+            doc,
+            style_name="Heading 1",
+            size_pt=13,
+            color=COLOR_DEEP_MOCHA,
+            space_before_pt=0,
+            space_after_pt=4,
+            bold=True,
+        )
+
+        # List Bullet — for bullet content inside sections
+        self._ensure_paragraph_style(
+            doc,
+            style_name="List Bullet",
+            size_pt=10,
+            color=COLOR_DARK,
+            space_before_pt=0,
+            space_after_pt=2,
+            bold=False,
+        )
+        bullet_style = doc.styles["List Bullet"]
+        bullet_style.paragraph_format.left_indent = Cm(0.6)
+
+        # Page border — thin Deep Mocha frame around the whole A4 page
+        self._add_page_border(doc)
+
         return doc
 
     def _render_fiche(self, doc: Document, content: Dict[str, Any]) -> None:

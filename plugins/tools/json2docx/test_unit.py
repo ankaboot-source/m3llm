@@ -383,3 +383,42 @@ class TestReusability:
         # Second call's output should NOT contain "First"
         assert "First" not in text2 or "First body" not in text2
         assert "Second" in text2
+
+
+class TestFicheTemplate:
+    """The fiche template is built programmatically with a page border."""
+
+    def test_fiche_page_is_a4(self, tools, output_path):
+        from docx import Document
+        from docx.oxml.ns import qn
+
+        tools.generate_docx(
+            "fiche",
+            {"title": "Test", "sections": []},
+            output_path=output_path,
+        )
+        doc = Document(output_path)
+        sectPr = doc.sections[0]._sectPr
+        pgSz = sectPr.find(qn("w:pgSz"))
+        assert pgSz.get(qn("w:w")) == "11906"
+        assert pgSz.get(qn("w:h")) == "16838"
+
+    def test_fiche_has_page_border(self, tools, output_path):
+        from docx import Document
+        from docx.oxml.ns import qn
+
+        tools.generate_docx(
+            "fiche",
+            {"title": "Test", "sections": []},
+            output_path=output_path,
+        )
+        doc = Document(output_path)
+        sectPr = doc.sections[0]._sectPr
+        pgBorders = sectPr.find(qn("w:pgBorders"))
+        assert pgBorders is not None, "fiche must have a page border"
+        # All four sides present, Deep Mocha color
+        for side in ("top", "left", "bottom", "right"):
+            border = pgBorders.find(qn(f"w:{side}"))
+            assert border is not None, f"missing page border side: {side}"
+            assert border.get(qn("w:color")) == "4A3A30"
+            assert border.get(qn("w:val")) == "single"
