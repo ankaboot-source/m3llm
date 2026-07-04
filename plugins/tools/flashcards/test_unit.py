@@ -364,19 +364,29 @@ class TestHtmlStructure:
 
 class TestDeckValidation:
     """When the deck is malformed (missing options, invalid correct_index, etc.),
-    the plugin must render a clear error page instead of a blank session."""
+    the plugin must return a JSON error to the LLM (not an HTMLResponse) so the
+    model can correct the deck and retry the tool call."""
 
     def setup_method(self):
         from flashcards import Tools
         self.tools = Tools()
 
+    async def _err(self, deck):
+        """Call the tool and return the JSON error payload as a dict."""
+        import json as _json
+        result = await self.tools.start_flashcard_session(deck)
+        # Error path returns a JSON string, not an HTMLResponse.
+        assert isinstance(result, str), "validation error must return JSON string, not HTMLResponse"
+        return _json.loads(result)
+
     async def test_missing_options_renders_error(self):
         deck = [{"id": "x", "front": "Q?", "back": "old format"}]  # no options
-        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
-        assert "Flashcards" in body
-        # Error page should mention the options schema requirement
-        assert "options" in body.lower()
-        assert "correct_index" in body or "correct" in body.lower()
+        payload = await self._err(deck)
+        assert "error" in payload
+        assert "errors" in payload
+        # Error message should mention the options schema requirement
+        joined = payload["error"] + " ".join(payload["errors"])
+        assert "options" in joined.lower()
 
     async def test_old_format_full_deck_renders_error(self):
         # The exact bug report: LLM sent full deck in old {front, back} format
@@ -384,49 +394,64 @@ class TestDeckValidation:
             {"id": "1", "front": "What is X?", "back": "It is Y.", "hint": "Think."},
             {"id": "2", "front": "What is A?", "back": "It is B."},
         ]
-        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
-        # Should NOT render the normal session card-stage (that's the bug)
-        assert 'id="card-stage"' not in body
+        payload = await self._err(deck)
+        assert "error" in payload
         # Should mention each problematic card
-        assert "Carte #1" in body
-        assert "Carte #2" in body
+        joined = " ".join(payload["errors"])
+        assert "Carte #1" in joined
+        assert "Carte #2" in joined
 
     async def test_invalid_correct_index_renders_error(self):
         deck = [{"id": "x", "front": "Q?", "options": ["A", "B"], "correct_index": 5}]
-        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
-        assert 'id="card-stage"' not in body
-        assert "correct_index" in body or "correct" in body.lower()
+        payload = await self._err(deck)
+        assert "error" in payload
+        joined = payload["error"] + " ".join(payload["errors"])
+        assert "correct_index" in joined or "correct" in joined.lower()
 
     async def test_negative_correct_index_renders_error(self):
         deck = [{"id": "x", "front": "Q?", "options": ["A", "B"], "correct_index": -1}]
-        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
-        assert 'id="card-stage"' not in body
+        payload = await self._err(deck)
+        assert "error" in payload
 
     async def test_empty_front_renders_error(self):
         deck = [{"id": "x", "front": "", "options": ["A", "B"], "correct_index": 0}]
-        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
-        assert 'id="card-stage"' not in body
-        assert "front" in body.lower()
+        payload = await self._err(deck)
+        assert "error" in payload
+        joined = payload["error"] + " ".join(payload["errors"])
+        assert "front" in joined.lower()
 
     async def test_single_option_renders_error(self):
         deck = [{"id": "x", "front": "Q?", "options": ["only one"], "correct_index": 0}]
-        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
-        assert 'id="card-stage"' not in body
+        payload = await self._err(deck)
+        assert "error" in payload
 
     async def test_non_dict_card_renders_error(self):
         deck = ["not a dict"]
-        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
-        assert 'id="card-stage"' not in body
+        payload = await self._err(deck)
+        assert "error" in payload
 
-    async def test_error_page_xss_safe(self):
-        # XSS attempt in deck data must not break out of the error page
-        deck = [{"id": "<script>alert(1)</script>", "front": "Q?", "options": ["A", "B"], "correct_index": 0}]
-        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
-        assert "<script>alert(1)</script>" not in body
+    async def test_string_deck_renders_single_error(self):
+        # Regression: LLM sent malformed JSON (e.g. stray `]]`), OpenWebUI passes
+        # the raw string. Must NOT report every char as a card error.
+        deck = '[{"id": "q1", "front": "Q?", "options": ["A", "B"], "correct_index": 0}]]'
+        payload = await self._err(deck)
+        assert "error" in payload
+        # Single actionable message, not one-per-char
+        assert "chaîne" in payload["error"].lower() or "json" in payload["error"].lower()
+
+    async def test_error_payload_xss_safe(self):
+        # XSS attempt in deck data must not produce raw <script> in the JSON error
+        deck = [{"id": "x", "front": "<script>alert(1)</script>", "options": [], "correct_index": 0}]
+        payload = await self._err(deck)
+        serialized = str(payload)
+        assert "<script>" not in serialized
 
     async def test_valid_deck_still_renders_session(self):
         # Sanity check: validation doesn't break the happy path
-        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        result = await self.tools.start_flashcard_session(SAMPLE_DECK)
+        # Happy path returns an HTMLResponse, not a JSON string
+        assert hasattr(result, "body"), "valid deck must return HTMLResponse"
+        body = result.body.decode("utf-8")
         assert 'id="card-stage"' in body
 
 
@@ -505,8 +530,32 @@ class TestTimeTracking:
         assert "c.totalTimeMs += Date.now() - c.startTime" in body
 
 
+class TestBackVerdictStripping:
+    """The LLM often pre-writes a verdict ("✅ Exact ! ...") in the card back.
+    Showing that verbatim on a wrong answer contradicts the ✗ Incorrect badge.
+    The plugin must strip leading verdict prefixes from the back before display."""
+
+    def setup_method(self):
+        from flashcards import Tools
+        self.tools = Tools()
+
+    async def test_strip_logic_present(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "Exact" in body  # the strip regex references "Exact"
+        assert "Incorrect" in body  # also strips "❌ Incorrect"
+
+    async def test_strip_regex_targets_verdict_prefix(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        # The regex must strip ✅ Exact, ✓ Correct, and bare "Correct !" prefixes
+        assert "✅" in body or "Exact" in body
+        assert "Correct" in body
+        # Must use case-insensitive flag
+        assert "/i" in body
+
+
 class TestSummaryNoScore:
-    """The old percentage score is gone; the summary now shows time-based metrics."""
+    """The old percentage score is gone; the summary now shows a merged
+    'Questions à réviser' section (cards missed at least once, slowest first)."""
 
     def setup_method(self):
         from flashcards import Tools
@@ -526,13 +575,17 @@ class TestSummaryNoScore:
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
         assert "Temps total" in body
 
-    async def test_summary_shows_slowest_questions(self):
+    async def test_summary_shows_questions_a_reviser(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
-        assert "Questions les plus lentes" in body
+        assert "Questions à réviser" in body
 
-    async def test_summary_shows_repeated_questions(self):
+    async def test_summary_no_old_slowest_section(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
-        assert "Questions les plus répétées" in body
+        assert "Questions les plus lentes" not in body
+
+    async def test_summary_no_old_repeated_section(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "Questions les plus répétées" not in body
 
     async def test_summary_has_stat_total_class(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
@@ -548,7 +601,10 @@ class TestSummaryNoScore:
 
 
 class TestMarkdownExport:
-    """The copy/paste Markdown export must include time and repetition metrics."""
+    """The copy/paste Markdown export lists only 'Questions à réviser'
+    (cards missed at least once, slowest first). It intentionally omits
+    correct answers and the card back — every completed card was eventually
+    answered correctly, so the back (often '✅ Exact !') is noise."""
 
     def setup_method(self):
         from flashcards import Tools
@@ -558,25 +614,43 @@ class TestMarkdownExport:
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
         assert "**Temps total :**" in body
 
-    async def test_export_has_slowest_section(self):
+    async def test_export_has_questions_a_reviser_section(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
-        assert "## Questions les plus lentes" in body
+        assert "## Questions à réviser" in body
 
-    async def test_export_has_repeated_section(self):
+    async def test_export_no_old_slowest_section(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
-        assert "## Questions les plus répétées" in body
+        assert "## Questions les plus lentes" not in body
 
-    async def test_export_has_detail_section(self):
+    async def test_export_no_old_repeated_section(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
-        assert "## Détail par carte" in body
+        assert "## Questions les plus répétées" not in body
 
-    async def test_export_has_tentatives(self):
+    async def test_export_no_detail_par_carte_section(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
-        assert "Tentatives" in body
+        assert "## Détail par carte" not in body
 
-    async def test_export_has_temps_per_card(self):
+    async def test_export_no_correct_answer_leak(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
-        assert "- **Temps :**" in body
+        # The export (buildMarkdown) must not dump the correct answer or the
+        # card back. The live-session flip UI legitimately shows "Réponse
+        # correcte", so scope the check to the buildMarkdown function body.
+        # Strip JS comments before checking so explanatory comments don't trip it.
+        m = re.search(r"function buildMarkdown\(\) \{(.*?)\n  \}", body, re.DOTALL)
+        assert m, "buildMarkdown function not found"
+        md_fn = re.sub(r"//[^\n]*", "", m.group(1))  # drop // comments
+        assert "c.back" not in md_fn, "export must not emit the card back"
+        assert "c.options" not in md_fn, "export must not emit the correct option"
+        assert "Réponse correcte" not in md_fn
+
+    async def test_export_no_tentatives_label(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        # The old per-card "Tentatives :" label is gone
+        assert "- **Tentatives :**" not in body
+
+    async def test_export_no_temps_per_card_label(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "- **Temps :**" not in body
 
     async def test_export_no_mastered_field(self):
         """The buildMarkdown function must not reference the old `mastered` field."""

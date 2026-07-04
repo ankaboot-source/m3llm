@@ -8,7 +8,7 @@ version: 1.0.0
 
 import html as html_mod
 import json
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -37,7 +37,7 @@ class Tools:
         deck: list,
         title: str = "",
         __event_emitter__: Optional[Callable] = None,
-    ) -> HTMLResponse:
+    ) -> Union[HTMLResponse, str]:
         """Build a self-contained interactive multiple-choice flashcard session.
 
         Args:
@@ -48,8 +48,34 @@ class Tools:
             title: Optional session title shown in the header.
 
         Returns:
-            HTMLResponse: full HTML document (inline CSS+JS) embedded as an iframe by OpenWebUI.
+            On success: HTMLResponse (full HTML document, inline CSS+JS) embedded
+            as an iframe by OpenWebUI.
+            On validation error: a JSON string ``{"error": "...", "errors": [...]}``
+            so the LLM sees the failure, can correct the deck, and retry the call.
+            Returning an HTMLResponse for errors makes OpenWebUI report
+            ``status: success`` to the LLM, hiding the failure.
         """
+        # The LLM sometimes emits malformed JSON (e.g. a stray `]]` or trailing
+        # comma). OpenWebUI's tool-call layer then passes the raw string instead
+        # of a parsed list. Slicing + list() on a string yields a list of chars,
+        # which would report every card as "format invalide" — misleading.
+        # Detect that case early and give a single, actionable error.
+        if isinstance(deck, str):
+            snippet = deck.strip()[:200]
+            return json.dumps({
+                "error": (
+                    "Le deck n'est pas une liste valide : le LLM a envoyé une "
+                    "chaîne au lieu d'un tableau JSON. Vérifie la syntaxe JSON "
+                    "du deck (crochets, virgules, accolades). "
+                    f"Début reçu : {snippet!r}"
+                ),
+                "errors": [
+                    "Le deck doit être un tableau JSON d'objets, pas une chaîne. "
+                    "Cause probable : JSON mal formé (crochet en trop, virgule "
+                    "manquante, etc.)."
+                ],
+            }, ensure_ascii=False)
+
         session_deck = list(deck[: self.valves.cards_per_session])
         # Validate: each card must have a question (front) and at least 2 options.
         # Without this check, an LLM sending the old {front, back} format silently
@@ -75,8 +101,16 @@ class Tools:
                     f"(attendu : entier entre 0 et {len(opts) - 1}, reçu : {ci!r})."
                 )
         if errors:
-            html = self._render_error_html(errors)
-            return HTMLResponse(content=html, headers={"Content-Disposition": "inline"})
+            # Return a JSON error to the LLM (not an HTMLResponse) so OpenWebUI
+            # surfaces the failure to the model and it can correct + retry.
+            return json.dumps({
+                "error": (
+                    "Le deck de flashcards est invalide. Chaque carte doit être "
+                    "un QCM : {id, front, options: [str, ...], correct_index: int, "
+                    "back?, hint?}. Corrige le deck et rappelle start_flashcard_session."
+                ),
+                "errors": errors,
+            }, ensure_ascii=False)
         # json.dumps doesn't escape < > & by default with ensure_ascii=False.
         # Escape < to \u003c to neutralize XSS in the embedded JSON (prevents
         # </script> from breaking out of the script tag).
@@ -855,8 +889,20 @@ footer {{
 
     const expl = document.getElementById('explanation');
     if (c.back) {{
-      expl.innerHTML = sanitizeHtml(mdToHtml(c.back));
-      expl.hidden = false;
+      // The LLM often pre-writes a verdict ("✅ Exact ! ...", "Correct ! ...")
+      // in the card back. Showing that verbatim on a wrong answer contradicts
+      // the ✗ Incorrect badge. Strip leading verdict prefixes so the
+      // explanation stays neutral; the badge already carries the verdict.
+      var backText = String(c.back)
+        .replace(/^\s*(✅\s*Exact\s*!?\s*|✓\s*Correct\s*!?\s*|Correct\s*!?\s*|Exact\s*!?\s*)+/i, '')
+        .replace(/^\s*❌\s*Incorrect\s*!?\s*|Incorrect\s*!?\s*/i, '')
+        .trim();
+      if (backText) {{
+        expl.innerHTML = sanitizeHtml(mdToHtml(backText));
+        expl.hidden = false;
+      }} else {{
+        expl.hidden = true;
+      }}
     }} else {{
       expl.hidden = true;
     }}
@@ -924,31 +970,25 @@ footer {{
     var totalTime = Date.now() - state.sessionStart;
     var cards = Object.values(state.cards);
 
-    // Slowest questions (top 3 by accumulated thinking time)
-    var slowest = cards.slice().sort(function(a, b) {{
+    // "Questions à réviser" : cards missed at least once (attempts > 1),
+    // sorted from slowest to fastest. Replaces the old separate "slowest"
+    // and "most repeated" sections which were redundant and split the signal.
+    var toReview = cards.filter(function(c) {{
+      return (c.attempts || 1) > 1;
+    }}).sort(function(a, b) {{
       return (b.totalTimeMs || 0) - (a.totalTimeMs || 0);
-    }}).slice(0, 3);
-
-    // Most repeated (top 3 by attempts, only those with > 1 attempt)
-    var repeated = cards.slice().sort(function(a, b) {{
-      return (b.attempts || 0) - (a.attempts || 0);
-    }}).filter(function(c) {{ return (c.attempts || 0) > 1; }}).slice(0, 3);
+    }});
 
     var stats = document.getElementById('summary-stats');
     var html = '<div class="stat-total">⏱ Temps total : ' + formatTime(totalTime) + '</div>';
 
-    if (slowest.length > 0) {{
-      html += '<div class="stat-section">Questions les plus lentes :</div>';
-      slowest.forEach(function(c, i) {{
-        html += '<div class="stat-line">' + (i + 1) + '. ' + formatTime(c.totalTimeMs) + ' — ' + sanitizeHtml(mdToHtml(c.front)) + '</div>';
+    if (toReview.length > 0) {{
+      html += '<div class="stat-section">Questions à réviser :</div>';
+      toReview.forEach(function(c, i) {{
+        html += '<div class="stat-line">' + (i + 1) + '. ' + formatTime(c.totalTimeMs) + ' · ' + c.attempts + ' tentatives — ' + sanitizeHtml(mdToHtml(c.front)) + '</div>';
       }});
-    }}
-
-    if (repeated.length > 0) {{
-      html += '<div class="stat-section">Questions les plus répétées :</div>';
-      repeated.forEach(function(c, i) {{
-        html += '<div class="stat-line">' + (i + 1) + '. ' + c.attempts + ' tentatives — ' + sanitizeHtml(mdToHtml(c.front)) + '</div>';
-      }});
+    }} else {{
+      html += '<div class="stat-section">✓ Aucune question à réviser — tout est maîtrisé.</div>';
     }}
 
     stats.innerHTML = html;
@@ -971,54 +1011,40 @@ footer {{
     var totalTime = Date.now() - state.sessionStart;
     var cards = Object.values(state.cards);
 
-    // Slowest questions (top 3 by accumulated thinking time)
-    var slowest = cards.slice().sort(function(a, b) {{
+    // "Questions à réviser" : cards missed at least once (attempts > 1),
+    // sorted from slowest to fastest. The export intentionally omits the
+    // correct answers and the card back — by definition every card in a
+    // completed session was eventually answered correctly, so dumping
+    // the back (which often starts with "✅ Exact !") is noise. The export
+    // is a revision checklist, not an answer key.
+    var toReview = cards.filter(function(c) {{
+      return (c.attempts || 1) > 1;
+    }}).sort(function(a, b) {{
       return (b.totalTimeMs || 0) - (a.totalTimeMs || 0);
-    }}).slice(0, 3);
-
-    // Most repeated (top 3 by attempts, only those with > 1 attempt)
-    var repeated = cards.slice().sort(function(a, b) {{
-      return (b.attempts || 0) - (a.attempts || 0);
-    }}).filter(function(c) {{ return (c.attempts || 0) > 1; }}).slice(0, 3);
+    }});
 
     var lines = [];
-    lines.push('# ' + (TITLE || 'Flashcards'));
+    lines.push('# ' + (TITLE || 'Flashcards') + ' — Questions à réviser');
     lines.push('');
     lines.push('**Temps total :** ' + formatTime(totalTime));
     lines.push('');
 
-    if (slowest.length > 0) {{
-      lines.push('## Questions les plus lentes');
+    if (toReview.length > 0) {{
+      lines.push('## Questions à réviser');
       lines.push('');
-      slowest.forEach(function(c, i) {{
-        lines.push((i + 1) + '. ' + formatTime(c.totalTimeMs) + ' — ' + c.front);
+      lines.push('Cartes ratées au moins une fois, de la plus lente à la plus rapide.');
+      lines.push('');
+      toReview.forEach(function(c, i) {{
+        lines.push((i + 1) + '. ' + formatTime(c.totalTimeMs || 0) + ' · ' + c.attempts + ' tentatives — ' + c.front);
       }});
+      lines.push('');
+    }} else {{
+      lines.push('## ✓ Tout est maîtrisé');
+      lines.push('');
+      lines.push('Aucune carte n’a été ratée — rien à réviser.');
       lines.push('');
     }}
 
-    if (repeated.length > 0) {{
-      lines.push('## Questions les plus répétées');
-      lines.push('');
-      repeated.forEach(function(c, i) {{
-        lines.push((i + 1) + '. ' + c.attempts + ' tentatives — ' + c.front);
-      }});
-      lines.push('');
-    }}
-
-    lines.push('## Détail par carte');
-    lines.push('');
-    cards.forEach(function(c, i) {{
-      lines.push('### ' + c.front);
-      lines.push('');
-      lines.push('- **Temps :** ' + formatTime(c.totalTimeMs || 0));
-      lines.push('- **Tentatives :** ' + (c.attempts || 1));
-      lines.push('- **Réponse correcte :** ' + c.options[c.correct_index]);
-      if (c.back) {{
-        lines.push('');
-        lines.push(c.back);
-      }}
-      lines.push('');
-    }});
     return lines.join('\\n');
   }}
 
