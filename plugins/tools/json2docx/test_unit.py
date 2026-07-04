@@ -60,6 +60,15 @@ class TestTemplateAliases:
         assert "resume" in names
         assert "cover_letter" in names
 
+    def test_fiche_canonical(self, tools):
+        assert tools._canonical_template_name("fiche") == "fiche"
+        assert tools._canonical_template_name("sheet") == "fiche"
+        assert tools._canonical_template_name("info_sheet") == "fiche"
+
+    def test_list_templates_includes_fiche(self, tools):
+        names = tools.list_templates()
+        assert "fiche" in names
+
 
 class TestGenerateDocxCoverLetter:
     def test_french_returns_path(self, tools, output_path):

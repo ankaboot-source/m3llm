@@ -60,6 +60,9 @@ TEMPLATE_ALIASES = {
     "lettre_motivation": "cover_letter",
     "cv": "resume",
     "resume": "resume",
+    "fiche": "fiche",
+    "sheet": "fiche",
+    "info_sheet": "fiche",
 }
 
 
@@ -176,7 +179,7 @@ class Tools:
 
     def list_templates(self) -> List[str]:
         """Return the list of canonical template names this plugin supports."""
-        return sorted({"resume", "cover_letter"})
+        return sorted({"resume", "cover_letter", "fiche"})
 
     def _set_rtl(self, paragraph) -> None:
         """Mark a paragraph as right-to-left (Arabic/Hebrew/Persian/Urdu).
@@ -217,6 +220,8 @@ class Tools:
                 self._template_cache[canonical_name] = self._build_resume_template()
             elif canonical_name == "cover_letter":
                 self._template_cache[canonical_name] = self._build_cover_letter_template()
+            elif canonical_name == "fiche":
+                self._template_cache[canonical_name] = self._build_fiche_template()
             else:
                 raise ValueError(f"No builder registered for template '{canonical_name}'")
         # Return a deep-enough copy: re-using python-docx Document objects
@@ -429,6 +434,8 @@ class Tools:
             self._render_resume(doc, content)
         elif canonical == "cover_letter":
             self._render_cover_letter(doc, content)
+        elif canonical == "fiche":
+            self._render_fiche(doc, content)
         else:
             raise ValueError(f"No renderer registered for template '{canonical}'")
 
@@ -780,3 +787,19 @@ class Tools:
         p.paragraph_format.space_after = Pt(space_after_pt)
         p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.MULTIPLE
         p.paragraph_format.line_spacing = 1.15
+
+    # -----------------------------------------------------------------------
+    # Fiche template — branded A4 info sheet with section frames + avatar footer
+    # -----------------------------------------------------------------------
+
+    def _build_fiche_template(self) -> Document:
+        """Fiche template: A4 with page border, Title/Subtitle/Heading styles."""
+        doc = Document()
+        self._shared_setup(doc)
+        # Styles + page border added in Task 2
+        return doc
+
+    def _render_fiche(self, doc: Document, content: Dict[str, Any]) -> None:
+        """Render a fiche (info sheet) from JSON content."""
+        # Implemented in Task 3
+        pass
