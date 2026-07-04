@@ -843,119 +843,141 @@ img.sidebar-new-chat-icon.rounded-full {
 }
 
 /* =====================================================================
-	m3llm.cafe — Fell loader V2 (fleur de jasmin tunisien)
-	Remplace les spinners d'Open WebUI par une fleur de fell vue de dessus :
-	ses 5 pétales se posent un à un autour du coeur, puis la boucle
-	recommence. Monochrome — suit currentColor (brun café clair, lin sombre).
-	Aucune dépendance, aucun JS.
-	===================================================================== */
+/* =====================================================================
+	 m3llm.cafe — Machmoum loader  (مشموم)
+	 Remplace les spinners d'Open WebUI par une fleur de fell (jasmin
+	 tunisien) vue de dessus : ses 5 pétales se posent un à un autour du
+	 coeur, puis la boucle recommence. Monochrome — suit currentColor
+	 (brun café clair, lin sombre). Aucune dépendance, aucun JS.
 
-:root {
+	 À coller dans le custom.css d'Open WebUI (ou lier ce fichier).
+	 ===================================================================== */
+
+:root{
 	/* Sprite : 6 étapes (coeur seul -> +1 pétale x5) + 1 image de bouclage.
-	   mask-size hauteur = 7 x 100% = 700%  ·  steps(6) parcourt les 6 étapes. */
+		 mask-size hauteur = 7 x 100% = 700%  ·  steps(6) parcourt les 6 étapes. */
 	--machmoum: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%22168%22%20viewBox%3D%220%200%2024%20168%22%3E%3Cg%20transform%3D%22translate(0%200)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2024)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2048)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2072)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M13.06%2013.46%20Q12.39%2016.60%2013.36%2018.21%20Q14.51%2018.21%2015.14%2016.92%20Q15.47%2014.37%2013.06%2013.46%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2096)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M13.06%2013.46%20Q12.39%2016.60%2013.36%2018.21%20Q14.51%2018.21%2015.14%2016.92%20Q15.47%2014.37%2013.06%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M10.94%2013.46%20Q7.75%2013.80%206.51%2015.21%20Q6.87%2016.31%208.30%2016.50%20Q10.82%2016.03%2010.94%2013.46%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%20120)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M13.06%2013.46%20Q12.39%2016.60%2013.36%2018.21%20Q14.51%2018.21%2015.14%2016.92%20Q15.47%2014.37%2013.06%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M10.94%2013.46%20Q7.75%2013.80%206.51%2015.21%20Q6.87%2016.31%208.30%2016.50%20Q10.82%2016.03%2010.94%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M10.29%2011.44%20Q8.98%208.51%207.25%207.77%20Q6.32%208.45%206.57%209.87%20Q7.80%2012.12%2010.29%2011.44%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%20144)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M13.06%2013.46%20Q12.39%2016.60%2013.36%2018.21%20Q14.51%2018.21%2015.14%2016.92%20Q15.47%2014.37%2013.06%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M10.94%2013.46%20Q7.75%2013.80%206.51%2015.21%20Q6.87%2016.31%208.30%2016.50%20Q10.82%2016.03%2010.94%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M10.29%2011.44%20Q8.98%208.51%207.25%207.77%20Q6.32%208.45%206.57%209.87%20Q7.80%2012.12%2010.29%2011.44%20Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
 	--mm-speed: 1.4s;
 }
 
-@keyframes mm-build {
-	from { -webkit-mask-position: 0% 0%; mask-position: 0% 0%; }
-	to   { -webkit-mask-position: 0% 100%; mask-position: 0% 100%; }
+@keyframes mm-build{
+	from{ -webkit-mask-position:0% 0%;   mask-position:0% 0%; }
+	to  { -webkit-mask-position:0% 100%; mask-position:0% 100%; }
 }
 
-/* Classe réutilisable */
-.machmoum-loader {
-	display: inline-block;
-	width: 1.75rem;
-	height: 1.75rem;
-	aspect-ratio: 1/1;
-	background-color: currentColor;
-	-webkit-mask: var(--machmoum) no-repeat 0 0 / 100% 700%;
-	mask: var(--machmoum) no-repeat 0 0 / 100% 700%;
-	animation: mm-build var(--mm-speed) steps(6) infinite;
-	vertical-align: middle;
+/* ---------- Classe réutilisable ---------- */
+.machmoum-loader{
+	display:inline-block;
+	width:1.75rem; height:1.75rem;
+	aspect-ratio:1/1;
+	background-color:currentColor;
+	-webkit-mask:var(--machmoum) no-repeat 0 0 / 100% 700%;
+					mask:var(--machmoum) no-repeat 0 0 / 100% 700%;
+	animation:mm-build var(--mm-speed) steps(6) infinite;
+	vertical-align:middle;
 }
+.machmoum-loader--sm{ width:1rem;    height:1rem;    }
+.machmoum-loader--md{ width:1.75rem; height:1.75rem; }
+.machmoum-loader--lg{ width:3rem;    height:3rem;    }
 
-.machmoum-loader--sm { width: 1rem; height: 1rem; }
-.machmoum-loader--md { width: 1.75rem; height: 1.75rem; }
-.machmoum-loader--lg { width: 3rem; height: 3rem; }
-
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce){
 	.machmoum-loader,
 	svg:has(> .spinner_ajPY),
-	.animate-spin,
-	span:has(> .animate-size) {
-		animation: none !important;
-		-webkit-mask-position: 0% 100% !important;
-		mask-position: 0% 100% !important;
+	.animate-spin{
+		animation:none !important;
+		-webkit-mask-position:0% 100% !important;
+						mask-position:0% 100% !important;
 	}
 }
 
-/* Remplacement des spinners Open WebUI */
+/* ============ REMPLACEMENT DES SPINNERS OPEN WEBUI ============ */
 
 /* 1) Composant Spinner Open WebUI */
-svg:has(> .spinner_ajPY) {
-	background-color: currentColor !important;
-	-webkit-mask-image: var(--machmoum) !important;
-	mask-image: var(--machmoum) !important;
-	-webkit-mask-repeat: no-repeat !important;
-	mask-repeat: no-repeat !important;
-	-webkit-mask-size: 100% 700% !important;
-	mask-size: 100% 700% !important;
-	-webkit-mask-position: 0 0;
-	mask-position: 0 0;
-	animation: mm-build var(--mm-speed) steps(6) infinite !important;
+svg:has(> .spinner_ajPY){
+	background-color:currentColor !important;
+	-webkit-mask-image:var(--machmoum) !important;
+					mask-image:var(--machmoum) !important;
+	-webkit-mask-repeat:no-repeat !important;
+					mask-repeat:no-repeat !important;
+	-webkit-mask-size:100% 700% !important;
+					mask-size:100% 700% !important;
+	-webkit-mask-position:0 0;   /* PAS de !important : l'animation doit pouvoir l'animer */
+					mask-position:0 0;
+	animation:mm-build var(--mm-speed) steps(6) infinite !important;
 }
+svg:has(> .spinner_ajPY) > *{ display:none !important; }
 
-svg:has(> .spinner_ajPY) > * { display: none !important; }
-
-/* 2) Loaders Tailwind animate-spin */
-.animate-spin {
-	background-color: currentColor !important;
-	-webkit-mask-image: var(--machmoum) !important;
-	mask-image: var(--machmoum) !important;
-	-webkit-mask-repeat: no-repeat !important;
-	mask-repeat: no-repeat !important;
-	-webkit-mask-size: 100% 700% !important;
-	mask-size: 100% 700% !important;
-	-webkit-mask-position: 0 0;
-	mask-position: 0 0;
-	animation: mm-build var(--mm-speed) steps(6) infinite !important;
+/* 2) Loaders Tailwind animate-spin.
+			NOTE : .animate-spin ne sert qu'aux chargements dans Open WebUI.
+			Si une icône non-loader tourne ailleurs, restreindre ce sélecteur. */
+.animate-spin{
+	background-color:currentColor !important;
+	-webkit-mask-image:var(--machmoum) !important;
+					mask-image:var(--machmoum) !important;
+	-webkit-mask-repeat:no-repeat !important;
+					mask-repeat:no-repeat !important;
+	-webkit-mask-size:100% 700% !important;
+					mask-size:100% 700% !important;
+	-webkit-mask-position:0 0;   /* PAS de !important : l'animation doit pouvoir l'animer */
+					mask-position:0 0;
+	animation:mm-build var(--mm-speed) steps(6) infinite !important;
 }
+.animate-spin > *{ display:none !important; }
+.animate-spin > circle, .animate-spin > path{ display:none !important; }
 
-.animate-spin > * { display: none !important; }
-.animate-spin > circle,
-.animate-spin > path { display: none !important; }
 
-/* 3) Point de génération (halo animate-pulse + point animate-size) */
-span:has(> .animate-size) {
-	background-color: currentColor !important;
-	border-radius: 0 !important;
-	-webkit-mask-image: var(--machmoum) !important;
-	mask-image: var(--machmoum) !important;
-	-webkit-mask-repeat: no-repeat !important;
-	mask-repeat: no-repeat !important;
-	-webkit-mask-size: 100% 700% !important;
-	mask-size: 100% 700% !important;
-	-webkit-mask-position: 0 0;
-	mask-position: 0 0;
-	animation: mm-build var(--mm-speed) steps(6) infinite !important;
-	width: 1.25rem !important;
-	height: 1.25rem !important;
+
+/* 3) Point de génération (deux spans superposés : halo animate-pulse +
+			point animate-size). On transforme leur conteneur entier en fleur
+			et on cache les deux spans internes. */
+span:has(> .animate-size){
+	background-color:currentColor !important;
+	border-radius:0 !important;
+	-webkit-mask-image:var(--machmoum) !important;
+					mask-image:var(--machmoum) !important;
+	-webkit-mask-repeat:no-repeat !important;
+					mask-repeat:no-repeat !important;
+	-webkit-mask-size:100% 700% !important;
+					mask-size:100% 700% !important;
+	-webkit-mask-position:0 0;   /* PAS de !important : l'animation doit pouvoir l'animer */
+					mask-position:0 0;
+	animation:mm-build var(--mm-speed) steps(6) infinite !important;
+	width:2rem !important; height:2rem !important;
 }
+span:has(> .animate-size) > *{ display:none !important; }
 
-span:has(> .animate-size) > * { display: none !important; }
+@media (prefers-reduced-motion: reduce){
+	span:has(> .animate-size){
+		animation:none !important;
+		-webkit-mask-position:0% 100% !important;
+						mask-position:0% 100% !important;
+	}
+}
 
 /* Respiration : évite que la fleur colle au texte voisin */
 .machmoum-loader,
 svg:has(> .spinner_ajPY),
-.animate-spin,
-span:has(> .animate-size) {
-	margin: 0 0.4rem !important;
+.animate-spin{
+	margin:0 0.4rem !important;
+}
+span:has(> .animate-size){
+	margin:0 !important;
+	margin-left:-0.2rem !important;   /* compense le vide du cadre à gauche */
 }
 
-/* Sidebar : le spinner est à gauche du titre du chat, dans un conteneur
-   .shrink-0 avec seulement pr-2 (8px). On élargit cet espace. */
-#sidebar-chat-item div.shrink-0:has(.spinner_ajPY),
-a[id="sidebar-chat-item"] div.shrink-0:has(.spinner_ajPY) {
-	padding-right: 0.8rem !important;
+/* Sidebar : le spinner est à GAUCHE du titre du chat, dans un conteneur
+	 .shrink-0. La fleur n'occupe que ~55% de son cadre : on agrandit le
+	 cadre (size-3 = 12px -> 18px) et on garde un écart modéré. */
+#sidebar-chat-item svg:has(> .spinner_ajPY){
+	width:1.65rem !important; height:1.65rem !important;
+	margin:0 !important;                 /* pas de marge en plus dans la sidebar */
 }
+#sidebar-chat-item div.shrink-0:has(.spinner_ajPY){
+	padding:0 !important;
+}
+#sidebar-chat-item svg:has(> .spinner_ajPY){
+	margin-left:-0.2rem !important;      /* compense le cadre : la fleur n'en remplit que ~55% */
+	margin-right:-0.1rem !important;
+}
+
+/* Astuce : surcharger --mm-speed sur :root pour régler la vitesse. */
