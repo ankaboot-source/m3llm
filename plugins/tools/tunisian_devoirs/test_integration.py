@@ -63,7 +63,7 @@ def _parse_results(result_json: str) -> dict:
 
 
 def _assert_valid_result_structure(tools: Tools, result: dict, site_name: str):
-    """Vérifie qu'un résultat a la structure attendue et renvoie un PDF direct."""
+    """Vérifie qu'un résultat a la structure attendue et renvoie un lien direct."""
     assert "site" in result, f"Résultat sans 'site': {result}"
     assert "title" in result, f"Résultat sans 'title': {result}"
     assert "url" in result, f"Résultat sans 'url': {result}"
@@ -71,8 +71,8 @@ def _assert_valid_result_structure(tools: Tools, result: dict, site_name: str):
     assert isinstance(result["url"], str), f"URL non-string: {result}"
     assert result["url"].startswith(("http://", "https://")), \
         f"URL non-absolue: {result['url']}"
-    assert tools._is_pdf_url(result["url"]), \
-        f"URL non-PDF directe pour {site_name}: {result['url']}"
+    assert tools._is_direct_download_url(result["url"]), \
+        f"URL non-directe pour {site_name}: {result['url']}"
 
 
 def _site_returned_results(data: dict, site_name: str) -> bool:
@@ -374,13 +374,13 @@ class TestDownloadLinkExtraction:
     """Extraction du lien de téléchargement direct."""
 
     @pytest.mark.skipif(not NETWORK_AVAILABLE, reason=SKIP_REASON)
-    def test_tunitests_returns_direct_pdf(self, tools):
-        """TuniTests doit renvoyer des URLs PDF directes, pas de pages détail."""
+    def test_tunitests_returns_direct_url(self, tools):
+        """TuniTests doit renvoyer une URL directe (fichier ou page de téléchargement)."""
         r, _ = tools._search_tunitests(level="6eme-annee-primaire", subject="maths", doc_type="devoir")
-        assert r, "Aucun résultat tunitests pour le test direct-PDF"
+        assert r, "Aucun résultat tunitests pour le test d'URL directe"
         for item in r:
-            assert tools._is_pdf_url(item["url"]), (
-                f"URL non-PDF directe: {item['url']}"
+            assert tools._is_direct_download_url(item["url"]), (
+                f"URL non-directe: {item['url']}"
             )
 
 

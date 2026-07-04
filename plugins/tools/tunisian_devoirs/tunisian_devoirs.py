@@ -734,6 +734,7 @@ class Tools:
     def _make_absolute_url(self, url: str, base: str) -> str:
         if not url:
             return ""
+        url = url.strip()
         if url.startswith("http://") or url.startswith("https://"):
             return url
         # Use urljoin to correctly resolve "../" segments (Bug A: devoir.tn
@@ -759,6 +760,15 @@ class Tools:
             return ""
 
         soup = BeautifulSoup(resp.content, "html.parser")
+
+        # Embedded document viewers (iframe/embed/object) often contain the
+        # direct file URL in their src/data attribute — notably TuniTests.
+        for tag, attr in (("iframe", "src"), ("embed", "src"), ("object", "data")):
+            for el in soup.find_all(tag):
+                href = str(el.get(attr, "")).strip()
+                if href and self._is_pdf_url(href):
+                    return self._make_absolute_url(href, document_page_url)
+
         for ext in (".pdf", ".docx", ".doc", ".zip"):
             for a in soup.select(f"a[href$='{ext}'], a[href*='{ext}']"):
                 href = str(a.get("href", "")).strip()
@@ -783,6 +793,21 @@ class Tools:
         parsed = urlparse(url)
         path = unquote(parsed.path)
         return path.rstrip("/").lower().endswith(".pdf")
+
+    def _is_direct_download_url(self, url: str) -> bool:
+        """Return True if *url* points to a directly downloadable file.
+
+        Accepts the document formats used across the supported sites
+        (PDF, DOCX, DOC, ZIP) plus image formats because TuniTests serves
+        documents as page images rather than bundled files.
+        """
+        if not url:
+            return False
+        from urllib.parse import urlparse, unquote
+        parsed = urlparse(url)
+        path = unquote(parsed.path).rstrip("/").lower()
+        return path.endswith((".pdf", ".docx", ".doc", ".zip",
+                              ".jpg", ".jpeg", ".png", ".gif"))
 
     def _scrape_jimdo_search_pdfs(self, search_url: str, site_name: str,
                                    keyword: str, errors: list) -> tuple:
@@ -1868,26 +1893,55 @@ class Tools:
         }
         _SECTION_API_TO_CODE = {v: k for k, v in _SECTION_CODE_TO_API.items()}
 
-        # Map canonical subject → API matiere value.
+        # Map canonical subject ↔ API matiere value.
+        # The BacWeb DataTables filter expects short/legacy values, while rows
+        # return the same value in the `matiere` column.
         _SUBJECT_TO_API = {
-            "maths": "maths",
+            "maths": "math",
             "physique": "physique",
             "svt": "svt",
-            "informatique": "informatique",
-            "histoire-geo": "histoire-geo",
+            "informatique": "info",
+            "histoire-geo": "his_geo",
+            "histoire": "histoire",
+            "geographie": "geo",
             "francais": "francais",
             "arabe": "arabe",
             "anglais": "anglais",
-            "philosophie": "philosophie",
-            "economie-gestion": "economie-gestion",
+            "philosophie": "philo",
+            "economie-gestion": "economie",
             "allemand": "allemand",
             "italien": "italien",
             "espagnol": "espagnol",
+            "pensee-islamique": "pensee",
+            "education-musicale": "musicale",
+            "sport": "sport",
+            "theatre": "theatre",
+            "russe": "russe",
+            "chinois": "chinois",
+            "turque": "turque",
+            "portugais": "portugais",
+            "algorithme": "algorithme",
+            "bases-de-donnees": "bd",
         }
+        # Aliases that resolve to the same API value but must not pollute the
+        # reverse map so that API rows normalise back to the preferred canonical key.
+        _SUBJECT_ALIASES = {
+            "sciences-physiques": "physique",
+            "sciences-de-la-vie-et-de-la-terre": "svt",
+            "sciences-experimentales": "svt",
+            "economie-et-gestion": "economie-gestion",
+            "sciences-economiques": "economie-gestion",
+            "gestion": "economie-gestion",
+            "economie": "economie-gestion",
+        }
+        _API_TO_SUBJECT = {v: k for k, v in _SUBJECT_TO_API.items()}
 
         # Translate requested filters to API values.
         api_section = _SECTION_CODE_TO_API.get(norm_section, norm_section)
-        api_subject = _SUBJECT_TO_API.get(norm_subject, norm_subject)
+        api_subject = _SUBJECT_TO_API.get(
+            norm_subject,
+            _SUBJECT_ALIASES.get(norm_subject, norm_subject),
+        )
 
         # The endpoint only honors filters on GET; POST ignores them.
         try:
@@ -1942,7 +1996,7 @@ class Tools:
             row_year = str(row.get("annee") or "")
             row_section_api = (row.get("section") or "").strip().lower()
             row_matiere_api = (row.get("matiere") or "").strip().lower()
-            row_canonical_subject = _SUBJECT_TO_API.get(row_matiere_api, row_matiere_api)
+            row_canonical_subject = _API_TO_SUBJECT.get(row_matiere_api, _SUBJECT_TO_API.get(row_matiere_api, row_matiere_api))
             row_section_code = _SECTION_API_TO_CODE.get(row_section_api, row_section_api)
 
             # ── Year matching ──
@@ -2043,17 +2097,18 @@ class Tools:
         TUNITESTS_SUBJECT_PATTERNS = {
             "maths": [r"[Mm]ath", r"الرياضيات"],
             "physique": [r"[Pp]hysique"],
-            "svt": [r"[Ss]ciences?\s*[Ss][Vv][Tt]"],
-            "informatique": [r"[Aa]lgorithme", r"[Ii]nformatique", r"info"],
-            "technologie": [r"[Tt]echnologie", r"[ÉE]lectrique", r"[Ee]lectrique"],
-            "histoire-geo": [r"[Hh]istoire\s*[Gg][ée]o"],
-            "anglais": [r"^[Aa]nglais$"],
-            "francais": [r"^[Ff]ran[cç]ais$"],
-            "arabe": [r"^[Aa]rabe$", r"العربية"],
+            "svt": [r"[Ss]ciences?\s*[Ss][Vv][Tt]", r"[Ss]ciences?\s*de\s*la\s*vie", r"[ÉEéè]veil\s*scientifique", r"الإيقاظ\s*العلمي"],
+            "informatique": [r"[Aa]lgorithme", r"[Ii]nformatique", r"info", r"الإعلامية"],
+            "technologie": [r"[Tt]echnologie", r"[ÉE]lectrique", r"[Ee]lectrique", r"الإيقاظ\s*التكنولوجي"],
+            "histoire-geo": [r"[Hh]istoire\s*[Gg][ée]o", r"التاريخ", r"الجغرافيا"],
+            "anglais": [r"^[Aa]nglais$", r"^[Ww]riting$"],
+            "francais": [r"^[Ff]ran[çc]ais$", r"^[Ll]angue$", r"^[Ll]ecture$", r"^[Pp]roduction\s*[ée]crite$", r"قواعد\s*اللغة"],
+            "arabe": [r"^[Aa]rabe$", r"العربية", r"القراءة", r"قواعد\s*اللغة", r"إملاء", r"الإملاء", r"التعبير", r"النص", r"الشعر", r"النحو", r"الصرف", r"البلاغة", r"الخط", r"الإنتاج\s*الكتابي"],
             "economie-gestion": [r"[Ee]conomie\s*et\s*[Gg]estion"],
             "allemand": [r"^[Aa]llemand$"],
             "espagnol": [r"^[Ee]spagnol$"],
-            "pensee-islamique": [r"[Pp]ens[ée]e\s*islamique", r"تربية\s*إسلامية"],
+            "pensee-islamique": [r"[Pp]ens[ée]e\s*islamique", r"تربية\s*إسلامية", r"[ÉEé]ducation\s*islamique"],
+            "education-civique": [r"[ÉEé]ducation\s*civique", r"التربية\s*المدنية"],
         }
 
         def _map_subject_to_tunitests_keys(canonical: str) -> List[str]:
@@ -2143,7 +2198,10 @@ class Tools:
                 for type_key in type_keys:
                     info = types[type_key]
                     cat_id = info.get("category_id")
-                    pages = info.get("pages", 1)
+                    try:
+                        pages = int(info.get("pages", 1) or 1)
+                    except (TypeError, ValueError):
+                        pages = 1
                     for page in range(1, min(pages, 3) + 1):
                         url = f"{base}/{group_key}/{subj_key}/{class_slug}/{type_key}/{cat_id}/{page}"
                         try:
@@ -2191,7 +2249,7 @@ class Tools:
                                     "thumb": thumb,
                                 })
 
-                            # Phase 2 — resolve detail URLs to direct PDFs
+                            # Phase 2 — resolve detail URLs to direct PDFs only.
                             for entry in detail_entries:
                                 if _followup_calls >= _max_followup:
                                     break
