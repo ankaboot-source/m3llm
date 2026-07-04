@@ -1605,6 +1605,7 @@ M3LLM_REQUIRED_FILTER_IDS = [
     "tunisian_holiday_filter",
     "msa_tunisien_filter",
     "error_handler",
+    "memory_filter",
 ]
 
 M3LLM_REQUIRED_SKILL_IDS = [
