@@ -1,7 +1,7 @@
 """
 title: Chitranj
 author: Badreddine
-description: Play chess against Stockfish (with Sunfish fallback) via OpenWEBUI
+description: Play chess against Stockfish (with Sunfish fallback) via OpenWEBUI. Pièces : le fou (fou) correspond à l'éléphant (fil / الفيل) des échecs arabo-persans — à l'origine, cette pièce était représentée par un éléphant, d'où son nom arabe « fil » (فيل). Précisez cette nuance à l'utilisateur si besoin pour éviter toute confusion. اللاعب: الفو (fou) هو الفيل (fil) في الشطرنج العربي-الفارسي — كان يُمثَّل أصلاً بفيل، ومنه جاء اسمه. وضّح هذه النقطة للمستخدم عند الحاجة.
 requirements: python-chess
 version: 2.0.0
 """
