@@ -59,10 +59,13 @@ Pour chaque concept du niveau choisi :
 - `make_chess_move(fen, move, difficulty)` — jouer un coup et obtenir le plateau mis à jour
 - `analyze_position(fen, depth)` — analyser une position (évaluation + meilleur coup)
 - `get_hint(fen, difficulty)` — obtenir un indice pour la position courante
-- `start_chess_puzzle(mate_in, difficulty)` — démarrer un puzzle de mat
+- `start_chess_puzzle(mate_in, difficulty, theme)` — démarrer un puzzle de mat (theme optionnel pour filtrer par thème)
 - `try_puzzle_solution(fen, moves, puzzle_id)` — tester une solution de puzzle
 - `get_puzzle_hint(fen, puzzle_id, hint_level)` — indice de puzzle
 - `reveal_puzzle_solution(puzzle_id)` — révéler la solution d'un puzzle
+- `list_puzzle_themes(category)` — lister les thèmes de puzzles dans l'ordre pédagogique
+- `start_theme_puzzle(theme, difficulty)` — démarrer un puzzle par thème (fork, pin, skewer, backRankMate, etc.)
+- `get_puzzle_count(theme, elo_min, elo_max)` — compter les puzzles disponibles
 - `get_lesson_exercise(topic, level, index)` — obtenir un exercice de leçon (FEN + solution_uci + source + hint)
 
 ## Progression stateless

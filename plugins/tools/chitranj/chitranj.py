@@ -2,14 +2,15 @@
 title: Chitranj
 author: Badreddine
 description: Play chess against Stockfish (with Sunfish fallback) via OpenWEBUI. Pièces : le fou (fou) correspond à l'éléphant (fil / الفيل) des échecs arabo-persans — à l'origine, cette pièce était représentée par un éléphant, d'où son nom arabe « fil » (فيل). Précisez cette nuance à l'utilisateur si besoin pour éviter toute confusion. اللاعب: الفو (fou) هو الفيل (fil) في الشطرنج العربي-الفارسي — كان يُمثَّل أصلاً بفيل، ومنه جاء اسمه. وضّح هذه النقطة للمستخدم عند الحاجة.
-requirements: python-chess
-version: 2.0.0
+requirements: python-chess, requests
+version: 3.0.0
 """
 
 import asyncio
 import base64
 import concurrent.futures
 import logging
+import os
 import random
 import re
 import xml.etree.ElementTree as ET
@@ -20,6 +21,7 @@ from typing import Optional
 import chess
 import chess.engine
 import chess.svg
+import requests
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
@@ -2022,6 +2024,11 @@ PUZZLE_MESSAGES = {
     "partial_legal_ar": "الدقات صحيحة لكن ناقصة: {played}/{expected}. كمل بالدقات اللي باقية.",
     "not_mate": "Coups légaux mais ce n'est pas échec et mat. Réessayez avec une autre séquence.",
     "not_mate_ar": "الدقات صحيحة لكن ماهياش كش مات. حاول بسلسلة أخرى.",
+    "theme_not_found": "Aucun puzzle trouvé pour le thème « {theme} » dans la plage Elo {elo_min}-{elo_max}.",
+    "theme_not_found_ar": "ما فمة تمرين للموضوع « {theme} » في النطاق {elo_min}-{elo_max}.",
+    "themes_list_header": "{count} thèmes disponibles (catégorie : {category}).",
+    "themes_list_header_ar": "{count} مواضيع متاحة (الفئة: {category}).",
+    "theme_entry": "• {key} — {name_fr} / {name_ar} ({puzzle_count} puzzles, ordre {order})",
 }
 
 logger = logging.getLogger(__name__)
@@ -2730,6 +2737,182 @@ class Tools:
         default_difficulty: int = Field(default=10, ge=1, le=20, description="Default difficulty (1-20)")
         max_analysis_depth: int = Field(default=15, ge=5, le=25, description="Max analysis depth")
         board_size: int = Field(default=480, ge=240, le=960, description="SVG board size in pixels")
+        supabase_url: str = Field(default="", description="Supabase project URL")
+        supabase_service_role_key: str = Field(default="", description="Supabase service role key")
+        puzzle_elo_min: int = Field(default=400, ge=400, le=2800, description="Min Elo for puzzle selection")
+        puzzle_elo_max: int = Field(default=2200, ge=400, le=2800, description="Max Elo for puzzle selection")
+        puzzle_popularity_min: int = Field(default=80, ge=-100, le=100, description="Min popularity filter")
+
+    # -- Supabase client helpers ---------------------------------------------
+
+    def _supabase_config(self) -> tuple[str, str] | None:
+        """Return (url, service_role_key) if Supabase is configured, else None.
+
+        Looks at valves first, then env vars (Supabase and Self-Hosted variants).
+        """
+        url = (
+            self.valves.supabase_url
+            or os.environ.get("SUPABASE_URL", "")
+            or os.environ.get("SH_SUPABASE_PROJECT_URL", "")
+        )
+        key = (
+            self.valves.supabase_service_role_key
+            or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+            or os.environ.get("SH_SUPABASE_SERVICE_ROLE_KEY", "")
+        )
+        if url and key:
+            return url.rstrip("/"), key
+        return None
+
+    def _supabase_rpc(self, fn: str, params: dict) -> dict | list | None:
+        """Call a Supabase Postgres RPC via PostgREST. Returns parsed JSON or None."""
+        cfg = self._supabase_config()
+        if cfg is None:
+            return None
+        url, key = cfg
+        sess = requests.Session()
+        sess.headers.update({
+            "apikey": key,
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+        })
+        try:
+            resp = sess.post(f"{url}/rest/v1/rpc/{fn}", json=params, timeout=15)
+            if resp.status_code == 200:
+                return resp.json()
+        except Exception:
+            return None
+        return None
+
+    def _supabase_select(
+        self, table: str, query: str = "*", filters: dict | None = None, limit: int = 1,
+    ) -> list[dict]:
+        """Run a SELECT against a Supabase table. Returns list of row dicts (possibly empty)."""
+        cfg = self._supabase_config()
+        if cfg is None:
+            return []
+        url, key = cfg
+        sess = requests.Session()
+        sess.headers.update({"apikey": key, "Authorization": f"Bearer {key}"})
+        u = f"{url}/rest/v1/{table}?select={query}&limit={limit}"
+        if filters:
+            for col, val in filters.items():
+                u += f"&{col}=eq.{val}"
+        try:
+            resp = sess.get(u, timeout=15)
+            if resp.status_code == 200:
+                data = resp.json()
+                if isinstance(data, list):
+                    return data
+                return []
+        except Exception:
+            return []
+        return []
+
+    def _difficulty_to_elo_range(self, difficulty: int) -> tuple[int, int]:
+        """Map 1-5 star difficulty to (elo_min, elo_max) for DB puzzle selection."""
+        if difficulty <= 1:
+            return 400, 800
+        if difficulty == 2:
+            return 800, 1100
+        if difficulty == 3:
+            return 1100, 1500
+        if difficulty == 4:
+            return 1500, 1900
+        return 1900, 2800
+
+    def _fetch_db_puzzle(
+        self, theme: str = "", mate_in: Optional[int] = None,
+        elo_min: Optional[int] = None, elo_max: Optional[int] = None,
+    ) -> dict | None:
+        """Fetch a random puzzle from Supabase matching the given filters."""
+        if self._supabase_config() is None:
+            return None
+        # Use valve defaults if not provided
+        if elo_min is None:
+            elo_min = self.valves.puzzle_elo_min
+        if elo_max is None:
+            elo_max = self.valves.puzzle_elo_max
+        params = {
+            "p_theme": theme or None,
+            "p_mate_in": mate_in,
+            "p_elo_min": elo_min,
+            "p_elo_max": elo_max,
+            "p_seed": random.randint(1, 2_147_483_647),
+        }
+        result = self._supabase_rpc("chitranj_random_puzzle", params)
+        if result is None or result == "":
+            return None
+        if isinstance(result, list):
+            return result[0] if result else None
+        return result
+
+    def _parse_db_puzzle(self, row: dict) -> dict:
+        """Convert a DB row to the internal puzzle format used by the rest of the class.
+
+        Lichess convention: `moves` is a space-separated UCI line starting with
+        the opponent's first move. The stored `fen` is the position BEFORE that
+        opponent move. We expose `puzzle_fen` (the stored fen), `opp_moves`
+        (just the first move), and `user_moves` (the rest).
+        """
+        moves_field = (row.get("moves") or "").strip()
+        tokens = moves_field.split() if moves_field else []
+        opp_moves = [tokens[0]] if tokens else []
+        user_moves = tokens[1:] if len(tokens) > 1 else []
+        return {
+            "puzzle_fen": row.get("fen") or "",
+            "user_moves": user_moves,
+            "opp_moves": opp_moves,
+            "mate_in": row.get("mate_in"),
+            "rating": row.get("rating"),
+            "themes": row.get("themes") or [],
+            "primary_theme": row.get("primary_theme"),
+            "game_url": row.get("game_url"),
+            "puzzle_id": row.get("puzzle_id"),
+            "popularity": row.get("popularity"),
+            "nb_plays": row.get("nb_plays"),
+        }
+
+    def _fetch_db_puzzle_by_id(self, puzzle_id: str) -> dict | None:
+        """Fetch a specific puzzle by id from Supabase. Returns the raw row or None."""
+        if self._supabase_config() is None or not puzzle_id:
+            return None
+        rows = self._supabase_select(
+            "chitranj_puzzles",
+            query="puzzle_id,fen,moves,rating,rating_deviation,popularity,nb_plays,themes,opening_tags,game_url,mate_in,primary_theme,elo_band",
+            filters={"puzzle_id": puzzle_id},
+            limit=1,
+        )
+        return rows[0] if rows else None
+
+    def _resolve_puzzle(self, puzzle_id: str, fen: str = "") -> dict | None:
+        """Return a normalized puzzle dict from local or DB. Returns None if not found.
+
+        The returned dict has the shape used by the rest of the puzzle code:
+            puzzle_fen, user_moves, opp_moves, mate_in, rating, alt_solutions,
+            game_name, game_attribution, themes, primary_theme, game_url,
+            source ('local' | 'supabase'), lichess_style (bool).
+
+        For Supabase puzzles, `puzzle_fen` is the FEN BEFORE the opponent's first
+        move (Lichess convention) and `lichess_style=True`. The presented FEN —
+        used by the user — is `puzzle_fen` with `opp_moves[0]` applied.
+
+        For local puzzles, `puzzle_fen` is the FEN at the start of the puzzle
+        (white or black to move) and `lichess_style=False`.
+        """
+        if puzzle_id in PUZZLE_LIBRARY:
+            puzzle = dict(PUZZLE_LIBRARY[puzzle_id])  # shallow copy to attach metadata
+            puzzle["source"] = "local"
+            puzzle["lichess_style"] = False
+            return puzzle
+        row = self._fetch_db_puzzle_by_id(puzzle_id)
+        if row is not None:
+            parsed = self._parse_db_puzzle(row)
+            parsed["alt_solutions"] = []
+            parsed["source"] = "supabase"
+            parsed["lichess_style"] = True
+            return parsed
+        return None
 
     @staticmethod
     def _run_sync(coro):
@@ -2954,11 +3137,32 @@ class Tools:
 
     # -- Puzzle tools --------------------------------------------------------
 
-    def start_chess_puzzle(self, mate_in: int = 2, difficulty: int = 1):
-        """Start a mate puzzle. mate_in: 1, 2, or 3. difficulty: 1-5 (filtering level)."""
+    def start_chess_puzzle(self, mate_in: int = 2, difficulty: int = 1, theme: str = ""):
+        """Start a mate puzzle. mate_in: 1, 2, or 3. difficulty: 1-5 (filtering level).
+
+        If Supabase is configured, fetches a puzzle from the DB (optionally filtered
+        by theme). Otherwise falls back to the local PUZZLE_LIBRARY.
+        """
         if mate_in not in (1, 2, 3):
             mate_in = 2
 
+        # -- DB-backed path ---------------------------------------------------
+        if self._supabase_config() is not None:
+            elo_min, elo_max = self._difficulty_to_elo_range(difficulty)
+            # Clamp to user-configured overall window
+            elo_min = max(elo_min, self.valves.puzzle_elo_min)
+            elo_max = min(elo_max, self.valves.puzzle_elo_max)
+            mate_filter = mate_in if not theme else None
+            row = self._fetch_db_puzzle(
+                theme=theme or "",
+                mate_in=mate_filter,
+                elo_min=elo_min,
+                elo_max=elo_max,
+            )
+            if row is not None:
+                return self._render_db_puzzle(row, difficulty=difficulty)
+
+        # -- Local fallback path ----------------------------------------------
         matching = [
             pid for pid, p in PUZZLE_LIBRARY.items()
             if p["mate_in"] == mate_in and self._difficulty_to_stars(p["rating"]) >= difficulty
@@ -3006,18 +3210,78 @@ class Tools:
         }
         return html, context
 
+    def _render_db_puzzle(self, row: dict, difficulty: int = 1) -> tuple:
+        """Render a DB puzzle row as (html, context), applying opp's first move
+        so the presented board matches the user-facing position."""
+        parsed = self._parse_db_puzzle(row)
+        puzzle_fen = parsed["puzzle_fen"]
+        opp_moves = parsed["opp_moves"]
+        rating = parsed["rating"] or 1200
+        stars = self._difficulty_to_stars(rating)
+        # Build the presented FEN by applying opp_moves[0] to puzzle_fen
+        presented_fen = puzzle_fen
+        if opp_moves:
+            try:
+                board = chess.Board(puzzle_fen)
+                first_opp = chess.Move.from_uci(opp_moves[0])
+                if first_opp in board.legal_moves:
+                    board.push(first_opp)
+                    presented_fen = board.fen()
+            except Exception:
+                presented_fen = puzzle_fen
+        board = chess.Board(presented_fen)
+        turn = "Blancs" if board.turn == chess.WHITE else "Noirs"
+        turn_ar = "الأبيض" if board.turn == chess.WHITE else "الأسود"
+        mate_in_val = parsed["mate_in"] if parsed["mate_in"] is not None else 0
+        pid = parsed["puzzle_id"]
+        msg_fr = PUZZLE_MESSAGES["puzzle_start"].format(
+            puzzle_id=pid, mate_in=mate_in_val, difficulty=stars, turn=turn,
+        )
+        msg_ar = PUZZLE_MESSAGES["puzzle_ar"].format(
+            puzzle_id=pid, mate_in=mate_in_val, difficulty=stars, turn=turn_ar,
+        )
+        html = _board_to_html_response(
+            board,
+            size=self.valves.board_size,
+            message=f"{msg_fr}\n{msg_ar}",
+        )
+        context = {
+            "puzzle_id": pid,
+            "fen": presented_fen,
+            "puzzle_fen": puzzle_fen,
+            "mate_in": mate_in_val,
+            "difficulty": stars,
+            "rating": rating,
+            "turn": "white" if board.turn == chess.WHITE else "black",
+            "theme": parsed["primary_theme"] or "",
+            "primary_theme": parsed["primary_theme"] or "",
+            "themes": parsed["themes"],
+            "popularity": parsed["popularity"],
+            "nb_plays": parsed["nb_plays"],
+            "source": "supabase",
+            "message": msg_fr,
+            "message_ar": msg_ar,
+        }
+        return html, context
+
     def try_puzzle_solution(self, fen: str, moves: str, puzzle_id: str):
         """Validate a puzzle solution. Provide all your moves space-separated in UCI (e.g. 'e2e4 e7e5')."""
-        if puzzle_id not in PUZZLE_LIBRARY:
+        puzzle = self._resolve_puzzle(puzzle_id, fen=fen)
+        if puzzle is None:
             msg = f"Puzzle {puzzle_id} introuvable."
             board = chess.Board(fen) if fen else chess.Board()
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
             return html, {"error": True, "message": msg}
 
-        puzzle = PUZZLE_LIBRARY[puzzle_id]
         user_moves_list = moves.strip().split()
         expected_user = puzzle["user_moves"]
         expected_opp = puzzle["opp_moves"]
+        lichess_style = puzzle.get("lichess_style", False)
+
+        # For Lichess-style puzzles, the opponent's first move is already applied
+        # to the presented FEN — drop it from the response list used during validation.
+        if lichess_style and expected_opp:
+            expected_opp = expected_opp[1:]
 
         total_expected = len(expected_user)
 
@@ -3173,13 +3437,14 @@ class Tools:
 
     def get_puzzle_hint(self, fen: str, puzzle_id: str, hint_level: int = 1):
         """Get progressive hint for a puzzle. Level 1=eval+theme, 2=key piece, 3=best move direction."""
-        if puzzle_id not in PUZZLE_LIBRARY:
+        puzzle = self._resolve_puzzle(puzzle_id, fen=fen)
+        if puzzle is None:
             msg = f"Puzzle {puzzle_id} introuvable."
             board = chess.Board(fen) if fen else chess.Board()
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
             return html, {"error": True, "message": msg}
 
-        puzzle = PUZZLE_LIBRARY[puzzle_id]
+        user_moves = puzzle["user_moves"]
 
         if hint_level == 1:
             try:
@@ -3216,13 +3481,12 @@ class Tools:
 
     def reveal_puzzle_solution(self, puzzle_id: str):
         """Reveal the full solution (all moves) for a puzzle."""
-        if puzzle_id not in PUZZLE_LIBRARY:
+        puzzle = self._resolve_puzzle(puzzle_id)
+        if puzzle is None:
             msg = f"Puzzle {puzzle_id} introuvable."
             board = chess.Board()
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
             return html, {"error": True, "message": msg}
-
-        puzzle = PUZZLE_LIBRARY[puzzle_id]
         solution = " ".join(puzzle["user_moves"])
 
         alt_suffix = ""
@@ -3251,6 +3515,123 @@ class Tools:
             "message": msg,
             "message_ar": msg_ar,
         }
+        return html, context
+
+    # -- Theme-based puzzle tools (Supabase) ---------------------------------
+
+    def list_puzzle_themes(self, category: str = "") -> tuple:
+        """List available puzzle themes in pedagogical order. Optional category filter
+        (tactical, matePattern, mateIn, phase, endgame, attack, special, outcome,
+        source, difficulty).
+        """
+        result = self._supabase_rpc("chitranj_themes_ordered", {})
+        if result is None or not isinstance(result, list):
+            # Fallback message when DB is unavailable
+            msg = "Liste des thèmes indisponible (Supabase non configuré)."
+            board = chess.Board()
+            html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+            return html, {"error": True, "message": msg, "themes": []}
+        themes = list(result)
+        if category:
+            themes = [t for t in themes if t.get("category") == category]
+        # Sort by pedagogical_order then by key
+        themes.sort(key=lambda t: (t.get("pedagogical_order") or 0, t.get("key") or ""))
+        category_label = category or "toutes"
+        header = PUZZLE_MESSAGES["themes_list_header"].format(
+            count=len(themes), category=category_label,
+        )
+        header_ar = PUZZLE_MESSAGES["themes_list_header_ar"].format(
+            count=len(themes), category=category_label,
+        )
+        lines = [header]
+        lines_ar = [header_ar]
+        for t in themes:
+            line = PUZZLE_MESSAGES["theme_entry"].format(
+                key=t.get("key", "?"),
+                name_fr=t.get("name_fr", ""),
+                name_ar=t.get("name_ar", ""),
+                puzzle_count=t.get("puzzle_count", 0),
+                order=t.get("pedagogical_order", 0),
+            )
+            lines.append(line)
+            # Arabic mirror: just use the key + name_ar
+            lines_ar.append(f"• {t.get('key', '?')} — {t.get('name_ar', '')} ({t.get('puzzle_count', 0)} تمرين)")
+        msg = "\n".join(lines) + "\n" + "\n".join(lines_ar)
+        board = chess.Board()
+        html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+        context = {"themes": themes, "message": msg}
+        return html, context
+
+    def start_theme_puzzle(self, theme: str, difficulty: int = 1) -> tuple:
+        """Start a puzzle by theme (e.g. 'fork', 'pin', 'backRankMate', 'mateIn2').
+        difficulty: 1-5 stars.
+        """
+        if self._supabase_config() is None:
+            msg = "Supabase non configuré — les puzzles par thème nécessitent une connexion à la base."
+            board = chess.Board()
+            html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+            return html, {"error": True, "message": msg}
+        elo_min, elo_max = self._difficulty_to_elo_range(difficulty)
+        elo_min = max(elo_min, self.valves.puzzle_elo_min)
+        elo_max = min(elo_max, self.valves.puzzle_elo_max)
+        row = self._fetch_db_puzzle(theme=theme, mate_in=None, elo_min=elo_min, elo_max=elo_max)
+        if row is None:
+            # Try to list available themes for the user
+            try:
+                themes_result = self._supabase_rpc("chitranj_themes_ordered", {})
+                available = (
+                    ", ".join(sorted({(t.get("key") or "?") for t in (themes_result or [])}))
+                    if isinstance(themes_result, list) else ""
+                )
+            except Exception:
+                available = ""
+            msg = PUZZLE_MESSAGES["theme_not_found"].format(
+                theme=theme, elo_min=elo_min, elo_max=elo_max,
+            )
+            msg_ar = PUZZLE_MESSAGES["theme_not_found_ar"].format(
+                theme=theme, elo_min=elo_min, elo_max=elo_max,
+            )
+            if available:
+                msg += f"\nThèmes disponibles : {available}"
+                msg_ar += f"\nالمواضيع المتاحة: {available}"
+            board = chess.Board()
+            html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+            return html, {"error": True, "message": msg, "message_ar": msg_ar, "available_themes": available}
+        return self._render_db_puzzle(row, difficulty=difficulty)
+
+    def get_puzzle_count(self, theme: str = "", elo_min: int = 0, elo_max: int = 9999) -> tuple:
+        """Get the count of available puzzles, optionally filtered by theme and Elo range."""
+        if self._supabase_config() is None:
+            msg = "Supabase non configuré — le comptage nécessite une connexion à la base."
+            board = chess.Board()
+            html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+            return html, {"error": True, "message": msg, "count": 0}
+        # Clamp elo to valves
+        if elo_min < self.valves.puzzle_elo_min:
+            elo_min = self.valves.puzzle_elo_min
+        if elo_max > self.valves.puzzle_elo_max:
+            elo_max = self.valves.puzzle_elo_max
+        result = self._supabase_rpc("chitranj_count_by_theme", {
+            "p_theme": theme or None,
+            "p_elo_min": elo_min,
+            "p_elo_max": elo_max,
+        })
+        count = 0
+        if isinstance(result, int):
+            count = result
+        elif isinstance(result, list) and result and isinstance(result[0], int):
+            count = result[0]
+        elif isinstance(result, (str,)):
+            try:
+                count = int(result)
+            except ValueError:
+                count = 0
+        scope = f"thème={theme!r}" if theme else "tous thèmes"
+        msg = f"{count} puzzles disponibles ({scope}, Elo {elo_min}-{elo_max})."
+        msg_ar = f"{count} تمرين متاح ({scope}, ايلو {elo_min}-{elo_max})."
+        board = chess.Board()
+        html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+        context = {"count": count, "theme": theme, "elo_min": elo_min, "elo_max": elo_max, "message": msg, "message_ar": msg_ar}
         return html, context
 
     # -- Lesson exercise tools -----------------------------------------------

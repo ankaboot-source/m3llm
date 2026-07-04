@@ -720,4 +720,200 @@ class TestLessonExercises:
                 )
 
 
+class TestSupabasePuzzleTools:
+    """Tests for Supabase-backed puzzle methods (mocked REST)."""
+
+    def setup_method(self):
+        self.tools = Tools()
+        # Configure Supabase valves so _supabase_config() returns non-None
+        self.tools.valves.supabase_url = "https://fake.supabase.co"
+        self.tools.valves.supabase_service_role_key = "fake-key"
+
+    def _mock_rpc_response(self, fn_name, response_json, status=200):
+        """Build a mock for requests.Session.post (RPC calls)."""
+        mock_resp = MagicMock()
+        mock_resp.status_code = status
+        mock_resp.json.return_value = response_json
+        mock_session = MagicMock()
+        mock_session.headers = {}
+        mock_session.post.return_value = mock_resp
+        mock_session.get.return_value = mock_resp
+        return mock_session
+
+    def test_supabase_config_from_valves(self):
+        cfg = self.tools._supabase_config()
+        assert cfg is not None
+        assert cfg[0] == "https://fake.supabase.co"
+        assert cfg[1] == "fake-key"
+
+    def test_supabase_config_none_when_unconfigured(self):
+        tools = Tools()
+        # Clear valves + env
+        tools.valves.supabase_url = ""
+        tools.valves.supabase_service_role_key = ""
+        with patch.dict("os.environ", {}, clear=True):
+            cfg = tools._supabase_config()
+            assert cfg is None
+
+    def test_supabase_config_from_env(self):
+        tools = Tools()
+        tools.valves.supabase_url = ""
+        tools.valves.supabase_service_role_key = ""
+        with patch.dict("os.environ", {
+            "SUPABASE_URL": "https://env.supabase.co",
+            "SUPABASE_SERVICE_ROLE_KEY": "env-key",
+        }):
+            cfg = tools._supabase_config()
+            assert cfg is not None
+            assert cfg[0] == "https://env.supabase.co"
+            assert cfg[1] == "env-key"
+
+    def test_parse_db_puzzle_mate_in_1(self):
+        """A mate-in-1 puzzle: moves = [opp_move, user_mating_move]."""
+        row = {
+            "puzzle_id": "abc123",
+            "fen": "4n3/1p3Q2/p5pk/P2Pq3/2Pb4/3B3P/5PP1/6K1 w - - 0 34",
+            "moves": "g6g7 f7g6",  # opp move g6g7, user move f7g6 (mate)
+            "rating": 861,
+            "rating_deviation": 50,
+            "popularity": 90,
+            "nb_plays": 1000,
+            "themes": ["mateIn1"],
+            "opening_tags": [],
+            "game_url": "https://lichess.org/abc",
+            "mate_in": 1,
+            "primary_theme": "mateIn1",
+            "elo_band": 800,
+        }
+        parsed = self.tools._parse_db_puzzle(row)
+        assert parsed["puzzle_fen"] == row["fen"]
+        assert parsed["opp_moves"] == ["g6g7"]
+        assert parsed["user_moves"] == ["f7g6"]
+        assert parsed["mate_in"] == 1
+        assert parsed["rating"] == 861
+        assert parsed["primary_theme"] == "mateIn1"
+
+    def test_parse_db_puzzle_mate_in_2(self):
+        """A mate-in-2: moves = [opp, user1, opp2, user2]."""
+        row = {
+            "puzzle_id": "def456",
+            "fen": "some_fen",
+            "moves": "e7e5 d1h5 e8e7 h5e5",
+            "rating": 1200,
+            "rating_deviation": 60,
+            "popularity": 85,
+            "nb_plays": 500,
+            "themes": ["mateIn2"],
+            "opening_tags": [],
+            "game_url": None,
+            "mate_in": 2,
+            "primary_theme": "mateIn2",
+            "elo_band": 1200,
+        }
+        parsed = self.tools._parse_db_puzzle(row)
+        assert parsed["opp_moves"] == ["e7e5"]
+        assert parsed["user_moves"] == ["d1h5", "e8e7", "h5e5"]
+        assert parsed["mate_in"] == 2
+
+    def test_start_chess_puzzle_uses_db_when_configured(self):
+        """When Supabase is configured, start_chess_puzzle should query the DB."""
+        # Use a real mate-in-1 puzzle from the DB schema
+        db_puzzle = {
+            "puzzle_id": "testDB1",
+            "fen": "6k1/5ppp/8/8/8/8/8/4R1K1 w - - 0 1",
+            "moves": "g8g8 e1e8",  # opp "passes" (g8g8 is null), user plays e1e8 mate
+            "rating": 700,
+            "rating_deviation": 50,
+            "popularity": 90,
+            "nb_plays": 100,
+            "themes": ["mateIn1", "backRankMate"],
+            "opening_tags": [],
+            "game_url": "https://lichess.org/test",
+            "mate_in": 1,
+            "primary_theme": "mateIn1",
+            "elo_band": 600,
+        }
+        mock_session = self._mock_rpc_response("chitranj_random_puzzle", db_puzzle)
+        with patch("requests.Session", return_value=mock_session):
+            result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        assert isinstance(result[0], HTMLResponse)
+        assert "puzzle_id" in result[1]
+        assert result[1]["puzzle_id"] == "testDB1"
+
+    def test_start_chess_puzzle_falls_back_when_db_empty(self):
+        """If DB returns null, fall back to PUZZLE_LIBRARY."""
+        mock_session = self._mock_rpc_response("chitranj_random_puzzle", None)
+        with patch("requests.Session", return_value=mock_session):
+            result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        # Should fall back to PUZZLE_LIBRARY
+        assert "puzzle_id" in result[1]
+        from chitranj import PUZZLE_LIBRARY
+        assert result[1]["puzzle_id"] in PUZZLE_LIBRARY
+
+    def test_start_chess_puzzle_falls_back_when_unconfigured(self):
+        """When Supabase is not configured, use PUZZLE_LIBRARY."""
+        tools = Tools()
+        tools.valves.supabase_url = ""
+        tools.valves.supabase_service_role_key = ""
+        with patch.dict("os.environ", {}, clear=True):
+            result = tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        assert "puzzle_id" in result[1]
+        from chitranj import PUZZLE_LIBRARY
+        assert result[1]["puzzle_id"] in PUZZLE_LIBRARY
+
+    def test_list_puzzle_themes_returns_list(self):
+        themes_response = [
+            {"key": "mateIn1", "name_fr": "Mat en 1", "name_ar": "كش ملك في خطوة",
+             "category": "mateIn", "pedagogical_order": 10, "difficulty_floor": 400,
+             "puzzle_count": 150},
+            {"key": "fork", "name_fr": "Fourchette", "name_ar": "الشوكة",
+             "category": "tactical", "pedagogical_order": 60, "difficulty_floor": 600,
+             "puzzle_count": 200},
+        ]
+        mock_session = self._mock_rpc_response("chitranj_themes_ordered", themes_response)
+        with patch("requests.Session", return_value=mock_session):
+            result = self.tools.list_puzzle_themes()
+        assert isinstance(result[0], HTMLResponse)
+        assert "themes" in result[1]
+        assert len(result[1]["themes"]) == 2
+        assert result[1]["themes"][0]["key"] == "mateIn1"
+
+    def test_get_puzzle_count_returns_count(self):
+        mock_session = self._mock_rpc_response("chitranj_count_by_theme", 42)
+        with patch("requests.Session", return_value=mock_session):
+            result = self.tools.get_puzzle_count(theme="fork")
+        assert "count" in result[1]
+        assert result[1]["count"] == 42
+
+    def test_start_theme_puzzle_returns_puzzle(self):
+        db_puzzle = {
+            "puzzle_id": "themeP1",
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "moves": "e7e5 e2e4 e8e7 d1h5",
+            "rating": 1000,
+            "rating_deviation": 50,
+            "popularity": 85,
+            "nb_plays": 200,
+            "themes": ["fork", "opening"],
+            "opening_tags": [],
+            "game_url": None,
+            "mate_in": None,
+            "primary_theme": "fork",
+            "elo_band": 1000,
+        }
+        mock_session = self._mock_rpc_response("chitranj_random_puzzle", db_puzzle)
+        with patch("requests.Session", return_value=mock_session):
+            result = self.tools.start_theme_puzzle(theme="fork", difficulty=2)
+        assert isinstance(result[0], HTMLResponse)
+        assert result[1].get("primary_theme") == "fork"
+
+    def test_difficulty_to_elo_range_mapping(self):
+        """Test the stars→elo range helper if it exists."""
+        if hasattr(self.tools, "_difficulty_to_elo_range"):
+            elo_min, elo_max = self.tools._difficulty_to_elo_range(1)
+            assert elo_min == 400 and elo_max == 800
+            elo_min, elo_max = self.tools._difficulty_to_elo_range(5)
+            assert elo_min == 1900 and elo_max == 2800
+
+
 

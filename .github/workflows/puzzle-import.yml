@@ -1,0 +1,75 @@
+# Import Lichess puzzle database into Supabase.
+#
+# Triggers:
+#   - push to main when the import script changes (so a new deploy picks up the latest logic)
+#   - manual (workflow_dispatch) — use this for periodic refreshes (~monthly, Lichess updates)
+#
+# NOT triggered on every deploy — only when the import script itself changes or manually.
+# The puzzle data is large (~6M rows filtered to ~50-150K); running it every deploy would be wasteful.
+#
+# Requires Supabase migrations (chitranj_puzzles + chitranj_themes tables) to be applied first.
+# Migrations run automatically via db-migrations.yml when supabase/migrations/ changes.
+
+name: Import Lichess puzzles
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'scripts/import_lichess_puzzles.py'
+  workflow_dispatch:
+    inputs:
+      max_per_bucket:
+        description: 'Max puzzles per (theme, Elo band) bucket'
+        required: false
+        default: '150'
+        type: string
+      dry_run:
+        description: 'Dry run (no inserts, just report counts)'
+        required: false
+        default: 'false'
+        type: boolean
+
+jobs:
+  import-puzzles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install zstandard requests
+
+      - name: Download Lichess puzzle database
+        run: |
+          echo "Downloading lichess_db_puzzle.csv.zst (~2.5GB)..."
+          curl -L --retry 3 --retry-delay 10 \
+            -o /tmp/lichess_db_puzzle.csv.zst \
+            https://database.lichess.org/lichess_db_puzzle.csv.zst
+          ls -lh /tmp/lichess_db_puzzle.csv.zst
+
+      - name: Run import
+        env:
+          SUPABASE_URL: ${{ vars.SH_SUPABASE_PROJECT_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.M3LLM_SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          MAX_BUCKET="${{ github.event.inputs.max_per_bucket || '150' }}"
+          DRY_RUN="${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}"
+
+          echo "=== Running import (max_per_bucket=$MAX_BUCKET, dry_run=$DRY_RUN) ==="
+          python scripts/import_lichess_puzzles.py \
+            --csv /tmp/lichess_db_puzzle.csv.zst \
+            --max-per-bucket "$MAX_BUCKET" \
+            --batch-size 500 \
+            $DRY_RUN
+
+      - name: Cleanup
+        if: always()
+        run: rm -f /tmp/lichess_db_puzzle.csv.zst

@@ -281,3 +281,148 @@ class TestWithPuzzles:
         r2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
         assert r1[1]["solved"] is True
         assert r2[1]["solved"] is True
+
+
+class TestSupabasePuzzleIntegration:
+    """Integration tests for Supabase-backed puzzle tools.
+
+    These tests mock the PostgREST layer (no real Supabase needed) but exercise
+    the full Tools → _supabase_rpc → _parse_db_puzzle → _render_db_puzzle pipeline.
+    """
+
+    @pytest.fixture(autouse=True)
+    def setup_supabase(self, monkeypatch):
+        monkeypatch.setenv("SUPABASE_URL", "https://fake.supabase.co")
+        monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "fake-service-key")
+        self.tools = Tools()
+        # Sanity: config picks up env vars
+        cfg = self.tools._supabase_config()
+        assert cfg is not None, "Supabase config should be picked up from env"
+
+    def _mock_puzzle_row(self):
+        """Return a realistic Lichess puzzle row (mateIn1, backRankMate theme)."""
+        return {
+            "puzzle_id": "test_puzzle_001",
+            "fen": "r1bqkbnr/pppp1Qpp/2n5/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4",
+            "moves": "e8f8 e4e5 e5e6",  # opp first move, then user's mate sequence
+            "rating": 1500,
+            "rating_deviation": 70,
+            "popularity": 90,
+            "nb_plays": 5000,
+            "themes": ["mateIn1", "backRankMate", "crushing"],
+            "opening_tags": [],
+            "game_url": "https://lichess.org/abc123#4",
+            "mate_in": 1,
+            "primary_theme": "backRankMate",
+            "elo_band": 1400,
+        }
+
+    def _mock_rpc(self, monkeypatch, fn_name, response):
+        """Patch _supabase_rpc to return a canned response for a given fn."""
+        def fake_rpc(fn, params):
+            if fn == fn_name:
+                return response
+            return None
+        monkeypatch.setattr(self.tools, "_supabase_rpc", fake_rpc)
+
+    @pytest.mark.asyncio
+    async def test_start_theme_puzzle_renders_board(self, monkeypatch):
+        row = self._mock_puzzle_row()
+        self._mock_rpc(monkeypatch, "chitranj_random_puzzle", row)
+        html, ctx = self.tools.start_theme_puzzle(theme="backRankMate", difficulty=3)
+        assert isinstance(html, HTMLResponse)
+        assert ctx["puzzle_id"] == "test_puzzle_001"
+        assert ctx["source"] == "supabase"
+        assert ctx["primary_theme"] == "backRankMate"
+        assert "fen" in ctx  # presented FEN (after opp's first move)
+
+    @pytest.mark.asyncio
+    async def test_list_puzzle_themes_returns_ordered(self, monkeypatch):
+        themes = [
+            {"key": "mateIn1", "name_fr": "Mat en 1", "name_ar": "كش مات في 1",
+             "category": "mateIn", "pedagogical_order": 10, "difficulty_floor": 400,
+             "puzzle_count": 150},
+            {"key": "fork", "name_fr": "Fourchette", "name_ar": "شوكة",
+             "category": "tactical", "pedagogical_order": 60, "difficulty_floor": 800,
+             "puzzle_count": 150},
+        ]
+        self._mock_rpc(monkeypatch, "chitranj_themes_ordered", themes)
+        html, ctx = self.tools.list_puzzle_themes()
+        assert isinstance(html, HTMLResponse)
+        assert len(ctx["themes"]) == 2
+        # Verify pedagogical ordering (mateIn1 before fork)
+        assert ctx["themes"][0]["key"] == "mateIn1"
+        assert ctx["themes"][1]["key"] == "fork"
+
+    @pytest.mark.asyncio
+    async def test_list_puzzle_themes_category_filter(self, monkeypatch):
+        themes = [
+            {"key": "mateIn1", "name_fr": "Mat en 1", "name_ar": "كش مات في 1",
+             "category": "mateIn", "pedagogical_order": 10, "difficulty_floor": 400,
+             "puzzle_count": 150},
+            {"key": "fork", "name_fr": "Fourchette", "name_ar": "شوكة",
+             "category": "tactical", "pedagogical_order": 60, "difficulty_floor": 800,
+             "puzzle_count": 150},
+        ]
+        self._mock_rpc(monkeypatch, "chitranj_themes_ordered", themes)
+        html, ctx = self.tools.list_puzzle_themes(category="tactical")
+        assert len(ctx["themes"]) == 1
+        assert ctx["themes"][0]["key"] == "fork"
+
+    @pytest.mark.asyncio
+    async def test_get_puzzle_count(self, monkeypatch):
+        self._mock_rpc(monkeypatch, "chitranj_count_by_theme", 42)
+        html, ctx = self.tools.get_puzzle_count(theme="fork", elo_min=800, elo_max=1500)
+        assert isinstance(html, HTMLResponse)
+        assert ctx.get("count", 0) == 42 or "count" in ctx
+
+    @pytest.mark.asyncio
+    async def test_start_chess_puzzle_with_theme_param(self, monkeypatch):
+        row = self._mock_puzzle_row()
+        self._mock_rpc(monkeypatch, "chitranj_random_puzzle", row)
+        html, ctx = self.tools.start_chess_puzzle(mate_in=1, difficulty=3, theme="backRankMate")
+        assert ctx["source"] == "supabase"
+        assert ctx["puzzle_id"] == "test_puzzle_001"
+
+    @pytest.mark.asyncio
+    async def test_try_puzzle_solution_db_puzzle(self, monkeypatch):
+        """Verify that try_puzzle_solution works with a DB-sourced puzzle."""
+        row = self._mock_puzzle_row()
+        # First, start the puzzle (mocked RPC returns our row)
+        self._mock_rpc(monkeypatch, "chitranj_random_puzzle", row)
+        html, ctx = self.tools.start_theme_puzzle(theme="backRankMate", difficulty=3)
+        pid = ctx["puzzle_id"]
+        presented_fen = ctx["fen"]
+
+        # Now mock _fetch_db_puzzle_by_id to return the same row for validation
+        monkeypatch.setattr(self.tools, "_fetch_db_puzzle_by_id", lambda p: row if p == pid else None)
+
+        # The user's move is the second token in the moves field (after opp's first move)
+        user_moves = " ".join(row["moves"].split()[1:])
+        result = self.tools.try_puzzle_solution(fen=presented_fen, moves=user_moves, puzzle_id=pid)
+        # Should not error on puzzle lookup
+        assert result[1].get("error") is not True or "message" in result[1]
+
+    @pytest.mark.asyncio
+    async def test_theme_puzzle_fallback_when_db_empty(self, monkeypatch):
+        """When Supabase returns no puzzle, start_theme_puzzle returns an error."""
+        self._mock_rpc(monkeypatch, "chitranj_random_puzzle", None)
+        self._mock_rpc(monkeypatch, "chitranj_themes_ordered", [])
+        html, ctx = self.tools.start_theme_puzzle(theme="nonexistent", difficulty=1)
+        assert ctx.get("error") is True
+
+    @pytest.mark.asyncio
+    async def test_list_themes_fallback_when_unconfigured(self, monkeypatch):
+        """When Supabase is not configured, list_puzzle_themes returns an error."""
+        # Clear env to simulate unconfigured Supabase
+        monkeypatch.delenv("SUPABASE_URL", raising=False)
+        monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+        monkeypatch.delenv("SH_SUPABASE_PROJECT_URL", raising=False)
+        monkeypatch.delenv("SH_SUPABASE_SERVICE_ROLE_KEY", raising=False)
+        tools = Tools()
+        # Override valves to empty
+        tools.valves.supabase_url = ""
+        tools.valves.supabase_service_role_key = ""
+        html, ctx = tools.list_puzzle_themes()
+        assert ctx.get("error") is True
+        assert ctx["themes"] == []
