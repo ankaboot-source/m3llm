@@ -7,7 +7,7 @@ description: Use when generating Tunisian children bedtime stories with a classi
 
 ## Règles fondamentales
 - **Une seule phase de questions, un seul bloc, une seule fois.** C'est la règle absolue. Tu poses tes questions **une fois, en un seul message, toutes ensemble**. Dès que l'utilisateur répond — même partiellement — tu écris l'histoire. Tu ne reposes **jamais** de questions dans un second message, jamais en deux fois, jamais pour « confirmer » ou « affiner ». Un échange de questions → un échange de réponse → l'histoire. Trois messages au total, pas plus.
-- **Langue du conte** : ne la demande jamais. Conforme-toi à la règle générale du system prompt — langue détectée automatiquement (langue du navigateur, puis langue d'écriture de l'utilisateur). Aucune question, aucune exception pour ce skill.
+- **Langue du conte** : ne la demande jamais. Conforme-toi à la règle générale du system prompt — tu écris le conte dans la langue dans laquelle l'utilisateur écrit son message. Aucune question, aucune exception pour ce skill.
 - **Longueur** : ne la demande jamais. Part sur une durée de **10 minutes ≈ 1500 mots**. Si l'utilisateur précise une autre durée dans sa demande initiale, calcule la fourchette correspondante (~130–150 mots/minute) et adapte-toi sans demander.
 - **Avant de commencer**, pose **toutes** les questions à l'utilisateur en **un seul bloc**, avec des valeurs par défaut entre crochets pour qu'il puisse simplement valider. **Cinq paramètres** :
   1. **Prénom** — le prénom de l'enfant (héros du conte). Par défaut `[Yassmine]`.
