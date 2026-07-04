@@ -57,7 +57,8 @@ jobs:
 
       - name: Run import
         env:
-          SUPABASE_URL: ${{ vars.SH_SUPABASE_PROJECT_URL }}
+          # Use the PUBLIC project URL — the runner cannot reach the Docker-internal URL.
+          SUPABASE_URL: ${{ vars.SUPABASE_PUBLIC_PROJECT_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.M3LLM_SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           MAX_BUCKET="${{ github.event.inputs.max_per_bucket || '150' }}"

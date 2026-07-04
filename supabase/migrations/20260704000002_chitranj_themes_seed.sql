@@ -1,8 +1,7 @@
-"""Seed chitranj_themes with pedagogical ordering.
-
-Run after the migration 20260704000001_chitranj_puzzles.sql.
-Idempotent: uses ON CONFLICT (key) DO UPDATE.
-"""
+-- Seed chitranj_themes with pedagogical ordering.
+--
+-- Run after the migration 20260704000001_chitranj_puzzles.sql.
+-- Idempotent: uses ON CONFLICT (key) DO UPDATE.
 -- Pedagogical ordering: from simplest tactical motifs to advanced mate patterns.
 -- difficulty_floor = suggested minimum Elo where the theme becomes accessible.
 
