@@ -541,6 +541,31 @@ footer {{
   text-align: center;
   font-size: 0.95rem;
   font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}}
+#summary-stats .stat-total {{
+  font-size: 1.05rem;
+  font-weight: 700;
+}}
+#summary-stats .stat-section {{
+  margin-top: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.9;
+  text-align: left;
+  width: 100%;
+}}
+#summary-stats .stat-line {{
+  font-size: 0.82rem;
+  font-weight: 400;
+  opacity: 0.8;
+  text-align: left;
+  width: 100%;
+  padding-left: 14px;
+  line-height: 1.4;
 }}
 #summary-actions {{
   display: flex;
@@ -660,6 +685,32 @@ footer {{
     return div.innerHTML;
   }}
 
+  // Minimal Markdown → HTML converter for inline formatting.
+  // Handles **bold**, __bold__, *italic*, _italic_, and `code`.
+  // Runs BEFORE sanitizeHtml so generated tags pass the whitelist.
+  function mdToHtml(s) {{
+    if (!s) return '';
+    var t = String(s);
+    // Inline code first so its content is not processed by bold/italic.
+    t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
+    // Bold: **text** or __text__
+    t = t.replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>');
+    t = t.replace(/__([^_]+?)__/g, '<strong>$1</strong>');
+    // Italic: *text* or _text_ (single markers, not double)
+    t = t.replace(/\*([^*]+?)\*/g, '<em>$1</em>');
+    t = t.replace(/_([^_]+?)_/g, '<em>$1</em>');
+    return t;
+  }}
+
+  // Format milliseconds as "Xm Ys" or "Ys".
+  function formatTime(ms) {{
+    var totalSec = Math.floor(ms / 1000);
+    var m = Math.floor(totalSec / 60);
+    var sec = totalSec % 60;
+    if (m > 0) return m + 'm ' + sec + 's';
+    return sec + 's';
+  }}
+
   // deck_json is already valid JSON (output of json.dumps with ensure_ascii=False).
   // Embed directly as a JS literal — no JSON.parse needed. The `<` escaping
   // (to \\u003c) prevents <\\/script> injection. json.dumps already escapes `"`.
@@ -672,6 +723,7 @@ footer {{
     cards: {{}},
     mastered: 0,
     total: 0,
+    sessionStart: 0,
   }};
 
   DECK.forEach((c, i) => {{
@@ -686,6 +738,8 @@ footer {{
       selected_index: null,
       mastered: false,
       attempts: 0,
+      totalTimeMs: 0,
+      startTime: 0,
     }};
   }});
 
@@ -693,10 +747,13 @@ footer {{
     state.queue = Object.keys(state.cards);
     state.total = state.queue.length;
     state.mastered = 0;
+    state.sessionStart = Date.now();
     Object.values(state.cards).forEach(c => {{
       c.selected_index = null;
       c.mastered = false;
       c.attempts = 0;
+      c.totalTimeMs = 0;
+      c.startTime = 0;
     }});
     document.getElementById('title').textContent = TITLE || 'Flashcards';
     document.getElementById('summary').hidden = true;
@@ -711,10 +768,11 @@ footer {{
     if (state.queue.length === 0) return endSession();
     const id = state.queue[0];
     const c = state.cards[id];
+    c.startTime = Date.now();
 
     document.getElementById('card').classList.remove('flipped');
 
-    document.getElementById('question').innerHTML = sanitizeHtml(c.front);
+    document.getElementById('question').innerHTML = sanitizeHtml(mdToHtml(c.front));
     document.getElementById('counter').textContent =
       'Carte ' + (state.total - state.queue.length + 1) + ' / ' + state.total;
 
@@ -733,7 +791,7 @@ footer {{
       num.textContent = (i + 1) + '.';
       const text = document.createElement('span');
       text.className = 'option-text';
-      text.innerHTML = sanitizeHtml(opt);
+      text.innerHTML = sanitizeHtml(mdToHtml(opt));
       btn.appendChild(num);
       btn.appendChild(text);
       btn.addEventListener('click', () => selectOption(i));
@@ -754,6 +812,11 @@ footer {{
     const id = state.queue[0];
     const c = state.cards[id];
     c.selected_index = i;
+    // Accumulate thinking time for this attempt.
+    if (c.startTime) {{
+      c.totalTimeMs += Date.now() - c.startTime;
+      c.startTime = 0;
+    }}
 
     const isCorrect = i === c.correct_index;
 
@@ -771,7 +834,7 @@ footer {{
     correctLabel.textContent = '✓ Réponse correcte (' + (c.correct_index + 1) + ')';
     const correctText = document.createElement('div');
     correctText.className = 'answer-text';
-    correctText.innerHTML = sanitizeHtml(c.options[c.correct_index]);
+    correctText.innerHTML = sanitizeHtml(mdToHtml(c.options[c.correct_index]));
     correctLine.appendChild(correctLabel);
     correctLine.appendChild(correctText);
     reveal.appendChild(correctLine);
@@ -784,7 +847,7 @@ footer {{
       yourLabel.textContent = '✗ Votre réponse (' + (i + 1) + ')';
       const yourText = document.createElement('div');
       yourText.className = 'answer-text';
-      yourText.innerHTML = sanitizeHtml(c.options[i]);
+      yourText.innerHTML = sanitizeHtml(mdToHtml(c.options[i]));
       yourLine.appendChild(yourLabel);
       yourLine.appendChild(yourText);
       reveal.appendChild(yourLine);
@@ -792,7 +855,7 @@ footer {{
 
     const expl = document.getElementById('explanation');
     if (c.back) {{
-      expl.innerHTML = sanitizeHtml(c.back);
+      expl.innerHTML = sanitizeHtml(mdToHtml(c.back));
       expl.hidden = false;
     }} else {{
       expl.hidden = true;
@@ -837,7 +900,7 @@ footer {{
     if (!id) return;
     const c = state.cards[id];
     if (!c.hint) return;
-    document.getElementById('hint-text').innerHTML = sanitizeHtml(c.hint);
+    document.getElementById('hint-text').innerHTML = sanitizeHtml(mdToHtml(c.hint));
     document.getElementById('hint-area').hidden = false;
     reportHeight();
   }}
@@ -858,11 +921,37 @@ footer {{
     document.getElementById('card-stage').hidden = true;
     document.querySelector('footer').hidden = true;
 
-    const correctCount = Object.values(state.cards).filter(c => c.selected_index === c.correct_index).length;
-    const pct = state.total > 0 ? Math.round((correctCount / state.total) * 100) : 0;
+    var totalTime = Date.now() - state.sessionStart;
+    var cards = Object.values(state.cards);
 
-    const stats = document.getElementById('summary-stats');
-    stats.textContent = correctCount + ' / ' + state.total + ' correctes (' + pct + '%)';
+    // Slowest questions (top 3 by accumulated thinking time)
+    var slowest = cards.slice().sort(function(a, b) {{
+      return (b.totalTimeMs || 0) - (a.totalTimeMs || 0);
+    }}).slice(0, 3);
+
+    // Most repeated (top 3 by attempts, only those with > 1 attempt)
+    var repeated = cards.slice().sort(function(a, b) {{
+      return (b.attempts || 0) - (a.attempts || 0);
+    }}).filter(function(c) {{ return (c.attempts || 0) > 1; }}).slice(0, 3);
+
+    var stats = document.getElementById('summary-stats');
+    var html = '<div class="stat-total">⏱ Temps total : ' + formatTime(totalTime) + '</div>';
+
+    if (slowest.length > 0) {{
+      html += '<div class="stat-section">Questions les plus lentes :</div>';
+      slowest.forEach(function(c, i) {{
+        html += '<div class="stat-line">' + (i + 1) + '. ' + formatTime(c.totalTimeMs) + ' — ' + sanitizeHtml(mdToHtml(c.front)) + '</div>';
+      }});
+    }}
+
+    if (repeated.length > 0) {{
+      html += '<div class="stat-section">Questions les plus répétées :</div>';
+      repeated.forEach(function(c, i) {{
+        html += '<div class="stat-line">' + (i + 1) + '. ' + c.attempts + ' tentatives — ' + sanitizeHtml(mdToHtml(c.front)) + '</div>';
+      }});
+    }}
+
+    stats.innerHTML = html;
 
     document.getElementById('summary').hidden = false;
     playBrandSound();
@@ -879,25 +968,51 @@ footer {{
   }}
 
   function buildMarkdown() {{
-    const correctCount = Object.values(state.cards).filter(c => c.selected_index === c.correct_index).length;
-    const pct = state.total > 0 ? Math.round((correctCount / state.total) * 100) : 0;
-    const lines = [];
+    var totalTime = Date.now() - state.sessionStart;
+    var cards = Object.values(state.cards);
+
+    // Slowest questions (top 3 by accumulated thinking time)
+    var slowest = cards.slice().sort(function(a, b) {{
+      return (b.totalTimeMs || 0) - (a.totalTimeMs || 0);
+    }}).slice(0, 3);
+
+    // Most repeated (top 3 by attempts, only those with > 1 attempt)
+    var repeated = cards.slice().sort(function(a, b) {{
+      return (b.attempts || 0) - (a.attempts || 0);
+    }}).filter(function(c) {{ return (c.attempts || 0) > 1; }}).slice(0, 3);
+
+    var lines = [];
     lines.push('# ' + (TITLE || 'Flashcards'));
     lines.push('');
-    lines.push('**Score :** ' + correctCount + ' / ' + state.total + ' (' + pct + '%)');
+    lines.push('**Temps total :** ' + formatTime(totalTime));
     lines.push('');
-    Object.values(state.cards).forEach((c, i) => {{
-      const isCorrect = c.selected_index === c.correct_index;
-      const icon = isCorrect ? '✓' : '✗';
-      lines.push('## ' + icon + ' ' + c.front);
+
+    if (slowest.length > 0) {{
+      lines.push('## Questions les plus lentes');
       lines.push('');
+      slowest.forEach(function(c, i) {{
+        lines.push((i + 1) + '. ' + formatTime(c.totalTimeMs) + ' — ' + c.front);
+      }});
+      lines.push('');
+    }}
+
+    if (repeated.length > 0) {{
+      lines.push('## Questions les plus répétées');
+      lines.push('');
+      repeated.forEach(function(c, i) {{
+        lines.push((i + 1) + '. ' + c.attempts + ' tentatives — ' + c.front);
+      }});
+      lines.push('');
+    }}
+
+    lines.push('## Détail par carte');
+    lines.push('');
+    cards.forEach(function(c, i) {{
+      lines.push('### ' + c.front);
+      lines.push('');
+      lines.push('- **Temps :** ' + formatTime(c.totalTimeMs || 0));
+      lines.push('- **Tentatives :** ' + (c.attempts || 1));
       lines.push('- **Réponse correcte :** ' + c.options[c.correct_index]);
-      if (!isCorrect && c.selected_index !== null) {{
-        lines.push('- **Votre réponse :** ' + c.options[c.selected_index]);
-      }}
-      if (c.attempts > 1) {{
-        lines.push('- **Tentatives :** ' + c.attempts);
-      }}
       if (c.back) {{
         lines.push('');
         lines.push(c.back);

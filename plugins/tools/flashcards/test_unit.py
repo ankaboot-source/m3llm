@@ -428,3 +428,159 @@ class TestDeckValidation:
         # Sanity check: validation doesn't break the happy path
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
         assert 'id="card-stage"' in body
+
+
+class TestMarkdownRendering:
+    """The JS must convert inline Markdown (**bold**, *italic*, `code`) to HTML
+    before sanitising, so card text renders rich instead of showing raw markers."""
+
+    def setup_method(self):
+        from flashcards import Tools
+        self.tools = Tools()
+
+    async def test_mdtohtml_function_exists(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "function mdToHtml" in body
+
+    async def test_mdtohtml_converts_bold(self):
+        deck = [{"id": "m", "front": "C'est **méchant**", "options": ["A", "B"], "correct_index": 0}]
+        body = (await self.tools.start_flashcard_session(deck)).body.decode("utf-8")
+        # The mdToHtml regex for bold must be present
+        assert "strong" in body
+        assert "\\*\\*" in body or "**" in body  # regex pattern present
+
+    async def test_mdtohtml_converts_italic(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        # italic regex pattern present
+        assert "<em>" in body
+
+    async def test_mdtohtml_converts_code(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        # code regex pattern present
+        assert "<code>" in body
+
+    async def test_sanitizehtml_wraps_mdtohtml(self):
+        """All sanitizeHtml call sites must now wrap mdToHtml(...)."""
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        # No bare sanitizeHtml( calls should remain — all must be sanitizeHtml(mdToHtml(
+        assert "sanitizeHtml(mdToHtml(" in body
+        # Count occurrences: should be at least 6 (question, options, correct, user, explanation, hint)
+        assert body.count("sanitizeHtml(mdToHtml(") >= 6
+
+
+class TestTimeTracking:
+    """The session must track total time, per-card time, and attempts,
+    replacing the misleading 100% score with useful metrics."""
+
+    def setup_method(self):
+        from flashcards import Tools
+        self.tools = Tools()
+
+    async def test_formattime_function_exists(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "function formatTime" in body
+
+    async def test_state_has_session_start(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "sessionStart" in body
+
+    async def test_card_state_has_total_time(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "totalTimeMs" in body
+
+    async def test_card_state_has_start_time(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "startTime" in body
+
+    async def test_init_sets_session_start(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "state.sessionStart = Date.now()" in body
+
+    async def test_showcard_sets_start_time(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "c.startTime = Date.now()" in body
+
+    async def test_selectoption_accumulates_time(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "c.totalTimeMs += Date.now() - c.startTime" in body
+
+
+class TestSummaryNoScore:
+    """The old percentage score is gone; the summary now shows time-based metrics."""
+
+    def setup_method(self):
+        from flashcards import Tools
+        self.tools = Tools()
+
+    async def test_no_correctes_text(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        # "correctes" was part of the old "X correctes" score line
+        assert "correctes" not in body
+
+    async def test_no_percentage_score(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        # The old "Score :" percentage line is removed
+        assert "Score :" not in body
+
+    async def test_summary_shows_temps_total(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "Temps total" in body
+
+    async def test_summary_shows_slowest_questions(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "Questions les plus lentes" in body
+
+    async def test_summary_shows_repeated_questions(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "Questions les plus répétées" in body
+
+    async def test_summary_has_stat_total_class(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "stat-total" in body
+
+    async def test_summary_has_stat_section_class(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "stat-section" in body
+
+    async def test_summary_has_stat_line_class(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "stat-line" in body
+
+
+class TestMarkdownExport:
+    """The copy/paste Markdown export must include time and repetition metrics."""
+
+    def setup_method(self):
+        from flashcards import Tools
+        self.tools = Tools()
+
+    async def test_export_has_temps_total(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "**Temps total :**" in body
+
+    async def test_export_has_slowest_section(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "## Questions les plus lentes" in body
+
+    async def test_export_has_repeated_section(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "## Questions les plus répétées" in body
+
+    async def test_export_has_detail_section(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "## Détail par carte" in body
+
+    async def test_export_has_tentatives(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "Tentatives" in body
+
+    async def test_export_has_temps_per_card(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "- **Temps :**" in body
+
+    async def test_export_no_mastered_field(self):
+        """The buildMarkdown function must not reference the old `mastered` field."""
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        m = re.search(r"function buildMarkdown\(\) \{(.*?)\n  \}", body, re.DOTALL)
+        assert m, "buildMarkdown function not found"
+        assert "mastered" not in m.group(1)
