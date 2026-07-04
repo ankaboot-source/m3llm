@@ -2,6 +2,8 @@
 """Tests unitaires pour memory_filter."""
 import pytest
 import json
+import asyncio
+from unittest.mock import AsyncMock, patch, MagicMock
 from memory_filter import Filter
 
 
@@ -79,3 +81,101 @@ class TestPromptBuilding:
         assert "User likes chess" in content
         assert "User enjoys playing chess" in content
         assert "User speaks Arabic" in content
+
+
+class TestFetchMemories:
+    @pytest.mark.asyncio
+    async def test_fetch_memories_returns_list(self):
+        f = Filter()
+        f.valves.openwebui_url = "http://owui:8080"
+        f.valves.admin_token = "tok123"
+        mock_resp = MagicMock()
+        mock_resp.status = 200
+        mock_resp.json = AsyncMock(return_value=[{"id": "m1", "content": "User likes chess"}])
+        mock_ctx = AsyncMock()
+        mock_ctx.__aenter__.return_value = mock_resp
+        mock_ctx.__aexit__.return_value = None
+        with patch("memory_filter.memory_filter.aiohttp.ClientSession.get", return_value=mock_ctx):
+            result = await f._fetch_memories(user_id="u1")
+        assert result == [{"id": "m1", "content": "User likes chess"}]
+
+    @pytest.mark.asyncio
+    async def test_fetch_memories_failure_returns_empty(self):
+        f = Filter()
+        f.valves.openwebui_url = "http://owui:8080"
+        f.valves.admin_token = "tok"
+        mock_resp = MagicMock()
+        mock_resp.status = 500
+        mock_ctx = AsyncMock()
+        mock_ctx.__aenter__.return_value = mock_resp
+        mock_ctx.__aexit__.return_value = None
+        with patch("memory_filter.memory_filter.aiohttp.ClientSession.get", return_value=mock_ctx):
+            result = await f._fetch_memories(user_id="u1")
+        assert result == []
+
+
+class TestPostMemory:
+    @pytest.mark.asyncio
+    async def test_post_memory_success(self):
+        f = Filter()
+        f.valves.openwebui_url = "http://owui:8080"
+        f.valves.admin_token = "tok"
+        mock_resp = MagicMock()
+        mock_resp.status = 200
+        mock_ctx = AsyncMock()
+        mock_ctx.__aenter__.return_value = mock_resp
+        mock_ctx.__aexit__.return_value = None
+        with patch("memory_filter.memory_filter.aiohttp.ClientSession.post", return_value=mock_ctx) as mock_post:
+            ok = await f._post_memory(user_id="u1", content="User likes chess")
+        assert ok is True
+
+    @pytest.mark.asyncio
+    async def test_post_memory_failure_returns_false(self):
+        f = Filter()
+        f.valves.openwebui_url = "http://owui:8080"
+        f.valves.admin_token = "tok"
+        mock_resp = MagicMock()
+        mock_resp.status = 500
+        mock_ctx = AsyncMock()
+        mock_ctx.__aenter__.return_value = mock_resp
+        mock_ctx.__aexit__.return_value = None
+        with patch("memory_filter.memory_filter.aiohttp.ClientSession.post", return_value=mock_ctx):
+            ok = await f._post_memory(user_id="u1", content="x")
+        assert ok is False
+
+
+class TestCallLitellm:
+    @pytest.mark.asyncio
+    async def test_call_litellm_returns_parsed_json(self):
+        f = Filter()
+        f.valves.litellm_api_url = "http://litellm:4000"
+        f.valves.litellm_api_key = "key"
+        f.valves.extraction_model = "m3llm"
+        mock_resp = MagicMock()
+        mock_resp.status = 200
+        mock_resp.json = AsyncMock(return_value={
+            "choices": [{"message": {"content": '["User likes chess", "User lives in Tunis"]'}}]
+        })
+        mock_ctx = AsyncMock()
+        mock_ctx.__aenter__.return_value = mock_resp
+        mock_ctx.__aexit__.return_value = None
+        with patch("memory_filter.memory_filter.aiohttp.ClientSession.post", return_value=mock_ctx):
+            result = await f._call_litellm([{"role": "system", "content": "sys"}, {"role": "user", "content": "u"}])
+        assert result == ["User likes chess", "User lives in Tunis"]
+
+    @pytest.mark.asyncio
+    async def test_call_litellm_invalid_json_returns_empty(self):
+        f = Filter()
+        f.valves.litellm_api_url = "http://litellm:4000"
+        f.valves.litellm_api_key = "key"
+        mock_resp = MagicMock()
+        mock_resp.status = 200
+        mock_resp.json = AsyncMock(return_value={
+            "choices": [{"message": {"content": "not json"}}]
+        })
+        mock_ctx = AsyncMock()
+        mock_ctx.__aenter__.return_value = mock_resp
+        mock_ctx.__aexit__.return_value = None
+        with patch("memory_filter.memory_filter.aiohttp.ClientSession.post", return_value=mock_ctx):
+            result = await f._call_litellm([{"role": "user", "content": "u"}])
+        assert result == []

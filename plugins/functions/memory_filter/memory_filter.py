@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from typing import List, Optional
 import json
 import logging
+import aiohttp
 
 logger = logging.getLogger("memory_filter")
 
@@ -161,6 +162,71 @@ class Filter:
             {"role": "system", "content": CONSOLIDATE_SYSTEM_PROMPT},
             {"role": "user", "content": f"EXISTING memories:\n{existing_str}\n\nNEW candidate memories:\n{candidates_str}\n\nReturn the merged deduplicated JSON array."},
         ]
+
+    async def _fetch_memories(self, user_id: str) -> list:
+        """Fetch existing memories for the user from OWUI memory API."""
+        url = f"{self.valves.openwebui_url}/api/v1/memories/"
+        headers = {"Authorization": f"Bearer {self.valves.admin_token}"}
+        try:
+            async with aiohttp.ClientSession(headers=headers) as session:
+                async with session.get(url, params={"user_id": user_id}) as resp:
+                    if resp.status != 200:
+                        logger.warning("fetch_memories failed: status=%s", resp.status)
+                        return []
+                    data = await resp.json()
+                    return data if isinstance(data, list) else []
+        except Exception as e:
+            logger.warning("fetch_memories error: %s", e)
+            return []
+
+    async def _post_memory(self, user_id: str, content: str) -> bool:
+        """POST a single memory to OWUI memory API."""
+        url = f"{self.valves.openwebui_url}/api/v1/memories/"
+        headers = {"Authorization": f"Bearer {self.valves.admin_token}", "Content-Type": "application/json"}
+        payload = {"content": content, "type": "user"}
+        try:
+            async with aiohttp.ClientSession(headers=headers) as session:
+                async with session.post(url, json=payload) as resp:
+                    if resp.status not in (200, 201):
+                        logger.warning("post_memory failed: status=%s", resp.status)
+                        return False
+                    return True
+        except Exception as e:
+            logger.warning("post_memory error: %s", e)
+            return False
+
+    async def _call_litellm(self, messages: list) -> list:
+        """Call LiteLLM proxy for extraction. Returns parsed JSON list of strings."""
+        url = f"{self.valves.litellm_api_url}/v1/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.valves.litellm_api_key}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "model": self.valves.extraction_model,
+            "messages": messages,
+            "temperature": 0,
+        }
+        try:
+            async with aiohttp.ClientSession(headers=headers) as session:
+                async with session.post(url, json=payload) as resp:
+                    if resp.status != 200:
+                        logger.warning("litellm call failed: status=%s", resp.status)
+                        return []
+                    data = await resp.json()
+                    content = data["choices"][0]["message"]["content"]
+                    # Parse JSON array from content (strip markdown fences if present)
+                    content = content.strip()
+                    if content.startswith("```"):
+                        content = content.split("```")[1]
+                        if content.startswith("json"):
+                            content = content[4:]
+                        content = content.strip()
+                    parsed = json.loads(content)
+                    return parsed if isinstance(parsed, list) else []
+        except Exception as e:
+            logger.warning("litellm call error: %s", e)
+            return []
 
     async def inlet(self, body: dict, __user__: Optional[dict] = None,
                     __metadata__: Optional[dict] = None) -> dict:
