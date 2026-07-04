@@ -39,6 +39,16 @@ RAG_EMBEDDING_BATCH_SIZE = int(os.environ.get("RAG_EMBEDDING_BATCH_SIZE", "1"))
 ENABLE_ASYNC_EMBEDDING = os.environ.get("ENABLE_ASYNC_EMBEDDING", "True").lower() == "true"
 RAG_EMBEDDING_CONCURRENT_REQUESTS = int(os.environ.get("RAG_EMBEDDING_CONCURRENT_REQUESTS", "5"))
 OIKB_FORCE_RESET = os.environ.get("OIKB_FORCE_RESET", "false").lower() == "true"
+
+# --- Default user permissions (Admin Panel → Settings → Users → Default Permissions) ---
+# Sharing toggles are env-var driven so they can be flipped without code edits.
+# Defaults reflect the m3llm policy: public chat/calendar sharing ON, user-to-user sharing OFF.
+ENABLE_PUBLIC_CHAT_SHARING = os.environ.get("ENABLE_PUBLIC_CHAT_SHARING", "true").lower() == "true"
+ENABLE_PUBLIC_CALENDAR_SHARING = os.environ.get("ENABLE_PUBLIC_CALENDAR_SHARING", "true").lower() == "true"
+ALLOW_SHARING_WITH_USERS = os.environ.get("ALLOW_SHARING_WITH_USERS", "false").lower() == "true"
+# Community sharing (connects the instance to community.openwebui.com) — disabled by default.
+ENABLE_COMMUNITY_SHARING = os.environ.get("ENABLE_COMMUNITY_SHARING", "false").lower() == "true"
+
 # Use direct OpenWebUI API sync (upload → wait for processing → attach to KB)
 # instead of oikb CLI. Direct sync is slower but gives per-file error reporting
 # and waits for embedding to complete before attaching to KB.
@@ -1264,6 +1274,67 @@ def set_admin_config_if_unset(token, updates):
     return results
 
 
+def sync_default_user_permissions(token):
+    """Push default user permissions via /api/v1/users/default/permissions.
+
+    The payload mirrors the Admin Panel → Settings → Users → Default Permissions
+    form. Sharing toggles are env-var driven (ENABLE_PUBLIC_CHAT_SHARING,
+    ENABLE_PUBLIC_CALENDAR_SHARING, ALLOW_SHARING_WITH_USERS) so they can be
+    flipped without code edits. The rest of the permission matrix is kept in
+    sync with the m3llm policy defined here.
+    """
+    url = f"{OPENWEBUI_URL}/api/v1/users/default/permissions"
+    payload = {
+        "workspace": {
+            "models": False, "knowledge": False, "prompts": False,
+            "tools": False, "skills": False,
+            "models_import": False, "models_export": False,
+            "prompts_import": False, "prompts_export": False,
+            "tools_import": False, "tools_export": False,
+            "skills_import": False, "skills_export": False,
+        },
+        "sharing": {
+            "models": False, "public_models": False,
+            "knowledge": False, "public_knowledge": False,
+            "prompts": False, "public_prompts": False,
+            "tools": False, "public_tools": False,
+            "skills": False, "public_skills": False,
+            "notes": True, "public_notes": True,
+            "folders": False,
+            "public_chats": ENABLE_PUBLIC_CHAT_SHARING,
+            "public_calendars": ENABLE_PUBLIC_CALENDAR_SHARING,
+        },
+        "access_grants": {"allow_users": ALLOW_SHARING_WITH_USERS},
+        "chat": {
+            "controls": False, "valves": False, "system_prompt": False,
+            "params": False, "file_upload": True, "web_upload": True,
+            "delete": True, "delete_message": True,
+            "continue_response": True, "regenerate_response": True,
+            "rate_response": True, "edit": True, "share": True,
+            "export": True, "import": True, "stt": True, "tts": True,
+            "call": True, "multiple_models": False, "temporary": False,
+            "temporary_enforced": False,
+        },
+        "features": {
+            "api_keys": False, "notes": True, "channels": True, "folders": True,
+            "direct_tool_servers": False, "web_search": True,
+            "image_generation": True, "code_interpreter": True,
+            "memories": True, "automations": False, "calendar": True,
+            "webhooks": False,
+        },
+        "settings": {"interface": True},
+    }
+    status, body = api_request(url, "POST", token, payload)
+    if 200 <= status < 300:
+        log(f"[OK] default user permissions pushed "
+            f"(public_chats={ENABLE_PUBLIC_CHAT_SHARING}, "
+            f"public_calendars={ENABLE_PUBLIC_CALENDAR_SHARING}, "
+            f"allow_users={ALLOW_SHARING_WITH_USERS})")
+        return True
+    log(f"[ERROR] default user permissions: {status} {body}")
+    return False
+
+
 def sync_groups_and_config(token):
     log("\n--- Groups & Config ---")
     errors = 0
@@ -1296,6 +1367,12 @@ def sync_groups_and_config(token):
 
     # Force ENABLE_SIGNUP = True (OpenWebUI sets it to False after first admin signup)
     _force_admin_config(token, {"ENABLE_SIGNUP": True})
+
+    # Community sharing (community.openwebui.com) — disabled by default via env var.
+    _force_admin_config(token, {"ENABLE_COMMUNITY_SHARING": ENABLE_COMMUNITY_SHARING})
+
+    # Default user permissions (sharing toggles env-var driven).
+    sync_default_user_permissions(token)
 
     return errors == 0
 
