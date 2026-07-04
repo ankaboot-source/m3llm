@@ -228,6 +228,23 @@ class Filter:
             logger.warning("litellm call error: %s", e)
             return []
 
+    async def _consolidate(self, existing: list, candidates: list) -> list:
+        """Deduplicate candidates against existing memories via LLM consolidation.
+
+        Returns the final list of memories to store (new + merged existing).
+        On LLM failure, returns candidates as-is (best effort).
+        """
+        if not candidates:
+            return existing
+        if not existing:
+            return candidates
+        messages = self._build_consolidate_messages(existing, candidates)
+        merged = await self._call_litellm(messages)
+        if not merged:
+            # LLM failed — fall back to candidates only (don't lose new facts)
+            return candidates
+        return merged
+
     async def inlet(self, body: dict, __user__: Optional[dict] = None,
                     __metadata__: Optional[dict] = None) -> dict:
         return body

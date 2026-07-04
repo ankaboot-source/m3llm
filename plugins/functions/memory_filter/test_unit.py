@@ -179,3 +179,35 @@ class TestCallLitellm:
         with patch("memory_filter.memory_filter.aiohttp.ClientSession.post", return_value=mock_ctx):
             result = await f._call_litellm([{"role": "user", "content": "u"}])
         assert result == []
+
+
+class TestConsolidate:
+    @pytest.mark.asyncio
+    async def test_consolidate_dedupes_and_returns_final_list(self):
+        f = Filter()
+        existing = ["User likes chess", "User lives in Tunis"]
+        candidates = ["User enjoys playing chess", "User speaks Arabic"]
+        # Mock the litellm call to return a merged list
+        with patch.object(f, "_call_litellm", new=AsyncMock(return_value=["User likes chess", "User lives in Tunis", "User speaks Arabic"])):
+            result = await f._consolidate(existing, candidates)
+        assert "User likes chess" in result
+        assert "User speaks Arabic" in result
+        assert "User enjoys playing chess" not in result  # deduped
+
+    @pytest.mark.asyncio
+    async def test_consolidate_empty_candidates_returns_existing(self):
+        f = Filter()
+        existing = ["User likes chess"]
+        candidates = []
+        result = await f._consolidate(existing, candidates)
+        assert result == existing
+
+    @pytest.mark.asyncio
+    async def test_consolidate_litellm_failure_returns_candidates(self):
+        f = Filter()
+        existing = ["User likes chess"]
+        candidates = ["User speaks Arabic"]
+        with patch.object(f, "_call_litellm", new=AsyncMock(return_value=[])):
+            result = await f._consolidate(existing, candidates)
+        # On failure, return candidates as-is (best effort)
+        assert result == candidates
