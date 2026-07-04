@@ -843,7 +843,7 @@ img.sidebar-new-chat-icon.rounded-full {
 }
 
 /* =====================================================================
-	m3llm.cafe — Fell loader (fleur de jasmin tunisien)
+	m3llm.cafe — Fell loader V2 (fleur de jasmin tunisien)
 	Remplace les spinners d'Open WebUI par une fleur de fell vue de dessus :
 	ses 5 pétales se posent un à un autour du coeur, puis la boucle
 	recommence. Monochrome — suit currentColor (brun café clair, lin sombre).
@@ -851,10 +851,9 @@ img.sidebar-new-chat-icon.rounded-full {
 	===================================================================== */
 
 :root {
-	/* Sprite : 7 frames (24x168) — coeur -> +pétale -> +pétale -> +pétale
-	   -> +pétale -> +pétale -> bouclage.
+	/* Sprite : 6 étapes (coeur seul -> +1 pétale x5) + 1 image de bouclage.
 	   mask-size hauteur = 7 x 100% = 700%  ·  steps(6) parcourt les 6 étapes. */
-	--machmoum: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%22168%22%20viewBox%3D%220%200%2024%20168%22%3E%3Cg%20transform%3D%22translate(0%200)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.9%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2024)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.9%22%2F%3E%3Cpath%20d%3D%22M12.00%209.10%20Q16.02%205.30%2016.35%202.01%20Q14.76%200.94%2012.64%202.01%20Q9.62%205.30%2012.00%209.10%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2048)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.9%22%2F%3E%3Cpath%20d%3D%22M12.00%209.10%20Q16.02%205.30%2016.35%202.01%20Q14.76%200.94%2012.64%202.01%20Q9.62%205.30%2012.00%209.10%20Z%22%2F%3E%3Cpath%20d%3D%22M14.76%2011.10%20Q19.61%2013.76%2022.85%2013.05%20Q23.37%2011.20%2021.70%209.52%20Q17.64%207.67%2014.76%2011.10%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2072)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.9%22%2F%3E%3Cpath%20d%3D%22M12.00%209.10%20Q16.02%205.30%2016.35%202.01%20Q14.76%200.94%2012.64%202.01%20Q9.62%205.30%2012.00%209.10%20Z%22%2F%3E%3Cpath%20d%3D%22M14.76%2011.10%20Q19.61%2013.76%2022.85%2013.05%20Q23.37%2011.20%2021.70%209.52%20Q17.64%207.67%2014.76%2011.10%20Z%22%2F%3E%3Cpath%20d%3D%22M13.70%2014.35%20Q12.68%2019.78%2014.36%2022.64%20Q16.27%2022.57%2017.36%2020.46%20Q17.86%2016.02%2013.70%2014.35%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2096)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.9%22%2F%3E%3Cpath%20d%3D%22M12.00%209.10%20Q16.02%205.30%2016.35%202.01%20Q14.76%200.94%2012.64%202.01%20Q9.62%205.30%2012.00%209.10%20Z%22%2F%3E%3Cpath%20d%3D%22M14.76%2011.10%20Q19.61%2013.76%2022.85%2013.05%20Q23.37%2011.20%2021.70%209.52%20Q17.64%207.67%2014.76%2011.10%20Z%22%2F%3E%3Cpath%20d%3D%22M13.70%2014.35%20Q12.68%2019.78%2014.36%2022.64%20Q16.27%2022.57%2017.36%2020.46%20Q17.86%2016.02%2013.70%2014.35%20Z%22%2F%3E%3Cpath%20d%3D%22M10.30%2014.35%20Q4.81%2015.05%202.61%2017.53%20Q3.27%2019.33%205.61%2019.71%20Q9.99%2018.82%2010.30%2014.35%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%20120)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.9%22%2F%3E%3Cpath%20d%3D%22M12.00%209.10%20Q16.02%205.30%2016.35%202.01%20Q14.76%200.94%2012.64%202.01%20Q9.62%205.30%2012.00%209.10%20Z%22%2F%3E%3Cpath%20d%3D%22M14.76%2011.10%20Q19.61%2013.76%2022.85%2013.05%20Q23.37%2011.20%2021.70%209.52%20Q17.64%207.67%2014.76%2011.10%20Z%22%2F%3E%3Cpath%20d%3D%22M13.70%2014.35%20Q12.68%2019.78%2014.36%2022.64%20Q16.27%2022.57%2017.36%2020.46%20Q17.86%2016.02%2013.70%2014.35%20Z%22%2F%3E%3Cpath%20d%3D%22M10.30%2014.35%20Q4.81%2015.05%202.61%2017.53%20Q3.27%2019.33%205.61%2019.71%20Q9.99%2018.82%2010.30%2014.35%20Z%22%2F%3E%3Cpath%20d%3D%22M9.24%2011.10%20Q6.87%206.10%203.84%204.78%20Q2.33%205.96%202.69%208.31%20Q4.90%2012.19%209.24%2011.10%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%20144)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.9%22%2F%3E%3Cpath%20d%3D%22M12.00%209.10%20Q16.02%205.30%2016.35%202.01%20Q14.76%200.94%2012.64%202.01%20Q9.62%205.30%2012.00%209.10%20Z%22%2F%3E%3Cpath%20d%3D%22M14.76%2011.10%20Q19.61%2013.76%2022.85%2013.05%20Q23.37%2011.20%2021.70%209.52%20Q17.64%207.67%2014.76%2011.10%20Z%22%2F%3E%3Cpath%20d%3D%22M13.70%2014.35%20Q12.68%2019.78%2014.36%2022.64%20Q16.27%2022.57%2017.36%2020.46%20Q17.86%2016.02%2013.70%2014.35%20Z%22%2F%3E%3Cpath%20d%3D%22M10.30%2014.35%20Q4.81%2015.05%202.61%2017.53%20Q3.27%2019.33%205.61%2019.71%20Q9.99%2018.82%2010.30%2014.35%20Z%22%2F%3E%3Cpath%20d%3D%22M9.24%2011.10%20Q6.87%206.10%203.84%204.78%20Q2.33%205.96%202.69%208.31%20Q4.90%2012.19%209.24%2011.10%20Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+	--machmoum: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%22168%22%20viewBox%3D%220%200%2024%20168%22%3E%3Cg%20transform%3D%22translate(0%200)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2024)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2048)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2072)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M13.06%2013.46%20Q12.39%2016.60%2013.36%2018.21%20Q14.51%2018.21%2015.14%2016.92%20Q15.47%2014.37%2013.06%2013.46%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2096)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M13.06%2013.46%20Q12.39%2016.60%2013.36%2018.21%20Q14.51%2018.21%2015.14%2016.92%20Q15.47%2014.37%2013.06%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M10.94%2013.46%20Q7.75%2013.80%206.51%2015.21%20Q6.87%2016.31%208.30%2016.50%20Q10.82%2016.03%2010.94%2013.46%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%20120)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M13.06%2013.46%20Q12.39%2016.60%2013.36%2018.21%20Q14.51%2018.21%2015.14%2016.92%20Q15.47%2014.37%2013.06%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M10.94%2013.46%20Q7.75%2013.80%206.51%2015.21%20Q6.87%2016.31%208.30%2016.50%20Q10.82%2016.03%2010.94%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M10.29%2011.44%20Q8.98%208.51%207.25%207.77%20Q6.32%208.45%206.57%209.87%20Q7.80%2012.12%2010.29%2011.44%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%20144)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M13.06%2013.46%20Q12.39%2016.60%2013.36%2018.21%20Q14.51%2018.21%2015.14%2016.92%20Q15.47%2014.37%2013.06%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M10.94%2013.46%20Q7.75%2013.80%206.51%2015.21%20Q6.87%2016.31%208.30%2016.50%20Q10.82%2016.03%2010.94%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M10.29%2011.44%20Q8.98%208.51%207.25%207.77%20Q6.32%208.45%206.57%209.87%20Q7.80%2012.12%2010.29%2011.44%20Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
 	--mm-speed: 1.4s;
 }
 
@@ -883,7 +882,8 @@ img.sidebar-new-chat-icon.rounded-full {
 @media (prefers-reduced-motion: reduce) {
 	.machmoum-loader,
 	svg:has(> .spinner_ajPY),
-	.animate-spin {
+	.animate-spin,
+	span:has(> .animate-size) {
 		animation: none !important;
 		-webkit-mask-position: 0% 100% !important;
 		mask-position: 0% 100% !important;
@@ -892,46 +892,70 @@ img.sidebar-new-chat-icon.rounded-full {
 
 /* Remplacement des spinners Open WebUI */
 
-/* 1) Composant Spinner Open WebUI
-	   Le SVG est masqué ; le fell est rendu via un pseudo-élément sur le
-	   conteneur parent. Cela évite les problèmes de mask/background sur les
-	   éléments <svg> eux-mêmes. */
-	svg:has(> .spinner_ajPY) {
-		display: none !important;
-	}
+/* 1) Composant Spinner Open WebUI */
+svg:has(> .spinner_ajPY) {
+	background-color: currentColor !important;
+	-webkit-mask-image: var(--machmoum) !important;
+	mask-image: var(--machmoum) !important;
+	-webkit-mask-repeat: no-repeat !important;
+	mask-repeat: no-repeat !important;
+	-webkit-mask-size: 100% 700% !important;
+	mask-size: 100% 700% !important;
+	-webkit-mask-position: 0 0;
+	mask-position: 0 0;
+	animation: mm-build var(--mm-speed) steps(6) infinite !important;
+}
 
-	.flex.justify-center.text-center:has(.spinner_ajPY) {
-		position: relative;
-	}
+svg:has(> .spinner_ajPY) > * { display: none !important; }
 
-	.flex.justify-center.text-center:has(.spinner_ajPY)::before {
-		content: '';
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%);
-		width: 1.75rem;
-		height: 1.75rem;
-		background-color: currentColor;
-		-webkit-mask: var(--machmoum) no-repeat 0 0 / 100% 700%;
-		mask: var(--machmoum) no-repeat 0 0 / 100% 700%;
-		animation: mm-build var(--mm-speed) steps(6) infinite;
-		pointer-events: none;
-	}
+/* 2) Loaders Tailwind animate-spin */
+.animate-spin {
+	background-color: currentColor !important;
+	-webkit-mask-image: var(--machmoum) !important;
+	mask-image: var(--machmoum) !important;
+	-webkit-mask-repeat: no-repeat !important;
+	mask-repeat: no-repeat !important;
+	-webkit-mask-size: 100% 700% !important;
+	mask-size: 100% 700% !important;
+	-webkit-mask-position: 0 0;
+	mask-position: 0 0;
+	animation: mm-build var(--mm-speed) steps(6) infinite !important;
+}
 
-/* 2) Loaders Tailwind animate-spin (souvent des SVG d'icônes) */
-	.animate-spin {
-		background-color: currentColor !important;
-		-webkit-mask: var(--machmoum) no-repeat 0 0 / 100% 700% !important;
-		mask: var(--machmoum) no-repeat 0 0 / 100% 700% !important;
-		animation: mm-build var(--mm-speed) steps(6) infinite !important;
-	}
+.animate-spin > * { display: none !important; }
+.animate-spin > circle,
+.animate-spin > path { display: none !important; }
 
-	.animate-spin > * {
-		display: none !important;
-	}
+/* 3) Point de génération (halo animate-pulse + point animate-size) */
+span:has(> .animate-size) {
+	background-color: currentColor !important;
+	border-radius: 0 !important;
+	-webkit-mask-image: var(--machmoum) !important;
+	mask-image: var(--machmoum) !important;
+	-webkit-mask-repeat: no-repeat !important;
+	mask-repeat: no-repeat !important;
+	-webkit-mask-size: 100% 700% !important;
+	mask-size: 100% 700% !important;
+	-webkit-mask-position: 0 0;
+	mask-position: 0 0;
+	animation: mm-build var(--mm-speed) steps(6) infinite !important;
+	width: 1.25rem !important;
+	height: 1.25rem !important;
+}
 
-	.animate-spin > circle,
-	.animate-spin > path {
-		display: none !important;
-	}
+span:has(> .animate-size) > * { display: none !important; }
+
+/* Respiration : évite que la fleur colle au texte voisin */
+.machmoum-loader,
+svg:has(> .spinner_ajPY),
+.animate-spin,
+span:has(> .animate-size) {
+	margin: 0 0.4rem !important;
+}
+
+/* Sidebar : le spinner est à gauche du titre du chat, dans un conteneur
+   .shrink-0 avec seulement pr-2 (8px). On élargit cet espace. */
+#sidebar-chat-item div.shrink-0:has(.spinner_ajPY),
+a[id="sidebar-chat-item"] div.shrink-0:has(.spinner_ajPY) {
+	padding-right: 0.8rem !important;
+}
