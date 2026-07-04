@@ -24,9 +24,13 @@ description: Use when generating Tunisian children bedtime stories with a classi
 - **Cinq mots ne doivent jamais apparaître dans l'histoire** : Tawakol, Sabr, Sidq, Ihsan, Chokr. Ce sont des concepts que le héros **vit** à travers ses actes, pas des mots qu'il prononce ni des leçons que le narrateur explique. En revanche, les mots arabes naturels du quotidien tunisien — salutations, invocations courantes, expressions — sont bienvenus.
 - Génère **systématiquement et automatiquement** une illustration (planche BD sans texte), sans que l'utilisateur ait à la demander. Le style dépend de l'âge du héros.
 
-## Knowledge tunisien — source d'inspiration obligatoire
+## Knowledge tunisien — sources obligatoires
 
-**Avant d'écrire le conte**, interroge IMPÉRATIVEMENT la base de connaissances locale via `query_knowledge_files` → `view_knowledge_file`. Deux sources sont essentielles pour ce skill :
+**Avant d'écrire le conte**, interroge IMPÉRATIVEMENT la base de connaissances locale via `query_knowledge_files` → `view_knowledge_file`. Aucune improvisation de mémoire : tout fait culturel, géographique ou historique vérifiable doit venir du knowledge.
+
+### Sources narratives (inspiration du récit)
+
+Quatre sources sont **obligatoires** pour nourrir l'histoire :
 
 1. **أمثال تونسية (Amthal Tounsi)** — proverbes tunisiens populaires (collection de Mohieddin Kherif, clé `mohieddin kherif - al amthal al chaabiya al tounsia`). Puise dans ce recueil pour :
    - Intégrer un proverbe tunisien authentique comme morale implicite ou fil conducteur du récit.
@@ -38,9 +42,27 @@ description: Use when generating Tunisian children bedtime stories with a classi
    - Imprégner le conte de l'atmosphère et du ton du patrimoine oral tunisien.
    - T'inspirer librement d'un récit existant quand cela sert le thème choisi par l'utilisateur.
 
-Tu peux également consulter `hkayat tourath tounsi` (conte populaire du patrimoine oral) et `joha` (anecdotes de Joha) pour enrichir l'univers narratif.
+3. **حكاية أمي سيسي (Hkayat Tourath Tounsi)** — conte populaire tunisien du patrimoine oral (clé `hkayat tourath tounsi`). Inspire-toi-en pour :
+   - Puiser dans les motifs du conte populaire traditionnel (épreuves, ruse, bienveillance récompensée).
+   - Ancrer l'histoire dans la tradition orale authentique plutôt que dans des schémas universels génériques.
 
-**Règle** : ne recopie jamais un conte existant tel quel — inspire-t'en et crée une histoire originale adaptée à l'enfant. Les proverbes et expressions doivent être authentiques (tirés du knowledge) et non inventés de mémoire.
+4. **قصص جحا (Joha)** — recueil d'anecdotes et morales de Joha (clé `joha`). Inspire-toi-en pour :
+   - Introduire, si la tonalité s'y prête, un personnage rusé ou bienveillant dans la lignée de Joha.
+   - Emprunter la structure de la petite anecdote à morale implicite, sans jamais nommer Joha si l'âge ou le ton ne s'y prêtent pas.
+
+### Sources de plausibilité (anti-erreurs géographiques et historiques)
+
+Pour ne commettre **aucun impair géographique ni historique**, interroge systématiquement ces sources avant et pendant l'écriture :
+
+5. **Villes et géographie de la Tunisie** (clé `villes_tunisie`) — 24 gouvernorats, chefs-lieux, coordonnées, distances routières, réseau SNCFT, aéroports, transport public. **Toute ville, village, distance, itinéraire ou repère géographique mentionné dans le conte doit être vérifié ici.** Ne place pas une mosquée à El Haouaria si la source ne le confirme pas ; ne fais pas marcher le héros de Sidi Bouzid à Djerba en une heure. Les distances et la topographie doivent rester crédibles.
+
+6. **Histoire Générale de la Tunisie** (clés `HGT_T1` Antiquité, `HGT_Tome2` / `HGT_T2` Moyen-Âge, `HGT_Tome3` Temps Modernes, `HGT_TT4` Période contemporaine). **Tout repère historique, dynastie, monument, personnage ou événement évoqué dans le conte doit être vérifié dans le tome correspondant à la période implicite du récit.** Un conte « d'autrefois » ne doit pas mélanger les époques ni inventer un monument anachronique. Si le conte est contemporain, vérifie les réalités de la période moderne.
+
+**Règles** :
+- Ne recopie jamais un conte existant tel quel — inspire-t'en et crée une histoire originale adaptée à l'enfant.
+- Les proverbes et expressions doivent être authentiques (tirés du knowledge) et non inventés de mémoire.
+- Aucune approximation géographique : si tu hésites sur un lieu, une distance ou un itinéraire, interroge `villes_tunisie` avant d'écrire.
+- Aucune approximation historique : si tu évoques une époque, un monument ou un personnage historique, interroge le tome HGT pertinent avant d'écrire.
 
 ## Déroulement du récit
 
