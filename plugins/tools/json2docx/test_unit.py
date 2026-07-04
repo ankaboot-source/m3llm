@@ -424,3 +424,62 @@ class TestFicheTemplate:
             assert border.get(qn("w:color")) == "4A3A30"
             assert border.get(qn("w:val")) == "single"
             assert border.get(qn("w:sz")) == "6", f"{side} border not thin (sz=6)"
+
+    def test_fiche_renders_title_and_subtitle(self, tools, output_path):
+        from docx import Document
+
+        tools.generate_docx(
+            "fiche",
+            {
+                "title": "Conseils pour nourrisson",
+                "subtitle": "Guide pratique pour jeunes parents",
+                "sections": [],
+            },
+            output_path=output_path,
+        )
+        doc = Document(output_path)
+        texts = [p.text for p in doc.paragraphs if p.text.strip()]
+        assert "Conseils pour nourrisson" in texts
+        assert "Guide pratique pour jeunes parents" in texts
+        # Title should use the Title style
+        title_p = next(p for p in doc.paragraphs if p.text == "Conseils pour nourrisson")
+        assert title_p.style.name == "Title"
+
+    def test_fiche_section_has_thick_frame(self, tools, output_path):
+        """Each section is wrapped in a 1×1 table with a thick Deep Mocha border."""
+        from docx import Document
+        from docx.oxml.ns import qn
+
+        tools.generate_docx(
+            "fiche",
+            {
+                "title": "Test",
+                "sections": [
+                    {"heading": "Sommeil", "content": [
+                        {"type": "paragraph", "text": "Dormez bien."},
+                    ]},
+                ],
+            },
+            output_path=output_path,
+        )
+        doc = Document(output_path)
+        # At least one table (the section frame)
+        assert len(doc.tables) >= 1
+        frame = doc.tables[0]
+        # 1×1 table
+        assert len(frame.rows) == 1
+        assert len(frame.columns) == 1
+        # Thick border (w:sz="18" ≈ 2.25pt) in Deep Mocha on all sides
+        tblPr = frame._element.find(qn("w:tblPr"))
+        assert tblPr is not None
+        tblBorders = tblPr.find(qn("w:tblBorders"))
+        assert tblBorders is not None, "section frame must declare borders"
+        for side in ("top", "left", "bottom", "right"):
+            border = tblBorders.find(qn(f"w:{side}"))
+            assert border is not None, f"missing frame border side: {side}"
+            assert border.get(qn("w:sz")) == "18", f"{side} border not thick (sz=18)"
+            assert border.get(qn("w:color")) == "4A3A30"
+        # Heading text appears inside the frame cell
+        cell_text = frame.cell(0, 0).text
+        assert "Sommeil" in cell_text
+        assert "Dormez bien." in cell_text

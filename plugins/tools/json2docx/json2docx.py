@@ -892,6 +892,163 @@ class Tools:
         return doc
 
     def _render_fiche(self, doc: Document, content: Dict[str, Any]) -> None:
-        """Render a fiche (info sheet) from JSON content."""
-        # Implemented in Task 3
+        """Render a fiche (info sheet) from JSON content.
+
+        Layout: Title → Subtitle → [section frames] → footer (avatar + brand).
+        Each section is wrapped in a 1×1 table with a thick Deep Mocha border
+        (the section frame). Content blocks inside sections reuse the same
+        types as the resume template (paragraph, bullets, table, divider,
+        page_break).
+        """
+        language = (content.get("language") or "").lower()
+        is_rtl = language in ("ar", "arabic", "arabe", "he", "hebrew", "fa", "ur")
+
+        # Title
+        title = content.get("title")
+        if title:
+            p = doc.add_paragraph(str(title), style="Title")
+            if is_rtl:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+
+        # Subtitle
+        subtitle = content.get("subtitle")
+        if subtitle:
+            p = doc.add_paragraph(str(subtitle), style="Subtitle")
+            if is_rtl:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+
+        # Sections — each wrapped in its own frame
+        for section in content.get("sections", []):
+            if not isinstance(section, dict):
+                continue
+            self._render_fiche_section(doc, section, rtl=is_rtl)
+
+        # Footer: avatar + branded text
+        self._add_fiche_footer(doc, rtl=is_rtl)
+
+    def _render_fiche_section(self, doc: Document, section: Dict[str, Any], rtl: bool = False) -> None:
+        """Render one section as a 1×1 table with a thick Deep Mocha border.
+
+        The heading is the first paragraph inside the cell, followed by the
+        content blocks. Cell padding (``tcMar``) gives the text breathing
+        room inside the frame.
+        """
+        table = doc.add_table(rows=1, cols=1)
+        cell = table.cell(0, 0)
+
+        # Thick Deep Mocha border on all four sides (w:sz="18" ≈ 2.25pt)
+        tblPr = table._element.find(qn("w:tblPr"))
+        if tblPr is None:
+            tblPr = OxmlElement("w:tblPr")
+            table._element.insert(0, tblPr)
+        # Remove existing tblBorders to avoid duplicates
+        for existing in tblPr.findall(qn("w:tblBorders")):
+            tblPr.remove(existing)
+        tblBorders = OxmlElement("w:tblBorders")
+        for side in ("top", "left", "bottom", "right", "insideH", "insideV"):
+            border = OxmlElement(f"w:{side}")
+            if side in ("top", "left", "bottom", "right"):
+                border.set(qn("w:val"), "single")
+                border.set(qn("w:sz"), "18")
+                border.set(qn("w:space"), "0")
+                border.set(qn("w:color"), "4A3A30")
+            else:
+                border.set(qn("w:val"), "nil")
+            tblBorders.append(border)
+        tblPr.append(tblBorders)
+
+        # Cell padding (tcMar) — ~150 twips ≈ 0.26cm on each side
+        tcPr = cell._tc.get_or_add_tcPr()
+        for existing in tcPr.findall(qn("w:tcMar")):
+            tcPr.remove(existing)
+        tcMar = OxmlElement("w:tcMar")
+        for side in ("top", "left", "bottom", "right"):
+            node = OxmlElement(f"w:{side}")
+            node.set(qn("w:w"), "150")
+            node.set(qn("w:type"), "dxa")
+            tcMar.append(node)
+        tcPr.append(tcMar)
+
+        # Clear the default empty paragraph in the cell
+        cell._element.clear_content()
+
+        # Heading — first paragraph inside the cell
+        heading = section.get("heading")
+        if heading:
+            p = cell.add_paragraph(str(heading), style="Heading 1")
+            if rtl:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+
+        # Content blocks — reuse resume block renderer but add to the cell
+        for block in section.get("content", []):
+            if isinstance(block, dict):
+                self._render_fiche_block(cell, block, rtl=rtl)
+
+        # Spacer paragraph after the frame so consecutive frames don't touch
+        spacer = doc.add_paragraph()
+        spacer.paragraph_format.space_after = Pt(6)
+        spacer.paragraph_format.space_before = Pt(0)
+
+    def _render_fiche_block(self, cell, block: Dict[str, Any], rtl: bool = False) -> None:
+        """Render a single content block inside a fiche section frame cell.
+
+        Supports the same block types as ``_render_resume_block`` but adds
+        paragraphs to the cell instead of the document body: ``paragraph``,
+        ``bullets``, ``table``, ``divider``, ``page_break``.
+        """
+        btype = block.get("type", "paragraph")
+
+        if btype == "paragraph":
+            text = block.get("text", "")
+            p = cell.add_paragraph(str(text))
+            if rtl:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+
+        elif btype == "bullets":
+            for bullet in block.get("items", []) or []:
+                p = cell.add_paragraph(str(bullet), style="List Bullet")
+                if rtl:
+                    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                    self._set_rtl(p)
+
+        elif btype == "table":
+            rows = block.get("rows", []) or []
+            if not rows:
+                return
+            # Add a nested table inside the cell
+            inner = cell.add_table(rows=len(rows), cols=len(rows[0]))
+            for r, row in enumerate(rows):
+                for c, value in enumerate(row):
+                    inner.cell(r, c).text = str(value)
+
+        elif btype == "divider":
+            p = cell.add_paragraph()
+            pPr = p._p.get_or_add_pPr()
+            pBdr = OxmlElement("w:pBdr")
+            bottom = OxmlElement("w:bottom")
+            bottom.set(qn("w:val"), "single")
+            bottom.set(qn("w:sz"), "6")
+            bottom.set(qn("w:space"), "1")
+            bottom.set(qn("w:color"), "D4C4B4")
+            pBdr.append(bottom)
+            pPr.append(pBdr)
+
+        elif btype == "page_break":
+            from docx.enum.text import WD_BREAK
+
+            p = cell.add_paragraph()
+            run = p.add_run()
+            run.add_break(WD_BREAK.PAGE)
+
+        # Unknown block types silently skipped — defensive default
+
+    def _add_fiche_footer(self, doc: Document, rtl: bool = False) -> None:
+        """Render the fiche footer: centered chechia avatar + branded text.
+
+        STUB — Task 4 will replace this with the real implementation.
+        """
         pass
