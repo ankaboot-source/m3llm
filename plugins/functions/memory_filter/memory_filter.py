@@ -13,6 +13,61 @@ import logging
 logger = logging.getLogger("memory_filter")
 
 
+IDENTIFY_SYSTEM_PROMPT = """You are a memory extraction assistant. Given recent conversation messages, extract ALL durable personal data about the USER that would be useful to remember across future conversations.
+
+Extract durable, long-lived facts such as:
+- Identity: name, nickname, how they like to be addressed
+- Contact info: email, phone, social handles
+- Demographics: age, gender
+- Language preferences (spoken languages, preferred response language)
+- Location: city, country, region, neighborhood
+- Interests and hobbies
+- Professional background and career path: current job, past roles, industry, company
+- Education: degrees, schools, field of study
+- Skills (technical, soft, languages)
+- Learning progress: what they are studying, level, courses
+- Stated goals and ongoing projects
+- Preferences: food, style, tools, workflows
+- Any answers the user has shared to personal questions (parcours pro, background, family situation, etc.)
+
+DO NOT extract:
+- Ephemeral or task-specific requests ("remember to remind me tomorrow")
+- One-time questions that are not about the user
+- Assistant summaries or opinions
+- Facts about the assistant or third parties (unless directly related to the user)
+
+Translate any non-English fact to English for storage consistency.
+
+Return a JSON array of strings, one fact per item. Each fact should be a single sentence starting with "User". Example: ["User likes chess", "User lives in Tunis", "User works as a data engineer", "User studied at ENIT"]. If no durable facts are present, return an empty array [].
+
+Return ONLY the JSON array, no other text."""
+
+CONSOLIDATE_SYSTEM_PROMPT = """You are a memory consolidation assistant. You receive a list of EXISTING memories and a list of NEW candidate memories about a user.
+
+Your job:
+1. Remove duplicates (same fact stated differently → keep the clearest version).
+2. Resolve conflicts (if a new fact contradicts an existing one, the new fact wins as it is more recent).
+3. Return the final merged list of memories to store.
+
+Return a JSON array of strings. Each fact is a single sentence starting with "User". Return ONLY the JSON array, no other text."""
+
+
+def _format_messages_for_prompt(messages: list) -> str:
+    """Render conversation messages into a readable transcript string."""
+    lines = []
+    for m in messages:
+        role = m.get("role", "unknown")
+        content = m.get("content", "")
+        if isinstance(content, list):
+            # Handle OpenWebUI list-type content
+            content = " ".join(
+                part.get("text", "") for part in content
+                if isinstance(part, dict) and part.get("type") == "text"
+            )
+        lines.append(f"{role}: {content}")
+    return "\n".join(lines)
+
+
 class Valves(BaseModel):
     enabled: bool = Field(default=True, description="Activer l'extraction de mémoire")
     trigger_threshold: int = Field(
@@ -88,6 +143,24 @@ class Filter:
             return True
         # count > threshold: extract when (count - threshold) is a multiple of interval
         return (count - threshold) % interval == 0
+
+    def _build_identify_messages(self, messages: list, messages_to_consider: int) -> list:
+        """Build the LLM message list for the IDENTIFY extraction call."""
+        recent = messages[-messages_to_consider:] if messages else []
+        transcript = _format_messages_for_prompt(recent)
+        return [
+            {"role": "system", "content": IDENTIFY_SYSTEM_PROMPT},
+            {"role": "user", "content": f"Conversation transcript:\n\n{transcript}\n\nExtract durable user facts as a JSON array."},
+        ]
+
+    def _build_consolidate_messages(self, existing: list, candidates: list) -> list:
+        """Build the LLM message list for the CONSOLIDATE dedup call."""
+        existing_str = json.dumps(existing, ensure_ascii=False)
+        candidates_str = json.dumps(candidates, ensure_ascii=False)
+        return [
+            {"role": "system", "content": CONSOLIDATE_SYSTEM_PROMPT},
+            {"role": "user", "content": f"EXISTING memories:\n{existing_str}\n\nNEW candidate memories:\n{candidates_str}\n\nReturn the merged deduplicated JSON array."},
+        ]
 
     async def inlet(self, body: dict, __user__: Optional[dict] = None,
                     __metadata__: Optional[dict] = None) -> dict:
