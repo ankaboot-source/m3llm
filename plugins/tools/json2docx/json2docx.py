@@ -813,9 +813,16 @@ class Tools:
             border.set(qn("w:space"), "24")
             border.set(qn("w:color"), "4A3A30")
             pgBorders.append(border)
-        # pgBorders must come before w:cols, w:formProt, w:vAlign, etc.
-        # Inserting right after pgSz/pgMar is safest — append to sectPr.
-        sectPr.append(pgBorders)
+        # CT_SectPr schema requires pgBorders to come before w:cols and
+        # w:docGrid. Insert immediately after w:pgMar (which _shared_setup
+        # always sets) so the element order stays schema-valid.
+        pgMar = sectPr.find(qn("w:pgMar"))
+        if pgMar is not None:
+            pgMar.addnext(pgBorders)
+        else:
+            # Fallback: if pgMar is somehow absent, append at the end.
+            # Word will still read it, but this is a defensive default.
+            sectPr.append(pgBorders)
 
     def _build_fiche_template(self) -> Document:
         """Fiche template: A4 with thin page border, Title/Subtitle/Heading styles.

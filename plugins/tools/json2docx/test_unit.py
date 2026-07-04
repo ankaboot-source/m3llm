@@ -416,9 +416,11 @@ class TestFicheTemplate:
         sectPr = doc.sections[0]._sectPr
         pgBorders = sectPr.find(qn("w:pgBorders"))
         assert pgBorders is not None, "fiche must have a page border"
-        # All four sides present, Deep Mocha color
+        assert pgBorders.get(qn("w:offsetFrom")) == "page"
+        # All four sides present, thin, Deep Mocha color
         for side in ("top", "left", "bottom", "right"):
             border = pgBorders.find(qn(f"w:{side}"))
             assert border is not None, f"missing page border side: {side}"
             assert border.get(qn("w:color")) == "4A3A30"
             assert border.get(qn("w:val")) == "single"
+            assert border.get(qn("w:sz")) == "6", f"{side} border not thin (sz=6)"
