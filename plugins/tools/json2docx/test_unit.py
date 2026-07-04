@@ -444,6 +444,9 @@ class TestFicheTemplate:
         # Title should use the Title style
         title_p = next(p for p in doc.paragraphs if p.text == "Conseils pour nourrisson")
         assert title_p.style.name == "Title"
+        # Subtitle should use the Subtitle style
+        subtitle_p = next(p for p in doc.paragraphs if p.text == "Guide pratique pour jeunes parents")
+        assert subtitle_p.style.name == "Subtitle"
 
     def test_fiche_section_has_thick_frame(self, tools, output_path):
         """Each section is wrapped in a 1×1 table with a thick Deep Mocha border."""
@@ -479,6 +482,16 @@ class TestFicheTemplate:
             assert border is not None, f"missing frame border side: {side}"
             assert border.get(qn("w:sz")) == "18", f"{side} border not thick (sz=18)"
             assert border.get(qn("w:color")) == "4A3A30"
+        # Cell padding (tcMar) — ~150 twips per side
+        tcPr = frame.cell(0, 0)._tc.find(qn("w:tcPr"))
+        assert tcPr is not None
+        tcMar = tcPr.find(qn("w:tcMar"))
+        assert tcMar is not None, "section frame must have cell padding"
+        for side in ("top", "left", "bottom", "right"):
+            mar = tcMar.find(qn(f"w:{side}"))
+            assert mar is not None, f"missing tcMar side: {side}"
+            assert mar.get(qn("w:w")) == "150"
+            assert mar.get(qn("w:type")) == "dxa"
         # Heading text appears inside the frame cell
         cell_text = frame.cell(0, 0).text
         assert "Sommeil" in cell_text

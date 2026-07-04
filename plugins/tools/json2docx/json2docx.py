@@ -938,11 +938,10 @@ class Tools:
         table = doc.add_table(rows=1, cols=1)
         cell = table.cell(0, 0)
 
-        # Thick Deep Mocha border on all four sides (w:sz="18" ≈ 2.25pt)
+        # Thick Deep Mocha border on all four sides (w:sz="18" ≈ 2.25pt).
+        # ``doc.add_table`` always creates ``w:tblPr`` for us, so we can read
+        # it directly — no need for a defensive None branch.
         tblPr = table._element.find(qn("w:tblPr"))
-        if tblPr is None:
-            tblPr = OxmlElement("w:tblPr")
-            table._element.insert(0, tblPr)
         # Remove existing tblBorders to avoid duplicates
         for existing in tblPr.findall(qn("w:tblBorders")):
             tblPr.remove(existing)
@@ -957,7 +956,13 @@ class Tools:
             else:
                 border.set(qn("w:val"), "nil")
             tblBorders.append(border)
-        tblPr.append(tblBorders)
+        # CT_TblPr schema requires ``tblBorders`` to come before ``tblLook``.
+        # Insert before ``tblLook`` if present; otherwise append as fallback.
+        tblLook = tblPr.find(qn("w:tblLook"))
+        if tblLook is not None:
+            tblLook.addprevious(tblBorders)
+        else:
+            tblPr.append(tblBorders)
 
         # Cell padding (tcMar) — ~150 twips ≈ 0.26cm on each side
         tcPr = cell._tc.get_or_add_tcPr()
@@ -986,6 +991,12 @@ class Tools:
         for block in section.get("content", []):
             if isinstance(block, dict):
                 self._render_fiche_block(cell, block, rtl=rtl)
+
+        # CT_Tc schema requires ≥1 block-level element. If the section has no
+        # heading and no content, ``clear_content()`` leaves the cell empty
+        # — add a placeholder paragraph to keep it schema-valid.
+        if not cell.paragraphs:
+            cell.add_paragraph()
 
         # Spacer paragraph after the frame so consecutive frames don't touch
         spacer = doc.add_paragraph()
