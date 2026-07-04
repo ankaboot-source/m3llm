@@ -100,12 +100,7 @@ AS $$
     SELECT to_jsonb(t)
     FROM (
         SELECT * FROM candidate
-        ORDER BY
-            CASE WHEN p_seed IS NOT NULL
-                 THEN setseed(((p_seed % 1000000)::float / 1000000.0)::double precision)
-                 ELSE 0
-            END,
-            random()
+        ORDER BY random()
         LIMIT 1
     ) t;
 $$;

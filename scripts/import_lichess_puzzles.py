@@ -113,9 +113,11 @@ def stream_puzzles(csv_path: str) -> Iterator[dict]:
     with open(csv_path, "rb") as fh:
         with dctx.stream_reader(fh) as reader:
             text = io.TextIOWrapper(reader, encoding="utf-8")
-            # The CSV has no header row.
             reader_csv = csv.reader(text)
             for row in reader_csv:
+                # Skip header row if present (Lichess CSV includes one).
+                if row and row[0] == "PuzzleId":
+                    continue
                 if len(row) < 10:
                     continue
                 yield {
