@@ -909,19 +909,34 @@ img.sidebar-new-chat-icon.rounded-full {
 
 /* Remplacement des spinners Open WebUI */
 
-/* 1) Composant Spinner Open WebUI */
+/* 1) Composant Spinner Open WebUI
+   Le SVG est masqué ; le machmoum est rendu via un pseudo-élément sur le
+   conteneur parent. Cela évite les problèmes de mask/background sur les
+   éléments <svg> eux-mêmes. */
 svg:has(> .spinner_ajPY) {
-	background-color: currentColor !important;
-	-webkit-mask: var(--machmoum) no-repeat 0 0 / 100% 500% !important;
-	mask: var(--machmoum) no-repeat 0 0 / 100% 500% !important;
-	animation: mm-build var(--mm-speed) steps(4) infinite !important;
-}
-
-svg:has(> .spinner_ajPY) > * {
 	display: none !important;
 }
 
-/* 2) Loaders Tailwind animate-spin */
+.flex.justify-center.text-center:has(.spinner_ajPY) {
+	position: relative;
+}
+
+.flex.justify-center.text-center:has(.spinner_ajPY)::before {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	width: 1.75rem;
+	height: 1.75rem;
+	background-color: currentColor;
+	-webkit-mask: var(--machmoum) no-repeat 0 0 / 100% 500%;
+	mask: var(--machmoum) no-repeat 0 0 / 100% 500%;
+	animation: mm-build var(--mm-speed) steps(4) infinite;
+	pointer-events: none;
+}
+
+/* 2) Loaders Tailwind animate-spin (souvent des SVG d'icônes) */
 .animate-spin {
 	background-color: currentColor !important;
 	-webkit-mask: var(--machmoum) no-repeat 0 0 / 100% 500% !important;
