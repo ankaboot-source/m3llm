@@ -28,6 +28,28 @@ def output_path():
         os.remove(path)
 
 
+def all_paragraphs(doc):
+    """Yield every paragraph in the document, recursing into table cells.
+
+    ``doc.paragraphs`` only returns body-level paragraphs; content that lives
+    inside table cells (e.g. fiche section frames, nested tables) is hidden
+    unless we recurse. Useful for asserting on rendered text or per-paragraph
+    formatting (bidi, borders, breaks) regardless of nesting depth.
+    """
+    for p in doc.paragraphs:
+        yield p
+    for t in doc.tables:
+        for row in t.rows:
+            for cell in row.cells:
+                for p in cell.paragraphs:
+                    yield p
+                for nested in cell.tables:
+                    for nrow in nested.rows:
+                        for ncell in nrow.cells:
+                            for np in ncell.paragraphs:
+                                yield np
+
+
 class TestValves:
     def test_default_output_dir(self, tools):
         assert tools.valves.default_output_dir.startswith("/tmp") or \
@@ -579,7 +601,10 @@ class TestFicheTemplate:
 
         # Every non-empty paragraph should have bidi; non-footer paragraphs
         # should be RIGHT-aligned, footer paragraphs should be CENTER-aligned.
-        for p in doc.paragraphs:
+        # Recurse into table cells — section content (heading "النوم", body
+        # "نم جيداً.", bullets "نقطة ١"/"نقطة ٢") lives inside the section
+        # frame, not in doc.paragraphs.
+        for p in all_paragraphs(doc):
             if not p.text.strip():
                 continue
             pPr = p._p.find(qn("w:pPr"))
@@ -595,21 +620,7 @@ class TestFicheTemplate:
     def test_fiche_renders_all_content_types(self, tools, output_path):
         """paragraph, bullets, table, divider, page_break all render inside frames."""
         from docx import Document
-
-        def all_paragraphs(doc):
-            """Yield every paragraph in the document, recursing into table cells."""
-            for p in doc.paragraphs:
-                yield p
-            for t in doc.tables:
-                for row in t.rows:
-                    for cell in row.cells:
-                        for p in cell.paragraphs:
-                            yield p
-                        for nested in cell.tables:
-                            for nrow in nested.rows:
-                                for ncell in nrow.cells:
-                                    for np in ncell.paragraphs:
-                                        yield np
+        from docx.oxml.ns import qn
 
         tools.generate_docx(
             "fiche",
@@ -621,6 +632,8 @@ class TestFicheTemplate:
                         {"type": "bullets", "items": ["BulletOne", "BulletTwo"]},
                         {"type": "table", "rows": [["a", "b"], ["c", "d"]]},
                         {"type": "divider"},
+                        {"type": "page_break"},
+                        {"type": "paragraph", "text": "AfterBreak"},
                     ]},
                     {"heading": "Section B", "content": [
                         {"type": "paragraph", "text": "SecondSection"},
@@ -640,6 +653,8 @@ class TestFicheTemplate:
         assert "Section A" in all_text
         assert "Section B" in all_text
         assert "SecondSection" in all_text
+        # Paragraph that follows a page break must still render
+        assert "AfterBreak" in all_text
         # Two section frames (2 top-level tables)
         assert len(doc.tables) == 2
         # The nested table inside Section A's frame cell: 2 rows × 2 cols
@@ -651,3 +666,28 @@ class TestFicheTemplate:
         assert nested.cell(0, 1).text == "b"
         assert nested.cell(1, 0).text == "c"
         assert nested.cell(1, 1).text == "d"
+        # Divider rendered: at least one paragraph in a section frame cell
+        # carries a w:pBdr / w:bottom border.
+        divider_found = False
+        for p in all_paragraphs(doc):
+            pPr = p._p.find(qn("w:pPr"))
+            if pPr is None:
+                continue
+            pBdr = pPr.find(qn("w:pBdr"))
+            if pBdr is None:
+                continue
+            if pBdr.find(qn("w:bottom")) is not None:
+                divider_found = True
+                break
+        assert divider_found, "divider block must render as a paragraph with w:bottom border"
+        # Page break rendered: at least one paragraph in a section frame cell
+        # contains a w:br element with w:type="page".
+        page_break_found = False
+        for p in all_paragraphs(doc):
+            for br in p._p.iter(qn("w:br")):
+                if br.get(qn("w:type")) == "page":
+                    page_break_found = True
+                    break
+            if page_break_found:
+                break
+        assert page_break_found, "page_break block must render as a w:br with w:type=page"
