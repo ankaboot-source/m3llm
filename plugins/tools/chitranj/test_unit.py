@@ -474,18 +474,22 @@ class TestPuzzleTools:
         assert "puzzle_id" in result[1]
         assert result[1]["mate_in"] == 1
         assert result[1]["difficulty"] >= 1
+        assert result[1]["turn"] in ("white", "black")
+        assert "Trait" in result[1]["message"] or "الدور" in result[1]["message"]
 
     def test_start_chess_puzzle_mate_in_2(self):
         result = self.tools.start_chess_puzzle(mate_in=2, difficulty=1)
         assert isinstance(result[0], HTMLResponse)
         assert "puzzle_id" in result[1]
         assert result[1]["mate_in"] == 2
+        assert result[1]["turn"] in ("white", "black")
 
     def test_start_chess_puzzle_mate_in_3(self):
         result = self.tools.start_chess_puzzle(mate_in=3, difficulty=1)
         assert isinstance(result[0], HTMLResponse)
         assert "puzzle_id" in result[1]
         assert result[1]["mate_in"] == 3
+        assert result[1]["turn"] in ("white", "black")
 
     def test_start_chess_puzzle_invalid_falls_back_to_2(self):
         result = self.tools.start_chess_puzzle(mate_in=5, difficulty=1)
@@ -571,15 +575,19 @@ class TestPuzzleTools:
         assert result2[1].get("error") is True
 
     def test_get_puzzle_hint_level_1(self):
+        from chitranj import PUZZLE_LIBRARY
+
         result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
         fen = result[1]["fen"]
         pid = result[1]["puzzle_id"]
+        puzzle = PUZZLE_LIBRARY[pid]
 
         hint = self.tools.get_puzzle_hint(fen=fen, puzzle_id=pid, hint_level=1)
         assert isinstance(hint[0], HTMLResponse)
         assert hint[1]["hint_level"] == 1
-        # Note: engine may fail, so just check structure
         assert "message" in hint[1]
+        # Theme should be deterministic and derived from the stored solution
+        assert "premier coup" in hint[1]["message"].lower()
 
     def test_get_puzzle_hint_level_2(self):
         result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
@@ -591,13 +599,19 @@ class TestPuzzleTools:
         assert hint[1]["hint_level"] == 2
 
     def test_get_puzzle_hint_level_3(self):
+        from chitranj import PUZZLE_LIBRARY
+
         result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
         fen = result[1]["fen"]
         pid = result[1]["puzzle_id"]
+        puzzle = PUZZLE_LIBRARY[pid]
 
         hint = self.tools.get_puzzle_hint(fen=fen, puzzle_id=pid, hint_level=3)
         assert isinstance(hint[0], HTMLResponse)
         assert hint[1]["hint_level"] == 3
+        # Level-3 hint must match the SAN of the first move in the stored solution
+        expected_first = chess.Board(fen).san(chess.Move.from_uci(puzzle["user_moves"][0]))
+        assert expected_first in hint[1]["message"]
 
     def test_get_puzzle_hint_invalid_puzzle(self):
         hint = self.tools.get_puzzle_hint(

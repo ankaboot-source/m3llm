@@ -16,15 +16,24 @@ description: Use when the user wants to play chess puzzles, solve mate problems,
 - `start_chess_puzzle(mate_in, difficulty)` : génère un puzzle aléatoire.
   - `mate_in` = 1, 2 ou 3 ; `difficulty` = 1 à 5
   - Retourne un `puzzle_id` à conserver pour les appels suivants.
+  - Le message indique explicitement si c'est aux Blancs ou aux Noirs de jouer — relayer cette information à l'utilisateur.
   - Les puzzles de parties célèbres affichent automatiquement leur attribution historique.
 - `try_puzzle_solution(fen, moves, puzzle_id)` : valide la solution complète.
-  - L'utilisateur envoie **tous ses coups en une fois** en UCI (ex: `c4c8 c8d8`).
+  - L'utilisateur envoie **uniquement ses propres coups** en UCI, tous en une fois (ex: `c4c8 c8d8`).
+  - Ne pas inclure les réponses adverses — le plugin les intercale automatiquement.
   - Le plugin vérifie d'abord la solution exacte, puis la légalité des coups, puis l'échec et mat.
-- `get_puzzle_hint(fen, puzzle_id, hint_level)` : indices progressifs.
-  - Niveau 1 = thème du mat, Niveau 2 = pièce clé, Niveau 3 = direction du premier coup.
+- `get_puzzle_hint(fen, puzzle_id, hint_level)` : indices progressifs basés sur la solution stockée (déterministes).
+  - Niveau 1 = évaluation + thème, Niveau 2 = pièce clé, Niveau 3 = direction du premier coup.
   - JAMAIS donner d'indice de mémoire — utilise cet outil.
 - `reveal_puzzle_solution(puzzle_id)` : révèle la solution complète. À proposer uniquement quand l'utilisateur abandonne.
 - Le plugin est stateless : toujours repasser `fen` ET `puzzle_id` à chaque appel.
+
+## RÈGLE ABSOLUE — Toujours appeler le tool
+- **NE JAMAIS interpréter les coups du puzzle toi-même.** Quand l'utilisateur envoie une solution, tu DOIS appeler `try_puzzle_solution(fen, moves, puzzle_id)`. Ne jamais deviner qui joue quoi, ne jamais compter les coups, ne jamais dire « il manque un coup » ou « c'est aux Noirs/Blancs » sans avoir appelé le tool.
+- Le tool est la **seule source de vérité** : il valide la solution, intercale les réponses adverses entre les coups de l'utilisateur, et retourne le verdict.
+- Ton rôle : passer les coups au tool et relayer son verdict. Si l'utilisateur envoie `f6f2 h1e4` pour un mat en 2, tu appelles `try_puzzle_solution(fen, "f6f2 h1e4", puzzle_id)` — point final.
+- **Trait** : le message de `start_chess_puzzle` indique explicitement « Trait : Blancs » ou « Trait : Noirs ». Relaye cette information telle quelle, ne jamais la supposer.
+- **Indices** : utilise toujours `get_puzzle_hint` — ne jamais donner un indice de mémoire. Les indices sont déterministes et basés sur la solution stockée.
 
 ## Déroulement
 1. Demande à l'utilisateur : puzzle aléatoire ou puzzle d'une partie célèbre ? Quel niveau / quel type de mat ?
