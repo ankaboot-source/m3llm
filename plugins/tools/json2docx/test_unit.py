@@ -525,10 +525,10 @@ class TestFicheTemplate:
         from pathlib import Path
 
         # Point TEMPLATES_DIR to a temp dir with no chechia.png
-        import json2docx
+        import json2docx.json2docx as j2d
         fake_dir = Path(output_path).parent / "no_templates"
         fake_dir.mkdir(exist_ok=True)
-        monkeypatch.setattr(json2docx, "TEMPLATES_DIR", fake_dir)
+        monkeypatch.setattr(j2d, "TEMPLATES_DIR", fake_dir)
 
         result = tools.generate_docx(
             "fiche",
