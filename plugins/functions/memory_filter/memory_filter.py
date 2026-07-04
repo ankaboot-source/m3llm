@@ -255,4 +255,74 @@ class Filter:
 
     async def outlet(self, body: dict, __user__: Optional[dict] = None,
                      __metadata__: Optional[dict] = None, __event_emitter__=None) -> dict:
+        """Extract and store durable user memories at the Nth interaction."""
+        if not self.valves.enabled:
+            return body
+
+        # Get user id
+        user_id = None
+        if isinstance(__user__, dict):
+            user_id = __user__.get("id")
+        if not user_id:
+            return body
+
+        messages = body.get("messages", [])
+        count = self._count_user_turns(messages)
+
+        if not self._should_extract(count, self.valves.trigger_threshold, self.valves.review_interval):
+            return body
+
+        try:
+            # 1. Fetch existing memories
+            existing = await self._fetch_memories(user_id=user_id)
+            existing_contents = [m.get("content", "") for m in existing if isinstance(m, dict)]
+
+            # 2. Extract candidates from recent messages
+            identify_msgs = self._build_identify_messages(messages, self.valves.messages_to_consider)
+            candidates = await self._call_litellm(identify_msgs)
+
+            if not candidates:
+                return body
+
+            # 3. Consolidate (dedupe against existing)
+            final_memories = await self._consolidate(existing_contents, candidates)
+
+            # 4. Determine which are truly new (not already in existing by content match)
+            existing_set = set(existing_contents)
+            new_memories = [m for m in final_memories if m not in existing_set]
+
+            # 5. Respect max_memories cap
+            slots = max(0, self.valves.max_memories - len(existing_contents))
+            new_memories = new_memories[:slots]
+
+            # 6. POST new memories
+            for mem in new_memories:
+                await self._post_memory(user_id=user_id, content=mem)
+
+            # 7. Emit status (optional, non-fatal)
+            if __event_emitter__ and new_memories:
+                try:
+                    await __event_emitter__({
+                        "type": "status",
+                        "data": {
+                            "description": f"Mémoire: {len(new_memories)} fait(s) retenu(s)",
+                            "done": True,
+                            "hidden": False,
+                        }
+                    })
+                except Exception:
+                    pass
+
+        except Exception as e:
+            logger.warning("outlet extraction error: %s", e)
+            # Non-fatal: never block the chat response
+            if __event_emitter__:
+                try:
+                    await __event_emitter__({
+                        "type": "status",
+                        "data": {"description": "Mémoire: extraction échouée", "done": True, "hidden": False}
+                    })
+                except Exception:
+                    pass
+
         return body

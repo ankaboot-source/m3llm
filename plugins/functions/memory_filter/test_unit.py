@@ -211,3 +211,56 @@ class TestConsolidate:
             result = await f._consolidate(existing, candidates)
         # On failure, return candidates as-is (best effort)
         assert result == candidates
+
+
+class TestOutletOrchestration:
+    @pytest.mark.asyncio
+    async def test_outlet_below_threshold_no_extraction(self):
+        f = Filter()
+        f.valves.trigger_threshold = 3
+        body = {"messages": [_msg("user", "hi"), _msg("assistant", "hello")]}
+        with patch.object(f, "_fetch_memories", new=AsyncMock()) as mock_fetch:
+            result = await f.outlet(body, __user__={"id": "u1"})
+        assert result == body
+        mock_fetch.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_outlet_at_threshold_triggers_extraction(self):
+        f = Filter()
+        f.valves.trigger_threshold = 3
+        f.valves.admin_token = "tok"
+        body = {
+            "messages": [
+                _msg("user", "prompt suggestion"),
+                _msg("assistant", "resp1"),
+                _msg("user", "follow up 1"),
+                _msg("assistant", "resp2"),
+                _msg("user", "I love chess and live in Tunis"),
+                _msg("assistant", "resp3"),
+            ]
+        }
+        with patch.object(f, "_fetch_memories", new=AsyncMock(return_value=[])) as mock_fetch, \
+             patch.object(f, "_call_litellm", new=AsyncMock(return_value=["User likes chess", "User lives in Tunis"])) as mock_llm, \
+             patch.object(f, "_post_memory", new=AsyncMock(return_value=True)) as mock_post:
+            result = await f.outlet(body, __user__={"id": "u1"})
+        assert result == body
+        mock_fetch.assert_called_once_with(user_id="u1")
+        mock_llm.assert_called_once()
+        assert mock_post.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_outlet_disabled_no_extraction(self):
+        f = Filter()
+        f.valves.enabled = False
+        body = {"messages": [_msg("user", "x")] * 10}
+        with patch.object(f, "_fetch_memories", new=AsyncMock()) as mock_fetch:
+            await f.outlet(body, __user__={"id": "u1"})
+        mock_fetch.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_outlet_no_user_id_no_extraction(self):
+        f = Filter()
+        body = {"messages": [_msg("user", "x")] * 10}
+        with patch.object(f, "_fetch_memories", new=AsyncMock()) as mock_fetch:
+            await f.outlet(body, __user__=None)
+        mock_fetch.assert_not_called()
