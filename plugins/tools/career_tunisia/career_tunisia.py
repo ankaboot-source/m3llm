@@ -1203,7 +1203,7 @@ class Tools:
 
     async def search_jobs(
         self,
-        user_profile: str,
+        user_profile: str = "",
         keywords: str = "",
         location: str = "",
         contract_type: str = "",
@@ -1217,14 +1217,21 @@ class Tools:
 
         Scrapes 7 Tunisian job sites concurrently (TanitJobs, Keejob, Farojob, ANETI,
         TunisieTravail, EmploiTunisie, Tunisie-Emploi), scores results against the user
-        profile, and returns only the jobs with a match score >= min_match_score (default 0.5).
+        profile (when provided), and returns only the jobs with a match score
+        >= min_match_score (default 0.5).
 
         This function returns job listings ONLY — it does NOT generate CVs or cover letters.
         After the user picks a job, call generate_cv + generate_cover_letter + create_pdf_documents
         separately to produce the tailored documents.
 
+        `user_profile` is OPTIONAL. When empty, the search is driven entirely by
+        `keywords` / `location` / `contract_type` / `experience_level`, and every scraped
+        job passes the match threshold (neutral scoring). This supports the job-first
+        flow: search before the user has shared any CV.
+
         Args:
-            user_profile: JSON string of the user profile
+            user_profile: Optional JSON string of the user profile. Pass "" or "{}" to
+                search by keywords/location only (job-first flow).
             keywords: Job search keywords (e.g., "développeur python", "comptable")
             location: Preferred city/region in Tunisia (e.g., "Tunis", "Sousse")
             contract_type: Contract type filter (CDI, CDD, SIVP, Stage, Freelance)
@@ -1241,9 +1248,12 @@ class Tools:
         if not self.valves.scrape_enabled:
             return json.dumps({"error": "Le scraping d'emplois est désactivé. Activez-le dans les paramètres."})
 
-        # Parse user profile
+        # Parse user profile (optional — empty/"" means keyword-driven search)
         try:
-            profile = json.loads(user_profile) if isinstance(user_profile, str) else user_profile
+            if user_profile:
+                profile = json.loads(user_profile) if isinstance(user_profile, str) else user_profile
+            else:
+                profile = {}
         except json.JSONDecodeError:
             return json.dumps({"error": "Profil utilisateur invalide. Fournissez un profil JSON valide."})
 

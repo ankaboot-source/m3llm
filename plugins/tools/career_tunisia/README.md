@@ -35,10 +35,10 @@ Champs de profil tolérés en français OU en anglais :
 
 `languages` accepte aussi une simple liste de chaînes (`["Arabe", "Français"]`). En cas d'entrée invalide, l'outil retourne `{"error": "Invalid ... (expected dict or JSON string)"}` au lieu de lever une exception.
 
-## Workflow type
+## Workflow type (job-first)
 
-1. L'utilisateur partage son CV (texte) → l'LLM construit le profil structuré
-2. L'utilisateur copie-colle une offre d'emploi
-4. `parse_job_offer` → offre structurée
-5. `generate_cv` / `generate_cover_letter` → contenu Markdown
-6. `create_pdf_documents` → CV (PDF) + lettre de motivation (DOCX) uploadés sur Supabase, URLs retournées
+1. L'LLM demande quel emploi l'utilisateur cherche (mots-clés, ville, contrat, expérience). Le CV est optionnel à ce stade.
+2. `search_jobs(user_profile="", keywords=..., location=...)` cherche immédiatement des offres sur 7 sites tunisiens, pilotée par les mots-clés/localisation (profil vide = recherche par mots-clés).
+3. L'utilisateur choisit une offre trouvée OU colle sa propre offre → `parse_job_offer` si offre collée. L'LLM pose alors des questions ciblées sur le CV/profil pour construire/affiner le profil selon les exigences du poste.
+4. `generate_cv` / `generate_cover_letter` → contenu Markdown reformulé pour maximiser l'adéquation avec l'offre
+5. `create_pdf_documents` → CV (PDF) + lettre de motivation (DOCX) uploadés sur Supabase, URLs retournées
