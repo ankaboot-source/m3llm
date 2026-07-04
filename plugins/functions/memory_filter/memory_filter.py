@@ -72,6 +72,23 @@ class Filter:
         max_memories: int = Field(default=100, description="Max souvenirs par utilisateur")
         priority: int = Field(default=15, description="Priorité du filtre")
 
+    def _count_user_turns(self, messages: list) -> int:
+        """Count user-role messages in the conversation."""
+        return sum(1 for m in messages if isinstance(m, dict) and m.get("role") == "user")
+
+    def _should_extract(self, count: int, threshold: int, interval: int) -> bool:
+        """Decide whether to extract at this user-turn count.
+
+        - Extract at exactly the threshold (first trigger).
+        - After threshold, extract every `interval` turns.
+        """
+        if count < threshold:
+            return False
+        if count == threshold:
+            return True
+        # count > threshold: extract when (count - threshold) is a multiple of interval
+        return (count - threshold) % interval == 0
+
     async def inlet(self, body: dict, __user__: Optional[dict] = None,
                     __metadata__: Optional[dict] = None) -> dict:
         return body
