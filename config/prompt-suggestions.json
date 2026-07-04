@@ -9,7 +9,7 @@
   },
   {
     "title": ["🎓 Sciences", "بحث علمي"],
-    "content": "Deux modes au choix : (1) Recherche les articles scientifiques les plus récents dans le domaine de [domaine : médecine / agronomie / ingénierie / sciences humaines], en valorisant en priorité la recherche tunisienne, et propose-moi [nombre] références téléchargeables ; ou (2) Synthétise l'état actuel du savoir sur le sujet [sujet précis] à partir des articles pertinents — avancées, débats, pistes de recherche — en valorisant en priorité la recherche tunisienne."
+    "content": "Recherche les articles scientifiques les plus récents sur [sujet précis ou domaine : médecine / agronomie / ingénierie / sciences humaines], en valorisant en priorité la recherche tunisienne, puis synthétise l'état actuel du savoir à partir des résultats pertinents — avancées, débats, pistes de recherche — et propose-moi [nombre] références téléchargeables."
   },
   {
     "title": ["📿 Islam", "أوقات الصلاة، قران وسنة"],
