@@ -1069,7 +1069,7 @@ def sync_oikb_knowledge(token):
         f"    source: {KNOWLEDGE_DIR}",
         f"    kb-id: {kb_id}",
         "    filter:",
-        '      include: ["*.md", "**/*.md", "*.txt", "**/*.txt", "*.pdf", "**/*.pdf", "*.csv", "**/*.csv", "*.json", "**/*.json"]',
+        '      include: ["*.md", "**/*.md", "*.txt", "**/*.txt", "*.csv", "**/*.csv", "*.json", "**/*.json"]',
         '      exclude: ["knowledge_descriptions.json"]',
         "",
     ]
