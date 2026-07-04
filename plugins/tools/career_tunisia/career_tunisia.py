@@ -585,13 +585,17 @@ class Tools:
                     break
 
                 soup = BeautifulSoup(response.text, "html.parser")
-                # Keejob uses <article> cards; filter to those with real job links (numeric ID, not /companies/)
+                # Keejob uses <article> cards; a card may contain several /offres-emploi/ links,
+                # the first of which is often a /companies/ logo link. Filter to cards that have
+                # at least one real job link (numeric ID, not /companies/).
                 all_articles = soup.select("article")
                 job_cards = []
                 for art in all_articles:
-                    job_link = art.select_one("a[href*='/offres-emploi/']")
-                    if job_link and "/companies/" not in job_link.get("href", ""):
-                        job_cards.append(art)
+                    for link in art.select("a[href*='/offres-emploi/']"):
+                        href = link.get("href", "")
+                        if href and "/companies/" not in href:
+                            job_cards.append(art)
+                            break
 
                 if not job_cards:
                     logger.info(f"Keejob: no job cards found on page {page}")
@@ -599,9 +603,14 @@ class Tools:
 
                 for card in job_cards:
                     try:
-                        # Title + URL: h2 a with href like /offres-emploi/242711/title/
-                        title_el = card.select_one("h2 a[href*='/offres-emploi/']")
-                        if not title_el or "/companies/" in title_el.get("href", ""):
+                        # Title + URL: first h2/h3/h4 a with href like /offres-emploi/242711/title/ (skip /companies/)
+                        title_el = None
+                        for cand in card.select("h2 a[href*='/offres-emploi/'], h3 a[href*='/offres-emploi/'], h4 a[href*='/offres-emploi/']"):
+                            href = cand.get("href", "")
+                            if href and "/companies/" not in href:
+                                title_el = cand
+                                break
+                        if not title_el:
                             continue
                         title = title_el.get_text(strip=True)
                         job_url = urljoin("https://www.keejob.com", title_el["href"])
@@ -704,14 +713,39 @@ class Tools:
 
                 for card in job_cards:
                     try:
-                        title_el = card.select_one("h1, h2, h3, .job-title, a[href*='/jobs/']")
-                        company_el = card.select_one(".company, .employer, [class*='company']")
-                        location_el = card.select_one(".location, .job-location, [class*='location']")
-                        date_el = card.select_one(".date, .posted-date, time, [class*='date'], .entry-date")
+                        # Title: prefer the real heading link (h3.loop-item-title > a),
+                        # then any heading, then a /jobs/ link with non-empty text.
+                        # Avoid the empty <a class='job-details-link'> that precedes
+                        # the heading in Farojob's WordPress markup.
+                        title_el = (
+                            card.select_one("h3.loop-item-title a")
+                            or card.select_one("h1 a, h2 a, h3 a, h4 a")
+                            or card.select_one("h1, h2, h3, h4, .job-title")
+                        )
+                        if not title_el:
+                            link_candidates = card.select("a[href*='/jobs/']")
+                            title_el = next(
+                                (a for a in link_candidates if a.get_text(strip=True)),
+                                None,
+                            )
+
+                        company_el = (
+                            card.select_one(".job-company a")
+                            or card.select_one(".company, .employer, [class*='company']")
+                        )
+                        location_el = (
+                            card.select_one(".job-location a")
+                            or card.select_one(".location, .job-location, [class*='location']")
+                        )
+                        date_el = card.select_one("time.entry-date, time[datetime], .date, .posted-date, [class*='date']")
                         type_el = card.select_one(".job-type, .type, [class*='type']")
-                        link_el = card.select_one("a[href*='/jobs/']")
+                        link_el = card.select_one("h3.loop-item-title a, a[href*='/jobs/']")
 
                         if not title_el:
+                            continue
+
+                        title_text = title_el.get_text(strip=True)
+                        if not title_text:
                             continue
 
                         job_url = ""
@@ -720,17 +754,27 @@ class Tools:
 
                         posted_date = ""
                         if date_el:
-                            date_text = date_el.get_text(strip=True)
-                            # Farojob uses human-readable dates like "22 mai 2026"
-                            try:
-                                parsed = dateutil_parser.parse(date_text, dayfirst=True)
-                                posted_date = parsed.strftime("%Y-%m-%d")
-                            except (ValueError, TypeError):
-                                posted_date = self._parse_relative_date(date_text) or ""
+                            # Prefer the ISO datetime attribute on <time> elements
+                            # (e.g. "2025-11-05T13:33:10+01:00") — far more reliable
+                            # than parsing French month names from the text content.
+                            dt_attr = date_el.get("datetime") if date_el.name == "time" else None
+                            if dt_attr:
+                                try:
+                                    parsed = dateutil_parser.parse(dt_attr)
+                                    posted_date = parsed.strftime("%Y-%m-%d")
+                                except (ValueError, TypeError):
+                                    posted_date = ""
+                            if not posted_date:
+                                date_text = date_el.get_text(strip=True)
+                                try:
+                                    parsed = dateutil_parser.parse(date_text, dayfirst=True)
+                                    posted_date = parsed.strftime("%Y-%m-%d")
+                                except (ValueError, TypeError):
+                                    posted_date = self._parse_relative_date(date_text) or ""
 
                         jobs.append({
                             "source": "farojob",
-                            "title": title_el.get_text(strip=True),
+                            "title": title_text,
                             "company": company_el.get_text(strip=True) if company_el else "",
                             "location": location_el.get_text(strip=True) if location_el else "",
                             "contract_type": type_el.get_text(strip=True) if type_el else "",
@@ -751,91 +795,131 @@ class Tools:
         return jobs
 
     def _scrape_aneti(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
-        """Scrape job listings from ANETI (emploi.nat.tn) — government portal."""
+        """Scrape job listings from ANETI (emploi.nat.tn) — government portal.
+
+        ANETI's cadre offers list (page=146) shows ALL ~480 offers on a single
+        page (client-side jQuery DataTable). Server-side keyword search is
+        broken, so we fetch the full list and filter client-side.
+        """
         jobs = []
         session = self._get_cffi_session()
         base_url = "https://www.emploi.nat.tn/fo/Fr/global.php"
+        params = {
+            "page": "146",
+            "idggrpspec": "true",
+            "FormLinks_Sorting": "7",
+            "FormLinks_Sorted": "7",
+        }
 
-        for page in range(1, max_pages + 1):
-            try:
-                params = {
-                    "page": "147",
-                    "menu1": "1",
-                }
-                if page > 1:
-                    params["p"] = str(page)
+        # Normalize keywords/location for client-side filtering
+        kw_lower = (keywords or "").strip().lower()
+        loc_lower = (location or "").strip().lower()
 
-                # ANETI uses form POST for search
-                form_data = {}
-                if keywords:
-                    form_data["mot_cle"] = keywords
-                if location:
-                    form_data["gouvernorat"] = location
+        try:
+            response = session.get(base_url, params=params, timeout=20, verify=False)
 
-                if form_data:
-                    response = session.post(base_url, params=params, data=form_data, timeout=15)
-                else:
-                    response = session.get(base_url, params=params, timeout=15)
+            if response.status_code == 403:
+                logger.warning("ANETI: 403 Forbidden. Skipping.")
+                return jobs
+            if response.status_code != 200:
+                logger.warning(f"ANETI returned status {response.status_code}")
+                return jobs
 
-                if response.status_code == 403:
-                    logger.warning("ANETI: 403 Forbidden. Skipping.")
-                    return jobs
-                if response.status_code != 200:
-                    logger.warning(f"ANETI page {page} returned status {response.status_code}")
-                    break
+            soup = BeautifulSoup(response.text, "html.parser")
+            # Job rows: <tr class='emp' id='emp_{bureau}{annee}{numoffre}'>
+            job_rows = soup.select("tr.emp")
 
-                soup = BeautifulSoup(response.text, "html.parser")
-                # ANETI uses tables or old-style HTML
-                job_rows = soup.select("table tr, .offre-emploi, .job-item, .resultat")
+            if not job_rows:
+                logger.info("ANETI: no job rows found (tr.emp)")
+                return jobs
 
-                if not job_rows:
-                    job_rows = soup.select("tr[class], .ligne")
-
-                if not job_rows:
-                    logger.info(f"ANETI: no job rows found on page {page}")
-                    break
-
-                for row in job_rows:
-                    try:
-                        cells = row.select("td")
-                        if len(cells) < 2:
-                            continue
-
-                        title_el = row.select_one("a, .titre, .intitule, td:first-child")
-                        company_el = row.select_one(".entreprise, .societe, td:nth-child(2)")
-                        location_el = row.select_one(".lieu, .gouvernorat, td:nth-child(3)")
-                        date_el = row.select_one(".date, td:last-child, td:nth-child(4)")
-                        link_el = row.select_one("a[href]")
-
-                        if not title_el:
-                            continue
-
-                        job_url = ""
-                        if link_el and link_el.get("href"):
-                            job_url = urljoin("https://www.emploi.nat.tn", link_el["href"])
-
-                        posted_date = ""
-                        if date_el:
-                            posted_date = self._parse_relative_date(date_el.get_text(strip=True)) or ""
-
-                        jobs.append({
-                            "source": "aneti",
-                            "title": title_el.get_text(strip=True),
-                            "company": company_el.get_text(strip=True) if company_el else "",
-                            "location": location_el.get_text(strip=True) if location_el else "",
-                            "contract_type": "",
-                            "posted_date": posted_date,
-                            "url": job_url,
-                            "description": "",
-                        })
-                    except Exception as e:
-                        logger.debug(f"ANETI: error parsing row: {e}")
+            for row in job_rows:
+                try:
+                    cells = row.select("td")
+                    if len(cells) < 6:
                         continue
 
-                time.sleep(self.valves.request_delay)
-            except Exception as e:
-                logger.error(f"ANETI: error on page {page}: {e}")
-                break
+                    # Cell 0 (hidden): ref cell with detail link
+                    # Cell 1: profession (title)
+                    # Cell 2: nom (company, often empty)
+                    # Cell 3: service (location)
+                    # Cell 4: poste (nb_postes)
+                    # Cell 5: status (date DD/MM/YYYY)
+                    # Cell 6 (hidden): qualification
+                    # Cell 7 (hidden): specialty
+                    ref_cell = cells[0]
+                    profession_cell = cells[1]
+                    nom_cell = cells[2] if len(cells) > 2 else None
+                    service_cell = cells[3] if len(cells) > 3 else None
+                    date_cell = cells[5] if len(cells) > 5 else None
+                    qual_cell = cells[6] if len(cells) > 6 else None
+                    spec_cell = cells[7] if len(cells) > 7 else None
+
+                    # Title from profession cell
+                    title_el = profession_cell.select_one("a.ref")
+                    if not title_el:
+                        title_el = profession_cell.select_one("a")
+                    title = title_el.get_text(strip=True) if title_el else profession_cell.get_text(strip=True)
+                    if not title:
+                        continue
+
+                    # Detail URL from hidden ref cell
+                    job_url = ""
+                    ref_link = ref_cell.select_one("a[href]")
+                    if ref_link and ref_link.get("href"):
+                        job_url = urljoin("https://www.emploi.nat.tn/fo/Fr/", ref_link["href"])
+
+                    company = nom_cell.get_text(strip=True) if nom_cell else ""
+                    job_location = service_cell.get_text(strip=True) if service_cell else ""
+                    qualification = qual_cell.get_text(strip=True) if qual_cell else ""
+                    specialty = spec_cell.get_text(strip=True) if spec_cell else ""
+
+                    # Date: DD/MM/YYYY in td.status (visible date cell)
+                    posted_date = ""
+                    if date_cell:
+                        date_text = date_cell.get_text(strip=True)
+                        if date_text:
+                            parsed = self._parse_relative_date(date_text)
+                            if parsed:
+                                posted_date = parsed
+                            else:
+                                try:
+                                    parsed = dateutil_parser.parse(date_text, dayfirst=True)
+                                    posted_date = parsed.strftime("%Y-%m-%d")
+                                except (ValueError, TypeError):
+                                    posted_date = date_text
+
+                    # Client-side keyword filter (ANETI server-side search is broken)
+                    if kw_lower:
+                        haystack = " ".join([
+                            title, company, job_location, qualification, specialty
+                        ]).lower()
+                        # Match if any word in keywords appears
+                        kw_words = [w for w in kw_lower.split() if w]
+                        if kw_words and not any(w in haystack for w in kw_words):
+                            continue
+
+                    # Client-side location filter
+                    if loc_lower:
+                        if loc_lower not in job_location.lower():
+                            continue
+
+                    jobs.append({
+                        "source": "aneti",
+                        "title": title,
+                        "company": company,
+                        "location": job_location,
+                        "contract_type": "",
+                        "posted_date": posted_date,
+                        "url": job_url,
+                        "description": "",
+                    })
+                except Exception as e:
+                    logger.debug(f"ANETI: error parsing row: {e}")
+                    continue
+
+        except Exception as e:
+            logger.error(f"ANETI: error fetching page: {e}")
 
         logger.info(f"ANETI: found {len(jobs)} jobs")
         return jobs
@@ -849,9 +933,12 @@ class Tools:
     }
 
     def _parse_french_month_year(self, text: str) -> str:
-        """Parse French month+year strings like 'Juin, 2026' → 'YYYY-MM-01'.
+        """Parse French month+year strings like 'Juin, 2026' → 'YYYY-MM-DD'.
 
-        TunisieTravail only shows month+year (no day), so we default day=1.
+        TunisieTravail only shows month+year (no day), so we default to the
+        LAST day of the month. This ensures month-precision dates are not
+        incorrectly filtered out by the days_old cutoff when the cutoff falls
+        within the same month (e.g. cutoff=2026-06-04 vs. job=June 2026).
         Returns '' if parsing fails.
         """
         if not text:
@@ -859,6 +946,7 @@ class Tools:
         text = text.strip().lower().rstrip(",.")
         # Try "month, year" or "month year"
         import re
+        from calendar import monthrange
         m = re.search(r"([a-zéûôà]+)[,\s]+(\d{4})", text)
         if not m:
             return ""
@@ -866,7 +954,8 @@ class Tools:
         month_num = self._FR_MONTHS.get(month_name)
         if not month_num:
             return ""
-        return f"{year}-{month_num:02d}-01"
+        last_day = monthrange(int(year), month_num)[1]
+        return f"{year}-{month_num:02d}-{last_day:02d}"
 
     @staticmethod
     def _extract_tunisietravail_company(title: str) -> str:
