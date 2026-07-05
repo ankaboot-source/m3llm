@@ -1,9 +1,9 @@
 """
 title: docx2pdf
 author: M3LLM Team
-description: Convert DOCX files to PDF via PdfItDown (pure Rust, office2pdf+typst). Fast (~0.8s), preserves hyperlinks, tables, and body text including Arabic/RTL. Reusable by other tools/skills (e.g. pédagogue fiche de révision). Auto-uploads to Supabase Storage when configured.
+description: Convert a DOCX file (given its Supabase Storage URL) to PDF via PdfItDown (pure Rust, office2pdf+typst). Downloads the DOCX, converts (~0.8s), uploads the PDF to Supabase Storage, and returns the public PDF URL. Validates that the input URL is a m3llm Supabase URL.
 requirements: pdfitdown, requests
-version: 2.0.0
+version: 3.0.0
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import os
 import tempfile
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 import requests
 from pydantic import BaseModel, Field
@@ -25,35 +26,34 @@ PLUGIN_DIR = Path(__file__).parent
 
 
 class Tools:
-    """Convert DOCX files to PDF using PdfItDown (pure Rust, no LibreOffice).
+    """Convert a DOCX Supabase URL to a PDF Supabase URL using PdfItDown.
+
+    The tool accepts a **Supabase Storage public URL** pointing to a .docx
+    file (typically the URL returned by ``generate_docx``), downloads it,
+    converts it to PDF via PdfItDown (pure Rust, ~0.8s), uploads the PDF
+    to Supabase Storage, and returns the public PDF URL.
+
+    The input URL is validated to ensure it comes from the m3llm Supabase
+    project (host must match ``supabase_public_url`` or ``supabase_url``).
 
     PdfItDown v4 wraps the ``office2pdf`` Rust crate powered by Typst.
-    It is ~5x faster than LibreOffice headless and preserves hyperlinks,
-    tables, and body-level Arabic/RTL text. Section footer content
-    (images + RTL text) is a known limitation — see
-    https://github.com/developer0hye/office2pdf/issues/189.
-
-    The plugin always uploads to Supabase Storage when configured and
-    returns the public URL. When Supabase is not configured, a temp PDF
-    is generated and its local path is returned (cleaned up on next call).
-
-    Other m3llm tools can import this class directly and call
-    ``convert_to_pdf(docx_path)`` synchronously, or invoke it as an
-    OpenWebUI tool via the async ``convert_docx_to_pdf`` method.
+    It preserves hyperlinks, tables, and body-level Arabic/RTL text.
+    Section footer content (images + RTL text) is a known limitation —
+    see https://github.com/developer0hye/office2pdf/issues/189.
     """
 
     class Valves(BaseModel):
         supabase_url: str = Field(
             default="",
-            description="Supabase project URL (e.g. http://kong:8000). When set together with supabase_service_role_key, generated PDF files are auto-uploaded to Supabase Storage and the public URL is returned.",
+            description="Supabase project URL (e.g. http://kong:8000). Used for Storage API calls (bucket check + upload).",
         )
         supabase_public_url: str = Field(
             default="",
-            description="Public base URL of the Supabase project (e.g. https://db.m3llm.cafe). Defaults to supabase_url when empty.",
+            description="Public base URL of the Supabase project (e.g. https://db.m3llm.cafe). Used to validate input DOCX URLs and to build the output PDF URL. Defaults to supabase_url when empty.",
         )
         supabase_service_role_key: str = Field(
             default="",
-            description="Supabase service-role key used to authenticate Storage uploads. Required for auto-upload.",
+            description="Supabase service-role key used to authenticate Storage uploads. Required for the tool to work.",
         )
         bucket_name: str = Field(
             default="m3llm-docs",
@@ -64,7 +64,6 @@ class Tools:
         self.valves = self.Valves()
         self.session = requests.Session()
         self._converter = None
-        self._last_temp_pdf: Optional[str] = None
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -77,17 +76,80 @@ class Tools:
             self._converter = Converter()
         return self._converter
 
-    def _upload_to_supabase(self, pdf_path: str, original_name: str = "") -> str:
+    def _validate_supabase_url(self, docx_url: str) -> None:
+        """Validate that ``docx_url`` is a m3llm Supabase Storage URL.
+
+        Checks that the URL host matches the configured
+        ``supabase_public_url`` (or ``supabase_url`` as fallback) and
+        that the path looks like a Supabase Storage public object path
+        (``/storage/v1/object/public/...``).
+
+        Raises:
+            ValueError: when the URL is not a valid m3llm Supabase URL.
+        """
+        expected_base = (
+            self.valves.supabase_public_url
+            or self.valves.supabase_url
+            or ""
+        ).rstrip("/")
+        if not expected_base:
+            raise ValueError(
+                "Supabase is not configured (supabase_url/supabase_public_url "
+                "empty). Cannot validate the input URL."
+            )
+
+        expected_host = urlparse(expected_base).hostname or ""
+        parsed = urlparse(docx_url)
+        url_host = parsed.hostname or ""
+
+        if not url_host:
+            raise ValueError(f"Invalid URL (no host): {docx_url}")
+
+        if expected_host and url_host != expected_host:
+            raise ValueError(
+                f"URL host '{url_host}' does not match the configured "
+                f"Supabase host '{expected_host}'. Only m3llm Supabase "
+                f"URLs are accepted."
+            )
+
+        # Check the path looks like a Supabase Storage public URL
+        if "/storage/v1/object/public/" not in (parsed.path or ""):
+            raise ValueError(
+                f"URL does not look like a Supabase Storage public URL "
+                f"(expected '/storage/v1/object/public/...' in path): {docx_url}"
+            )
+
+    def _download_docx(self, docx_url: str) -> str:
+        """Download the DOCX from the URL to a temp file. Returns the path."""
+        tmp_dir = tempfile.mkdtemp(prefix="docx2pdf_dl_")
+        # Derive filename from URL path
+        parsed = urlparse(docx_url)
+        filename = os.path.basename(parsed.path) or "document.docx"
+        if not filename.endswith(".docx"):
+            filename += ".docx"
+        tmp_path = str(Path(tmp_dir) / filename)
+        try:
+            resp = self.session.get(docx_url, timeout=30)
+            resp.raise_for_status()
+        except requests.RequestException as exc:
+            raise RuntimeError(f"Failed to download DOCX from {docx_url}: {exc}") from exc
+        with open(tmp_path, "wb") as fh:
+            fh.write(resp.content)
+        return tmp_path
+
+    def _upload_to_supabase(self, pdf_path: str, readable_name: str) -> str:
         """Upload the PDF to Supabase Storage and return the public URL."""
         url = self.valves.supabase_url.rstrip("/")
         public_url = (self.valves.supabase_public_url or url).rstrip("/")
         key = self.valves.supabase_service_role_key
         bucket = self.valves.bucket_name
         if not url or not key:
-            return pdf_path  # not configured → return local path
+            raise RuntimeError(
+                "Supabase not configured (supabase_url or "
+                "supabase_service_role_key empty). Cannot upload PDF."
+            )
 
-        filename = original_name or os.path.basename(pdf_path)
-        object_path = f"pdfs/{filename}"
+        object_path = f"pdfs/{readable_name}"
 
         # Ensure bucket exists (idempotent — ignore errors, likely exists)
         try:
@@ -120,81 +182,58 @@ class Tools:
             )
         return f"{public_url}/storage/v1/object/public/{bucket}/{object_path}"
 
-    def _cleanup_last_temp(self) -> None:
-        """Remove the previous temp PDF if it still exists."""
-        if self._last_temp_pdf and os.path.isfile(self._last_temp_pdf):
-            try:
-                os.remove(self._last_temp_pdf)
-            except OSError:
-                pass
-        self._last_temp_pdf = None
-
     # ------------------------------------------------------------------
     # Public API (synchronous — reusable by other tools)
     # ------------------------------------------------------------------
 
-    def convert_to_pdf(self, docx_path: str) -> str:
-        """Convert a DOCX file to PDF using PdfItDown.
+    def convert_to_pdf(self, docx_url: str) -> str:
+        """Convert a DOCX Supabase URL to a PDF Supabase URL.
 
-        No ``output_path`` parameter — the PDF is always written to a
-        temp directory, then uploaded to Supabase Storage (returning the
-        public URL) when configured, or the temp path is returned
-        otherwise.
+        Downloads the DOCX from the given Supabase Storage public URL,
+        converts it to PDF via PdfItDown, uploads the PDF to Supabase
+        Storage, and returns the public PDF URL.
 
         Args:
-            docx_path: Absolute path to the source .docx file.
+            docx_url: Supabase Storage public URL of the source .docx
+                file (typically the URL returned by ``generate_docx``).
 
         Returns:
-            Supabase public URL when configured, otherwise the temp PDF
-            local path.
+            Supabase public URL of the generated PDF.
 
         Raises:
-            FileNotFoundError: when the source DOCX does not exist.
-            RuntimeError: when the conversion fails.
+            ValueError: when the URL is not a valid m3llm Supabase URL.
+            RuntimeError: when the download or conversion or upload fails.
         """
+        # 1. Validate the input URL
+        self._validate_supabase_url(docx_url)
+
+        # 2. Download the DOCX to a temp file
+        docx_path = self._download_docx(docx_url)
+        tmp_dir = os.path.dirname(docx_path)
         src = Path(docx_path)
-        if not src.is_file():
-            raise FileNotFoundError(f"DOCX source not found: {docx_path}")
-
-        converter = self._get_converter()
-
-        # Clean up the previous temp PDF (only keep one around at a time)
-        self._cleanup_last_temp()
-
-        # Write the PDF to a temp directory
-        tmp_dir = tempfile.mkdtemp(prefix="docx2pdf_")
-        pdf_path = str(Path(tmp_dir) / (src.stem + ".pdf"))
 
         try:
-            converter.convert(str(src), pdf_path, overwrite=True)
-        except Exception as exc:
-            raise RuntimeError(f"PdfItDown conversion failed: {exc}") from exc
-
-        if not os.path.isfile(pdf_path):
-            raise RuntimeError(f"Conversion produced no PDF at {pdf_path}")
-
-        # Derive a readable filename for Supabase from the DOCX stem
-        readable_name = src.stem + ".pdf"
-
-        # Upload to Supabase when configured
-        if self.valves.supabase_url and self.valves.supabase_service_role_key:
+            # 3. Convert to PDF via PdfItDown
+            converter = self._get_converter()
+            pdf_path = str(Path(tmp_dir) / (src.stem + ".pdf"))
             try:
-                public_url = self._upload_to_supabase(pdf_path, readable_name)
-                # Clean up the temp file after successful upload
-                try:
-                    os.remove(pdf_path)
-                    os.rmdir(tmp_dir)
-                except OSError:
-                    pass
-                return public_url
-            except Exception:
-                # Upload failure → return the temp path as fallback
-                self._last_temp_pdf = pdf_path
-                return pdf_path
+                converter.convert(str(src), pdf_path, overwrite=True)
+            except Exception as exc:
+                raise RuntimeError(f"PdfItDown conversion failed: {exc}") from exc
 
-        # Supabase not configured → return temp path, remember for cleanup
-        self._last_temp_pdf = pdf_path
-        return pdf_path
+            if not os.path.isfile(pdf_path):
+                raise RuntimeError(f"Conversion produced no PDF at {pdf_path}")
+
+            # 4. Upload the PDF to Supabase
+            readable_name = src.stem + ".pdf"
+            return self._upload_to_supabase(pdf_path, readable_name)
+        finally:
+            # Clean up the temp directory (DOCX + PDF)
+            try:
+                import shutil
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+            except Exception:
+                pass
 
     # ------------------------------------------------------------------
     # OpenWebUI async tool method
@@ -202,36 +241,36 @@ class Tools:
 
     async def convert_docx_to_pdf(
         self,
-        docx_path: str,
+        docx_url: str,
         __event_call__: Any = None,
     ) -> str:
-        """Convert a DOCX file to PDF. Preserves hyperlinks, tables, and body text.
+        """Convert a DOCX Supabase URL to a PDF Supabase URL.
 
-        Uses PdfItDown (pure Rust, ~0.8s per conversion). The PDF is
-        uploaded to Supabase Storage and the public URL is returned when
-        Supabase valves are configured; otherwise a temp file path is
-        returned.
+        Downloads the .docx from the given Supabase Storage public URL
+        (the URL returned by ``generate_docx``), converts it to PDF via
+        PdfItDown (pure Rust, ~0.8s), uploads the PDF to Supabase
+        Storage, and returns the public PDF URL.
 
         Args:
-            docx_path: Absolute path to the source .docx file (typically
-                the path returned by ``generate_docx``).
+            docx_url: Supabase Storage public URL of the source .docx
+                (e.g. ``https://db.m3llm.cafe/storage/v1/object/public/m3llm-docs/fiche_...docx``).
 
         Returns:
-            Supabase public URL when configured, otherwise a temp PDF
-            path. On error: ``{"error": "..."}``.
+            Supabase public URL of the generated PDF.
+            On error: ``{"error": "..."}``.
         """
         try:
-            return self.convert_to_pdf(docx_path)
+            return self.convert_to_pdf(docx_url)
         except Exception as exc:
             return f'{{"error": "{exc}"}}'
 
 
-# Convenience: allow ``python docx2pdf.py path.docx`` for CLI testing.
+# Convenience: allow ``python docx2pdf.py <url>`` for CLI testing.
 if __name__ == "__main__":  # pragma: no cover
     import sys
 
     if len(sys.argv) < 2:
-        print("Usage: python docx2pdf.py <file.docx>")
+        print("Usage: python docx2pdf.py <docx_supabase_url>")
         sys.exit(1)
     tool = Tools()
     out = tool.convert_to_pdf(sys.argv[1])

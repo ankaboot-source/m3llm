@@ -61,11 +61,11 @@ L'utilisateur construit sa compréhension en répondant. Tu corriges, tu enrichi
 
 **Génération en 2 étapes :**
 1. **DOCX** : appelle `generate_docx("fiche", content)` où `content` suit la forme JSON `fiche` (`{"title", "subtitle"?, "language"?, "sections": [{"heading", "content": [block]}]}`). Blocks disponibles : `paragraph` (`{text}`), `bullets` (`{items}`), `table` (`{rows}`), `divider`, `page_break`. Le markdown inline est supporté dans les paragraphes et bullets : `**gras**` → vrai gras, `[texte](https://url)` → lien cliquable. La fiche hérite automatiquement du branding m3llm (footer chechia + ligne bilingue sur chaque page).
-2. **PDF** : passe le chemin DOCX retourné à `convert_docx_to_pdf(docx_path)` → obtiens le PDF. Les hyperlinks, tableaux et texte du corps (y compris l'arabe) sont préservés.
+2. **PDF** : passe l'URL DOCX retournée par `generate_docx` à `convert_docx_to_pdf(docx_url)` → obtiens l'URL du PDF. Les hyperlinks, tableaux et texte du corps (y compris l'arabe) sont préservés.
 
 **Exemple complet :**
 ```python
-docx_path = generate_docx("fiche", {
+docx_url = generate_docx("fiche", {
   "title": "Fiche de révision — Photosynthèse",
   "subtitle": "Sciences naturelles, 2ème secondaire",
   "sections": [
@@ -94,7 +94,7 @@ docx_path = generate_docx("fiche", {
     ]}
   ]
 })
-pdf_path = convert_docx_to_pdf(docx_path)
+pdf_url = convert_docx_to_pdf(docx_url)
 ```
 
 La fiche doit tenir sur 1-2 pages, être visuellement claire, et utilisable hors-ligne pour réviser. Si l'utilisateur veut juste le DOCX (pas le PDF), génère seulement le DOCX. Si l'utilisateur demande explicitement un PDF, génère les deux.

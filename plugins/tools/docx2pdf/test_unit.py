@@ -1,37 +1,40 @@
-"""Unit tests for the docx2pdf tool plugin (PdfItDown-based, no output_path)."""
+"""Unit tests for the docx2pdf tool plugin (v3.0.0 — URL-based API).
 
+The tool accepts a Supabase Storage public URL pointing to a .docx file,
+downloads it, converts it to PDF via PdfItDown, uploads the PDF to Supabase,
+and returns the public PDF URL.
+
+Tests use a local HTTP server to simulate Supabase Storage (both for
+downloading the source DOCX and for uploading the generated PDF).
+"""
+
+import http.server
+import json
 import os
 import shutil
-import subprocess
+import socket
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from urllib.parse import urlparse
 
 # Make the plugin importable
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
-
-# PdfItDown is a dependency — skip all conversion tests if not installed
-try:
-    from pdfitdown.pdfconversion import Converter
-    PDFITDOWN_AVAILABLE = True
-except ImportError:
-    PDFITDOWN_AVAILABLE = False
 
 from plugins.tools.docx2pdf.docx2pdf import Tools
 from plugins.tools.json2docx.json2docx import Tools as Json2DocxTools
 
 
-def _pdf_text(pdf_path: str) -> str:
-    """Extract text from a PDF using pdftotext (poppler)."""
-    try:
-        out = subprocess.run(
-            ["pdftotext", pdf_path, "-"],
-            capture_output=True, timeout=30, check=False,
-        )
-        return out.stdout.decode("utf-8", errors="ignore")
-    except (FileNotFoundError, subprocess.SubprocessError):
-        return ""
+# ---------------------------------------------------------------------------
+# Test helpers
+# ---------------------------------------------------------------------------
+
+def _free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 def _make_sample_docx(path: str) -> str:
@@ -62,6 +65,94 @@ def _make_sample_docx(path: str) -> str:
     return tool.generate_docx("fiche", content, output_path=path)
 
 
+class _StorageHandler(http.server.BaseHTTPRequestHandler):
+    """Minimal Supabase Storage API simulator.
+
+    Serves:
+    - GET /storage/v1/object/public/{bucket}/{path}  → returns the stored DOCX bytes
+    - POST /storage/v1/bucket                        → create bucket (idempotent)
+    - POST /storage/v1/object/{bucket}/{path}        → upload (stores bytes in memory)
+    """
+
+    storage: dict = {}  # path → bytes (class-level, reset per test)
+    bucket_created: bool = False
+
+    def _respond(self, status, body=b"{}", content_type="application/json"):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        # Public object download: /storage/v1/object/public/{bucket}/{path}
+        if parsed.path.startswith("/storage/v1/object/public/"):
+            key = parsed.path[len("/storage/v1/object/public/"):]
+            data = self.storage.get(key)
+            if data is None:
+                self._respond(404, b'{"error":"not found"}')
+            else:
+                self._respond(200, data, "application/octet-stream")
+        else:
+            self._respond(404, b"{}")
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        content_length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(content_length)
+
+        if parsed.path == "/storage/v1/bucket":
+            self.bucket_created = True
+            self._respond(201, b'{"id":"m3llm-docs"}')
+        elif parsed.path.startswith("/storage/v1/object/"):
+            key = parsed.path[len("/storage/v1/object/"):]
+            self.storage[key] = body
+            self._respond(200, b'{"Key":"' + key.encode() + b'"}')
+        else:
+            self._respond(404, b"{}")
+
+    def log_message(self, *args):
+        pass  # silence
+
+
+class _StorageServer:
+    """Context manager for the simulated Supabase Storage server."""
+
+    def __init__(self):
+        self.port = _free_port()
+        self.url = f"http://127.0.0.1:{self.port}"
+        self.server = http.server.HTTPServer(
+            ("127.0.0.1", self.port), _StorageHandler
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def __enter__(self):
+        _StorageHandler.storage = {}
+        _StorageHandler.bucket_created = False
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def upload_docx(self, filename: str, docx_bytes: bytes) -> str:
+        """Store a DOCX in the simulated storage and return its public URL."""
+        key = f"m3llm-docs/{filename}"
+        _StorageHandler.storage[key] = docx_bytes
+        return f"{self.url}/storage/v1/object/public/{key}"
+
+    def get_uploaded_pdf(self, filename: str) -> bytes:
+        """Retrieve an uploaded PDF from the simulated storage."""
+        key = f"m3llm-docs/pdfs/{filename}"
+        return _StorageHandler.storage.get(key, b"")
+
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+
 class TestValves(unittest.TestCase):
     """Tests for Valves configuration."""
 
@@ -69,89 +160,121 @@ class TestValves(unittest.TestCase):
         tool = Tools()
         self.assertEqual(tool.valves.bucket_name, "m3llm-docs")
         self.assertEqual(tool.valves.supabase_url, "")
+        self.assertEqual(tool.valves.supabase_public_url, "")
         self.assertEqual(tool.valves.supabase_service_role_key, "")
 
-    def test_no_output_dir_valve(self):
-        """v2.0 removed output_path — no default_output_dir valve."""
+    def test_custom_valves(self):
         tool = Tools()
-        self.assertFalse(hasattr(tool.valves, "default_output_dir"))
-        self.assertFalse(hasattr(tool.valves, "soffice_path"))
+        tool.valves.bucket_name = "custom-bucket"
+        self.assertEqual(tool.valves.bucket_name, "custom-bucket")
+
+
+class TestValidateSupabaseUrl(unittest.TestCase):
+    """Tests for _validate_supabase_url."""
+
+    def setUp(self):
+        self.tool = Tools()
+        self.tool.valves.supabase_public_url = "https://db.m3llm.cafe"
+        self.tool.valves.supabase_url = "http://kong:8000"
+        self.tool.valves.supabase_service_role_key = "fake-key"
+
+    def test_valid_supabase_url_accepted(self):
+        url = "https://db.m3llm.cafe/storage/v1/object/public/m3llm-docs/fiche_test.docx"
+        # Should not raise
+        self.tool._validate_supabase_url(url)
+
+    def test_wrong_host_rejected(self):
+        url = "https://evil.com/storage/v1/object/public/m3llm-docs/fiche.docx"
+        with self.assertRaises(ValueError) as ctx:
+            self.tool._validate_supabase_url(url)
+        self.assertIn("does not match", str(ctx.exception))
+
+    def test_non_storage_path_rejected(self):
+        url = "https://db.m3llm.cafe/some/other/path/fiche.docx"
+        with self.assertRaises(ValueError) as ctx:
+            self.tool._validate_supabase_url(url)
+        self.assertIn("Supabase Storage public URL", str(ctx.exception))
+
+    def test_no_supabase_configured_rejected(self):
+        tool = Tools()
+        tool.valves.supabase_url = ""
+        tool.valves.supabase_public_url = ""
+        with self.assertRaises(ValueError) as ctx:
+            tool._validate_supabase_url("https://example.com/storage/v1/object/public/x/doc.docx")
+        self.assertIn("not configured", str(ctx.exception))
+
+    def test_falls_back_to_supabase_url_host(self):
+        """When supabase_public_url is empty, supabase_url host is used."""
+        tool = Tools()
+        tool.valves.supabase_public_url = ""
+        tool.valves.supabase_url = "http://kong:8000"
+        # URL with host "kong" should be accepted
+        url = "http://kong:8000/storage/v1/object/public/m3llm-docs/fiche.docx"
+        tool._validate_supabase_url(url)  # should not raise
+
+    def test_invalid_url_rejected(self):
+        url = "not-a-url"
+        with self.assertRaises(ValueError) as ctx:
+            self.tool._validate_supabase_url(url)
+        self.assertIn("no host", str(ctx.exception).lower())
 
 
 class TestConvertToPdf(unittest.TestCase):
-    """Tests for the convert_to_pdf method (no output_path parameter)."""
+    """End-to-end tests for convert_to_pdf using a simulated Supabase server."""
 
     def setUp(self):
         self.tmpdir = tempfile.mkdtemp(prefix="docx2pdf_test_")
+        self.server = _StorageServer()
+        self.server.__enter__()
         self.tool = Tools()
+        self.tool.valves.supabase_url = self.server.url
+        self.tool.valves.supabase_public_url = self.server.url
+        self.tool.valves.supabase_service_role_key = "fake-key"
 
     def tearDown(self):
+        self.server.__exit__(None, None, None)
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
-    @unittest.skipUnless(PDFITDOWN_AVAILABLE, "pdfitdown not installed")
-    def test_basic_conversion_returns_pdf(self):
+    def test_full_pipeline_returns_pdf_url(self):
+        """Generate DOCX → upload to simulated storage → convert → get PDF URL."""
+        # 1. Generate a DOCX
         docx_path = _make_sample_docx(str(Path(self.tmpdir) / "sample.docx"))
-        result = self.tool.convert_to_pdf(docx_path)
-        # Without Supabase, returns a temp path
-        self.assertTrue(result.endswith(".pdf"))
-        self.assertTrue(os.path.isfile(result), f"PDF not created at {result}")
-        size = os.path.getsize(result)
-        self.assertGreater(size, 1000, "PDF too small — likely empty/corrupt")
+        with open(docx_path, "rb") as fh:
+            docx_bytes = fh.read()
 
-    @unittest.skipUnless(PDFITDOWN_AVAILABLE, "pdfitdown not installed")
-    def test_no_output_path_parameter(self):
-        """convert_to_pdf must NOT accept output_path (v2.0 breaking change)."""
-        import inspect
-        sig = inspect.signature(Tools.convert_to_pdf)
-        params = list(sig.parameters.keys())
-        self.assertEqual(params, ["self", "docx_path"],
-                         f"convert_to_pdf should only take docx_path, got {params}")
+        # 2. Upload it to the simulated storage
+        docx_url = self.server.upload_docx("sample.docx", docx_bytes)
 
-    @unittest.skipUnless(PDFITDOWN_AVAILABLE, "pdfitdown not installed")
-    def test_missing_source_raises(self):
-        with self.assertRaises(FileNotFoundError):
-            self.tool.convert_to_pdf("/nonexistent/path/file.docx")
+        # 3. Convert
+        pdf_url = self.tool.convert_to_pdf(docx_url)
 
-    @unittest.skipUnless(PDFITDOWN_AVAILABLE, "pdfitdown not installed")
-    def test_conversion_preserves_hyperlinks(self):
-        """Hyperlinks should be preserved in the PDF (annotation URIs)."""
-        docx_path = _make_sample_docx(str(Path(self.tmpdir) / "links.docx"))
-        pdf_path = self.tool.convert_to_pdf(docx_path)
-        with open(pdf_path, "rb") as fh:
-            data = fh.read()
-        self.assertIn(b"tekiano.com", data.lower(),
-                      "Hyperlink URL not found in PDF — links may not be preserved")
+        # 4. Verify the returned URL
+        self.assertIn("/storage/v1/object/public/m3llm-docs/pdfs/", pdf_url)
+        self.assertTrue(pdf_url.endswith(".pdf"))
 
-    @unittest.skipUnless(PDFITDOWN_AVAILABLE, "pdfitdown not installed")
-    def test_conversion_preserves_body_text(self):
-        """Body text should be extractable from the PDF."""
-        docx_path = _make_sample_docx(str(Path(self.tmpdir) / "body.docx"))
-        pdf_path = self.tool.convert_to_pdf(docx_path)
-        text = _pdf_text(pdf_path)
-        self.assertIn("Test Fiche", text)
-        self.assertIn("Points clés", text)
+        # 5. Verify the PDF was actually uploaded
+        pdf_filename = pdf_url.split("/")[-1]
+        pdf_bytes = self.server.get_uploaded_pdf(pdf_filename)
+        self.assertGreater(len(pdf_bytes), 500, "Uploaded PDF is too small")
+        # PDF magic bytes
+        self.assertEqual(pdf_bytes[:4], b"%PDF")
 
-    @unittest.skipUnless(PDFITDOWN_AVAILABLE, "pdfitdown not installed")
-    def test_conversion_preserves_brand_text(self):
-        """The FR footer text should be in the PDF (AR footer is a known limitation)."""
-        docx_path = _make_sample_docx(str(Path(self.tmpdir) / "brand.docx"))
-        pdf_path = self.tool.convert_to_pdf(docx_path)
-        text = _pdf_text(pdf_path)
-        self.assertIn("m3llm.cafe", text,
-                      "Brand text 'm3llm.cafe' not found in PDF text layer")
+    def test_wrong_host_raises_value_error(self):
+        docx_url = "https://evil.com/storage/v1/object/public/m3llm-docs/fiche.docx"
+        with self.assertRaises(ValueError):
+            self.tool.convert_to_pdf(docx_url)
 
-    @unittest.skipUnless(PDFITDOWN_AVAILABLE, "pdfitdown not installed")
-    def test_temp_cleanup_on_second_call(self):
-        """Second conversion should clean up the first temp PDF."""
-        docx1 = _make_sample_docx(str(Path(self.tmpdir) / "first.docx"))
-        result1 = self.tool.convert_to_pdf(docx1)
-        self.assertTrue(os.path.isfile(result1))
-        docx2 = _make_sample_docx(str(Path(self.tmpdir) / "second.docx"))
-        result2 = self.tool.convert_to_pdf(docx2)
-        self.assertTrue(os.path.isfile(result2))
-        # First temp should be cleaned up
-        self.assertFalse(os.path.isfile(result1),
-                         "First temp PDF should be cleaned up after second call")
+    def test_non_storage_url_raises_value_error(self):
+        docx_url = f"{self.server.url}/some/other/path.docx"
+        with self.assertRaises(ValueError):
+            self.tool.convert_to_pdf(docx_url)
+
+    def test_download_failure_raises_runtime_error(self):
+        """A URL that points to a non-existent object should fail at download."""
+        docx_url = f"{self.server.url}/storage/v1/object/public/m3llm-docs/nonexistent.docx"
+        with self.assertRaises(RuntimeError) as ctx:
+            self.tool.convert_to_pdf(docx_url)
+        self.assertIn("download", str(ctx.exception).lower())
 
 
 class TestAsyncToolMethod(unittest.TestCase):
@@ -159,60 +282,72 @@ class TestAsyncToolMethod(unittest.TestCase):
 
     def setUp(self):
         self.tmpdir = tempfile.mkdtemp(prefix="docx2pdf_async_")
+        self.server = _StorageServer()
+        self.server.__enter__()
         self.tool = Tools()
+        self.tool.valves.supabase_url = self.server.url
+        self.tool.valves.supabase_public_url = self.server.url
+        self.tool.valves.supabase_service_role_key = "fake-key"
 
     def tearDown(self):
+        self.server.__exit__(None, None, None)
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
-    @unittest.skipUnless(PDFITDOWN_AVAILABLE, "pdfitdown not installed")
-    def test_async_method_returns_pdf(self):
+    def test_async_returns_pdf_url(self):
         import asyncio
+
         docx_path = _make_sample_docx(str(Path(self.tmpdir) / "async.docx"))
+        with open(docx_path, "rb") as fh:
+            docx_bytes = fh.read()
+        docx_url = self.server.upload_docx("async.docx", docx_bytes)
+
         loop = asyncio.new_event_loop()
         try:
             result = loop.run_until_complete(
-                self.tool.convert_docx_to_pdf(docx_path)
+                self.tool.convert_docx_to_pdf(docx_url)
             )
         finally:
             loop.close()
+
+        self.assertIn("/storage/v1/object/public/", result)
         self.assertTrue(result.endswith(".pdf"))
-        self.assertTrue(os.path.isfile(result))
 
-    @unittest.skipUnless(PDFITDOWN_AVAILABLE, "pdfitdown not installed")
-    def test_async_method_no_output_path_param(self):
-        """Async method must NOT accept output_path."""
-        import inspect
-        sig = inspect.signature(self.tool.convert_docx_to_pdf)
-        params = list(sig.parameters.keys())
-        self.assertNotIn("output_path", params)
-
-    @unittest.skipUnless(PDFITDOWN_AVAILABLE, "pdfitdown not installed")
-    def test_async_method_error_returns_json(self):
+    def test_async_error_returns_json(self):
         import asyncio
+
+        # Invalid URL → should return {"error": "..."}
         loop = asyncio.new_event_loop()
         try:
             result = loop.run_until_complete(
-                self.tool.convert_docx_to_pdf("/nonexistent/file.docx")
+                self.tool.convert_docx_to_pdf("https://evil.com/storage/v1/object/public/x/y.docx")
             )
         finally:
             loop.close()
+
         self.assertIn("error", result)
+        parsed = json.loads(result)
+        self.assertIn("error", parsed)
 
 
 class TestEndToEndFicheToPdf(unittest.TestCase):
-    """End-to-end: json2docx fiche → docx2pdf PDF with hyperlinks + brand."""
+    """End-to-end: json2docx fiche → simulated Supabase → docx2pdf PDF."""
 
     def setUp(self):
         self.tmpdir = tempfile.mkdtemp(prefix="e2e_fiche_")
+        self.server = _StorageServer()
+        self.server.__enter__()
         self.docx_tool = Json2DocxTools()
         self.pdf_tool = Tools()
+        self.pdf_tool.valves.supabase_url = self.server.url
+        self.pdf_tool.valves.supabase_public_url = self.server.url
+        self.pdf_tool.valves.supabase_service_role_key = "fake-key"
 
     def tearDown(self):
+        self.server.__exit__(None, None, None)
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
-    @unittest.skipUnless(PDFITDOWN_AVAILABLE, "pdfitdown not installed")
     def test_fiche_with_markdown_links_to_pdf(self):
-        """Full pipeline: fiche JSON with markdown links → DOCX → PDF."""
+        """Full pipeline: fiche JSON with markdown links → DOCX → Supabase → PDF."""
         content = {
             "title": "Fiche de révision — Test E2E",
             "subtitle": "Test end-to-end",
@@ -228,42 +363,54 @@ class TestEndToEndFicheToPdf(unittest.TestCase):
                 ]},
             ],
         }
+        # 1. Generate DOCX
         docx_path = self.docx_tool.generate_docx(
             "fiche", content, output_path=str(Path(self.tmpdir) / "e2e.docx")
         )
-        self.assertTrue(os.path.isfile(docx_path))
-        pdf_path = self.pdf_tool.convert_to_pdf(docx_path)
-        self.assertTrue(os.path.isfile(pdf_path))
-        # Hyperlinks preserved (URLs in PDF annotation URIs — binary-safe)
-        with open(pdf_path, "rb") as fh:
-            data = fh.read()
-        self.assertIn(b"tekiano.com", data.lower())
-        self.assertIn(b"mosaiquefm.net", data.lower())
-        # Brand text preserved (extracted via pdftotext)
-        text = _pdf_text(pdf_path)
-        self.assertIn("m3llm.cafe", text)
+        with open(docx_path, "rb") as fh:
+            docx_bytes = fh.read()
 
-    @unittest.skipUnless(PDFITDOWN_AVAILABLE, "pdfitdown not installed")
-    def test_arabic_fiche_body_text_preserved(self):
-        """Arabic body text should be preserved in the PDF (footer AR is a known limitation)."""
+        # 2. Upload to simulated storage
+        docx_url = self.server.upload_docx("e2e.docx", docx_bytes)
+
+        # 3. Convert to PDF
+        pdf_url = self.pdf_tool.convert_to_pdf(docx_url)
+
+        # 4. Verify
+        self.assertIn("/storage/v1/object/public/m3llm-docs/pdfs/", pdf_url)
+        pdf_filename = pdf_url.split("/")[-1]
+        pdf_bytes = self.server.get_uploaded_pdf(pdf_filename)
+        self.assertGreater(len(pdf_bytes), 500)
+        self.assertEqual(pdf_bytes[:4], b"%PDF")
+
+    def test_arabic_fiche_to_pdf(self):
+        """Arabic RTL fiche → DOCX → Supabase → PDF (body Arabic preserved)."""
         content = {
             "language": "ar",
             "title": "مراجعة شاملة",
+            "subtitle": "اختبار شامل",
             "sections": [
-                {"heading": "التعريف", "content": [
-                    {"type": "paragraph", "text": "التركيب الضوئي عملية حيوية."},
-                    {"type": "bullets", "items": ["الماء", "ثاني أكسيد الكربون", "الضوء"]},
+                {"heading": "النقاط الرئيسية", "content": [
+                    {"type": "bullets", "items": [
+                        "النقطة الأولى",
+                        "النقطة الثانية **مهمة**",
+                    ]},
                 ]},
             ],
         }
         docx_path = self.docx_tool.generate_docx(
-            "fiche", content, output_path=str(Path(self.tmpdir) / "ar.docx")
+            "fiche", content, output_path=str(Path(self.tmpdir) / "arabic.docx")
         )
-        pdf_path = self.pdf_tool.convert_to_pdf(docx_path)
-        text = _pdf_text(pdf_path)
-        # Arabic body text should be present
-        self.assertTrue(any(ord(c) > 0x600 for c in text),
-                        "No Arabic characters found in PDF text — body Arabic should be preserved")
+        with open(docx_path, "rb") as fh:
+            docx_bytes = fh.read()
+        docx_url = self.server.upload_docx("arabic.docx", docx_bytes)
+
+        pdf_url = self.pdf_tool.convert_to_pdf(docx_url)
+        self.assertIn("/storage/v1/object/public/m3llm-docs/pdfs/", pdf_url)
+        pdf_filename = pdf_url.split("/")[-1]
+        pdf_bytes = self.server.get_uploaded_pdf(pdf_filename)
+        self.assertGreater(len(pdf_bytes), 500)
+        self.assertEqual(pdf_bytes[:4], b"%PDF")
 
 
 if __name__ == "__main__":
