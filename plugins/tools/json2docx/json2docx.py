@@ -204,6 +204,10 @@ class Tools:
 
         # --- Auto-upload to Supabase Storage when configured ---
         supabase_url = self.valves.supabase_url or os.environ.get("SUPABASE_URL", "")
+        supabase_public_url = (
+            self.valves.supabase_public_url
+            or os.environ.get("SUPABASE_PUBLIC_PROJECT_URL", "")
+        )
         supabase_key = (
             self.valves.supabase_service_role_key
             or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
@@ -220,7 +224,7 @@ class Tools:
                 )
             filename = self._build_storage_filename(canonical, title_hint)
             upload_result = self._upload_to_supabase(
-                output_path, filename, supabase_url, supabase_key
+                output_path, filename, supabase_url, supabase_key, supabase_public_url
             )
             if isinstance(upload_result, dict):
                 # Error envelope — return as JSON string for the caller.
@@ -276,6 +280,7 @@ class Tools:
         filename: str,
         supabase_url: str,
         supabase_key: str,
+        supabase_public_url: str = "",
     ) -> Union[str, Dict[str, str]]:
         """Upload ``local_path`` to Supabase Storage and return its public URL.
 
@@ -284,7 +289,7 @@ class Tools:
         URL. On failure, returns ``{"error": "..."}``.
         """
         bucket = self.valves.bucket_name or "m3llm-docs"
-        public_base = self.valves.supabase_public_url or supabase_url
+        public_base = supabase_public_url or supabase_url
         supabase_url = supabase_url.rstrip("/")
         public_base = public_base.rstrip("/")
         headers = {"Authorization": f"Bearer {supabase_key}"}

@@ -1015,3 +1015,32 @@ class TestUploadToSupabase:
         assert "Bucket not found" not in result["error"]
         assert any(r["method"] == "GET" for r in fake_supabase["log"])
         assert not any(r["method"] == "POST" and r["path"] == "/storage/v1/bucket" for r in fake_supabase["log"])
+
+    def test_public_url_uses_supabase_public_project_url_env(self, tools, fake_supabase, monkeypatch):
+        """When SUPABASE_PUBLIC_PROJECT_URL env var is set, generate_docx must use it
+        to build the public download URL while still using SUPABASE_URL for API calls.
+        """
+        public_host = "https://docs.m3llm.cafe"
+        monkeypatch.setenv("SUPABASE_URL", fake_supabase["url"])
+        monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "fake-key")
+        monkeypatch.setenv("SUPABASE_PUBLIC_PROJECT_URL", public_host)
+
+        content = {"title": "Test", "sections": []}
+        result = tools.generate_docx("fiche", content)
+
+        assert result.startswith(public_host)
+        assert "/storage/v1/object/public/m3llm-docs/" in result
+        # API calls went to the internal/fake URL (bucket check + upload)
+        assert any(r["method"] == "GET" and "/storage/v1/bucket/m3llm-docs" in r["path"] for r in fake_supabase["log"])
+        assert any(r["method"] == "POST" and "/storage/v1/object/" in r["path"] for r in fake_supabase["log"])
+
+    def test_public_url_falls_back_to_supabase_url(self, tools, fake_supabase, monkeypatch):
+        """When SUPABASE_PUBLIC_PROJECT_URL is not set, generate_docx falls back to SUPABASE_URL."""
+        monkeypatch.setenv("SUPABASE_URL", fake_supabase["url"])
+        monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "fake-key")
+        monkeypatch.delenv("SUPABASE_PUBLIC_PROJECT_URL", raising=False)
+
+        content = {"title": "Test", "sections": []}
+        result = tools.generate_docx("fiche", content)
+
+        assert result.startswith(fake_supabase["url"])
