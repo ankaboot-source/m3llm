@@ -76,6 +76,25 @@ class Tools:
             self._converter = Converter()
         return self._converter
 
+    def _resolve_supabase_config(self):
+        """Resolve Supabase config from valves, falling back to env vars.
+
+        Mirrors json2docx: valves take priority, then os.environ.
+        Returns (supabase_url, supabase_public_url, supabase_key, bucket).
+        """
+        url = self.valves.supabase_url or os.environ.get("SUPABASE_URL", "")
+        public_url = (
+            self.valves.supabase_public_url
+            or os.environ.get("SUPABASE_PUBLIC_PROJECT_URL", "")
+            or url
+        )
+        key = (
+            self.valves.supabase_service_role_key
+            or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+        )
+        bucket = self.valves.bucket_name or "m3llm-docs"
+        return url, public_url, key, bucket
+
     def _validate_supabase_url(self, docx_url: str) -> None:
         """Validate that ``docx_url`` is a m3llm Supabase Storage URL.
 
@@ -87,11 +106,8 @@ class Tools:
         Raises:
             ValueError: when the URL is not a valid m3llm Supabase URL.
         """
-        expected_base = (
-            self.valves.supabase_public_url
-            or self.valves.supabase_url
-            or ""
-        ).rstrip("/")
+        _url, public_url, _key, _bucket = self._resolve_supabase_config()
+        expected_base = (public_url or "").rstrip("/")
         if not expected_base:
             raise ValueError(
                 "Supabase is not configured (supabase_url/supabase_public_url "
@@ -139,10 +155,9 @@ class Tools:
 
     def _upload_to_supabase(self, pdf_path: str, readable_name: str) -> str:
         """Upload the PDF to Supabase Storage and return the public URL."""
-        url = self.valves.supabase_url.rstrip("/")
-        public_url = (self.valves.supabase_public_url or url).rstrip("/")
-        key = self.valves.supabase_service_role_key
-        bucket = self.valves.bucket_name
+        url, public_url, key, bucket = self._resolve_supabase_config()
+        url = url.rstrip("/")
+        public_url = public_url.rstrip("/")
         if not url or not key:
             raise RuntimeError(
                 "Supabase not configured (supabase_url or "

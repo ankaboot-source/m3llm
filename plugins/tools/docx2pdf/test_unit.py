@@ -18,6 +18,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import urlparse
 
 # Make the plugin importable
@@ -202,6 +203,40 @@ class TestValidateSupabaseUrl(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             tool._validate_supabase_url("https://example.com/storage/v1/object/public/x/doc.docx")
         self.assertIn("not configured", str(ctx.exception))
+
+    def test_env_var_fallback_for_validation(self):
+        """When valves are empty, env vars should be used as fallback."""
+        tool = Tools()
+        tool.valves.supabase_url = ""
+        tool.valves.supabase_public_url = ""
+        url = "https://db.m3llm.cafe/storage/v1/object/public/m3llm-docs/fiche.docx"
+        with patch.dict(os.environ, {
+            "SUPABASE_URL": "http://kong:8000",
+            "SUPABASE_PUBLIC_PROJECT_URL": "https://db.m3llm.cafe",
+            "SUPABASE_SERVICE_ROLE_KEY": "fake-key",
+        }):
+            # Should not raise — env vars provide the config
+            tool._validate_supabase_url(url)
+            resolved = tool._resolve_supabase_config()
+            self.assertEqual(resolved[0], "http://kong:8000")
+            self.assertEqual(resolved[1], "https://db.m3llm.cafe")
+            self.assertEqual(resolved[2], "fake-key")
+
+    def test_valves_take_priority_over_env(self):
+        """Valves should take priority over env vars."""
+        tool = Tools()
+        tool.valves.supabase_url = "http://valve-url"
+        tool.valves.supabase_public_url = "https://valve-public"
+        tool.valves.supabase_service_role_key = "valve-key"
+        with patch.dict(os.environ, {
+            "SUPABASE_URL": "http://env-url",
+            "SUPABASE_PUBLIC_PROJECT_URL": "https://env-public",
+            "SUPABASE_SERVICE_ROLE_KEY": "env-key",
+        }):
+            resolved = tool._resolve_supabase_config()
+            self.assertEqual(resolved[0], "http://valve-url")
+            self.assertEqual(resolved[1], "https://valve-public")
+            self.assertEqual(resolved[2], "valve-key")
 
     def test_falls_back_to_supabase_url_host(self):
         """When supabase_public_url is empty, supabase_url host is used."""
