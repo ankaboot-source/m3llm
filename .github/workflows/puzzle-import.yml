@@ -5,7 +5,7 @@
 #   - manual (workflow_dispatch) — use this for periodic refreshes (~monthly, Lichess updates)
 #
 # NOT triggered on every deploy — only when the import script itself changes or manually.
-# The puzzle data is large (~6M rows filtered to ~50-150K); running it every deploy would be wasteful.
+# The puzzle data is large (~6M rows filtered to ~15-20K); running it every deploy would be wasteful.
 #
 # Requires Supabase migrations (chitranj_puzzles + chitranj_themes tables) to be applied first.
 # Migrations run automatically via db-migrations.yml when supabase/migrations/ changes.
@@ -20,10 +20,10 @@ on:
       - 'scripts/import_lichess_puzzles.py'
   workflow_dispatch:
     inputs:
-      max_per_bucket:
-        description: 'Max puzzles per (theme, Elo band) bucket'
+      truncate:
+        description: 'Truncate table before import (full re-import, removes old pop<95 puzzles)'
         required: false
-        default: '150'
+        default: 'true'
         type: string
       dry_run:
         description: 'Dry run (no inserts, just report counts)'
@@ -61,14 +61,14 @@ jobs:
           SUPABASE_URL: ${{ vars.SUPABASE_PUBLIC_PROJECT_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.M3LLM_SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          MAX_BUCKET="${{ github.event.inputs.max_per_bucket || '150' }}"
+          TRUNCATE="${{ github.event.inputs.truncate == 'true' && '--truncate' || '' }}"
           DRY_RUN="${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}"
 
-          echo "=== Running import (max_per_bucket=$MAX_BUCKET, dry_run=$DRY_RUN) ==="
+          echo "=== Running import (truncate=$TRUNCATE, dry_run=$DRY_RUN) ==="
           python scripts/import_lichess_puzzles.py \
             --csv /tmp/lichess_db_puzzle.csv.zst \
-            --max-per-bucket "$MAX_BUCKET" \
             --batch-size 500 \
+            $TRUNCATE \
             $DRY_RUN
 
       - name: Cleanup

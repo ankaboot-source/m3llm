@@ -2164,6 +2164,34 @@ def _board_to_html_response(
     return HTMLResponse(content=html, headers={"Content-Disposition": "inline"})
 
 
+def _text_html_response(message: str) -> HTMLResponse:
+    """Render a plain text message as an HTMLResponse (no board) for OpenWebUI."""
+    safe = (message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace("\n", "<br>"))
+    html = (
+        '<!DOCTYPE html>\n<html lang="fr">\n<head>\n'
+        '<meta charset="UTF-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
+        '<style>\n'
+        'body{margin:0;padding:16px;font-family:system-ui,-apple-system,'
+        'BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f3f4f6;'
+        'color:#1f2937;line-height:1.5;font-size:15px;}\n'
+        '</style>\n</head>\n<body>\n'
+        '<div dir="auto">' + safe + '</div>\n'
+        '<script>\n'
+        'function reportHeight(){requestAnimationFrame(function(){'
+        'const h=Math.max(document.documentElement.scrollHeight,'
+        'document.documentElement.offsetHeight,'
+        'document.body.scrollHeight,document.body.offsetHeight);'
+        'window.parent.postMessage({type:"iframe:height",height:h},"*");});}\n'
+        'window.addEventListener("load",function(){reportHeight();'
+        'setTimeout(reportHeight,100);setTimeout(reportHeight,500);});\n'
+        'new ResizeObserver(function(){reportHeight();}).observe(document.documentElement);\n'
+        '</script>\n</body>\n</html>'
+    )
+    return HTMLResponse(content=html, headers={"Content-Disposition": "inline"})
+
+
 # ===========================================================================
 # SUNFISH ENGINE (inlined) — public domain by Thomas Ahle
 # Stripped of UCI loop and import side-effects for use as a library.
@@ -2741,7 +2769,7 @@ class Tools:
         supabase_service_role_key: str = Field(default="", description="Supabase service role key")
         puzzle_elo_min: int = Field(default=400, ge=400, le=2800, description="Min Elo for puzzle selection")
         puzzle_elo_max: int = Field(default=2200, ge=400, le=2800, description="Max Elo for puzzle selection")
-        puzzle_popularity_min: int = Field(default=80, ge=-100, le=100, description="Min popularity filter")
+        puzzle_popularity_min: int = Field(default=95, ge=-100, le=100, description="Min popularity filter (95=very high quality)")
 
     # -- Supabase client helpers ---------------------------------------------
 
@@ -3522,18 +3550,18 @@ class Tools:
     def list_puzzle_themes(self, category: str = "") -> tuple:
         """List available puzzle themes in pedagogical order. Optional category filter
         (tactical, matePattern, mateIn, phase, endgame, attack, special, outcome,
-        source, difficulty).
+        source, difficulty). Themes with zero puzzles are omitted from the response
+        but kept in the database.
         """
         result = self._supabase_rpc("chitranj_themes_ordered", {})
         if result is None or not isinstance(result, list):
-            # Fallback message when DB is unavailable
             msg = "Liste des thèmes indisponible (Supabase non configuré)."
-            board = chess.Board()
-            html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
-            return html, {"error": True, "message": msg, "themes": []}
+            return _text_html_response(msg), {"error": True, "message": msg, "themes": []}
         themes = list(result)
         if category:
             themes = [t for t in themes if t.get("category") == category]
+        # Drop themes with no puzzles in DB (kept in DB, hidden from listing)
+        themes = [t for t in themes if (t.get("puzzle_count") or 0) > 0]
         # Sort by pedagogical_order then by key
         themes.sort(key=lambda t: (t.get("pedagogical_order") or 0, t.get("key") or ""))
         category_label = category or "toutes"
@@ -3554,11 +3582,9 @@ class Tools:
                 order=t.get("pedagogical_order", 0),
             )
             lines.append(line)
-            # Arabic mirror: just use the key + name_ar
             lines_ar.append(f"• {t.get('key', '?')} — {t.get('name_ar', '')} ({t.get('puzzle_count', 0)} تمرين)")
         msg = "\n".join(lines) + "\n" + "\n".join(lines_ar)
-        board = chess.Board()
-        html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
+        html = _text_html_response(msg)
         context = {"themes": themes, "message": msg}
         return html, context
 

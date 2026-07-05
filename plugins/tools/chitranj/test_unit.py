@@ -869,13 +869,19 @@ class TestSupabasePuzzleTools:
             {"key": "fork", "name_fr": "Fourchette", "name_ar": "الشوكة",
              "category": "tactical", "pedagogical_order": 60, "difficulty_floor": 600,
              "puzzle_count": 200},
+            {"key": "emptyTheme", "name_fr": "Vide", "name_ar": "فارغ",
+             "category": "tactical", "pedagogical_order": 70, "difficulty_floor": 600,
+             "puzzle_count": 0},
         ]
         mock_session = self._mock_rpc_response("chitranj_themes_ordered", themes_response)
         with patch("requests.Session", return_value=mock_session):
             result = self.tools.list_puzzle_themes()
         assert isinstance(result[0], HTMLResponse)
         assert "themes" in result[1]
+        # Zero-puzzle themes must be filtered out of the response
         assert len(result[1]["themes"]) == 2
+        keys = [t["key"] for t in result[1]["themes"]]
+        assert "emptyTheme" not in keys
         assert result[1]["themes"][0]["key"] == "mateIn1"
 
     def test_get_puzzle_count_returns_count(self):
