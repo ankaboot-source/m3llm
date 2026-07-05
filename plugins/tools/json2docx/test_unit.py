@@ -5,8 +5,100 @@ Unit tests for json2docx plugin
 import json
 import os
 import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlparse
 
 import pytest
+
+
+def _free_port():
+    """Find a free TCP port by binding to port 0."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class _SupabaseStorageHandler(BaseHTTPRequestHandler):
+    """Minimal Supabase Storage API simulator for upload tests."""
+
+    bucket_exists = False
+    bucket_check_status = 200
+    bucket_check_body = b"{}"
+    create_bucket_status = 201
+    upload_status = 200
+    requests_log: list = []
+
+    def _respond(self, status, body=b"{}", content_type="application/json"):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _log(self, method, path, status):
+        if self.requests_log is not None:
+            self.requests_log.append({"method": method, "path": path, "status": status})
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path.startswith("/storage/v1/bucket/"):
+            self._log("GET", self.path, self.bucket_check_status)
+            self._respond(self.bucket_check_status, self.bucket_check_body)
+        else:
+            self._log("GET", self.path, 404)
+            self._respond(404, b"{}")
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        content_length = int(self.headers.get("Content-Length", "0"))
+        self.rfile.read(content_length)
+        if self.path == "/storage/v1/bucket":
+            self.bucket_exists = True
+            self._log("POST", self.path, self.create_bucket_status)
+            self._respond(self.create_bucket_status, b"{}")
+        elif parsed.path.startswith("/storage/v1/object/"):
+            self._log("POST", self.path, self.upload_status)
+            self._respond(self.upload_status, b"{}")
+        else:
+            self._log("POST", self.path, 404)
+            self._respond(404, b"{}")
+
+    def log_message(self, format, *args):
+        pass
+
+
+@pytest.fixture
+def fake_supabase():
+    """Start a local HTTP server that mimics Supabase Storage.
+
+    Yields a dict with ``url`` and ``reset`` helper. The handler class
+    attributes are reset before each test so tests don't leak state.
+    """
+    port = _free_port()
+    server = HTTPServer(("127.0.0.1", port), _SupabaseStorageHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    log = []
+    _SupabaseStorageHandler.bucket_exists = False
+    _SupabaseStorageHandler.bucket_check_status = 200
+    _SupabaseStorageHandler.bucket_check_body = b"{}"
+    _SupabaseStorageHandler.create_bucket_status = 201
+    _SupabaseStorageHandler.upload_status = 200
+    _SupabaseStorageHandler.requests_log = log
+
+    def reset():
+        log.clear()
+        _SupabaseStorageHandler.bucket_exists = False
+        _SupabaseStorageHandler.bucket_check_status = 200
+        _SupabaseStorageHandler.bucket_check_body = b"{}"
+        _SupabaseStorageHandler.create_bucket_status = 201
+        _SupabaseStorageHandler.upload_status = 200
+
+    yield {"url": f"http://127.0.0.1:{port}", "reset": reset, "log": log}
+    server.shutdown()
 
 
 @pytest.fixture
@@ -832,3 +924,94 @@ class TestFicheTemplate:
         # 3 section frames = 3 tables (no nested tables in this case)
         frame_tables = [t for t in doc.tables if len(t.rows) == 1 and len(t.columns) == 1]
         assert len(frame_tables) >= 3, "each section must have its own frame"
+
+
+class TestUploadToSupabase:
+    """Validate _upload_to_supabase bucket check/create behavior."""
+
+    def _docx_path(self):
+        fd, path = tempfile.mkstemp(suffix=".docx", prefix="json2docx_upload_")
+        os.close(fd)
+        with open(path, "wb") as f:
+            f.write(b"PK fake docx bytes")
+        return path
+
+    def test_400_bucket_not_found_triggers_create(self, tools, fake_supabase):
+        """When GET bucket returns 400 with 'Bucket not found' body, the
+        plugin must still attempt to create the bucket and upload the file.
+        """
+        _SupabaseStorageHandler.bucket_check_status = 400
+        _SupabaseStorageHandler.bucket_check_body = json.dumps({
+            "statusCode": "404",
+            "error": "Bucket not found",
+            "message": "Bucket not found",
+        }).encode()
+
+        local_path = self._docx_path()
+        try:
+            result = tools._upload_to_supabase(
+                local_path=local_path,
+                filename="test.docx",
+                supabase_url=fake_supabase["url"],
+                supabase_key="fake-key",
+            )
+        finally:
+            if os.path.exists(local_path):
+                os.remove(local_path)
+
+        assert result == (
+            f"{fake_supabase['url']}/storage/v1/object/public/m3llm-docs/test.docx"
+        )
+        log = fake_supabase["log"]
+        assert any(r["method"] == "GET" and "/storage/v1/bucket/m3llm-docs" in r["path"] for r in log)
+        assert any(r["method"] == "POST" and r["path"] == "/storage/v1/bucket" for r in log)
+        assert any(r["method"] == "POST" and "/storage/v1/object/m3llm-docs/test.docx" in r["path"] for r in log)
+
+    def test_404_bucket_not_found_triggers_create(self, tools, fake_supabase):
+        """A genuine HTTP 404 must still trigger bucket creation."""
+        _SupabaseStorageHandler.bucket_check_status = 404
+        _SupabaseStorageHandler.bucket_check_body = b'{"message":"Bucket not found"}'
+
+        local_path = self._docx_path()
+        try:
+            result = tools._upload_to_supabase(
+                local_path=local_path,
+                filename="test.docx",
+                supabase_url=fake_supabase["url"],
+                supabase_key="fake-key",
+            )
+        finally:
+            if os.path.exists(local_path):
+                os.remove(local_path)
+
+        assert result == (
+            f"{fake_supabase['url']}/storage/v1/object/public/m3llm-docs/test.docx"
+        )
+        assert any(r["method"] == "POST" and r["path"] == "/storage/v1/bucket" for r in fake_supabase["log"])
+
+    def test_other_400_errors_still_fail(self, tools, fake_supabase):
+        """A 400 that does NOT indicate a missing bucket must still error."""
+        _SupabaseStorageHandler.bucket_check_status = 400
+        _SupabaseStorageHandler.bucket_check_body = json.dumps({
+            "statusCode": "400",
+            "error": "Bad Request",
+            "message": "Invalid bucket id",
+        }).encode()
+
+        local_path = self._docx_path()
+        try:
+            result = tools._upload_to_supabase(
+                local_path=local_path,
+                filename="test.docx",
+                supabase_url=fake_supabase["url"],
+                supabase_key="fake-key",
+            )
+        finally:
+            if os.path.exists(local_path):
+                os.remove(local_path)
+
+        assert isinstance(result, dict)
+        assert "error" in result
+        assert "Bucket not found" not in result["error"]
+        assert any(r["method"] == "GET" for r in fake_supabase["log"])
+        assert not any(r["method"] == "POST" and r["path"] == "/storage/v1/bucket" for r in fake_supabase["log"])

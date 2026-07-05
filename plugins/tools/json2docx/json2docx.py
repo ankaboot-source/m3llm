@@ -285,16 +285,37 @@ class Tools:
         """
         bucket = self.valves.bucket_name or "m3llm-docs"
         public_base = self.valves.supabase_public_url or supabase_url
+        supabase_url = supabase_url.rstrip("/")
+        public_base = public_base.rstrip("/")
         headers = {"Authorization": f"Bearer {supabase_key}"}
 
-        # --- Ensure bucket exists (create if 404) ---
+        def _is_bucket_not_found(resp: requests.Response) -> bool:
+            """Return True when the response indicates the bucket is missing.
+
+            Supabase Storage may return either HTTP 404 or HTTP 400 with a
+            JSON body whose ``error``/``message`` fields say "Bucket not found".
+            """
+            if resp.status_code == 404:
+                return True
+            if resp.status_code != 400:
+                return False
+            try:
+                body = resp.json()
+            except ValueError:
+                body = {}
+            text = " ".join(
+                str(body.get(k, "")) for k in ("error", "message", "statusCode")
+            ).lower()
+            return "bucket not found" in text
+
+        # --- Ensure bucket exists (create if missing) ---
         try:
             bucket_check = self.session.get(
                 f"{supabase_url}/storage/v1/bucket/{bucket}",
                 headers=headers,
                 timeout=15,
             )
-            if bucket_check.status_code == 404:
+            if _is_bucket_not_found(bucket_check):
                 create = self.session.post(
                     f"{supabase_url}/storage/v1/bucket",
                     headers={**headers, "Content-Type": "application/json"},

@@ -1818,9 +1818,26 @@ class Tools:
         # Ensure bucket exists before upload
         bucket_created = False
         try:
+            supabase_url = supabase_url.rstrip("/")
+            supabase_public_url = supabase_public_url.rstrip("/")
             bucket_url = f"{supabase_url}/storage/v1/bucket/{bucket}"
             bucket_check = self.session.get(bucket_url, headers={"Authorization": f"Bearer {supabase_key}"}, timeout=10)
-            if bucket_check.status_code == 404:
+
+            def _is_bucket_not_found(resp):
+                if resp.status_code == 404:
+                    return True
+                if resp.status_code != 400:
+                    return False
+                try:
+                    body = resp.json()
+                except ValueError:
+                    body = {}
+                text = " ".join(
+                    str(body.get(k, "")) for k in ("error", "message", "statusCode")
+                ).lower()
+                return "bucket not found" in text
+
+            if _is_bucket_not_found(bucket_check):
                 create_resp = self.session.post(
                     f"{supabase_url}/storage/v1/bucket",
                     headers={"Authorization": f"Bearer {supabase_key}", "Content-Type": "application/json"},
@@ -1833,6 +1850,10 @@ class Tools:
                     return json.dumps({
                         "error": f"Bucket '{bucket}' introuvable et création impossible (HTTP {create_resp.status_code}). Créez-le manuellement dans Supabase Studio."
                     }, indent=2, ensure_ascii=False)
+            elif bucket_check.status_code >= 400:
+                return json.dumps({
+                    "error": f"Vérification du bucket Supabase échouée : HTTP {bucket_check.status_code} — {bucket_check.text[:200]}"
+                }, indent=2, ensure_ascii=False)
         except Exception as e:
             return json.dumps({
                 "error": f"Erreur réseau Supabase : {str(e)}."
