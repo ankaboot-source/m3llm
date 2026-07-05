@@ -36,8 +36,8 @@
     "content": "Je veux cuisiner tunisien. Pose-moi les bonnes questions (nombre de personnes, moment de la journée, ingrédients disponibles, type de repas, contraintes alimentaires) puis propose-moi une recette authentique adaptée."
   },
   {
-    "title": ["🚗 Petites Annonces", "بيع واشري"],
-    "content": "Trouve-moi une bonne affaire de [catégorie : voiture / téléphone / immobilier / électroménager / informatique] près de ma localisation actuelle en Tunisie, avec un budget de [montant en TND]. Compare les prix réalistes du marché actuel à partir des plateformes locales disponibles."
+    "title": ["🛍️ Achats", "بيع واشري"],
+    "content": "Trouve-moi une bonne affaire de [catégorie : voiture / téléphone / immobilier / électroménager / informatique / mode] près de ma localisation actuelle en Tunisie, avec un budget de [montant en TND]. Compare les prix réalistes du marché actuel, neuf comme occasion, à partir des plateformes locales disponibles."
   },
   {
     "title": ["💻 Code", "برمج لي بالوشي"],

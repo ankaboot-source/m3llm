@@ -1,9 +1,9 @@
 """
 title: Classifieds
 author: Badreddine
-description: Recherche les petites annonces sur les principaux sites tunisiens (Tayara, Affare, Forsa) par catégorie et date avec affichage en tableau Markdown
+description: Recherche les annonces et produits sur les principaux sites tunisiens (neuf et occasion) par catégorie, mot-clé et date avec affichage en tableau Markdown
 requirements: requests, beautifulsoup4
-version: 1.0.0
+version: 1.1.0
 """
 
 import json
@@ -1724,7 +1724,7 @@ class Tools:
         keyword: Optional[str] = None,
         category: Optional[str] = None,
     ) -> str:
-        """Search new products on e-commerce sites (MyTek, Spacenet, Tunisianet)."""
+        """Search new products on Tunisian e-commerce sites."""
         return await self.search_ads(category=category, keyword=keyword, condition="neuf")
 
     async def search_used(
@@ -1732,7 +1732,7 @@ class Tools:
         keyword: Optional[str] = None,
         category: Optional[str] = None,
     ) -> str:
-        """Search used/second-hand listings on classifieds (Tayara, Affare, etc.)."""
+        """Search used/second-hand listings on Tunisian classifieds sites."""
         return await self.search_ads(category=category, keyword=keyword, condition="occasion")
 
     async def search_immobilier(
