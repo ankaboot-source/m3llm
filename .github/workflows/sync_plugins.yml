@@ -51,7 +51,7 @@ jobs:
           # Proceed with the next step
           echo "All m3llm deploys are done. Proceeding with the next step..."
 
-      - name: Run plugin sync (foreground for diagnostic output)
+      - name: Run plugin sync
         uses: appleboy/ssh-action@master
         with:
           host: ${{ vars.SSH_IP_M3LLM }}
@@ -78,11 +78,12 @@ jobs:
             exec 9>/tmp/m3llm-sync.lock
             flock -n 9 || { echo "Sync already running, skipping"; exit 0; }
 
-            # Run sync in foreground so output is captured by GH Actions.
+            # Run sync detached so the SSH action returns quickly.
             # Knowledge deduplicates by filename, so routine syncs are fast.
-            echo "=== sync started $(date -Is) sha=$(git rev-parse --short HEAD) ==="
-            docker compose --profile sync run --rm plugin-sync || true
-            echo "=== sync finished $(date -Is) ==="
+            # Logs go to /var/log/plugin-sync.log on the prod server.
+            nohup docker compose --profile sync run --rm plugin-sync \
+              > /var/log/plugin-sync.log 2>&1 &
+            echo "Sync started in background (sha=$(git rev-parse --short HEAD))"
         env:
           WEBUI_ADMIN_EMAIL: ${{ vars.WEBUI_ADMIN_EMAIL }}
           WEBUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}

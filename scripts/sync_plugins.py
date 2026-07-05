@@ -1601,7 +1601,17 @@ def sync_groups_and_config(token):
     return errors == 0
 
 
-M3LLM_ICON_PATH = "/static/assets/m3llm-chechia.png"
+# Absolute HTTPS URL — OpenWebUI v0.10.2's profile_image_url validator
+# (open_webui.utils.validate.validate_profile_image_url) only accepts three
+# exact relative paths (/user.png, /favicon.png, /static/favicon.png), HTTP(S)
+# URLs with a hostname, or data:image URIs. A relative /static/assets/... path
+# is rejected → the validator silently returns None → the avatar falls back to
+# /static/favicon.png (the coffee cup). Using the absolute URL works because:
+#   1. The validator accepts HTTP(S) URLs with a hostname.
+#   2. The /model/profile/image endpoint 302-redirects to it when
+#      ENABLE_PROFILE_IMAGE_URL_FORWARDING is true (default in v0.10.2).
+# The image is deployed at https://m3llm.cafe/static/assets/m3llm-chechia.png.
+M3LLM_ICON_PATH = "https://m3llm.cafe/static/assets/m3llm-chechia.png"
 
 M3LLM_REQUIRED_CAPABILITIES = {
     "vision": True,
@@ -1779,20 +1789,11 @@ def ensure_model_icon(token):
     payload = _full_model_payload(target)
     new_meta = {**meta, "profile_image_url": M3LLM_ICON_PATH}
     payload["meta"] = new_meta
-    log(f"[DEBUG] ensure_model_icon: sending meta.profile_image_url={new_meta.get('profile_image_url')!r}")
-    log(f"[DEBUG] ensure_model_icon: full meta being sent={json.dumps(new_meta, ensure_ascii=False)[:800]}")
 
     status, body = update_model(token, M3LLM_MODEL_ID, payload)
     if not (200 <= status < 300):
         log(f"[ERROR] ensure_model_icon: update failed ({status}) {body}")
         return False
-
-    # Log the response body to distinguish silent failure from field stripping
-    resp_meta = (body or {}).get("meta") if isinstance(body, dict) else None
-    resp_icon = (resp_meta or {}).get("profile_image_url") if isinstance(resp_meta, dict) else None
-    log(f"[DEBUG] ensure_model_icon: update response status={status} body_is_none={body is None} body_keys={list(body.keys()) if isinstance(body, dict) else 'N/A'}")
-    log(f"[DEBUG] ensure_model_icon: response meta.profile_image_url={resp_icon!r}")
-    log(f"[DEBUG] ensure_model_icon: response meta_keys={list(resp_meta.keys()) if isinstance(resp_meta, dict) else 'N/A'}")
 
     # Re-fetch from /base (which does NOT strip profile_image_url) to verify
     verified = ensure_m3llm_workspace_model(token)
@@ -1807,7 +1808,6 @@ def ensure_model_icon(token):
         return True
 
     log(f"[ERROR] ensure_model_icon: verification failed — DB still has '{verified_icon}' after update (status {status})")
-    log(f"[DEBUG] ensure_model_icon: re-fetched meta_keys={list(verified_meta.keys())} full_meta={json.dumps(verified_meta, ensure_ascii=False)[:800]}")
     return False
 
 
