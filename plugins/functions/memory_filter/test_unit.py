@@ -87,30 +87,29 @@ class TestFetchMemories:
     @pytest.mark.asyncio
     async def test_fetch_memories_returns_list(self):
         f = Filter()
-        f.valves.openwebui_url = "http://owui:8080"
-        f.valves.admin_token = "tok123"
-        mock_resp = MagicMock()
-        mock_resp.status = 200
-        mock_resp.json = AsyncMock(return_value=[{"id": "m1", "content": "User likes chess"}])
-        mock_ctx = AsyncMock()
-        mock_ctx.__aenter__.return_value = mock_resp
-        mock_ctx.__aexit__.return_value = None
-        with patch("memory_filter.memory_filter.aiohttp.ClientSession.get", return_value=mock_ctx):
-            result = await f._fetch_memories(user_id="u1")
+        mock_user = MagicMock()
+        mock_mem = MagicMock()
+        mock_mem.content = "User likes chess"
+        mock_mem.id = "m1"
+        with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
+             patch("memory_filter.memory_filter.get_memories", new=AsyncMock(return_value=[mock_mem])):
+            result = await f._fetch_memories(user=mock_user)
         assert result == [{"id": "m1", "content": "User likes chess"}]
 
     @pytest.mark.asyncio
     async def test_fetch_memories_failure_returns_empty(self):
         f = Filter()
-        f.valves.openwebui_url = "http://owui:8080"
-        f.valves.admin_token = "tok"
-        mock_resp = MagicMock()
-        mock_resp.status = 500
-        mock_ctx = AsyncMock()
-        mock_ctx.__aenter__.return_value = mock_resp
-        mock_ctx.__aexit__.return_value = None
-        with patch("memory_filter.memory_filter.aiohttp.ClientSession.get", return_value=mock_ctx):
-            result = await f._fetch_memories(user_id="u1")
+        mock_user = MagicMock()
+        with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
+             patch("memory_filter.memory_filter.get_memories", new=AsyncMock(side_effect=Exception("db down"))):
+            result = await f._fetch_memories(user=mock_user)
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_fetch_memories_unavailable_returns_empty(self):
+        f = Filter()
+        with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", False):
+            result = await f._fetch_memories(user=MagicMock())
         assert result == []
 
 
@@ -118,29 +117,29 @@ class TestPostMemory:
     @pytest.mark.asyncio
     async def test_post_memory_success(self):
         f = Filter()
-        f.valves.openwebui_url = "http://owui:8080"
-        f.valves.admin_token = "tok"
-        mock_resp = MagicMock()
-        mock_resp.status = 200
-        mock_ctx = AsyncMock()
-        mock_ctx.__aenter__.return_value = mock_resp
-        mock_ctx.__aexit__.return_value = None
-        with patch("memory_filter.memory_filter.aiohttp.ClientSession.post", return_value=mock_ctx) as mock_post:
-            ok = await f._post_memory(user_id="u1", content="User likes chess")
+        mock_user = MagicMock()
+        with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
+             patch("memory_filter.memory_filter.add_memory", new=AsyncMock()) as mock_add, \
+             patch("memory_filter.memory_filter.AddMemoryForm") as mock_form:
+            ok = await f._post_memory(user=mock_user, content="User likes chess")
         assert ok is True
+        mock_add.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_post_memory_failure_returns_false(self):
         f = Filter()
-        f.valves.openwebui_url = "http://owui:8080"
-        f.valves.admin_token = "tok"
-        mock_resp = MagicMock()
-        mock_resp.status = 500
-        mock_ctx = AsyncMock()
-        mock_ctx.__aenter__.return_value = mock_resp
-        mock_ctx.__aexit__.return_value = None
-        with patch("memory_filter.memory_filter.aiohttp.ClientSession.post", return_value=mock_ctx):
-            ok = await f._post_memory(user_id="u1", content="x")
+        mock_user = MagicMock()
+        with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
+             patch("memory_filter.memory_filter.add_memory", new=AsyncMock(side_effect=Exception("db error"))), \
+             patch("memory_filter.memory_filter.AddMemoryForm"):
+            ok = await f._post_memory(user=mock_user, content="x")
+        assert ok is False
+
+    @pytest.mark.asyncio
+    async def test_post_memory_unavailable_returns_false(self):
+        f = Filter()
+        with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", False):
+            ok = await f._post_memory(user=MagicMock(), content="x")
         assert ok is False
 
 
@@ -228,7 +227,7 @@ class TestOutletOrchestration:
     async def test_outlet_at_threshold_triggers_extraction(self):
         f = Filter()
         f.valves.trigger_threshold = 3
-        f.valves.admin_token = "tok"
+        mock_user = MagicMock()
         body = {
             "messages": [
                 _msg("user", "prompt suggestion"),
@@ -239,12 +238,15 @@ class TestOutletOrchestration:
                 _msg("assistant", "resp3"),
             ]
         }
-        with patch.object(f, "_fetch_memories", new=AsyncMock(return_value=[])) as mock_fetch, \
+        with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
+             patch("memory_filter.memory_filter.Users") as mock_users_cls, \
+             patch.object(f, "_fetch_memories", new=AsyncMock(return_value=[])) as mock_fetch, \
              patch.object(f, "_call_litellm", new=AsyncMock(return_value=["User likes chess", "User lives in Tunis"])) as mock_llm, \
              patch.object(f, "_post_memory", new=AsyncMock(return_value=True)) as mock_post:
+            mock_users_cls.get_user_by_id.return_value = mock_user
             result = await f.outlet(body, __user__={"id": "u1"})
         assert result == body
-        mock_fetch.assert_called_once_with(user_id="u1")
+        mock_fetch.assert_called_once_with(user=mock_user)
         mock_llm.assert_called_once()
         assert mock_post.call_count == 2
 

@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
 """Tests d'intégration pour memory_filter — outlet flow with mocked APIs."""
 import pytest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, patch, MagicMock
 from memory_filter import Filter
 
 
 def _msg(role, content):
     return {"role": role, "content": content}
+
+
+def _mock_user():
+    return MagicMock()
 
 
 class TestOutletIntegration:
@@ -15,7 +19,7 @@ class TestOutletIntegration:
         """At threshold=3, outlet fetches existing, extracts candidates, consolidates, posts new."""
         f = Filter()
         f.valves.trigger_threshold = 3
-        f.valves.admin_token = "tok"
+        mock_user = _mock_user()
         body = {
             "messages": [
                 _msg("user", "prompt suggestion"),
@@ -26,12 +30,15 @@ class TestOutletIntegration:
                 _msg("assistant", "resp3"),
             ]
         }
-        with patch.object(f, "_fetch_memories", new=AsyncMock(return_value=[{"id": "m1", "content": "User likes chess"}])), \
+        with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
+             patch("memory_filter.memory_filter.Users") as mock_users_cls, \
+             patch.object(f, "_fetch_memories", new=AsyncMock(return_value=[{"id": "m1", "content": "User likes chess"}])), \
              patch.object(f, "_call_litellm", new=AsyncMock(side_effect=[
                  ["User likes chess", "User lives in Tunis"],  # identify
                  ["User likes chess", "User lives in Tunis"],  # consolidate
              ])), \
              patch.object(f, "_post_memory", new=AsyncMock(return_value=True)) as mock_post:
+            mock_users_cls.get_user_by_id.return_value = mock_user
             result = await f.outlet(body, __user__={"id": "u1"})
         assert result == body
         # "User likes chess" already exists → only "User lives in Tunis" should be posted
@@ -53,7 +60,10 @@ class TestOutletIntegration:
                 _msg("user", "m4"), _msg("assistant", "a4"),
             ]
         }
-        with patch.object(f, "_fetch_memories", new=AsyncMock()) as mock_fetch:
+        with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
+             patch("memory_filter.memory_filter.Users") as mock_users_cls, \
+             patch.object(f, "_fetch_memories", new=AsyncMock()) as mock_fetch:
+            mock_users_cls.get_user_by_id.return_value = _mock_user()
             await f.outlet(body, __user__={"id": "u1"})
         mock_fetch.assert_not_called()
 
@@ -67,9 +77,12 @@ class TestOutletIntegration:
         for i in range(8):
             body["messages"].append(_msg("user", f"m{i}"))
             body["messages"].append(_msg("assistant", f"a{i}"))
-        with patch.object(f, "_fetch_memories", new=AsyncMock(return_value=[])), \
+        with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
+             patch("memory_filter.memory_filter.Users") as mock_users_cls, \
+             patch.object(f, "_fetch_memories", new=AsyncMock(return_value=[])), \
              patch.object(f, "_call_litellm", new=AsyncMock(return_value=["User likes chess"])), \
              patch.object(f, "_post_memory", new=AsyncMock(return_value=True)) as mock_post:
+            mock_users_cls.get_user_by_id.return_value = _mock_user()
             await f.outlet(body, __user__={"id": "u1"})
         assert mock_post.call_count == 1
 
@@ -85,6 +98,9 @@ class TestOutletIntegration:
                 _msg("user", "m3"), _msg("assistant", "a3"),
             ]
         }
-        with patch.object(f, "_fetch_memories", new=AsyncMock(side_effect=Exception("API down"))):
+        with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
+             patch("memory_filter.memory_filter.Users") as mock_users_cls, \
+             patch.object(f, "_fetch_memories", new=AsyncMock(side_effect=Exception("API down"))):
+            mock_users_cls.get_user_by_id.return_value = _mock_user()
             result = await f.outlet(body, __user__={"id": "u1"})
         assert result == body
