@@ -119,7 +119,25 @@ diff /tmp/open-webui-src/src/app.css openweb-ui/src/app.css
 
 ---
 
-### 3. Static Assets
+### 3. Backend Patches (`scripts/patch_openwebui_backend.py`)
+
+Some M3LLM patches touch the OpenWebUI **backend** Python code and cannot be expressed as static file overrides under `openweb-ui/`. They are applied programmatically by `scripts/patch_openwebui_backend.py`, which is invoked automatically by `scripts/build_openwebui.sh` after the `openweb-ui/` overrides are copied and before the Docker image is built.
+
+#### A. `backend/open_webui/utils/tools.py` — back-compat `embeds` event
+
+**What:** In the structured/native tool-calling path (Responses API), after `process_tool_result` places embeds inside `function_call_output` output items, emit a **separate** `embeds` event (mirroring the legacy `chat_completion_tools_handler` behaviour at lines ~1228-1236).
+
+**Why:** OpenWebUI v0.10.0 moved reasoning, tool calls, and tool steps into "structured model output rendered on the client". In v0.10.2, the structured tool-calling path puts Rich UI embeds (chess board, flashcards, openui components, etc.) inside `function_call_output` items in the `chat:completion` payload, with **no separate `embeds` event**. The OpenWebUI web frontend extracts embeds from `function_call_output` items, so it works. But third-party clients that only listen for the `embeds` event (e.g. the **Conduit** mobile app, `cogwheel0/conduit`) never receive the embeds → `message.embeds` stays null → no `WebContentEmbed` widget rendered → user sees "nothing at all" for the chess board and all Rich UI embeds.
+
+The patch collects all embeds from `function_call_output` items in `frontend_output` and emits them as a separate `embeds` event **before** the `chat:completion` event. This is harmless for the web frontend (which already handles the `embeds` event) and fixes Conduit and any other client that only listens for the separate `embeds` event.
+
+**Idempotent:** the patch script detects its own marker comment and skips if already applied. Safe to run multiple times.
+
+**After an upstream upgrade:** if the anchor block (the `frontend_output = []` loop followed by the `chat:completion` event_emitter call) is refactored, the patch script will fail loudly with a non-zero exit. Update the `TOOLS_ANCHOR` constant in `scripts/patch_openwebui_backend.py` to match the new layout.
+
+---
+
+### 4. Static Assets
 
 The following assets live under `openweb-ui/static/static/` and are copied into the image at build time (via `build_openwebui.sh`):
 
@@ -142,5 +160,6 @@ The following assets live under `openweb-ui/static/static/` and are copied into 
 3. [ ] Verify `src/app.html` still contains the **5 patches** listed in section 1 above.
 4. [ ] Verify `src/app.css` has **no M3LLM overrides** leaked back in (diff against upstream).
 5. [ ] Verify `static/static/custom.css` is still loaded via `<link>` in `app.html`.
-6. [ ] Run smoke tests (login, chat, splash screen, dark mode).
-7. [ ] Deploy to production.
+6. [ ] Verify `scripts/patch_openwebui_backend.py` still applies cleanly (the build script will fail loudly if the anchor is not found; update `TOOLS_ANCHOR` in the script to match the new layout).
+7. [ ] Run smoke tests (login, chat, splash screen, dark mode, **chess board / Rich UI embeds in Conduit mobile app**).
+8. [ ] Deploy to production.

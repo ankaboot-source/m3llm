@@ -44,6 +44,10 @@ else
   echo "  No patches found (openweb-ui/ is missing or empty)"
 fi
 
+echo "=== Applying M3LLM backend patches ==="
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+python3 "$SCRIPT_DIR/patch_openwebui_backend.py" "$SRC" || { echo "ERROR: backend patch failed"; exit 1; }
+
 echo "=== Downloading OpenUI browser bundle ==="
 OPENUI_DIR="$SRC/static/static/openui/dist"
 mkdir -p "$OPENUI_DIR"
