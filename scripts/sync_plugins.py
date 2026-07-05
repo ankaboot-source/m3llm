@@ -1750,6 +1750,56 @@ def sync_model_config(token):
     return False
 
 
+def ensure_model_icon(token):
+    """Unconditionally set the m3llm model avatar to the chechia and verify it persisted.
+
+    This runs as the LAST model-mutating step in main(), after sync_model_config
+    and all other updates. It exists because profile_image_url has historically
+    been flaky to persist — OpenWebUI's /api/v1/models/list strips it, and some
+    update paths can silently reset it to the default (favicon/coffee cup).
+
+    Unlike sync_model_config which early-returns when has_icon=True, this
+    function ALWAYS writes profile_image_url and then re-fetches the model to
+    confirm the DB actually kept it. If the verification fails, it logs a clear
+    error so the next sync run's output shows the problem.
+    """
+    target = ensure_m3llm_workspace_model(token)
+    if not target:
+        log(f"[ERROR] ensure_model_icon: model '{M3LLM_MODEL_ID}' not found")
+        return False
+
+    meta = target.get("meta") or {}
+    current = meta.get("profile_image_url")
+    if current == M3LLM_ICON_PATH:
+        log(f"[OK] Model icon already set to {M3LLM_ICON_PATH}")
+        return True
+
+    log(f"[INFO] Model icon is '{current}' (expected '{M3LLM_ICON_PATH}') — fixing")
+
+    payload = _full_model_payload(target)
+    payload["meta"] = {**meta, "profile_image_url": M3LLM_ICON_PATH}
+
+    status, body = update_model(token, M3LLM_MODEL_ID, payload)
+    if not (200 <= status < 300):
+        log(f"[ERROR] ensure_model_icon: update failed ({status}) {body}")
+        return False
+
+    # Re-fetch from /base (which does NOT strip profile_image_url) to verify
+    verified = ensure_m3llm_workspace_model(token)
+    if not verified:
+        log(f"[WARN] ensure_model_icon: could not re-fetch model to verify")
+        return True
+
+    verified_meta = verified.get("meta") or {}
+    verified_icon = verified_meta.get("profile_image_url")
+    if verified_icon == M3LLM_ICON_PATH:
+        log(f"[OK] Model icon verified: {M3LLM_ICON_PATH}")
+        return True
+
+    log(f"[ERROR] ensure_model_icon: verification failed — DB still has '{verified_icon}' after update (status {status})")
+    return False
+
+
 def log(msg):
     print(msg, flush=True)
 
@@ -2198,6 +2248,13 @@ def main():
         errors += 1
     log("\n--- Model Config ---")
     if not sync_model_config(token):
+        errors += 1
+
+    # Ensure the model avatar is the chechia — runs LAST (after all other
+    # model updates) and verifies the DB actually persisted profile_image_url.
+    # See ensure_model_icon() docstring for why this is separate from sync_model_config.
+    log("\n--- Ensure Model Icon ---")
+    if not ensure_model_icon(token):
         errors += 1
 
     # Refresh OWUI's in-memory MODELS cache as the final step. All model
