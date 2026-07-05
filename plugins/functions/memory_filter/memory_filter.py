@@ -13,6 +13,24 @@ import aiohttp
 
 logger = logging.getLogger("memory_filter")
 
+# In-process OpenWebUI imports — the filter runs inside OWUI, so we can
+# call the memory routers directly without HTTP or admin tokens.
+try:
+    from open_webui.models.users import Users
+    from open_webui.routers.memories import (
+        add_memory,
+        AddMemoryForm,
+        get_memories,
+    )
+    OWUI_MEMORY_AVAILABLE = True
+except ImportError:
+    # Fallback for local dev / tests where open_webui is not importable
+    OWUI_MEMORY_AVAILABLE = False
+    Users = None
+    add_memory = None
+    AddMemoryForm = None
+    get_memories = None
+
 
 IDENTIFY_SYSTEM_PROMPT = """You are a memory extraction assistant. Given recent conversation messages, extract ALL durable personal data about the USER that would be useful to remember across future conversations.
 
@@ -83,14 +101,6 @@ class Valves(BaseModel):
         default=4,
         description="Nombre de derniers messages à scanner pour de nouveaux faits",
     )
-    openwebui_url: str = Field(
-        default="http://localhost:8080",
-        description="URL de base OpenWebUI pour l'API mémoire",
-    )
-    admin_token: str = Field(
-        default="",
-        description="Token admin pour les écritures de l'API mémoire",
-    )
     litellm_api_url: str = Field(
         default="http://litellm:4000",
         description="URL du proxy LiteLLM",
@@ -120,8 +130,6 @@ class Filter:
         trigger_threshold: int = Field(default=3, description="Tours utilisateur pour déclencher (prompt suggestion = 1er)")
         review_interval: int = Field(default=5, description="Ré-extraire tous les N tours après le premier déclenchement")
         messages_to_consider: int = Field(default=4, description="Derniers N messages à scanner")
-        openwebui_url: str = Field(default="http://localhost:8080", description="URL OpenWebUI")
-        admin_token: str = Field(default="", description="Token admin API mémoire")
         litellm_api_url: str = Field(default="http://litellm:4000", description="URL LiteLLM")
         litellm_api_key: str = Field(default="", description="Clé LiteLLM")
         extraction_model: str = Field(default="m3llm", description="Modèle d'extraction (défaut: m3llm)")
@@ -163,34 +171,33 @@ class Filter:
             {"role": "user", "content": f"EXISTING memories:\n{existing_str}\n\nNEW candidate memories:\n{candidates_str}\n\nReturn the merged deduplicated JSON array."},
         ]
 
-    async def _fetch_memories(self, user_id: str) -> list:
-        """Fetch existing memories for the user from OWUI memory API."""
-        url = f"{self.valves.openwebui_url}/api/v1/memories/"
-        headers = {"Authorization": f"Bearer {self.valves.admin_token}"}
+    async def _fetch_memories(self, user) -> list:
+        """Fetch existing memories for the user via in-process OWUI router."""
+        if not OWUI_MEMORY_AVAILABLE:
+            logger.warning("open_webui memory routers not available — cannot fetch memories")
+            return []
         try:
-            async with aiohttp.ClientSession(headers=headers) as session:
-                async with session.get(url, params={"user_id": user_id}) as resp:
-                    if resp.status != 200:
-                        logger.warning("fetch_memories failed: status=%s", resp.status)
-                        return []
-                    data = await resp.json()
-                    return data if isinstance(data, list) else []
+            memories = await get_memories(user=user)
+            # memories is a list of Memory objects with .content attribute
+            result = []
+            for m in memories:
+                if hasattr(m, "content"):
+                    result.append({"id": getattr(m, "id", None), "content": m.content})
+                elif isinstance(m, dict):
+                    result.append(m)
+            return result
         except Exception as e:
             logger.warning("fetch_memories error: %s", e)
             return []
 
-    async def _post_memory(self, user_id: str, content: str) -> bool:
-        """POST a single memory to OWUI memory API."""
-        url = f"{self.valves.openwebui_url}/api/v1/memories/"
-        headers = {"Authorization": f"Bearer {self.valves.admin_token}", "Content-Type": "application/json"}
-        payload = {"content": content, "type": "user"}
+    async def _post_memory(self, user, content: str) -> bool:
+        """Store a single memory via in-process OWUI router."""
+        if not OWUI_MEMORY_AVAILABLE:
+            logger.warning("open_webui memory routers not available — cannot store memory")
+            return False
         try:
-            async with aiohttp.ClientSession(headers=headers) as session:
-                async with session.post(url, json=payload) as resp:
-                    if resp.status not in (200, 201):
-                        logger.warning("post_memory failed: status=%s", resp.status)
-                        return False
-                    return True
+            await add_memory(form_data=AddMemoryForm(content=content), user=user)
+            return True
         except Exception as e:
             logger.warning("post_memory error: %s", e)
             return False
@@ -259,11 +266,15 @@ class Filter:
         if not self.valves.enabled:
             return body
 
-        # Get user id
-        user_id = None
-        if isinstance(__user__, dict):
-            user_id = __user__.get("id")
-        if not user_id:
+        # Get user object via in-process OWUI
+        user = None
+        if isinstance(__user__, dict) and __user__.get("id"):
+            if OWUI_MEMORY_AVAILABLE:
+                try:
+                    user = Users.get_user_by_id(__user__["id"])
+                except Exception as e:
+                    logger.warning("get_user_by_id failed: %s", e)
+        if not user:
             return body
 
         messages = body.get("messages", [])
@@ -274,7 +285,7 @@ class Filter:
 
         try:
             # 1. Fetch existing memories
-            existing = await self._fetch_memories(user_id=user_id)
+            existing = await self._fetch_memories(user=user)
             existing_contents = [m.get("content", "") for m in existing if isinstance(m, dict)]
 
             # 2. Extract candidates from recent messages
@@ -295,9 +306,9 @@ class Filter:
             slots = max(0, self.valves.max_memories - len(existing_contents))
             new_memories = new_memories[:slots]
 
-            # 6. POST new memories
+            # 6. Store new memories via in-process router
             for mem in new_memories:
-                await self._post_memory(user_id=user_id, content=mem)
+                await self._post_memory(user=user, content=mem)
 
             # 7. Emit status (optional, non-fatal)
             if __event_emitter__ and new_memories:
