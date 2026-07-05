@@ -537,3 +537,58 @@ def patch_reset_budget_job():
 
 
 patch_reset_budget_job()
+
+
+def patch_litellm_completion_strip_reasoning():
+    """Monkey-patch litellm.completion / acompletion to strip reasoning_* fields from messages.
+
+    The ASGI StripReasoningMiddleware may not reliably intercept the request body
+    depending on how LiteLLM's Starlette app is constructed. Patching the
+    completion functions directly guarantees the strip runs inside LiteLLM's
+    process, before routing to any provider (Mistral, OpenRouter, etc.).
+    """
+    try:
+        import litellm
+    except ImportError:
+        logger.warning("litellm not importable — skipping completion patch")
+        return
+
+    original_completion = getattr(litellm, "completion", None)
+    original_acompletion = getattr(litellm, "acompletion", None)
+
+    if original_completion is None and original_acompletion is None:
+        logger.warning("litellm.completion/acompletion not found — skipping completion patch")
+        return
+
+    def _strip_messages(kwargs: dict) -> bool:
+        messages = kwargs.get("messages")
+        if not isinstance(messages, list):
+            return False
+        changed = False
+        for msg in messages:
+            if not isinstance(msg, dict):
+                continue
+            for field in REASONING_FIELDS_TO_STRIP:
+                if field in msg:
+                    del msg[field]
+                    changed = True
+        if changed:
+            logger.info("stripped reasoning fields from %d messages (completion patch)", len(messages))
+        return changed
+
+    if original_completion is not None:
+        def patched_completion(*args, **kwargs):
+            _strip_messages(kwargs)
+            return original_completion(*args, **kwargs)
+        litellm.completion = patched_completion
+
+    if original_acompletion is not None:
+        async def patched_acompletion(*args, **kwargs):
+            _strip_messages(kwargs)
+            return await original_acompletion(*args, **kwargs)
+        litellm.acompletion = patched_acompletion
+
+    logger.info("litellm.completion + acompletion patched to strip reasoning fields")
+
+
+patch_litellm_completion_strip_reasoning()

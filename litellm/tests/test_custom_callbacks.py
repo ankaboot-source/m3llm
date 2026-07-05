@@ -541,3 +541,60 @@ class TestResponseLogging:
         assert payload["actual_model"] == "mistral/mistral-large-latest"
         assert payload["provider"] == "mistral"
         assert payload["error"] == "provider timeout"
+
+
+class TestStripReasoningFromMessages:
+    """Test the _strip_reasoning_from_request function and completion patch logic."""
+
+    def test_strip_removes_reasoning_details(self):
+        from custom_callbacks import _strip_reasoning_from_request
+
+        body = json.dumps({
+            "model": "m3llm",
+            "messages": [
+                {"role": "user", "content": "hi"},
+                {"role": "assistant", "content": "hello", "reasoning_details": [{"type": "reasoning.text", "text": "LEAKED"}]},
+            ],
+        }).encode()
+
+        result = _strip_reasoning_from_request(body)
+        parsed = json.loads(result)
+        assert "reasoning_details" not in parsed["messages"][1]
+        assert parsed["messages"][1]["content"] == "hello"
+
+    def test_strip_removes_all_variants(self):
+        from custom_callbacks import _strip_reasoning_from_request
+
+        body = json.dumps({
+            "messages": [
+                {"role": "assistant", "content": "ok", "reasoning_details": [], "reasoning_content": "x", "reasoning_items": [], "reasoning": "y"},
+            ],
+        }).encode()
+
+        result = _strip_reasoning_from_request(body)
+        parsed = json.loads(result)
+        msg = parsed["messages"][0]
+        assert "reasoning_details" not in msg
+        assert "reasoning_content" not in msg
+        assert "reasoning_items" not in msg
+        assert "reasoning" not in msg
+
+    def test_strip_noop_when_no_fields(self):
+        from custom_callbacks import _strip_reasoning_from_request
+
+        body = json.dumps({"messages": [{"role": "user", "content": "hi"}]}).encode()
+        result = _strip_reasoning_from_request(body)
+        assert result == body
+
+    def test_strip_handles_invalid_json(self):
+        from custom_callbacks import _strip_reasoning_from_request
+
+        result = _strip_reasoning_from_request(b"not json")
+        assert result == b"not json"
+
+    def test_strip_handles_no_messages(self):
+        from custom_callbacks import _strip_reasoning_from_request
+
+        body = json.dumps({"model": "m3llm"}).encode()
+        result = _strip_reasoning_from_request(body)
+        assert result == body
