@@ -21,7 +21,9 @@ class TestCategories:
     def test_category_structure(self):
         """Each category should have all site mappings"""
         expected_sites = ["tayara", "affare", "forsa", "tunisie_annonce",
-                          "mytek", "spacenet", "tunisianet"]
+                          "mytek", "spacenet", "tunisianet",
+                          "wamia", "peaksports", "pharma_shop", "drest",
+                          "batam", "lamode", "wiki", "tunisie_para", "para_pharma"]
         for cat_name, sites in CATEGORIES.items():
             for site in expected_sites:
                 assert site in sites, f"{cat_name} missing {site}"
@@ -36,6 +38,13 @@ class TestCategories:
         assert CATEGORIES["immobilier"]["mytek"] == ""
         assert CATEGORIES["immobilier"]["spacenet"] == ""
         assert CATEGORIES["immobilier"]["tunisianet"] == ""
+        assert CATEGORIES["immobilier"]["wamia"] == ""
+        assert CATEGORIES["immobilier"]["peaksports"] == ""
+        assert CATEGORIES["immobilier"]["pharma_shop"] == ""
+        assert CATEGORIES["immobilier"]["drest"] == ""
+        assert CATEGORIES["immobilier"]["batam"] == ""
+        assert CATEGORIES["immobilier"]["lamode"] == ""
+        assert CATEGORIES["immobilier"]["wiki"] == ""
 
     def test_vehicules_category(self):
         """Véhicules category should map to correct slugs"""
@@ -47,6 +56,14 @@ class TestCategories:
         # Spacenet/Tunisianet don't sell vehicles.
         assert CATEGORIES["véhicules"]["spacenet"] == ""
         assert CATEGORIES["véhicules"]["tunisianet"] == ""
+        # New e-commerce sites also don't sell vehicles.
+        assert CATEGORIES["véhicules"]["wamia"] == ""
+        assert CATEGORIES["véhicules"]["peaksports"] == ""
+        assert CATEGORIES["véhicules"]["pharma_shop"] == ""
+        assert CATEGORIES["véhicules"]["drest"] == ""
+        assert CATEGORIES["véhicules"]["batam"] == ""
+        assert CATEGORIES["véhicules"]["lamode"] == ""
+        assert CATEGORIES["véhicules"]["wiki"] == ""
 
     def test_emploi_category(self):
         """Emploi category should map to correct slugs"""
@@ -57,6 +74,13 @@ class TestCategories:
         assert CATEGORIES["emploi"]["mytek"] == ""
         assert CATEGORIES["emploi"]["spacenet"] == ""
         assert CATEGORIES["emploi"]["tunisianet"] == ""
+        assert CATEGORIES["emploi"]["wamia"] == ""
+        assert CATEGORIES["emploi"]["peaksports"] == ""
+        assert CATEGORIES["emploi"]["pharma_shop"] == ""
+        assert CATEGORIES["emploi"]["drest"] == ""
+        assert CATEGORIES["emploi"]["batam"] == ""
+        assert CATEGORIES["emploi"]["lamode"] == ""
+        assert CATEGORIES["emploi"]["wiki"] == ""
 
     def test_multimedia_category_ecommerce(self):
         """Multimedia category should map to e-commerce search terms"""
@@ -250,7 +274,7 @@ class TestPriceNormalization:
 
 
 class TestEcommerceSearchMethods:
-    """Test the 3 new e-commerce search methods exist and handle edge cases"""
+    """Test the e-commerce search methods exist and handle edge cases"""
 
     def setup_method(self):
         self.tools = Tools()
@@ -270,6 +294,42 @@ class TestEcommerceSearchMethods:
         assert hasattr(self.tools, "_search_mytek")
         assert callable(self.tools._search_mytek)
 
+    def test_search_wamia_method_exists(self):
+        assert hasattr(self.tools, "_search_wamia")
+        assert callable(self.tools._search_wamia)
+
+    def test_search_batam_method_exists(self):
+        assert hasattr(self.tools, "_search_batam")
+        assert callable(self.tools._search_batam)
+
+    def test_search_peaksports_method_exists(self):
+        assert hasattr(self.tools, "_search_peaksports")
+        assert callable(self.tools._search_peaksports)
+
+    def test_search_pharma_shop_method_exists(self):
+        assert hasattr(self.tools, "_search_pharma_shop")
+        assert callable(self.tools._search_pharma_shop)
+
+    def test_search_drest_method_exists(self):
+        assert hasattr(self.tools, "_search_drest")
+        assert callable(self.tools._search_drest)
+
+    def test_search_lamode_method_exists(self):
+        assert hasattr(self.tools, "_search_lamode")
+        assert callable(self.tools._search_lamode)
+
+    def test_search_wiki_method_exists(self):
+        assert hasattr(self.tools, "_search_wiki")
+        assert callable(self.tools._search_wiki)
+
+    def test_search_tunisie_para_method_exists(self):
+        assert hasattr(self.tools, "_search_tunisie_para")
+        assert callable(self.tools._search_tunisie_para)
+
+    def test_search_para_pharma_method_exists(self):
+        assert hasattr(self.tools, "_search_para_pharma")
+        assert callable(self.tools._search_para_pharma)
+
     def test_search_spacenet_unsupported_category(self):
         """Spacenet should return empty for immobilier (no equivalent)"""
         results, errors = self.tools._search_spacenet("immobilier")
@@ -285,6 +345,41 @@ class TestEcommerceSearchMethods:
     def test_search_mytek_unsupported_category(self):
         """MyTek should return empty for immobilier (no equivalent)"""
         results, errors = self.tools._search_mytek("immobilier")
+        assert results == []
+        assert errors == []
+
+    def test_search_wamia_unsupported_category(self):
+        results, errors = self.tools._search_wamia("immobilier")
+        assert results == []
+        assert errors == []
+
+    def test_search_batam_unsupported_category(self):
+        results, errors = self.tools._search_batam("immobilier")
+        assert results == []
+        assert errors == []
+
+    def test_search_peaksports_unsupported_category(self):
+        results, errors = self.tools._search_peaksports("immobilier")
+        assert results == []
+        assert errors == []
+
+    def test_search_pharma_shop_unsupported_category(self):
+        results, errors = self.tools._search_pharma_shop("immobilier")
+        assert results == []
+        assert errors == []
+
+    def test_search_drest_unsupported_category(self):
+        results, errors = self.tools._search_drest("immobilier")
+        assert results == []
+        assert errors == []
+
+    def test_search_lamode_unsupported_category(self):
+        results, errors = self.tools._search_lamode("immobilier")
+        assert results == []
+        assert errors == []
+
+    def test_search_wiki_unsupported_category(self):
+        results, errors = self.tools._search_wiki("immobilier")
         assert results == []
         assert errors == []
 
@@ -306,6 +401,59 @@ class TestEcommerceSearchMethods:
         assert isinstance(results, list)
         assert isinstance(errors, list)
 
+    def test_search_wamia_returns_tuple(self):
+        results, errors = self.tools._search_wamia("multimédia", keyword="laptop")
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
+
+    def test_search_batam_returns_tuple(self):
+        results, errors = self.tools._search_batam("multimédia", keyword="laptop")
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
+
+    def test_search_peaksports_returns_tuple(self):
+        results, errors = self.tools._search_peaksports("loisirs", keyword="velo")
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
+
+    def test_search_pharma_shop_returns_tuple(self):
+        results, errors = self.tools._search_pharma_shop("maison", keyword="paracetamol")
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
+
+    def test_search_drest_returns_tuple(self):
+        results, errors = self.tools._search_drest("mode", keyword="pantalon")
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
+
+    def test_search_lamode_returns_tuple(self):
+        results, errors = self.tools._search_lamode("mode", keyword="robe")
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
+
+    def test_search_wiki_returns_tuple(self):
+        results, errors = self.tools._search_wiki("multimédia", keyword="telephone")
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
+
+    def test_search_tunisie_para_returns_tuple(self):
+        """Tunisie Para is alive (WooCommerce) — method returns a tuple."""
+        results, errors = self.tools._search_tunisie_para("maison", keyword="creme solaire")
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
+
+    def test_search_para_pharma_unsupported_category(self):
+        """Para Pharma should return empty for immobilier (no equivalent)"""
+        results, errors = self.tools._search_para_pharma("immobilier")
+        assert results == []
+        assert errors == []
+
+    def test_search_para_pharma_returns_tuple(self):
+        """Para Pharma (PrestaShop) — method returns a tuple."""
+        results, errors = self.tools._search_para_pharma("maison", keyword="creme solaire")
+        assert isinstance(results, list)
+        assert isinstance(errors, list)
+
 
 class TestConditionParameter:
     """Test the `condition` parameter (neuf/occasion site groups)."""
@@ -322,7 +470,11 @@ class TestConditionParameter:
     def test_neuf_group_has_ecommerce_sites(self):
         """neuf group should contain only e-commerce sites"""
         from tunisian_ads import SITE_GROUPS
-        assert set(SITE_GROUPS["neuf"]) == {"mytek", "spacenet", "tunisianet"}
+        assert set(SITE_GROUPS["neuf"]) == {
+            "mytek", "spacenet", "tunisianet",
+            "wamia", "peaksports", "pharma_shop", "drest",
+            "batam", "lamode", "wiki", "tunisie_para", "para_pharma",
+        }
 
     def test_occasion_group_has_classifieds(self):
         """occasion group should contain classifieds (no e-commerce)"""
@@ -340,13 +492,23 @@ class TestConditionParameter:
         for group_name, sites in SITE_GROUPS.items():
             assert "forsa" not in sites, f"Forsa should not be in {group_name}"
 
+    def test_occasion_excludes_tunisie_para(self):
+        """Tunisie Para is e-commerce — must not appear in occasion group."""
+        from tunisian_ads import SITE_GROUPS
+        assert "tunisie_para" not in SITE_GROUPS.get("occasion", [])
+
     @pytest.mark.asyncio
     async def test_search_ads_condition_neuf(self):
         """condition='neuf' should route to e-commerce sites only"""
         result = await self.tools.search_ads(condition="neuf", keyword="laptop")
         data = json.loads(result)
+        expected = {
+            "mytek", "spacenet", "tunisianet",
+            "wamia", "peaksports", "pharma_shop", "drest",
+            "batam", "lamode", "wiki", "tunisie_para", "para_pharma",
+        }
         # Sites queried should be exactly the neuf group.
-        assert set(data["query"]["sites"]) == {"mytek", "spacenet", "tunisianet"}
+        assert set(data["query"]["sites"]) == expected
 
     @pytest.mark.asyncio
     async def test_search_ads_condition_occasion(self):
@@ -364,7 +526,12 @@ class TestConditionParameter:
         """condition should be case-insensitive ('NEUF', 'Neuf', 'neuf')"""
         result = await self.tools.search_ads(condition="NEUF", keyword="laptop")
         data = json.loads(result)
-        assert set(data["query"]["sites"]) == {"mytek", "spacenet", "tunisianet"}
+        expected = {
+            "mytek", "spacenet", "tunisianet",
+            "wamia", "peaksports", "pharma_shop", "drest",
+            "batam", "lamode", "wiki", "tunisie_para", "para_pharma",
+        }
+        assert set(data["query"]["sites"]) == expected
 
     @pytest.mark.asyncio
     async def test_search_ads_sites_overrides_condition(self):
@@ -397,7 +564,12 @@ class TestConditionParameter:
         """search_new() should use condition='neuf'"""
         result = await self.tools.search_new(keyword="iPhone")
         data = json.loads(result)
-        assert set(data["query"]["sites"]) == {"mytek", "spacenet", "tunisianet"}
+        expected = {
+            "mytek", "spacenet", "tunisianet",
+            "wamia", "peaksports", "pharma_shop", "drest",
+            "batam", "lamode", "wiki", "tunisie_para", "para_pharma",
+        }
+        assert set(data["query"]["sites"]) == expected
 
     @pytest.mark.asyncio
     async def test_search_used_shortcut(self):
@@ -545,3 +717,111 @@ class TestSparkAutoConfig:
         """Spark Auto must be in default enabled_sites"""
         tools = Tools()
         assert "sparkauto" in tools.valves.enabled_sites
+
+
+class TestKeywordFiltering:
+    """Test word-based keyword matching in _filter_by_keyword."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_no_keyword_passes(self):
+        """No keyword = no filtering"""
+        assert self.tools._filter_by_keyword("Any title", None) is True
+        assert self.tools._filter_by_keyword("Any title", "") is True
+
+    def test_single_word_match(self):
+        """Single word matches as substring"""
+        assert self.tools._filter_by_keyword("Xiaomi Redmi Note 12", "xiaomi") is True
+
+    def test_single_word_no_match(self):
+        assert self.tools._filter_by_keyword("Samsung Galaxy S22", "xiaomi") is False
+
+    def test_multi_word_all_match(self):
+        """All words present = match (AND semantics)"""
+        assert self.tools._filter_by_keyword("Xiaomi Redmi Note 12 8GB 256GB", "xiaomi 8gb") is True
+
+    def test_multi_word_partial_match(self):
+        """AND semantics: missing one word = no match, even if another matches"""
+        # "crème solaire" → "creme" matches but "solaire" is absent → no match
+        assert self.tools._filter_by_keyword("DERMACARE PHOTOSUN CREME CONFORT", "crème solaire") is False
+
+    def test_multi_word_no_match(self):
+        """No word present = no match"""
+        assert self.tools._filter_by_keyword("Samsung Galaxy S22", "xiaomi 8gb") is False
+
+    def test_accent_insensitive(self):
+        """Accents are stripped for matching"""
+        assert self.tools._filter_by_keyword("Vélo Enfant RODEO Ferrari 20''", "vélo 20") is True
+        assert self.tools._filter_by_keyword("Crème Solaire SPF50", "creme solaire") is True
+
+    def test_case_insensitive(self):
+        assert self.tools._filter_by_keyword("PANTALON Running Nike Femme", "pantalon nike femme") is True
+
+    def test_short_words_ignored(self):
+        """Words shorter than 2 chars are ignored (e.g. 'a', '8' alone)"""
+        # '8' is len 1, ignored; 'xiaomi' must match
+        assert self.tools._filter_by_keyword("Xiaomi Redmi Note 12", "xiaomi 8") is True
+
+    def test_special_chars_stripped(self):
+        """Quotes and special chars are stripped from keyword tokens"""
+        assert self.tools._filter_by_keyword('Vélo 20 pouces', 'vélo 20"') is True
+
+    def test_word_order_independent(self):
+        """Word order doesn't matter"""
+        assert self.tools._filter_by_keyword("Nike Pantalon Femme Running", "pantalon nike femme") is True
+
+
+class TestPriceNormalizationAdvanced:
+    """Test _normalize_price for edge cases found in functional testing."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_dt_no_space_suffix(self):
+        """'285,000DT' (no space before DT) should normalize"""
+        assert self.tools._normalize_price("285,000DT") == "285,000 DT"
+
+    def test_tnd_no_space_suffix(self):
+        """'28,743TND' (no space before TND) should normalize"""
+        assert self.tools._normalize_price("28,743TND") == "28,743 DT"
+
+    def test_concatenated_prices(self):
+        """'610TND52.0TND' (regular + sale concatenated) takes first price"""
+        assert self.tools._normalize_price("610TND52.0TND") == "610 DT"
+
+    def test_trailing_non_numeric_text(self):
+        """'49,00TNDEnstock' strips trailing text and zero decimal"""
+        assert self.tools._normalize_price("49,00TNDEnstock") == "49 DT"
+
+    def test_peaksports_concatenated_labels(self):
+        """Peaksports: 'Prixsoldé89900DTPrixhabituel...' takes first number"""
+        result = self.tools._normalize_price("Prixsoldé89900DTPrixhabituel379000DTPrixunitaire0.000DT/Indisponible")
+        assert result == "89900 DT"
+
+    def test_dt_no_space_with_space_before(self):
+        """'36,2DT' normalizes correctly"""
+        assert self.tools._normalize_price("36,2DT") == "36,2 DT"
+
+    def test_existing_simple_dt_still_works(self):
+        """Regression: existing '45,000 DT' format still works"""
+        assert self.tools._normalize_price("45,000 DT") == "45,000 DT"
+
+    def test_existing_tnd_still_works(self):
+        """Regression: existing '45,000 TND' format still works"""
+        assert self.tools._normalize_price("45,000 TND") == "45,000 DT"
+
+    def test_existing_space_thousands(self):
+        """Regression: '1 219,000 DT' still works"""
+        assert self.tools._normalize_price("1 219,000 DT") == "1219,000 DT"
+
+    def test_existing_period_thousands(self):
+        """Regression: '1.219,000 DT' still works"""
+        assert self.tools._normalize_price("1.219,000 DT") == "1219,000 DT"
+
+    def test_no_price_found(self):
+        """Text with no digits returns dash"""
+        assert self.tools._normalize_price("Prix indisponible") == "-"
+
+    def test_empty_returns_dash(self):
+        assert self.tools._normalize_price("") == "-"

@@ -9,6 +9,7 @@ version: 1.0.0
 import json
 import re
 import html
+import unicodedata
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict
 from urllib.parse import quote, urlparse, urlunparse
@@ -27,7 +28,16 @@ CATEGORIES = {
         # E-commerce sites don't sell real estate.
         "mytek": "",
         "spacenet": "",
-        "tunisianet": ""
+        "tunisianet": "",
+        "wamia": "",
+        "peaksports": "",
+        "pharma_shop": "",
+        "drest": "",
+        "batam": "",
+        "lamode": "",
+        "wiki": "",
+        "tunisie_para": "",
+        "para_pharma": ""
     },
     "véhicules": {
         "tayara": "véhicules",
@@ -39,7 +49,17 @@ CATEGORIES = {
         # MyTek has a moto/sports section; Spacenet/Tunisianet don't sell vehicles.
         "mytek": "sports",
         "spacenet": "",
-        "tunisianet": ""
+        "tunisianet": "",
+        # E-commerce sites don't sell vehicles.
+        "wamia": "",
+        "peaksports": "",
+        "pharma_shop": "",
+        "drest": "",
+        "batam": "",
+        "lamode": "",
+        "wiki": "",
+        "tunisie_para": "",
+        "para_pharma": ""
     },
     "multimédia": {
         "tayara": "informatique-et-multimedias",
@@ -49,7 +69,17 @@ CATEGORIES = {
         "sparkauto": "",
         "mytek": "informatique",
         "spacenet": "high-tech",
-        "tunisianet": "informatique"
+        "tunisianet": "informatique",
+        # General e-commerce sites use the "informatique" search term.
+        "wamia": "informatique",
+        "peaksports": "",
+        "pharma_shop": "",
+        "drest": "",
+        "batam": "informatique",
+        "lamode": "",
+        "wiki": "informatique",
+        "tunisie_para": "",
+        "para_pharma": ""
     },
     "maison": {
         "tayara": "pour-la-maison-et-jardin",
@@ -59,7 +89,17 @@ CATEGORIES = {
         "sparkauto": "",
         "mytek": "electromenager",
         "spacenet": "electromenager",
-        "tunisianet": "electromenager"
+        "tunisianet": "electromenager",
+        # Pharma-shop specialises in parapharmacy — fall back to keyword search.
+        "wamia": "electromenager",
+        "peaksports": "",
+        "pharma_shop": "parapharmacie",
+        "drest": "",
+        "batam": "electromenager",
+        "lamode": "",
+        "wiki": "electromenager",
+        "tunisie_para": "parapharmacie",
+        "para_pharma": "parapharmacie"
     },
     "mode": {
         "tayara": "habillement-et-bien-etre",
@@ -71,7 +111,16 @@ CATEGORIES = {
         # MyTek has a mode/beauté section; Spacenet/Tunisianet don't sell clothing.
         "mytek": "beaute",
         "spacenet": "",
-        "tunisianet": ""
+        "tunisianet": "",
+        "wamia": "mode",
+        "peaksports": "sport",
+        "pharma_shop": "",
+        "drest": "mode",
+        "batam": "mode",
+        "lamode": "mode",
+        "wiki": "",
+        "tunisie_para": "",
+        "para_pharma": ""
     },
     "emploi": {
         "tayara": "emploi-et-services",
@@ -82,7 +131,16 @@ CATEGORIES = {
         # E-commerce sites don't have job listings.
         "mytek": "",
         "spacenet": "",
-        "tunisianet": ""
+        "tunisianet": "",
+        "wamia": "",
+        "peaksports": "",
+        "pharma_shop": "",
+        "drest": "",
+        "batam": "",
+        "lamode": "",
+        "wiki": "",
+        "tunisie_para": "",
+        "para_pharma": ""
     },
     "loisirs": {
         "tayara": "loisirs-et-divertissement",
@@ -93,7 +151,17 @@ CATEGORIES = {
         "sparkauto": "",
         "mytek": "gaming",
         "spacenet": "sport",
-        "tunisianet": "gaming"
+        "tunisianet": "gaming",
+        "wamia": "gaming",
+        # Peak Sports is a sports shop — loisirs maps to "sport".
+        "peaksports": "sport",
+        "pharma_shop": "",
+        "drest": "",
+        "batam": "gaming",
+        "lamode": "",
+        "wiki": "gaming",
+        "tunisie_para": "",
+        "para_pharma": ""
     },
     "autres": {
         "tayara": "autres",
@@ -103,15 +171,28 @@ CATEGORIES = {
         "sparkauto": "",
         "mytek": "promotion",
         "spacenet": "promotions",
-        "tunisianet": "promotion"
+        "tunisianet": "promotion",
+        # General e-commerce fallback to keyword search; explicit "promotion"
+        # term gives a sensible result even without a keyword.
+        "wamia": "promotion",
+        "peaksports": "",
+        "pharma_shop": "",
+        "drest": "",
+        "batam": "promotion",
+        "lamode": "",
+        "wiki": "promotion",
+        "tunisie_para": "",
+        "para_pharma": ""
     }
 }
 
 # Semantic site groups. Use these via `condition="neuf"|"occasion"` instead
 # of naming individual sites — the LLM shouldn't need to know which backend
-# serves what. Forsa is intentionally excluded (domain dead since 2024).
+# serves what. Forsa and tunisie-para are intentionally excluded (domain dead).
 SITE_GROUPS = {
-    "neuf":     ["mytek", "spacenet", "tunisianet"],
+    "neuf":     ["mytek", "spacenet", "tunisianet", "wamia", "peaksports",
+                 "pharma_shop", "drest", "batam", "lamode", "wiki", "tunisie_para",
+                 "para_pharma"],
     "occasion": ["tayara", "affare", "tunisie_annonce", "sparkauto"],
 }
 
@@ -185,6 +266,73 @@ SITES = {
         # The endpoint returns an HTML fragment of car cards.
         "search_url": "https://www.sparkauto.tn/search-listing-result",
         "date_filter": "?page={page}"
+    },
+    # --- New e-commerce sites (Magento / Shopify / PrestaShop / WooCommerce). ---
+    "wamia": {
+        "name": "Wamia",
+        # Magento 2 — same engine as mytek.
+        "base_url": "https://www.wamia.tn",
+        "search_url": "https://www.wamia.tn/catalogsearch/result/?q={keyword}",
+        "date_filter": ""
+    },
+    "peaksports": {
+        "name": "Peak Sports",
+        # Shopify — custom theme (no Dawn markup).
+        "base_url": "https://www.peaksports.tn",
+        "search_url": "https://www.peaksports.tn/search?q={keyword}",
+        "date_filter": ""
+    },
+    "pharma_shop": {
+        "name": "Pharma Shop",
+        # PrestaShop — same engine as spacenet/tunisianet.
+        "base_url": "https://pharma-shop.tn",
+        "search_url": "https://pharma-shop.tn/recherche?controller=search&s={keyword}",
+        "date_filter": ""
+    },
+    "drest": {
+        "name": "Drest",
+        # WooCommerce — search must use ?post_type=product to render product
+        # results (default ?s= returns the home page).
+        "base_url": "https://www.drest.tn",
+        "search_url": "https://www.drest.tn/?s={keyword}&post_type=product",
+        "date_filter": ""
+    },
+    "batam": {
+        "name": "Batam",
+        # Magento 2 — same engine as mytek/wamia.
+        "base_url": "https://batam.com.tn",
+        "search_url": "https://batam.com.tn/catalogsearch/result/?q={keyword}",
+        "date_filter": ""
+    },
+    "lamode": {
+        "name": "La Mode",
+        # PrestaShop — returns 403 for default User-Agent, override per-request.
+        "base_url": "https://lamode.tn",
+        "search_url": "https://lamode.tn/recherche?controller=search&s={keyword}",
+        "date_filter": ""
+    },
+    "wiki": {
+        "name": "Wiki",
+        # WooCommerce + Bricks builder — custom DOM (brxe-* classes). Returns
+        # 403 for default User-Agent, override per-request.
+        "base_url": "https://wiki.tn",
+        "search_url": "https://wiki.tn/?s={keyword}&post_type=product",
+        "date_filter": ""
+    },
+    "tunisie_para": {
+        "name": "Tunisie Para",
+        # WooCommerce (standard markup). Returns 403 for default User-Agent,
+        # override per-request. Pharmacy / parapharmacy e-commerce.
+        "base_url": "https://tunisiepara.com",
+        "search_url": "https://tunisiepara.com/?s={keyword}",
+        "date_filter": ""
+    },
+    "para_pharma": {
+        "name": "Para Pharma",
+        # PrestaShop (classic theme). Pharmacy / parapharmacy e-commerce.
+        "base_url": "https://para-pharma.tn",
+        "search_url": "https://para-pharma.tn/recherche?controller=search&search_query={keyword}&submit_search=",
+        "date_filter": ""
     }
 }
 
@@ -203,12 +351,17 @@ class Tools:
         max_results_per_site: int = Field(default=10, description="Max results per site")
         timeout_seconds: int = Field(default=15, description="Request timeout")
         enabled_sites: List[str] = Field(
-            # forsa.tn domain is dead (Coming Soon landing); excluded from defaults.
-            # E-commerce sites (mytek, spacenet, tunisianet) are opt-in to keep
-            # used-goods searches fast; users can enable them via the `sites` arg.
-            # Spark Auto is a used-car dealership — included by default since it's
-            # the only source for véhicules with structured specs (year/km/fuel).
-            default=["tayara", "affare", "tunisie_annonce", "sparkauto"],
+            # forsa.tn and tunisie-para.com domains are dead; excluded.
+            # E-commerce sites (mytek, spacenet, tunisianet + 7 new shops) are
+            # opt-in to keep used-goods searches fast; users can scope via the
+            # `sites` arg or `condition="neuf"`. Spark Auto is a used-car
+            # dealership — included by default since it's the only source for
+            # véhicules with structured specs (year/km/fuel).
+            default=["tayara", "affare", "tunisie_annonce", "sparkauto",
+                     "mytek", "spacenet", "tunisianet",
+                     "wamia", "peaksports", "pharma_shop",
+                     "drest", "batam", "lamode", "wiki", "tunisie_para",
+                     "para_pharma"],
             description="Sites to search"
         )
 
@@ -591,20 +744,27 @@ class Tools:
           - "1\xa0219,000 DT"  (no-break space)
           - "45,000 DT"  (no thousands sep)
           - "1.219,000 DT"  (period as thousands sep, comma as decimal)
-        Returns the cleaned price string with " DT" suffix preserved.
+          - "285,000DT"  (currency suffix without space)
+          - "610TND52.0TND"  (concatenated regular + sale prices)
+          - "49,00TNDEnstock"  (trailing non-numeric text)
+        Extracts the first valid price number and returns it with " DT" suffix.
         """
         if not price_text:
             return "-"
         cleaned = price_text.strip()
-        # Strip currency suffix for normalization, then re-add.
-        for suffix in (" DT", " TND"):
-            if cleaned.endswith(suffix):
-                cleaned = cleaned[: -len(suffix)].strip()
-                break
         # Remove all whitespace (regular + non-breaking + narrow no-break).
         cleaned = re.sub(r"[\s\u00a0\u202f\u2009]+", "", cleaned)
         if not cleaned:
             return "-"
+
+        # Extract the first valid price number from the string. This handles
+        # concatenated prices (e.g. "610TND52.0TND" -> "610"), trailing text
+        # (e.g. "49,00TNDEnstock" -> "49,00"), and currency markers embedded
+        # in the string (e.g. "285,000DT" -> "285,000").
+        match = re.search(r"\d[\d.,]*", cleaned)
+        if not match:
+            return "-"
+        cleaned = match.group(0)
 
         # Disambiguate period vs comma as decimal separator.
         # When both are present, the rightmost one is the decimal separator.
@@ -668,9 +828,9 @@ class Tools:
             # price in .product-price .price, link on .thumbnail.product-thumbnail.
             for product in soup.select("article.product-miniature, div.product-miniature")[:self.valves.max_results_per_site]:
                 try:
-                    title_el = product.select_one("h3.product-title a, .product-title a")
-                    price_el = product.select_one(".product-price .price, .price")
-                    link_el = product.select_one("a.thumbnail.product-thumbnail, a.product-thumbnail, h3.product-title a")
+                    title_el = product.select_one("h2 a, h3.product-title a, .product-title a")
+                    price_el = product.select_one(".product-price-and-shipping .price, .product-price .price, .price")
+                    link_el = product.select_one("a.thumbnail.product-thumbnail, a.product-thumbnail, h2 a, h3.product-title a")
 
                     title = title_el.get_text(strip=True) if title_el else "Sans titre"
                     price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
@@ -814,12 +974,595 @@ class Tools:
 
         return results, errors
 
+    def _search_wamia(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        """Search Wamia.tn (Magento 2) for new products.
+
+        Same engine/selectors as MyTek. Wamia is a general e-commerce shop.
+        """
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("wamia", "")
+        if not cat_slug and not keyword:
+            return results, errors
+
+        search_term = keyword or cat_slug
+        url = SITES["wamia"]["search_url"].format(keyword=quote(search_term))
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            for product in soup.select(
+                "li.product-item, div.product-item-info, ol.products li"
+            )[:self.valves.max_results_per_site]:
+                try:
+                    title_el = product.select_one("a.product-item-link, .product-item-name a, h3.product-name a")
+                    price_el = product.select_one(".price-box .price, .price, span.price, .price-wrapper .price")
+                    link_el = product.select_one("a.product-item-link, a.product-item-photo")
+
+                    title = title_el.get_text(strip=True) if title_el else "Sans titre"
+                    price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
+
+                    link = ""
+                    if link_el and link_el.get("href"):
+                        link = str(link_el.get("href"))
+                        if not link.startswith("http"):
+                            link = SITES["wamia"]["base_url"] + link
+
+                    if link and self._filter_by_keyword(title, keyword):
+                        results.append({
+                            "site": "Wamia",
+                            "title": title[:60],
+                            "price": price,
+                            "city": "-",
+                            "date": "",
+                            "url": link
+                        })
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "Wamia", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "Wamia", "error": str(e)})
+
+        return results, errors
+
+    def _search_batam(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        """Search Batam.com.tn (Magento 2) for new products.
+
+        Same engine/selectors as MyTek. Batam is a general e-commerce shop.
+        """
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("batam", "")
+        if not cat_slug and not keyword:
+            return results, errors
+
+        search_term = keyword or cat_slug
+        url = SITES["batam"]["search_url"].format(keyword=quote(search_term))
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            for product in soup.select(
+                "li.product-item, div.product-item-info, ol.products li"
+            )[:self.valves.max_results_per_site]:
+                try:
+                    title_el = product.select_one("a.product-item-link, .product-item-name a, h3.product-name a")
+                    price_el = product.select_one(".price-box .price, .price, span.price, .price-wrapper .price")
+                    link_el = product.select_one("a.product-item-link, a.product-item-photo")
+
+                    title = title_el.get_text(strip=True) if title_el else "Sans titre"
+                    price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
+
+                    link = ""
+                    if link_el and link_el.get("href"):
+                        link = str(link_el.get("href"))
+                        if not link.startswith("http"):
+                            link = SITES["batam"]["base_url"] + link
+
+                    if link and self._filter_by_keyword(title, keyword):
+                        results.append({
+                            "site": "Batam",
+                            "title": title[:60],
+                            "price": price,
+                            "city": "-",
+                            "date": "",
+                            "url": link
+                        })
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "Batam", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "Batam", "error": str(e)})
+
+        return results, errors
+
+    def _search_peaksports(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        """Search PeakSports.tn (Shopify) for new products.
+
+        Peak Sports uses a custom Shopify theme — product cards are
+        .card.card--product, titles in .card__title, prices in .price__default
+        / .price__current. No standard price-from/compare-at markup.
+        """
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("peaksports", "")
+        if not cat_slug and not keyword:
+            return results, errors
+
+        search_term = keyword or cat_slug
+        url = SITES["peaksports"]["search_url"].format(keyword=quote(search_term))
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            for product in soup.select(
+                ".card.card--product, .product-card, li.grid__item"
+            )[:self.valves.max_results_per_site]:
+                try:
+                    title_el = product.select_one(".card__title, h3.card__title, .product-card__title, h2 a, h3 a")
+                    price_el = product.select_one(
+                        ".price__default, .price__current, .price__regular, "
+                        ".price-item, .price, span.price"
+                    )
+                    link_el = product.select_one("a.card__title, .card__title a, a[href*='/products/']")
+
+                    title = title_el.get_text(strip=True) if title_el else "Sans titre"
+                    price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
+
+                    link = ""
+                    if link_el and link_el.get("href"):
+                        link = str(link_el.get("href"))
+                        if not link.startswith("http"):
+                            link = SITES["peaksports"]["base_url"] + link
+
+                    if link and self._filter_by_keyword(title, keyword):
+                        results.append({
+                            "site": "Peak Sports",
+                            "title": title[:60],
+                            "price": price,
+                            "city": "-",
+                            "date": "",
+                            "url": link
+                        })
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "Peak Sports", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "Peak Sports", "error": str(e)})
+
+        return results, errors
+
+    def _search_pharma_shop(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        """Search Pharma-Shop.tn (PrestaShop) for new products.
+
+        Same engine/selectors as Spacenet/Tunisianet. Pharma-shop specialises
+        in parapharmacy; the only category it serves well is "maison".
+        """
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("pharma_shop", "")
+        if not cat_slug and not keyword:
+            return results, errors
+
+        search_term = keyword or cat_slug
+        url = SITES["pharma_shop"]["search_url"].format(keyword=quote(search_term))
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            for product in soup.select("article.product-miniature, div.product-miniature")[:self.valves.max_results_per_site]:
+                try:
+                    title_el = product.select_one("h3.product-title a, .product-title a, h2.product-title a")
+                    price_el = product.select_one(".product-price-and-shipping .price, .price")
+                    link_el = product.select_one(
+                        "a.thumbnail.product-thumbnail, a.product-thumbnail, "
+                        "h3.product-title a"
+                    )
+
+                    title = title_el.get_text(strip=True) if title_el else "Sans titre"
+                    price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
+
+                    link = ""
+                    if link_el and link_el.get("href"):
+                        link = str(link_el.get("href"))
+                        if not link.startswith("http"):
+                            link = SITES["pharma_shop"]["base_url"] + link
+
+                    if link and self._filter_by_keyword(title, keyword):
+                        results.append({
+                            "site": "Pharma Shop",
+                            "title": title[:60],
+                            "price": price,
+                            "city": "-",
+                            "date": "",
+                            "url": link
+                        })
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "Pharma Shop", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "Pharma Shop", "error": str(e)})
+
+        return results, errors
+
+    def _search_lamode(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        """Search LaMode.tn (PrestaShop) for new products.
+
+        LaMode returns 403 for the default User-Agent — we override with a
+        browser-like UA per request. Theme differs from Spacenet/Pharma-shop:
+        title is in `.product-name` (not `.product-title`).
+        """
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("lamode", "")
+        if not cat_slug and not keyword:
+            return results, errors
+
+        search_term = keyword or cat_slug
+        url = SITES["lamode"]["search_url"].format(keyword=quote(search_term))
+
+        try:
+            resp = self.session.get(
+                url,
+                timeout=self.valves.timeout_seconds,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) "
+                                  "AppleWebKit/537.36 (KHTML, like Gecko) "
+                                  "Chrome/120.0.0.0 Safari/537.36"
+                },
+            )
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            for product in soup.select("article.product-miniature, div.product-miniature")[:self.valves.max_results_per_site]:
+                try:
+                    title_el = product.select_one(".product-name a, h3.product-title a, .product-title a")
+                    price_el = product.select_one(".product-price-and-shipping .price, .price")
+                    link_el = product.select_one(
+                        "a.thumbnail.product-thumbnail, a.product-thumbnail, "
+                        ".product-name a"
+                    )
+
+                    title = title_el.get_text(strip=True) if title_el else "Sans titre"
+                    price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
+
+                    link = ""
+                    if link_el and link_el.get("href"):
+                        link = str(link_el.get("href"))
+                        if not link.startswith("http"):
+                            link = SITES["lamode"]["base_url"] + link
+
+                    if link and self._filter_by_keyword(title, keyword):
+                        results.append({
+                            "site": "La Mode",
+                            "title": title[:60],
+                            "price": price,
+                            "city": "-",
+                            "date": "",
+                            "url": link
+                        })
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "La Mode", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "La Mode", "error": str(e)})
+
+        return results, errors
+
+    def _search_drest(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        """Search Drest.tn (WooCommerce) for new products.
+
+        Drest's product search is gated by `?post_type=product`; the bare `?s=`
+        URL returns the home page (no product list). Product cards don't use
+        the standard `ul.products > li.product` markup, so we match the search
+        results list directly.
+        """
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("drest", "")
+        if not cat_slug and not keyword:
+            return results, errors
+
+        search_term = keyword or cat_slug
+        url = SITES["drest"]["search_url"].format(keyword=quote(search_term))
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            # Drest's product search results don't expose a stable `li.product`
+            # container; iterate over the well-known product detail URL pattern
+            # (e.g. /product/adidas-samba-xlg-marron-JI3196/) and use the first
+            # matching anchor per result to extract a card.
+            seen_links = set()
+            for product in soup.select("li.product, .products li, .product")[:self.valves.max_results_per_site * 2]:
+                try:
+                    link_el = product.select_one("a[href*='/product/']")
+                    if not link_el or not link_el.get("href"):
+                        continue
+                    link = str(link_el.get("href"))
+                    if not link.startswith("http"):
+                        link = SITES["drest"]["base_url"] + link
+                    if link in seen_links:
+                        continue
+                    seen_links.add(link)
+
+                    title_el = product.select_one(
+                        "h2.woocommerce-loop-product__title, h3 a, h2 a, "
+                        ".woocommerce-loop-product__title a, a[href*='/product/']"
+                    )
+                    title = title_el.get_text(strip=True) if title_el else "Sans titre"
+
+                    price_el = product.select_one(".price, .woocommerce-Price-amount")
+                    price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
+
+                    if self._filter_by_keyword(title, keyword):
+                        results.append({
+                            "site": "Drest",
+                            "title": title[:60],
+                            "price": price,
+                            "city": "-",
+                            "date": "",
+                            "url": link
+                        })
+                    if len(results) >= self.valves.max_results_per_site:
+                        break
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "Drest", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "Drest", "error": str(e)})
+
+        return results, errors
+
+    def _search_wiki(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        """Search Wiki.tn (WooCommerce + Bricks builder) for new products.
+
+        Wiki returns 403 for the default User-Agent — we override with a
+        browser-like UA. The Bricks builder emits no standard WC markup
+        (`ul.products > li.product`); product cards are arbitrary divs
+        identified by `brxe-product-add-to-cart` (one per card). We walk up
+        from that marker to find each card's title/price/link container.
+        """
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("wiki", "")
+        if not cat_slug and not keyword:
+            return results, errors
+
+        search_term = keyword or cat_slug
+        url = SITES["wiki"]["search_url"].format(keyword=quote(search_term))
+
+        try:
+            resp = self.session.get(
+                url,
+                timeout=self.valves.timeout_seconds,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) "
+                                  "AppleWebKit/537.36 (KHTML, like Gecko) "
+                                  "Chrome/120.0.0.0 Safari/537.36"
+                },
+            )
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            # Walk up from each add-to-cart marker to the card root (the
+            # nearest ancestor that also contains title + price markers).
+            seen_links = set()
+            for atc in soup.select(".brxe-product-add-to-cart")[:self.valves.max_results_per_site * 2]:
+                try:
+                    card = atc
+                    for _ in range(6):
+                        if not card.parent:
+                            break
+                        card = card.parent
+                        if card.select_one(".product-card__title, .product-card__price"):
+                            break
+
+                    link_el = card.select_one(".product-card__image a, a[href*='.tn/']")
+                    if not link_el or not link_el.get("href"):
+                        continue
+                    link = str(link_el.get("href"))
+                    if link in seen_links:
+                        continue
+                    seen_links.add(link)
+                    if not link.startswith("http"):
+                        link = SITES["wiki"]["base_url"] + link
+
+                    title_el = card.select_one(".product-card__title, h2, h3")
+                    title = title_el.get_text(strip=True) if title_el else "Sans titre"
+
+                    price_el = card.select_one(".product-card__price .price, .product-card__price, .price")
+                    price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
+
+                    if self._filter_by_keyword(title, keyword):
+                        results.append({
+                            "site": "Wiki",
+                            "title": title[:60],
+                            "price": price,
+                            "city": "-",
+                            "date": "",
+                            "url": link
+                        })
+                    if len(results) >= self.valves.max_results_per_site:
+                        break
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "Wiki", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "Wiki", "error": str(e)})
+
+        return results, errors
+
+    def _search_tunisie_para(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        """Search TunisiePara.com (WooCommerce) for new products.
+
+        Standard WooCommerce product grid (ul.products > li.product).
+        Returns 403 for the default User-Agent — override with a browser-like
+        UA per request. Pharmacy / parapharmacy e-commerce.
+        """
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("tunisie_para", "")
+        if not cat_slug and not keyword:
+            return results, errors
+
+        search_term = keyword or cat_slug
+        url = SITES["tunisie_para"]["search_url"].format(keyword=quote(search_term))
+
+        try:
+            resp = self.session.get(
+                url,
+                timeout=self.valves.timeout_seconds,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) "
+                                  "AppleWebKit/537.36 (KHTML, like Gecko) "
+                                  "Chrome/120.0.0.0 Safari/537.36"
+                },
+            )
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            # Standard WooCommerce: ul.products > li.product
+            for product in soup.select("ul.products li.product, li.product")[:self.valves.max_results_per_site]:
+                try:
+                    title_el = product.select_one(
+                        ".woocommerce-loop-product__title, h2.woocommerce-loop-product__title, "
+                        "h3.woocommerce-loop-product__title, h2 a, h3 a"
+                    )
+                    price_el = product.select_one(
+                        ".price, .woocommerce-Price-amount, ins .woocommerce-Price-amount"
+                    )
+                    link_el = product.select_one(
+                        "a.woocommerce-loop-product__link, a[href*='/produit/'], "
+                        "a[href*='/product/'], h2 a, h3 a"
+                    )
+
+                    title = title_el.get_text(strip=True) if title_el else "Sans titre"
+                    price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
+
+                    link = ""
+                    if link_el and link_el.get("href"):
+                        link = str(link_el.get("href"))
+                        if not link.startswith("http"):
+                            link = SITES["tunisie_para"]["base_url"] + link
+
+                    if link and self._filter_by_keyword(title, keyword):
+                        results.append({
+                            "site": "Tunisie Para",
+                            "title": title[:60],
+                            "price": price,
+                            "city": "-",
+                            "date": "",
+                            "url": link
+                        })
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "Tunisie Para", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "Tunisie Para", "error": str(e)})
+
+        return results, errors
+
+    def _search_para_pharma(self, category: str, target_date: Optional[str] = None, keyword: Optional[str] = None) -> tuple:
+        """Search para-pharma.tn (PrestaShop classic theme) for new products.
+
+        Uses the site's internal search endpoint with `search_query` param.
+        Returns empty results for categories that don't exist on Para Pharma
+        (all except maison/parapharmacie and keyword-driven searches).
+        """
+        results = []
+        errors = []
+        cat_slug = CATEGORIES.get(category, {}).get("para_pharma", "")
+        if not cat_slug and not keyword:
+            return results, errors  # No equivalent category on Para Pharma.
+
+        search_term = keyword or cat_slug
+        url = SITES["para_pharma"]["search_url"].format(keyword=quote(search_term))
+
+        try:
+            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.content, "html.parser")
+
+            # PrestaShop classic theme: <li class="ajax_block_product"> containing
+            # <div class="product-container">. Title in a.product-name,
+            # price in .price, link on a.product-name (full URL).
+            for product in soup.select("li.ajax_block_product")[:self.valves.max_results_per_site]:
+                try:
+                    title_el = product.select_one("a.product-name, .product-name a")
+                    price_el = product.select_one(".price, .product-price .price")
+                    link_el = product.select_one("a.product-name, a.product_img_link")
+
+                    title = title_el.get_text(strip=True) if title_el else "Sans titre"
+                    price = self._normalize_price(price_el.get_text(strip=True)) if price_el else "-"
+
+                    link = ""
+                    if link_el and link_el.get("href"):
+                        link = str(link_el.get("href"))
+                        if not link.startswith("http"):
+                            link = SITES["para_pharma"]["base_url"] + link
+
+                    if link and self._filter_by_keyword(title, keyword):
+                        results.append({
+                            "site": "Para Pharma",
+                            "title": title[:60],
+                            "price": price,
+                            "city": "-",
+                            "date": "",
+                            "url": link
+                        })
+                except Exception:
+                    continue
+        except requests.RequestException as e:
+            errors.append({"site": "Para Pharma", "error": str(e)})
+        except Exception as e:
+            errors.append({"site": "Para Pharma", "error": str(e)})
+
+        return results, errors
+
+    def _normalize_text(self, text: str) -> str:
+        """Lowercase and strip accents for robust keyword matching."""
+        text = text.lower()
+        text = unicodedata.normalize("NFD", text)
+        return "".join(c for c in text if unicodedata.category(c) != "Mn")
+
     def _filter_by_keyword(self, title: str, keyword: Optional[str]) -> bool:
+        """Word-based keyword matching: ALL significant words must appear in title.
+
+        Tokenizes the keyword into alphanumeric words (len >= 2), normalizes
+        accents, and requires EVERY word to appear as a substring in the title.
+        AND semantics avoids low-relevance matches where only one word of a
+        multi-word query matches (e.g. "vélo 20" matching "Cable HDMI 20
+        Métres"). The site's search engine already narrows the result set;
+        this filter enforces that every query term is present.
+        """
         if not keyword:
             return True
-        title_lower = title.lower()
-        keyword_lower = keyword.lower()
-        return keyword_lower in title_lower
+        title_norm = self._normalize_text(title)
+        # Tokenize: keep alphanumeric sequences (letters + digits together).
+        words = re.findall(r"[a-zà-ÿ0-9]+", self._normalize_text(keyword))
+        words = [w for w in words if len(w) >= 2]
+        if not words:
+            return True
+        return all(w in title_norm for w in words)
 
     async def search_ads(
         self,
@@ -881,6 +1624,16 @@ class Tools:
                 all_results.extend(results)
                 all_errors.extend(errors)
 
+        if "tunisie_para" in enabled:
+            results, errors = self._search_tunisie_para(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
+        if "para_pharma" in enabled:
+            results, errors = self._search_para_pharma(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
         if "tunisie_annonce" in enabled:
             results, errors = self._search_tunisie_annonce(category, date, keyword)
             all_results.extend(results)
@@ -903,6 +1656,41 @@ class Tools:
 
         if "mytek" in enabled:
             results, errors = self._search_mytek(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
+        if "wamia" in enabled:
+            results, errors = self._search_wamia(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
+        if "peaksports" in enabled:
+            results, errors = self._search_peaksports(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
+        if "pharma_shop" in enabled:
+            results, errors = self._search_pharma_shop(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
+        if "drest" in enabled:
+            results, errors = self._search_drest(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
+        if "batam" in enabled:
+            results, errors = self._search_batam(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
+        if "lamode" in enabled:
+            results, errors = self._search_lamode(category, date, keyword)
+            all_results.extend(results)
+            all_errors.extend(errors)
+
+        if "wiki" in enabled:
+            results, errors = self._search_wiki(category, date, keyword)
             all_results.extend(results)
             all_errors.extend(errors)
 
