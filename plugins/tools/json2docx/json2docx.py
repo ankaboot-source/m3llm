@@ -452,6 +452,130 @@ class Tools:
             # set those properties in a conflicting order.
             pPr.append(bidi)
 
+    def _add_hyperlink(self, paragraph, url: str, text: str, color_hex: str = "0563C1") -> None:
+        """Add a clickable external hyperlink to ``paragraph``.
+
+        python-docx has no public hyperlink API, so we build the OOXML
+        manually: a ``<w:hyperlink>`` element with a relationship to the
+        URL, containing a styled ``<w:r>`` (blue + underline, the standard
+        Word hyperlink look).
+        """
+        from docx.opc.constants import RELATIONSHIP_TYPE as RT
+        from docx.opc.part import PartFactory  # noqa: F401 — ensure opc import
+
+        part = paragraph.part
+        r_id = part.relate_to(url, RT.HYPERLINK, is_external=True)
+
+        hyperlink = OxmlElement("w:hyperlink")
+        hyperlink.set(qn("r:id"), r_id)
+
+        new_run = OxmlElement("w:r")
+        rPr = OxmlElement("w:rPr")
+
+        # Hyperlink style (blue + underline)
+        color = OxmlElement("w:color")
+        color.set(qn("w:val"), color_hex)
+        rPr.append(color)
+
+        underline = OxmlElement("w:u")
+        underline.set(qn("w:val"), "single")
+        rPr.append(underline)
+
+        new_run.append(rPr)
+
+        text_element = OxmlElement("w:t")
+        text_element.text = text
+        text_element.set(qn("xml:space"), "preserve")
+        new_run.append(text_element)
+
+        hyperlink.append(new_run)
+        paragraph._p.append(hyperlink)
+
+    # Regex matching Markdown links: [text](url) and bold **text**.
+    # Used by ``_add_markdown_runs`` to split a string into typed segments.
+    _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^\s)]+)\)")
+    _MD_BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
+
+    def _add_markdown_runs(
+        self,
+        paragraph,
+        text: str,
+        base_size_pt: int = 11,
+        color: Optional[RGBColor] = None,
+        bold_default: bool = False,
+    ) -> None:
+        """Parse Markdown ``**bold**`` and ``[text](url)`` links into runs.
+
+        Splits ``text`` on link markers first, then on bold markers within
+        each non-link segment. Links become real Word hyperlinks (blue +
+        underline); bold markers become bold runs. Plain text becomes a
+        normal run. ``color`` and ``base_size_pt`` apply to every run.
+        """
+        # Split on links first, keeping the link tokens.
+        link_parts = self._MD_LINK_RE.split(text)
+        # re.split with one capture group yields: [text_before, link_text,
+        # link_url, text_after, link_text, link_url, ...]. Iterate in steps
+        # of 3: (plain, link_text, link_url).
+        i = 0
+        while i < len(link_parts):
+            plain = link_parts[i]
+            link_text = link_parts[i + 1] if i + 1 < len(link_parts) else None
+            link_url = link_parts[i + 2] if i + 2 < len(link_parts) else None
+
+            # Render the plain segment (may contain **bold**).
+            if plain:
+                self._add_bold_runs(
+                    paragraph, plain, base_size_pt, color, bold_default
+                )
+
+            # Render the link segment as a real hyperlink.
+            if link_text and link_url:
+                self._add_hyperlink(paragraph, link_url, link_text)
+                # Apply font size/color to the hyperlink run we just added.
+                # The run is the last <w:r> inside the appended <w:hyperlink>.
+                hyper = paragraph._p.findall(qn("w:hyperlink"))[-1]
+                run_el = hyper.find(qn("w:r"))
+                if run_el is not None:
+                    rPr = run_el.find(qn("w:rPr"))
+                    if rPr is None:
+                        rPr = OxmlElement("w:rPr")
+                        run_el.insert(0, rPr)
+                    sz = OxmlElement("w:sz")
+                    sz.set(qn("w:val"), str(int(base_size_pt * 2)))
+                    rPr.append(sz)
+                    if color is not None:
+                        # Override the default hyperlink blue with the
+                        # caller's color only when explicitly requested
+                        # (color != None). We keep the blue hyperlink
+                        # color by default for recognizability.
+                        pass  # keep blue for links
+
+            i += 3
+
+    def _add_bold_runs(
+        self,
+        paragraph,
+        text: str,
+        base_size_pt: int = 11,
+        color: Optional[RGBColor] = None,
+        bold_default: bool = False,
+    ) -> None:
+        """Split ``text`` on ``**bold**`` markers and add runs to ``paragraph``."""
+        parts = self._MD_BOLD_RE.split(text)
+        # re.split with one capture group yields: [plain, bold_inner, plain, ...]
+        for j, part in enumerate(parts):
+            if not part:
+                continue
+            run = paragraph.add_run(part)
+            run.font.size = Pt(base_size_pt)
+            if color is not None:
+                run.font.color.rgb = color
+            # Odd indices (1, 3, ...) are the captured bold groups.
+            if j % 2 == 1:
+                run.bold = True
+            elif bold_default:
+                run.bold = True
+
     # -----------------------------------------------------------------------
     # Internal helpers
     # -----------------------------------------------------------------------
@@ -1136,9 +1260,14 @@ class Tools:
         - Body: 11pt Dark Coffee via Normal style (set by _shared_setup)
         - List Bullet: 10pt Dark Coffee
         - Page border: thin (0.75pt) Deep Mocha around the whole page
+        - Footer: chechia avatar + brand text in the Word section footer
+          (repeats on every page). Bottom margin enlarged to 3cm to leave
+          room for the avatar + two text lines.
         """
         doc = Document()
-        self._shared_setup(doc)
+        # Bottom margin = 3cm (instead of the default 2cm) so the footer
+        # band has room for the chechia avatar (~1.2cm) + 2 text lines.
+        self._shared_setup(doc, bottom_cm=3.0)
 
         # Title — large, Deep Mocha, with a bottom border accent
         self._ensure_paragraph_style(
@@ -1227,7 +1356,8 @@ class Tools:
                 continue
             self._render_fiche_section(doc, section, rtl=is_rtl)
 
-        # Footer: avatar + branded text
+        # Footer: chechia avatar + branded text in the Word section footer
+        # (repeats on every page). Set up once here, not at body end.
         self._add_fiche_footer(doc, rtl=is_rtl)
 
     def _render_fiche_section(self, doc: Document, section: Dict[str, Any], rtl: bool = False) -> None:
@@ -1311,19 +1441,34 @@ class Tools:
         Supports the same block types as ``_render_resume_block`` but adds
         paragraphs to the cell instead of the document body: ``paragraph``,
         ``bullets``, ``table``, ``divider``, ``page_break``.
+
+        Markdown parsing: ``paragraph`` and ``bullets`` blocks parse
+        ``**bold**`` and ``[text](url)`` markers into real Word runs and
+        clickable hyperlinks (blue + underline). This keeps fiche content
+        readable instead of showing raw ``[Tekiano](https://...)`` text.
         """
         btype = block.get("type", "paragraph")
 
         if btype == "paragraph":
             text = block.get("text", "")
-            p = cell.add_paragraph(str(text))
+            p = cell.add_paragraph()
+            self._add_markdown_runs(
+                p, str(text),
+                base_size_pt=self.valves.default_font_size_pt,
+                color=COLOR_DARK,
+            )
             if rtl:
                 p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
                 self._set_rtl(p)
 
         elif btype == "bullets":
             for bullet in block.get("items", []) or []:
-                p = cell.add_paragraph(str(bullet), style="List Bullet")
+                p = cell.add_paragraph(style="List Bullet")
+                self._add_markdown_runs(
+                    p, str(bullet),
+                    base_size_pt=10,
+                    color=COLOR_DARK,
+                )
                 if rtl:
                     p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
                     self._set_rtl(p)
@@ -1360,45 +1505,56 @@ class Tools:
         # Unknown block types silently skipped — defensive default
 
     def _add_fiche_footer(self, doc: Document, rtl: bool = False) -> None:
-        """Render the fiche footer: centered chechia avatar + branded text.
+        """Set up the fiche footer as a real Word section footer (every page).
 
-        Layout (all centered):
-        - Chechia avatar (~2cm wide)
+        Layout (all centered, in the page footer area):
+        - Chechia avatar (~1.2cm wide — small so it fits the footer band)
         - "Généré par m3llm.cafe" (9pt Deep Mocha)
-        - "Generated by m3llm.cafe" (9pt Deep Mocha)
+        - "صنع بواسطة m3llm.cafe" (9pt Deep Mocha, Arabic)
+
+        The footer is attached to ``section.footer`` so Word repeats it on
+        every page automatically — no need to manually insert it at the end
+        of the body. The bottom margin is enlarged in ``_build_fiche_template``
+        to leave room for the avatar + two text lines.
 
         Graceful fallback: if ``templates/chechia.png`` is missing, the
         avatar is skipped and only the text lines render — no error raised.
         """
-        # Spacer before the footer
-        spacer = doc.add_paragraph()
-        spacer.paragraph_format.space_before = Pt(12)
-        spacer.paragraph_format.space_after = Pt(0)
+        section = doc.sections[0]
+        footer = section.footer
+        # Clear any existing footer content so re-renders don't accumulate.
+        for p in list(footer.paragraphs):
+            p._element.getparent().remove(p._element)
 
-        # Avatar — centered, ~2cm wide. Graceful fallback if missing.
+        # Avatar — centered, ~1.2cm wide (small for the footer band).
         chechia_path = TEMPLATES_DIR / "chechia.png"
         if chechia_path.is_file():
-            p = doc.add_paragraph()
+            p = footer.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.space_after = Pt(0)
+            p.paragraph_format.space_before = Pt(0)
             run = p.add_run()
-            run.add_picture(str(chechia_path), width=Cm(2))
+            run.add_picture(str(chechia_path), width=Cm(1.2))
 
         # "Généré par m3llm.cafe" — French
-        p = doc.add_paragraph()
+        p = footer.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         run = p.add_run("Généré par m3llm.cafe")
         run.font.size = Pt(9)
         run.font.color.rgb = COLOR_DEEP_MOCHA
         p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.space_before = Pt(0)
         if rtl:
             self._set_rtl(p)
 
-        # "Generated by m3llm.cafe" — English/Arabic line
-        p = doc.add_paragraph()
+        # "صنع بواسطة m3llm.cafe" — Arabic line (replaces the old English
+        # "Generated by m3llm.cafe"). Always rendered with bidi so the
+        # Arabic script shapes correctly even in LTR documents.
+        p = footer.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        run = p.add_run("Generated by m3llm.cafe")
+        run = p.add_run("صنع بواسطة m3llm.cafe")
         run.font.size = Pt(9)
         run.font.color.rgb = COLOR_DEEP_MOCHA
         p.paragraph_format.space_after = Pt(0)
-        if rtl:
-            self._set_rtl(p)
+        p.paragraph_format.space_before = Pt(0)
+        self._set_rtl(p)
