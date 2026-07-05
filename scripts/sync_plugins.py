@@ -685,7 +685,16 @@ def get_kb_files(token, kb_id):
     url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}"
     status, body = api_request(url, "GET", token, timeout=60)
     if status != 200:
+        print(f"    [DEBUG get_kb_files] status={status} body_type={type(body).__name__} body_preview={str(body)[:200]}")
         return []
+    # Debug: log the raw response shape so we can diagnose dedup failures
+    if isinstance(body, dict):
+        keys = list(body.keys())
+        print(f"    [DEBUG get_kb_files] dict response keys={keys} files_type={type(body.get('files')).__name__} files_len={len(body.get('files', [])) if isinstance(body.get('files'), list) else 'N/A'}")
+    elif isinstance(body, list):
+        print(f"    [DEBUG get_kb_files] list response len={len(body)} first_type={type(body[0]).__name__ if body else 'empty'}")
+    else:
+        print(f"    [DEBUG get_kb_files] unexpected body_type={type(body).__name__} body_preview={str(body)[:200]}")
     files = []
     if isinstance(body, dict):
         files = body.get("files", [])
@@ -693,17 +702,24 @@ def get_kb_files(token, kb_id):
         # Some OWUI versions wrap the KB object in a list
         files = body[0].get("files", [])
     if not isinstance(files, list):
+        print(f"    [DEBUG get_kb_files] files is not a list (type={type(files).__name__}) — returning []")
         return []
     out = []
     for f in files:
         if not isinstance(f, dict):
             continue
+        fid = f.get("id", "")
+        fname = f.get("filename", f.get("name", ""))
+        if not fname and fid:
+            # Log files with no filename so we can diagnose
+            print(f"    [DEBUG get_kb_files] file {fid} has no filename field, keys={list(f.keys())}")
         out.append({
-            "id": f.get("id", ""),
-            "filename": f.get("filename", f.get("name", "")),
+            "id": fid,
+            "filename": fname,
             "size": f.get("size", 0),
             "created_at": f.get("created_at", f.get("createdAt", 0)),
         })
+    print(f"    [DEBUG get_kb_files] returning {len(out)} files for KB {kb_id}")
     return out
 
 
@@ -724,7 +740,7 @@ def delete_file(token, file_id):
     status, body = api_request(url, "DELETE", token, timeout=60)
     if 200 <= status < 300:
         return True
-    print(f"    ERROR  delete file {file_id} failed: {status} {body}")
+    print(f"    [DEBUG delete_file] FAILED file_id={file_id} status={status} body={str(body)[:200]}")
     return False
 
 
