@@ -1879,8 +1879,14 @@ class Tools:
         errors = []
         base = "http://bacweb.tn"
 
+        norm_level = self._norm_level(level) if level else ""
         norm_subject = self._norm_subject(subject) if subject else ""
         norm_section = section.strip().lower() if section else ""
+
+        # BacWeb only contains Baccalauréat content. If the user explicitly
+        # asks for a non-Bac level, return empty results immediately.
+        if norm_level and norm_level != "bac" and not norm_level.startswith("bac"):
+            return results, errors
 
         # API values accepted by get_subjects.php <select> filters.
         _SECTION_CODE_TO_API = {
