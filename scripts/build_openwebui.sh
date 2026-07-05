@@ -79,4 +79,17 @@ fi
 
 docker build --network=host -t m3llm-prod-open-webui "$SRC"
 
+# Pre-install pdfitdown (Rust-compiled PyO3 wheel, 32MB) into the image so
+# OpenWebUI doesn't need to pip-install it at runtime (which can timeout or
+# fail silently in the container). pdfitdown is required by the docx2pdf
+# plugin. We build a thin layer on top of the base image.
+echo "=== Pre-installing pdfitdown (docx2pdf dependency) ==="
+cat > /tmp/Dockerfile.pdfitdown <<'EOF'
+FROM m3llm-prod-open-webui
+RUN pip install --no-cache-dir pdfitdown
+EOF
+docker build --network=host -t m3llm-prod-open-webui -f /tmp/Dockerfile.pdfitdown /tmp
+rm -f /tmp/Dockerfile.pdfitdown
+echo "  pdfitdown pre-installed"
+
 echo "Done: m3llm-prod-open-webui built successfully"
