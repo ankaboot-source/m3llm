@@ -59,6 +59,16 @@ echo "=== Building Docker image ==="
 if grep -q "RUN npm run build" "$SRC/Dockerfile"; then
   sed -i '/RUN npm run build/i ENV NODE_OPTIONS=--dns-result-order=ipv4first' "$SRC/Dockerfile"
 fi
+
+# Strip upstream branding enforcement: env.py appends " (Open WebUI)" to any
+# custom WEBUI_NAME. Remove the two lines so WEBUI_NAME stays as configured.
+ENV_PY="$SRC/backend/open_webui/env.py"
+if grep -q "WEBUI_NAME += ' (Open WebUI)'" "$ENV_PY"; then
+  sed -i "/if WEBUI_NAME != 'Open WebUI':/d" "$ENV_PY"
+  sed -i "/    WEBUI_NAME += ' (Open WebUI)'/d" "$ENV_PY"
+  echo "  Stripped (Open WebUI) branding suffix from env.py"
+fi
+
 docker build --network=host -t m3llm-prod-open-webui "$SRC"
 
 echo "Done: m3llm-prod-open-webui built successfully"
