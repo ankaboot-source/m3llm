@@ -81,7 +81,7 @@ THEME_QUOTAS: dict[str, int] = {
     # --- OUTCOME (50/bucket) ---
     "advantage": 50, "crushing": 50, "equality": 50,
     # --- SOURCE (30/bucket) ---
-    "master": 30, "masterVsMaster": 30, "superGM": 30, "playerGames": 30,
+    "master": 30, "masterVsMaster": 30, "superGM": 30,
     # --- DIFFICULTY (50/bucket) ---
     "short": 50, "long": 50, "veryLong": 50, "oneMove": 50,
 }

@@ -61,7 +61,16 @@ jobs:
           SUPABASE_URL: ${{ vars.SUPABASE_PUBLIC_PROJECT_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.M3LLM_SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          TRUNCATE="${{ github.event.inputs.truncate == 'true' && '--truncate' || '' }}"
+          # On push triggers (no inputs), default to --truncate so old puzzles are cleaned.
+          # On workflow_dispatch, respect the input (default 'true').
+          TRUNCATE_INPUT="${{ github.event.inputs.truncate }}"
+          if [ -z "$TRUNCATE_INPUT" ]; then
+            TRUNCATE="--truncate"
+          elif [ "$TRUNCATE_INPUT" = "true" ]; then
+            TRUNCATE="--truncate"
+          else
+            TRUNCATE=""
+          fi
           DRY_RUN="${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}"
 
           echo "=== Running import (truncate=$TRUNCATE, dry_run=$DRY_RUN) ==="
