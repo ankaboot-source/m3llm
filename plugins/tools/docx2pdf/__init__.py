@@ -1,5 +1,5 @@
 """
-DOCX → PDF — Conversion de fichiers Word en PDF via LibreOffice headless.
+DOCX → PDF — Conversion de fichiers Word en PDF via PdfItDown (pure Rust).
 """
 
 from .docx2pdf import Tools
