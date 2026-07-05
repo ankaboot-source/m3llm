@@ -765,6 +765,32 @@ def dedup_kb_files(token, kb_id):
     return removed
 
 
+def remove_stale_kb_files(token, kb_id, knowledge_dir=None):
+    """Remove KB files that are no longer present in the local knowledge dir.
+
+    This deletes KB entries for files that were deleted from the repo or are
+    excluded by sync rules (e.g. PDFs that have a text/Markdown version, or
+    files removed from KNOWLEDGE_INCLUDE_GLOBS). Returns the number of files
+    removed from the KB.
+    """
+    knowledge_path = Path(knowledge_dir) if knowledge_dir else Path(KNOWLEDGE_DIR)
+    local_filenames = {p.name for p in collect_knowledge_files(knowledge_path)}
+    kb_files = get_kb_files(token, kb_id)
+    removed = 0
+    for kb_file in kb_files:
+        filename = kb_file.get("filename", "")
+        if filename and filename not in local_filenames:
+            file_id = kb_file.get("id", "")
+            if file_id and delete_file(token, file_id):
+                print(f"    REMOVE {filename} from KB (no longer in local knowledge set)")
+                removed += 1
+            else:
+                print(f"    WARN  could not remove {filename} from KB")
+    if removed:
+        print(f"[OK] Removed {removed} stale file(s) from KB {kb_id}")
+    return removed
+
+
 def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
     """Fallback knowledge sync that uses the OpenWebUI API directly.
 
@@ -789,29 +815,13 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
         print(f"[SKIP] No knowledge files to sync in {knowledge_path}")
         return True, []
 
-    # Deduplicate: remove duplicate copies of files already in the KB
-    # (caused by prior syncs that re-uploaded everything). This keeps the
-    # oldest copy and deletes the rest before we upload anything new.
+    # Dedup + stale-removal are run by the caller (sync_oikb_knowledge) before
+    # deciding whether to upload, so they always run even on hash-skip. We
+    # still call them here as a safety net for direct invocations.
     dedup_kb_files(token, kb_id)
+    remove_stale_kb_files(token, kb_id, knowledge_dir=knowledge_path)
 
-    # Remove KB files that are no longer present locally (deleted from repo or
-    # excluded by sync rules such as PDFs that have a text/Markdown version).
-    local_filenames = {p.name for p in files}
-    kb_files = get_kb_files(token, kb_id)
-    removed_from_kb = 0
-    for kb_file in kb_files:
-        filename = kb_file.get("filename", "")
-        if filename and filename not in local_filenames:
-            file_id = kb_file.get("id", "")
-            if file_id and delete_file(token, file_id):
-                print(f"    REMOVE {filename} from KB (no longer in local knowledge set)")
-                removed_from_kb += 1
-            else:
-                print(f"    WARN  could not remove {filename} from KB")
-    if removed_from_kb:
-        print(f"[OK] Removed {removed_from_kb} stale file(s) from KB {kb_id}")
-
-    # Deduplicate: skip files already present in the KB (by filename)
+    # Skip files already present in the KB (by filename)
     existing = get_kb_filenames(token, kb_id)
     if existing:
         print(f"[INFO] KB already has {len(existing)} file(s); skipping duplicates")
@@ -841,8 +851,8 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
         add_file_to_knowledge(token, kb_id, file_id)
         synced_files += 1
 
-    print(f"[OK] Direct knowledge sync: {synced_files} new, {skipped} skipped, {removed_from_kb} removed, {len(files)} total in KB {kb_id}")
-    if synced_files == 0 and skipped == 0 and removed_from_kb == 0 and len(files) > 0:
+    print(f"[OK] Direct knowledge sync: {synced_files} new, {skipped} skipped, {len(files)} total in KB {kb_id}")
+    if synced_files == 0 and skipped == 0 and len(files) > 0:
         return False, []
     return True, [{"id": kb_id, "name": OIKB_KB_NAME}]
 
@@ -1016,19 +1026,28 @@ def sync_oikb_knowledge(token):
     last_hash = state.get("knowledge_hash", "")
     last_kb_id = state.get("kb_id", "")
 
-    if OIKB_FORCE_RESET:
-        log("[INFO] OIKB_FORCE_RESET=true — forcing full KB reset + re-upload")
-    elif current_hash and current_hash == last_hash and last_kb_id == kb_id:
-        log(f"[OK] Knowledge content unchanged (hash={current_hash[:12]}…) — skipping KB sync")
-        # Still link the KB to the model (in case model config changed)
-        return True, [{"id": kb_id, "name": OIKB_KB_NAME}]
-    else:
-        log(f"[INFO] Knowledge content changed (hash {last_hash[:12] if last_hash else 'none'} → {current_hash[:12] if current_hash else 'none'}…) — syncing")
-        # Dedup existing duplicates from prior buggy syncs before uploading new files.
-        # This cleans up the KB without a full reset (preserves already-embedded files).
+    # Always clean the KB before deciding whether to upload. Dedup removes
+    # duplicate copies accumulated by prior buggy syncs, and stale-removal
+    # deletes KB files no longer present locally (e.g. PDFs excluded from
+    # sync, deleted files). This runs every sync so the KB converges to a
+    # clean state even when the content hash hasn't changed.
+    if not OIKB_FORCE_RESET:
         removed = dedup_kb_files(token, kb_id)
         if removed:
             log(f"[OK] Pre-sync dedup removed {removed} duplicate file(s)")
+        stale_removed = remove_stale_kb_files(token, kb_id)
+        if stale_removed:
+            log(f"[OK] Pre-sync stale-removal deleted {stale_removed} file(s) no longer in local knowledge/")
+
+    if OIKB_FORCE_RESET:
+        log("[INFO] OIKB_FORCE_RESET=true — forcing full KB reset + re-upload")
+    elif current_hash and current_hash == last_hash and last_kb_id == kb_id:
+        log(f"[OK] Knowledge content unchanged (hash={current_hash[:12]}…) — skipping upload")
+        # KB was already cleaned above; no new files to upload.
+        save_sync_state({"knowledge_hash": current_hash or "", "kb_id": kb_id})
+        return True, [{"id": kb_id, "name": OIKB_KB_NAME}]
+    else:
+        log(f"[INFO] Knowledge content changed (hash {last_hash[:12] if last_hash else 'none'} → {current_hash[:12] if current_hash else 'none'}…) — syncing")
 
     # Optionally reset the KB before sync to force full re-upload + re-embedding.
     if OIKB_FORCE_RESET:

@@ -440,7 +440,8 @@ def test_load_sync_state_missing_file(monkeypatch, tmp_path):
 
 
 def test_sync_oikb_knowledge_skips_when_hash_unchanged(monkeypatch, tmp_path):
-    """When knowledge content hasn't changed, sync must be skipped entirely."""
+    """When knowledge content hasn't changed, upload must be skipped but
+    dedup + stale-removal still run (to clean duplicates from prior syncs)."""
     import sync_plugins
 
     # Keep knowledge dir and state dir SEPARATE — otherwise the state JSON
@@ -460,14 +461,24 @@ def test_sync_oikb_knowledge_skips_when_hash_unchanged(monkeypatch, tmp_path):
     h = sync_plugins.compute_knowledge_hash(knowledge_dir)
     sync_plugins.save_sync_state({"knowledge_hash": h, "kb_id": "kb-1"})
 
+    # dedup + stale-removal must still run even on hash-skip
+    dedup_called = []
+    stale_called = []
+    monkeypatch.setattr(sync_plugins, "dedup_kb_files",
+                        lambda t, k: dedup_called.append(1) or 0)
+    monkeypatch.setattr(sync_plugins, "remove_stale_kb_files",
+                        lambda t, k, **kw: stale_called.append(1) or 0)
+
     # If sync_knowledge_files_directly is called, the test fails
     def fail_if_called(*a, **k):
-        raise AssertionError("sync should be skipped when hash matches")
+        raise AssertionError("upload should be skipped when hash matches")
 
     monkeypatch.setattr(sync_plugins, "sync_knowledge_files_directly", fail_if_called)
 
     result = sync_plugins.sync_oikb_knowledge("token")
     assert result == (True, [{"id": "kb-1", "name": sync_plugins.OIKB_KB_NAME}])
+    assert dedup_called == [1]  # dedup ran despite hash-skip
+    assert stale_called == [1]  # stale-removal ran despite hash-skip
 
 
 def test_sync_oikb_knowledge_syncs_when_hash_changed(monkeypatch, tmp_path):
@@ -491,13 +502,18 @@ def test_sync_oikb_knowledge_syncs_when_hash_changed(monkeypatch, tmp_path):
     sync_plugins.save_sync_state({"knowledge_hash": "old-hash", "kb_id": "kb-1"})
 
     dedup_called = []
-    monkeypatch.setattr(sync_plugins, "dedup_kb_files", lambda t, k: dedup_called.append(1) or 0)
+    stale_called = []
+    monkeypatch.setattr(sync_plugins, "dedup_kb_files",
+                        lambda t, k: dedup_called.append(1) or 0)
+    monkeypatch.setattr(sync_plugins, "remove_stale_kb_files",
+                        lambda t, k, **kw: stale_called.append(1) or 0)
     monkeypatch.setattr(sync_plugins, "sync_knowledge_files_directly",
                         lambda t, k: (True, [{"id": k, "name": sync_plugins.OIKB_KB_NAME}]))
 
     result = sync_plugins.sync_oikb_knowledge("token")
     assert result[0] is True
     assert dedup_called == [1]  # dedup ran before sync
+    assert stale_called == [1]  # stale-removal ran before sync
 
     # State must be updated with the new hash
     state = sync_plugins.load_sync_state()
