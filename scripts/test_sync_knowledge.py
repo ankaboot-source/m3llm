@@ -208,14 +208,15 @@ def test_sync_knowledge_files_directly_skips_existing(monkeypatch, tmp_path):
 
 
 def test_get_kb_files_handles_dict_response(monkeypatch):
-    """OWUI returns a dict with a 'files' key."""
+    """OWUI /files endpoint returns {"items": [...], "total": N}."""
     import sync_plugins
 
     def fake_api_request(url, method, token, data=None, timeout=30, _retries=None):
-        return 200, {"id": "kb-1", "files": [
+        assert "/files" in url, f"expected /files endpoint, got {url}"
+        return 200, {"items": [
             {"id": "f1", "filename": "a.md", "size": 10, "created_at": 100},
             {"id": "f2", "filename": "b.md", "size": 20, "created_at": 200},
-        ]}
+        ], "total": 2}
 
     monkeypatch.setattr(sync_plugins, "api_request", fake_api_request)
     files = sync_plugins.get_kb_files("token", "kb-1")
@@ -225,13 +226,12 @@ def test_get_kb_files_handles_dict_response(monkeypatch):
 
 
 def test_get_kb_files_handles_list_response(monkeypatch):
-    """Some OWUI versions wrap the KB object in a list — must not return []."""
+    """Defensive: some versions may return a bare list of files."""
     import sync_plugins
 
     def fake_api_request(url, method, token, data=None, timeout=30, _retries=None):
-        return 200, [{"id": "kb-1", "files": [
-            {"id": "f1", "filename": "a.md", "size": 10},
-        ]}]
+        assert "/files" in url
+        return 200, [{"id": "f1", "filename": "a.md", "size": 10, "created_at": 1}]
 
     monkeypatch.setattr(sync_plugins, "api_request", fake_api_request)
     files = sync_plugins.get_kb_files("token", "kb-1")
@@ -244,6 +244,28 @@ def test_get_kb_files_returns_empty_on_error(monkeypatch):
 
     monkeypatch.setattr(sync_plugins, "api_request", lambda *a, **k: (500, {"detail": "err"}))
     assert sync_plugins.get_kb_files("token", "kb-1") == []
+
+
+def test_get_kb_files_paginates(monkeypatch):
+    """When total > page_size, get_kb_files must fetch all pages."""
+    import sync_plugins
+
+    pages = []
+
+    def fake_api_request(url, method, token, data=None, timeout=30, _retries=None):
+        # page_size is 100; return 100 items on page 1, 50 on page 2
+        if "page=1" in url:
+            pages.append(1)
+            return 200, {"items": [{"id": f"f{i}", "filename": f"file{i}.md", "size": 1, "created_at": i} for i in range(100)], "total": 150}
+        elif "page=2" in url:
+            pages.append(2)
+            return 200, {"items": [{"id": f"f{i}", "filename": f"file{i}.md", "size": 1, "created_at": i} for i in range(100, 150)], "total": 150}
+        return 404, {}
+
+    monkeypatch.setattr(sync_plugins, "api_request", fake_api_request)
+    files = sync_plugins.get_kb_files("token", "kb-1")
+    assert pages == [1, 2]
+    assert len(files) == 150
 
 
 def test_dedup_kb_files_keeps_oldest_deletes_rest(monkeypatch):

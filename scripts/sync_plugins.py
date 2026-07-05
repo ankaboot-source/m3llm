@@ -674,52 +674,46 @@ def wait_for_file_processing(token, file_id, timeout=600, interval=5):
 def get_kb_files(token, kb_id):
     """Return a list of file dicts already present in the knowledge base.
 
-    Handles both API response shapes:
-      - dict:  {"files": [...], ...}
-      - list:  [{"files": [...]}, ...]  (older / some OWUI versions)
+    Uses GET /api/v1/knowledge/{id}/files (paginated, returns
+    {"items": [...], "total": N}). Paginates through all pages.
 
-    Each file dict is normalised to at least {"id", "filename", "size"}.
+    Each file dict is normalised to {"id", "filename", "size", "created_at"}.
     Returns [] on any API error so callers can treat it as "no known files"
     (dedup is skipped, sync proceeds — safe default).
     """
-    url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}"
-    status, body = api_request(url, "GET", token, timeout=60)
-    if status != 200:
-        print(f"    [DEBUG get_kb_files] status={status} body_type={type(body).__name__} body_preview={str(body)[:200]}")
-        return []
-    # Debug: log the raw response shape so we can diagnose dedup failures
-    if isinstance(body, dict):
-        keys = list(body.keys())
-        print(f"    [DEBUG get_kb_files] dict response keys={keys} files_type={type(body.get('files')).__name__} files_len={len(body.get('files', [])) if isinstance(body.get('files'), list) else 'N/A'}")
-    elif isinstance(body, list):
-        print(f"    [DEBUG get_kb_files] list response len={len(body)} first_type={type(body[0]).__name__ if body else 'empty'}")
-    else:
-        print(f"    [DEBUG get_kb_files] unexpected body_type={type(body).__name__} body_preview={str(body)[:200]}")
-    files = []
-    if isinstance(body, dict):
-        files = body.get("files", [])
-    elif isinstance(body, list) and body and isinstance(body[0], dict):
-        # Some OWUI versions wrap the KB object in a list
-        files = body[0].get("files", [])
-    if not isinstance(files, list):
-        print(f"    [DEBUG get_kb_files] files is not a list (type={type(files).__name__}) — returning []")
-        return []
     out = []
-    for f in files:
-        if not isinstance(f, dict):
-            continue
-        fid = f.get("id", "")
-        fname = f.get("filename", f.get("name", ""))
-        if not fname and fid:
-            # Log files with no filename so we can diagnose
-            print(f"    [DEBUG get_kb_files] file {fid} has no filename field, keys={list(f.keys())}")
-        out.append({
-            "id": fid,
-            "filename": fname,
-            "size": f.get("size", 0),
-            "created_at": f.get("created_at", f.get("createdAt", 0)),
-        })
-    print(f"    [DEBUG get_kb_files] returning {len(out)} files for KB {kb_id}")
+    page = 1
+    page_size = 100  # admin can set limit; use a large page to minimise round-trips
+    while True:
+        url = f"{OPENWEBUI_URL}/api/v1/knowledge/{kb_id}/files?page={page}&limit={page_size}"
+        status, body = api_request(url, "GET", token, timeout=60)
+        if status != 200:
+            print(f"    WARN  get_kb_files: GET /files status={status} — returning {len(out)} files collected so far")
+            return out
+        items = []
+        total = 0
+        if isinstance(body, dict):
+            items = body.get("items", []) or []
+            total = int(body.get("total", 0) or 0)
+        elif isinstance(body, list):
+            # Defensive: some versions may return a bare list
+            items = body
+            total = len(items)
+        if not isinstance(items, list):
+            items = []
+        for f in items:
+            if not isinstance(f, dict):
+                continue
+            out.append({
+                "id": f.get("id", ""),
+                "filename": f.get("filename", f.get("name", "")),
+                "size": f.get("size", 0),
+                "created_at": f.get("created_at", f.get("createdAt", 0)),
+            })
+        # Stop when we've collected all items or the page was empty
+        if len(items) < page_size or len(out) >= total:
+            break
+        page += 1
     return out
 
 
@@ -740,7 +734,7 @@ def delete_file(token, file_id):
     status, body = api_request(url, "DELETE", token, timeout=60)
     if 200 <= status < 300:
         return True
-    print(f"    [DEBUG delete_file] FAILED file_id={file_id} status={status} body={str(body)[:200]}")
+    print(f"    WARN  delete_file: FAILED file_id={file_id} status={status}")
     return False
 
 
