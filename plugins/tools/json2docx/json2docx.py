@@ -134,12 +134,47 @@ class Tools:
         """Generate a DOCX file from JSON content using a named template.
 
         Args:
-            template_name: One of ``"resume"``, ``"cover_letter"`` (or its
-                aliases ``"coverletter"``, ``"lm"``, ``"lettre_motivation"``,
-                ``"cv"``). The agent does not need to know any file path —
-                templates live inside the plugin.
+            template_name: One of the templates below (aliases accepted). The
+                agent does not need to know any file path — templates live
+                inside the plugin.
+
+                - ``"resume"`` (aliases: ``"cv"``) — CV / resume.
+                   Content keys: ``name`` (str), ``role`` (str, optional),
+                   ``language`` (str, optional — ``"ar"``/``"he"``/``"fa"``/``"ur"`` → RTL),
+                   ``contact_lines`` (list[str]), ``sections`` (list of
+                   ``{heading, content: [block, ...]}``).
+                   Block types: ``paragraph`` (``{text}``), ``entry``
+                   (``{title, bullets}``), ``bullets`` (``{items}``),
+                   ``skills_columns`` (``{columns: [[...], ...]}``),
+                   ``table`` (``{rows: [[...], ...]}``), ``divider``,
+                   ``page_break``.
+
+                - ``"cover_letter"`` (aliases: ``"coverletter"``, ``"lm"``,
+                   ``"lettre_motivation"``) — cover letter / lettre de
+                   motivation.
+                   Content keys: ``language`` (``"fr"`` default, ``"ar"`` →
+                   RTL), ``name`` (str), ``contact_lines`` (list[str]),
+                   ``date`` (str), ``recipient`` (list[str]),
+                   ``subject`` (str), ``body_paragraphs`` (list[str]),
+                   ``closing`` (str, optional), ``signature`` (str).
+                   ``**bold**`` markers in subject/body/recipient/signature
+                   render as real bold runs.
+
+                - ``"fiche"`` (aliases: ``"sheet"``, ``"info_sheet"``) —
+                   branded info / revision sheet (fiche de révision, cours,
+                   exercices, etc.). Use this for any educational or
+                   structured content that is NOT a CV or cover letter.
+                   Content keys: ``title`` (str), ``subtitle`` (str, optional),
+                   ``language`` (str, optional — ``"ar"``/``"he"``/``"fa"``/``"ur"`` → RTL),
+                   ``sections`` (list of ``{heading, content: [block, ...]}``).
+                   Block types: same as ``resume`` (``paragraph``, ``bullets``,
+                   ``table``, ``divider``, ``page_break``).
+
             content: Either a JSON string or a Python dict describing the
-                document body. See the README for the schema.
+                document body. When passing a JSON string, it must be a single
+                valid JSON object — no text before or after the object, no
+                trailing commas, no concatenated objects. If the model is
+                unsure the JSON is clean, pass a Python dict instead.
             output_path: Absolute path where the DOCX should be written.
                 If empty, a path under ``valves.default_output_dir`` is
                 generated automatically.
@@ -171,8 +206,19 @@ class Tools:
             try:
                 content = json.loads(content)
             except json.JSONDecodeError as exc:
+                hint = ""
+                if "Extra data" in str(exc):
+                    hint = (
+                        " — there is trailing text after the JSON object. "
+                        "Send a single JSON object with nothing before or after it."
+                    )
+                elif "Expecting" in str(exc) or "unterminated" in str(exc).lower():
+                    hint = (
+                        " — the JSON is incomplete or malformed. Re-send the "
+                        "full content as a single valid JSON object."
+                    )
                 return json.dumps(
-                    {"error": f"Invalid JSON content: {exc}"},
+                    {"error": f"Invalid JSON content: {exc}{hint}"},
                     ensure_ascii=False,
                 )
         if not isinstance(content, dict):
@@ -180,6 +226,15 @@ class Tools:
                 {"error": "content must be a JSON object (dict)."},
                 ensure_ascii=False,
             )
+
+        # --- Schema sanity check per template ---
+        # Permissive: we only fail when the content is clearly incompatible
+        # with the requested template (no expected key present AND foreign
+        # keys present). This lets the model self-correct instead of silently
+        # producing an empty document.
+        schema_error = self._check_template_schema(canonical, content)
+        if schema_error:
+            return json.dumps({"error": schema_error}, ensure_ascii=False)
 
         # --- Resolve output_path ---
         if not output_path:
@@ -627,6 +682,53 @@ class Tools:
     # -----------------------------------------------------------------------
     # Renderers — map JSON content to python-docx calls
     # -----------------------------------------------------------------------
+
+    # Expected top-level keys per template. Used by ``_check_template_schema``
+    # to give the model an actionable error when it sends the wrong shape
+    # (e.g. ``{"exercises": ...}`` to ``cover_letter``) instead of silently
+    # rendering an empty document.
+    _TEMPLATE_EXPECTED_KEYS: Dict[str, set] = {
+        "resume": {"name", "role", "language", "contact_lines", "contact", "sections"},
+        "cover_letter": {
+            "language", "name", "contact_lines", "date", "recipient",
+            "subject", "body_paragraphs", "closing", "signature",
+        },
+        "fiche": {"title", "subtitle", "language", "sections"},
+    }
+
+    def _check_template_schema(self, canonical: str, content: Dict[str, Any]) -> Optional[str]:
+        """Permissive schema sanity check.
+
+        Returns an error message string if the content is clearly incompatible
+        with the requested template, otherwise ``None`` (let the renderer
+        proceed). We only fail when **none** of the expected keys are present
+        **and** at least one foreign key is present — this avoids false
+        positives on minimal-but-valid content (e.g. ``{"name": "X"}`` for a
+        resume) while catching gross mismatches (e.g. ``{"exercises": ...}``
+        sent to ``cover_letter``).
+        """
+        expected = self._TEMPLATE_EXPECTED_KEYS.get(canonical)
+        if not expected:
+            return None  # unknown template — handled elsewhere
+        present = set(content.keys())
+        if present & expected:
+            return None  # at least one expected key → let the renderer run
+        # No expected key present. If the content is also empty, let it render
+        # (the renderer will just produce a near-empty doc, which is fine).
+        if not present:
+            return None
+        # Foreign keys only → clear mismatch. Suggest the right template.
+        foreign = sorted(present)
+        # Try to suggest a better template based on the foreign keys.
+        suggestion = ""
+        if "exercises" in present or "chapters" in present or "lessons" in present:
+            suggestion = " Use the 'fiche' template for exercises / lessons / revision sheets."
+        elif "title" in present and "sections" in present:
+            suggestion = " Use the 'fiche' template for titled structured content."
+        return (
+            f"Template '{canonical}' expects one of these keys: "
+            f"{sorted(expected)}, but received: {foreign}.{suggestion}"
+        )
 
     def _render(self, doc: Document, canonical: str, content: Dict[str, Any]) -> None:
         """Dispatch to the right renderer based on template name."""

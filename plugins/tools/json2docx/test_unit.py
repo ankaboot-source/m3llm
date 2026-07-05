@@ -255,6 +255,45 @@ class TestGenerateDocxCoverLetter:
         assert os.path.exists(result)
         os.remove(result)
 
+    def test_extra_data_json_error_is_actionable(self, tools, output_path):
+        """'Extra data' JSON errors must include a hint telling the model how
+        to self-correct (trailing text after the JSON object)."""
+        result = tools.generate_docx(
+            "cover_letter", '{"name": "X"} extra garbage', output_path=output_path
+        )
+        assert result.startswith("{")
+        payload = json.loads(result)
+        assert "error" in payload
+        assert "Extra data" in payload["error"]
+        assert "trailing text" in payload["error"]
+
+    def test_schema_mismatch_suggests_fiche(self, tools, output_path):
+        """Sending exercises/lessons content to cover_letter must return a
+        clear error suggesting the 'fiche' template, not a silent empty doc."""
+        content = {"exercises": [{"chapter": "S1", "items": ["q1"]}]}
+        result = tools.generate_docx("cover_letter", content, output_path=output_path)
+        assert result.startswith("{")
+        payload = json.loads(result)
+        assert "error" in payload
+        assert "cover_letter" in payload["error"]
+        assert "fiche" in payload["error"]
+
+    def test_schema_mismatch_foreign_keys(self, tools, output_path):
+        """Foreign keys only (no expected key) → error even for fiche."""
+        content = {"exercises": [{"chapter": "S1", "items": []}]}
+        result = tools.generate_docx("fiche", content, output_path=output_path)
+        assert result.startswith("{")
+        payload = json.loads(result)
+        assert "error" in payload
+        assert "fiche" in payload["error"]
+
+    def test_minimal_content_still_renders(self, tools, output_path):
+        """Permissive check: a single expected key (e.g. just 'name') must
+        still render, not trigger a schema error."""
+        result = tools.generate_docx("resume", {"name": "Solo"}, output_path=output_path)
+        assert result == output_path
+        assert os.path.exists(output_path)
+
 
 class TestGenerateDocxResume:
     def test_resume_returns_path(self, tools, output_path):
