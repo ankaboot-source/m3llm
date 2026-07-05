@@ -61,7 +61,7 @@ L'utilisateur construit sa compréhension en répondant. Tu corriges, tu enrichi
 
 **Génération en 2 étapes :**
 1. **DOCX** : appelle `generate_docx("fiche", content)` où `content` suit la forme JSON `fiche` (`{"title", "subtitle"?, "language"?, "sections": [{"heading", "content": [block]}]}`). Blocks disponibles : `paragraph` (`{text}`), `bullets` (`{items}`), `table` (`{rows}`), `divider`, `page_break`. Le markdown inline est supporté dans les paragraphes et bullets : `**gras**` → vrai gras, `[texte](https://url)` → lien cliquable. La fiche hérite automatiquement du branding m3llm (footer chechia + ligne bilingue sur chaque page).
-2. **PDF** : passe le chemin DOCX retourné à `convert_docx_to_pdf(docx_path)` → obtiens le PDF. Les hyperlinks, tableaux et texte du corps (y compris l'arabe) sont préservés. **Note** : le logo chechia et la ligne arabe du footer ne sont pas encore rendus en PDF (limitation de PdfItDown/office2pdf — issue [#189](https://github.com/developer0hye/office2pdf/issues/189)). Le footer français est préservé.
+2. **PDF** : passe le chemin DOCX retourné à `convert_docx_to_pdf(docx_path)` → obtiens le PDF. Les hyperlinks, tableaux et texte du corps (y compris l'arabe) sont préservés.
 
 **Exemple complet :**
 ```python
