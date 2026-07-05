@@ -1,20 +1,26 @@
 """
 title: json2docx
 author: M3LLM Team
-description: Generate DOCX files from structured JSON content using named templates (resume, cover_letter). Reusable by other tools/skills.
-requirements: python-docx
-version: 1.0.0
+description: Generate DOCX files from structured JSON content using named templates (resume, cover_letter). Reusable by other tools/skills. Auto-uploads to Supabase Storage when configured.
+requirements: python-docx, requests
+version: 1.1.0
 """
 
 from __future__ import annotations
 
 import json
 import os
+import random
 import re
+import string
 import time
+import unicodedata
 import warnings
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
+
+import requests
 
 # python-docx's ``add_paragraph(text, style=...)`` internally calls
 # ``document_part.get_style_id(name, ...)`` which fires a deprecation
@@ -93,10 +99,27 @@ class Tools:
             default=11,
             description="Default body-text font size in points.",
         )
+        supabase_url: str = Field(
+            default="",
+            description="Supabase project URL (e.g. http://kong:8000). When set together with supabase_service_role_key, generated DOCX files are auto-uploaded to Supabase Storage and the public URL is returned instead of a local path.",
+        )
+        supabase_public_url: str = Field(
+            default="",
+            description="Public base URL of the Supabase project (e.g. https://db.m3llm.cafe). Used to build the public download URL. Defaults to supabase_url when empty.",
+        )
+        supabase_service_role_key: str = Field(
+            default="",
+            description="Supabase service-role key used to authenticate Storage uploads. Required for auto-upload.",
+        )
+        bucket_name: str = Field(
+            default="m3llm-docs",
+            description="Supabase Storage bucket name for generated DOCX files. Created if it does not exist.",
+        )
 
     def __init__(self):
         self.valves = self.Valves()
         self._template_cache: Dict[str, Document] = {}
+        self.session = requests.Session()
 
     # -----------------------------------------------------------------------
     # Public API
@@ -122,7 +145,11 @@ class Tools:
                 generated automatically.
 
         Returns:
-            On success: the absolute ``output_path`` to the generated file.
+            On success: when Supabase is configured
+            (``valves.supabase_url`` + ``valves.supabase_service_role_key``
+            both set), the **public URL** of the uploaded file on Supabase
+            Storage is returned. Otherwise, the absolute ``output_path`` to
+            the generated local file is returned.
             On failure: a JSON string ``{"error": "..."}`` describing what
             went wrong.
         """
@@ -175,11 +202,158 @@ class Tools:
                 ensure_ascii=False,
             )
 
+        # --- Auto-upload to Supabase Storage when configured ---
+        supabase_url = self.valves.supabase_url or os.environ.get("SUPABASE_URL", "")
+        supabase_key = (
+            self.valves.supabase_service_role_key
+            or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+        )
+        if supabase_url and supabase_key:
+            # Derive a readable identifier from the content to prefix the filename.
+            title_hint = ""
+            if isinstance(content, dict):
+                title_hint = (
+                    content.get("title")
+                    or content.get("name")
+                    or content.get("subject")
+                    or ""
+                )
+            filename = self._build_storage_filename(canonical, title_hint)
+            upload_result = self._upload_to_supabase(
+                output_path, filename, supabase_url, supabase_key
+            )
+            if isinstance(upload_result, dict):
+                # Error envelope — return as JSON string for the caller.
+                return json.dumps(upload_result, ensure_ascii=False)
+            return upload_result  # public URL string
+
         return output_path
 
     def list_templates(self) -> List[str]:
         """Return the list of canonical template names this plugin supports."""
         return sorted({"resume", "cover_letter", "fiche"})
+
+    # -----------------------------------------------------------------------
+    # Supabase Storage upload helpers
+    # -----------------------------------------------------------------------
+
+    @staticmethod
+    def _random_suffix(length: int = 5) -> str:
+        """Return a short random alphanumeric suffix (mirrors career_tunisia)."""
+        return "".join(random.choices(string.ascii_letters + string.digits, k=length))
+
+    @staticmethod
+    def _sanitize_filename(text: str) -> str:
+        """Normalize ``text`` to an ASCII filename-safe slug.
+
+        Mirrors career_tunisia._sanitize_filename: NFKD normalize, drop
+        non-ASCII, replace remaining non ``[a-zA-Z0-9_-]`` runs with ``_``,
+        then strip leading/trailing ``_`` / ``-``.
+        """
+        if not text:
+            return ""
+        normalized = unicodedata.normalize("NFKD", str(text))
+        ascii_text = normalized.encode("ascii", "ignore").decode("ascii")
+        slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", ascii_text).strip("_-")
+        return slug
+
+    def _build_storage_filename(self, canonical: str, title_hint: str) -> str:
+        """Build a collision-resistant DOCX filename for Supabase Storage.
+
+        Pattern: ``{canonical}_{sanitized_title}_{YYYYMMDD}_{suffix}.docx``
+        Falls back to just ``{canonical}_{suffix}.docx`` when no title hint.
+        """
+        date_str = datetime.now(timezone.utc).strftime("%Y%m%d")
+        slug = self._sanitize_filename(title_hint)
+        suffix = self._random_suffix()
+        if slug:
+            return f"{canonical}_{slug}_{date_str}_{suffix}.docx"
+        return f"{canonical}_{date_str}_{suffix}.docx"
+
+    def _upload_to_supabase(
+        self,
+        local_path: str,
+        filename: str,
+        supabase_url: str,
+        supabase_key: str,
+    ) -> Union[str, Dict[str, str]]:
+        """Upload ``local_path`` to Supabase Storage and return its public URL.
+
+        Mirrors career_tunisia's flow: ensure the bucket exists (create it
+        if missing), then PUT the bytes into Storage, then return the public
+        URL. On failure, returns ``{"error": "..."}``.
+        """
+        bucket = self.valves.bucket_name or "m3llm-docs"
+        public_base = self.valves.supabase_public_url or supabase_url
+        headers = {"Authorization": f"Bearer {supabase_key}"}
+
+        # --- Ensure bucket exists (create if 404) ---
+        try:
+            bucket_check = self.session.get(
+                f"{supabase_url}/storage/v1/bucket/{bucket}",
+                headers=headers,
+                timeout=15,
+            )
+            if bucket_check.status_code == 404:
+                create = self.session.post(
+                    f"{supabase_url}/storage/v1/bucket",
+                    headers={**headers, "Content-Type": "application/json"},
+                    json={"id": bucket, "name": bucket, "public": True},
+                    timeout=15,
+                )
+                if create.status_code not in (200, 201):
+                    return {
+                        "error": (
+                            f"Failed to create Supabase bucket '{bucket}': "
+                            f"HTTP {create.status_code} — {create.text[:200]}"
+                        )
+                    }
+            elif bucket_check.status_code >= 400:
+                return {
+                    "error": (
+                        f"Supabase bucket check failed: "
+                        f"HTTP {bucket_check.status_code} — {bucket_check.text[:200]}"
+                    )
+                }
+        except requests.RequestException as exc:
+            return {"error": f"Supabase bucket check error: {exc}"}
+
+        # --- Upload the DOCX bytes ---
+        try:
+            with open(local_path, "rb") as fh:
+                doc_bytes = fh.read()
+        except OSError as exc:
+            return {"error": f"Could not read generated DOCX: {exc}"}
+
+        upload_headers = {
+            **headers,
+            "Content-Type": (
+                "application/vnd.openxmlformats-officedocument."
+                "wordprocessingml.document"
+            ),
+        }
+        try:
+            upload = self.session.post(
+                f"{supabase_url}/storage/v1/object/{bucket}/{filename}",
+                headers=upload_headers,
+                data=doc_bytes,
+                timeout=30,
+            )
+        except requests.RequestException as exc:
+            return {"error": f"Supabase upload error: {exc}"}
+
+        if upload.status_code not in (200, 201):
+            return {
+                "error": (
+                    f"Supabase upload failed: HTTP {upload.status_code} — "
+                    f"{upload.text[:200]}"
+                )
+            }
+
+        public_url = (
+            f"{public_base}/storage/v1/object/public/{bucket}/{filename}"
+        )
+        return public_url
 
     def _set_rtl(self, paragraph) -> None:
         """Mark a paragraph as right-to-left (Arabic/Hebrew/Persian/Urdu).
