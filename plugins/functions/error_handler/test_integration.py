@@ -4,7 +4,7 @@ Tests full workflows with simulated API responses
 """
 
 import pytest
-from error_handler import Pipe, Inlet
+from error_handler import Inlet
 
 
 class TestOutletTransformation:
@@ -97,21 +97,6 @@ class TestInletPassthrough:
         """Inlet should handle empty body"""
         result = self.inlet.inlet({}, __user__={"id": "test"})
         assert result == {}
-
-
-class TestPipePipeMethod:
-    """Test main pipe method"""
-
-    def setup_method(self):
-        self.pipe = Pipe()
-
-    def test_pipe_returns_ready_status(self):
-        """Pipe should return ready status"""
-        body = {"messages": [{"role": "user", "content": "test"}]}
-        result = self.pipe.pipe(body, __user__={"id": "test"})
-
-        assert isinstance(result, dict)
-        assert result.get("status") == "ready"
 
 
 class TestFullErrorWorkflow:

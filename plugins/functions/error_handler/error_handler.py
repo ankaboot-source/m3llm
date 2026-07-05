@@ -11,7 +11,7 @@ Author: M3LLM Team
 """
 
 import re
-from typing import Any, Generator, Iterator, Union, List, Optional
+from typing import Optional
 from pydantic import BaseModel, Field
 
 
@@ -100,81 +100,6 @@ def strip_reasoning_fields(body: dict) -> dict:
         body = dict(body)
         body["messages"] = new_messages
     return body
-
-class Pipe:
-    class Valves(BaseModel):
-        rate_limit_message: str = Field(
-            default=RATE_LIMIT_MESSAGE,
-            description="Message à afficher lors d'une erreur de rate limit"
-        )
-        provider_unavailable_message: str = Field(
-            default=PROVIDER_UNAVAILABLE_MESSAGE,
-            description="Message à afficher lors d'une erreur de disponibilité du fournisseur"
-        )
-        generic_error_message: str = Field(
-            default=GENERIC_ERROR_MESSAGE,
-            description="Message à afficher pour les autres erreurs"
-        )
-
-    def __init__(self):
-        self.type = "manifold"
-        self.toggle = True
-        self.valves = self.Valves()
-
-    def pipes(self) -> List[dict]:
-        return [
-            {
-                "id": "error-handler",
-                "name": "Error-Handler",
-                "description": "Transforme les erreurs API en messages conviviaux",
-            }
-        ]
-
-    def _is_rate_limit_error(self, text: str) -> bool:
-        """Détecte si le texte est une erreur de rate limit"""
-        text_lower = text.lower()
-        for pattern in RATE_LIMIT_PATTERNS:
-            if re.search(pattern, text, re.IGNORECASE):
-                return True
-        return False
-
-    def _is_provider_unavailable_error(self, text: str) -> bool:
-        """Détecte si le texte est une erreur de disponibilité du fournisseur"""
-        for pattern in PROVIDER_UNAVAILABLE_PATTERNS:
-            if re.search(pattern, text, re.IGNORECASE):
-                return True
-        return False
-
-    def _format_error_message(self, error_text: str) -> str:
-        """Formate le message d'erreur approprié"""
-        if self._is_rate_limit_error(error_text):
-            msg = self.valves.rate_limit_message
-            reset_match = re.search(RESET_TIME_PATTERN, error_text, re.IGNORECASE)
-            if reset_match:
-                reset_time = reset_match.group(1).strip()
-                msg = f"{msg}\n\n⏰ Disponible à {reset_time} / Available at {reset_time}"
-            return msg
-        if self._is_provider_unavailable_error(error_text):
-            return self.valves.provider_unavailable_message
-        return self.valves.generic_error_message
-
-    def pipe(
-        self,
-        body: dict,
-        __user__: dict,
-        __event_emitter__=None,
-        __messages__=None
-    ) -> Union[str, dict, Generator, Iterator]:
-        """
-        Pipe principal - traite les requêtes et intercepte les erreurs.
-        Pour une implémentation complète, ce pipe doit être utilisé comme
-        modèle avec un backend qui génère les erreurs.
-        """
-        return {
-            "status": "ready",
-            "message": "Error Handler est prêt. Utilisez-le comme filtre de réponse."
-        }
-
 
 class Inlet:
     """Inlet pour transformer les erreurs dans les réponses du pipeline"""
