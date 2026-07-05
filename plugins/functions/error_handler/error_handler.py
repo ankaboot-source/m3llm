@@ -42,12 +42,64 @@ PROVIDER_UNAVAILABLE_PATTERNS = [
     r"max.*tokens.*exceeded",
 ]
 
+# Champs ajoutés par les modèles de raisonnement (deepseek-v4-flash, hy3-preview,
+# nemotron...) que les fournisseurs classiques (Mistral, OpenAI) rejettent avec une
+# 400 "extra_forbidden". On les retire des messages assistant avant l'envoi.
+REASONING_FIELDS_TO_STRIP = (
+    "reasoning_details",
+    "reasoning_content",
+    "reasoning_items",
+    "reasoning",
+)
+
+BAD_REQUEST_PATTERNS = [
+    r"BadRequestError",
+    r"extra_forbidden",
+    r"Extra inputs are not permitted",
+    r"400\s*Bad\s*Request",
+]
+
 
 RATE_LIMIT_MESSAGE = "Désolé, ma journée de travail avec vous est terminée pour aujourd'hui. Revenez demain ou souscrivez à l'offre Privilège.\n\nسَمْحْنِي كَمِلْتِ الْخِدْمَة مَعَاكِ لْيَوْم، ارْجَعْ غَدًا واخْتَر فِي عَرْض الْبَرِيلِيج."
 
 GENERIC_ERROR_MESSAGE = "Désolé, je ne vais pas pouvoir continuer cette conversation.\n\nسَمْحْنِي، مَا نِجْمِش نْكَمْل مَعَاك فِي هَادِي الْمُحَادَثَة."
 
 PROVIDER_UNAVAILABLE_MESSAGE = "Désolé, la machine à café est en panne. Laissez-moi essayer une autre machine...\n\nسَمْحْنِي، الْمَاكِينَة مَاخْدَمْتِش خَلِّينِي نْجَرِّب مَاكِينَة أُخْرَى..."
+
+
+def _is_bad_request_error(text: str) -> bool:
+    """Détecte les erreurs 400 / extra_forbidden remontées par les fournisseurs."""
+    for pattern in BAD_REQUEST_PATTERNS:
+        if re.search(pattern, text, re.IGNORECASE):
+            return True
+    return False
+
+
+def strip_reasoning_fields(body: dict) -> dict:
+    """Retire les champs de raisonnement des messages assistant avant envoi.
+
+    Les modèles de raisonnement (deepseek-v4-flash, hy3-preview, nemotron) ajoutent
+    `reasoning_details` / `reasoning_content` aux messages assistant. Mistral et
+    d'autres fournisseurs stricts rejettent ces champs avec une 400 extra_forbidden.
+    On les nettoie côté inlet pour éviter l'erreur.
+    """
+    messages = body.get("messages")
+    if not isinstance(messages, list):
+        return body
+    new_messages = []
+    changed = False
+    for msg in messages:
+        if not isinstance(msg, dict):
+            new_messages.append(msg)
+            continue
+        if any(field in msg for field in REASONING_FIELDS_TO_STRIP):
+            changed = True
+            msg = {k: v for k, v in msg.items() if k not in REASONING_FIELDS_TO_STRIP}
+        new_messages.append(msg)
+    if changed:
+        body = dict(body)
+        body["messages"] = new_messages
+    return body
 
 class Pipe:
     class Valves(BaseModel):
@@ -182,6 +234,9 @@ class Inlet:
                 return True
         return False
 
+    def _is_bad_request_error(self, text: str) -> bool:
+        return _is_bad_request_error(text)
+
     def _format_error_message(self, error_text: str) -> str:
         if self._is_rate_limit_error(error_text):
             msg = self.valves.rate_limit_message
@@ -213,7 +268,7 @@ class Inlet:
 
     def inlet(self, body: dict, __user__: Optional[dict] = None, __event_emitter__=None) -> dict:
         """Inlet - transforme les messages avant l'envoi au modèle"""
-        return body
+        return strip_reasoning_fields(body)
 
     def _emit_enriched_events_sync(self, error_type: str, formatted_msg: str, __event_emitter__=None):
         """Version synchrone pour Inlet.outlet (non-async)"""
@@ -361,6 +416,9 @@ class Filter:
                 return True
         return False
 
+    def _is_bad_request_error(self, text: str) -> bool:
+        return _is_bad_request_error(text)
+
     def _extract_content(self, message: dict) -> str:
         content = message.get("content", "")
         if isinstance(content, list):
@@ -422,7 +480,7 @@ class Filter:
 
     async def inlet(self, body: dict, __user__: Optional[dict] = None,
                     __metadata__: Optional[dict] = None) -> dict:
-        return body
+        return strip_reasoning_fields(body)
 
     async def stream(self, event: dict,
                      __user__: Optional[dict] = None,
@@ -492,6 +550,8 @@ class Filter:
                     error_type = "Limite atteinte"
                 elif self._is_provider_unavailable_error(msg):
                     error_type = "Service indisponible"
+                elif self._is_bad_request_error(msg):
+                    error_type = "Requête invalide"
                 else:
                     error_type = "Erreur"
                 formatted_msg = self._format_error_message(msg)

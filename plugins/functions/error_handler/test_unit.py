@@ -437,5 +437,87 @@ class TestFilterEnrichedEvents:
         assert "Désolé" in result["error"]["message"]
 
 
+class TestStripReasoningFields:
+    """Test stripping of reasoning fields from messages (preventive fix)."""
+
+    def setup_method(self):
+        self.filter = Filter()
+
+    def test_strip_reasoning_details_from_assistant(self):
+        from error_handler import strip_reasoning_fields
+        body = {
+            "messages": [
+                {"role": "user", "content": "Hello"},
+                {"role": "assistant", "content": "Hi", "reasoning_details": [{"type": "reasoning.text", "text": "secret"}]},
+                {"role": "user", "content": "Again"},
+            ]
+        }
+        result = strip_reasoning_fields(body)
+        assert "reasoning_details" not in result["messages"][1]
+        assert result["messages"][1]["content"] == "Hi"
+        assert result["messages"][0]["content"] == "Hello"
+
+    def test_strip_reasoning_content(self):
+        from error_handler import strip_reasoning_fields
+        body = {
+            "messages": [
+                {"role": "assistant", "content": "Hi", "reasoning_content": "thinking..."},
+            ]
+        }
+        result = strip_reasoning_fields(body)
+        assert "reasoning_content" not in result["messages"][0]
+
+    def test_no_messages_returns_body(self):
+        from error_handler import strip_reasoning_fields
+        body = {"model": "m3llm"}
+        assert strip_reasoning_fields(body) is body
+
+    def test_no_reasoning_fields_preserves_body(self):
+        from error_handler import strip_reasoning_fields
+        body = {"messages": [{"role": "user", "content": "Hi"}]}
+        result = strip_reasoning_fields(body)
+        assert result == body
+
+    @pytest.mark.asyncio
+    async def test_filter_inlet_strips_reasoning(self):
+        body = {
+            "messages": [
+                {"role": "assistant", "content": "Hi", "reasoning_details": [{"text": "leak"}]},
+            ]
+        }
+        result = await self.filter.inlet(body)
+        assert "reasoning_details" not in result["messages"][0]
+
+
+class TestBadRequestDetection:
+    """Test detection of 400 / extra_forbidden errors."""
+
+    def setup_method(self):
+        self.filter = Filter()
+
+    def test_is_bad_request_extra_forbidden(self):
+        text = 'litellm.BadRequestError: MistralException - {"detail":[{"type":"extra_forbidden","loc":["body","messages",2,"assistant","reasoning_details"],"msg":"Extra inputs are not permitted"}]}'
+        assert self.filter._is_bad_request_error(text) is True
+
+    def test_is_bad_request_400(self):
+        text = "400 Bad Request"
+        assert self.filter._is_bad_request_error(text) is True
+
+    def test_is_not_bad_request(self):
+        text = "Rate limit exceeded"
+        assert self.filter._is_bad_request_error(text) is False
+
+    @pytest.mark.asyncio
+    async def test_outlet_rewrites_bad_request_to_generic(self):
+        body = {
+            "error": {
+                "message": 'litellm.BadRequestError: MistralException - {"detail":[{"type":"extra_forbidden","loc":["body","messages",2,"assistant","reasoning_details"],"msg":"Extra inputs are not permitted","input":[{"type":"reasoning.text","text":"LEAKED REASONING"}]}]}'
+            }
+        }
+        result = await self.filter.outlet(body)
+        assert "LEAKED REASONING" not in result["error"]["message"]
+        assert "Désolé" in result["error"]["message"]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

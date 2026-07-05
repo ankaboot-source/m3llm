@@ -48,6 +48,17 @@ PROVIDER_UNAVAILABLE_PATTERNS = [
     r"overloaded",
 ]
 
+BAD_REQUEST_PATTERNS = [
+    r"badrequesterror",
+    r"extra_forbidden",
+    r"extra inputs are not permitted",
+]
+
+GENERIC_ERROR_MESSAGE = (
+    "Désolé, je ne vais pas pouvoir continuer cette conversation.\n\n"
+    "سَمْحْنِي، مَا نِجْمِش نْكَمْل مَعَاك فِي هَادِي الْمُحَادَثَة."
+)
+
 
 def _compile(patterns):
     return [re.compile(p, re.IGNORECASE) for p in patterns]
@@ -55,6 +66,7 @@ def _compile(patterns):
 
 _RATE_LIMIT_RE = _compile(RATE_LIMIT_PATTERNS)
 _PROVIDER_UNAVAILABLE_RE = _compile(PROVIDER_UNAVAILABLE_PATTERNS)
+_BAD_REQUEST_RE = _compile(BAD_REQUEST_PATTERNS)
 
 
 def _match_any(text, compiled_patterns):
@@ -69,8 +81,18 @@ def _is_provider_unavailable_error(error_text: str) -> bool:
     return _match_any(error_text, _PROVIDER_UNAVAILABLE_RE)
 
 
+def _is_bad_request_error(error_text: str) -> bool:
+    return _match_any(error_text, _BAD_REQUEST_RE)
+
+
 def _rewrite_error_body(body: bytes) -> bytes:
-    """Rewrite JSON error bodies from LiteLLM with friendly bilingual text."""
+    """Rewrite JSON error bodies from LiteLLM with friendly bilingual text.
+
+    Logs the original error (for ops/debug) then replaces the user-facing
+    message with a friendly bilingual one. Handles rate-limit, provider
+    unavailable, and 400/BadRequestError (e.g. Mistral extra_forbidden on
+    reasoning_details).
+    """
     try:
         data = json.loads(body.decode("utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -85,10 +107,22 @@ def _rewrite_error_body(body: bytes) -> bytes:
     else:
         message = str(detail)
 
+    # Journalise l'erreur originale pour debug/ops (jamais exposée à l'utilisateur)
+    if message:
+        logger.warning(
+            "upstream error rewritten: status=%s message=%s",
+            data.get("status") or data.get("error", {}).get("code") if isinstance(data.get("error"), dict) else "?",
+            message[:300],
+        )
+
     if _is_rate_limit_error(message):
         data["detail"] = {"message": RATE_LIMIT_MESSAGE}
     elif _is_provider_unavailable_error(message):
         data["detail"] = {"message": PROVIDER_UNAVAILABLE_MESSAGE}
+    elif _is_bad_request_error(message):
+        data["detail"] = {"message": GENERIC_ERROR_MESSAGE}
+    else:
+        return body
 
     return json.dumps(data, ensure_ascii=False).encode("utf-8")
 
