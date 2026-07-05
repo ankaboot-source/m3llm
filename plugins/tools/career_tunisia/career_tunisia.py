@@ -1322,7 +1322,7 @@ class Tools:
         location: str = "",
         contract_type: str = "",
         experience_level: str = "",
-        max_results: int = 10,
+        max_results: int = 50,
         days_old: int = 30,
         min_match_score: float = 0.5,
     ) -> str:
@@ -1350,7 +1350,7 @@ class Tools:
             location: Preferred city/region in Tunisia (e.g., "Tunis", "Sousse")
             contract_type: Contract type filter (CDI, CDD, SIVP, Stage, Freelance)
             experience_level: Experience level (junior, mid, senior)
-            max_results: Maximum number of results to return (3-10, default 10)
+            max_results: Maximum number of results to return (3-50, default 50)
             days_old: Only include jobs posted within this many days (default 30)
             min_match_score: Minimum match score (0.0-1.0) to include a job (default 0.5 = 50%)
 
@@ -1371,7 +1371,7 @@ class Tools:
         except json.JSONDecodeError:
             return json.dumps({"error": "Profil utilisateur invalide. Fournissez un profil JSON valide."})
 
-        max_results = max(3, min(max_results, 10))
+        max_results = max(3, min(max_results, 50))
         max_pages = self.valves.max_pages_per_site
 
         # Collect enabled scrapers

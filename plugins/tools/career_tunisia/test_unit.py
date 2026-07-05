@@ -411,7 +411,7 @@ class TestSearchJobs:
         assert "error" in data
 
     def test_max_results_clamped(self):
-        """max_results should be clamped between 3 and 10."""
+        """max_results should be clamped between 3 and 50."""
         self.tools.valves.tanitjobs_enabled = False
         self.tools.valves.keejob_enabled = False
         self.tools.valves.farojob_enabled = False
