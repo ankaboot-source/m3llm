@@ -113,7 +113,6 @@ budget_list:
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
   database_url: os.environ/LITELLM_DATABASE_URL
-  custom_callback_path: /app/custom_callbacks.py
 
 router_settings:
   routing_strategy: latency-based-routing
@@ -127,6 +126,7 @@ router_settings:
 litellm_settings:
   drop_params: true
   max_end_user_budget_id: free
+  callbacks: ["custom_callbacks.m3llm_handler"]
 
 policies:
   content-safety:

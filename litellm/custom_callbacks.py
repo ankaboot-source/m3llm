@@ -4,7 +4,10 @@ Rewrites technical rate-limit and provider-unavailable error messages
 with bilingual (French/Tunisian Arabic) user-friendly ones.
 Also monkey-patches reset_budget_job to handle null budget_limits in Prisma queries.
 
-Loaded via  general_settings.custom_callback_path  in config-litellm.yaml.
+Loaded via  litellm_settings.callbacks  in config-litellm.yaml.
+The m3llm_handler instance below is the entry point LiteLLM loads; all
+module-level code (middleware registration, monkey-patches) runs as a
+side effect of the import.
 """
 
 import json
@@ -589,6 +592,34 @@ def patch_litellm_completion_strip_reasoning():
         litellm.acompletion = patched_acompletion
 
     logger.info("litellm.completion + acompletion patched to strip reasoning fields")
+
+
+# ---------------------------------------------------------------------------
+# CustomLogger entry point — this is what LiteLLM loads via callbacks config.
+# All module-level code above (middleware registration, monkey-patches) runs
+# as a side effect of the import triggered by get_instance_fn.
+# ---------------------------------------------------------------------------
+try:
+    from litellm.integrations.custom_logger import CustomLogger
+
+    class M3LLMHandler(CustomLogger):
+        """LiteLLM callback handler for m3llm.
+
+        Currently no-op — all work is done at module level (middleware +
+        monkey-patches). This class exists so LiteLLM's callback loading
+        mechanism imports this file and triggers the side effects.
+        """
+
+        async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):
+            pass
+
+        async def async_log_failure_event(self, kwargs, response_obj, start_time, end_time):
+            pass
+
+    m3llm_handler = M3LLMHandler()
+    logger.info("M3LLMHandler instance created for LiteLLM callbacks loading")
+except ImportError:
+    logger.warning("litellm not importable — M3LLMHandler not created (module-level patches still apply)")
 
 
 patch_litellm_completion_strip_reasoning()
