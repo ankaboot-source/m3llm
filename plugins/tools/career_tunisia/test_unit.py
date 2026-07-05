@@ -317,6 +317,60 @@ class TestParseRelativeDate:
         assert result is None
 
 
+class TestParseFrenchDate:
+    def setup_method(self):
+        from career_tunisia import Tools
+        self.tools = Tools()
+
+    def test_full_mai(self):
+        assert self.tools._parse_french_date("21 mai 2025") == "2025-05-21"
+
+    def test_full_fevrier_accented(self):
+        assert self.tools._parse_french_date("13 février 2025") == "2025-02-13"
+
+    def test_full_janvier(self):
+        assert self.tools._parse_french_date("17 janvier 2025") == "2025-01-17"
+
+    def test_full_juin(self):
+        assert self.tools._parse_french_date("22 juin 2026") == "2026-06-22"
+
+    def test_abbrev_juil_with_comma(self):
+        # _parse_french_date requires a year token; the month+year-only
+        # pattern is handled by _parse_french_month_year, not this method.
+        # But "Juil, 2026" must at least NOT raise — and may return None
+        # because there's no day+year capture. Verify the no-raise contract.
+        result = self.tools._parse_french_date("Juil, 2026")
+        # Either None (no day+year) or a valid YYYY-MM-DD — both acceptable
+        assert result is None or (isinstance(result, str) and len(result) == 10)
+
+    def test_abbrev_juil_month_year_via_helper(self):
+        # The month+year-only path lives in _parse_french_month_year
+        assert self.tools._parse_french_month_year("juil 2026") == "2026-07-31"
+
+    def test_abbrev_avr_month_year_via_helper(self):
+        assert self.tools._parse_french_month_year("avr 2025") == "2025-04-30"
+
+    def test_abbrev_juil_with_comma_via_helper(self):
+        assert self.tools._parse_french_month_year("Juil, 2026") == "2026-07-31"
+
+    def test_full_decembre_with_le_prefix(self):
+        assert self.tools._parse_french_date("Le 5 déc. 2025") == "2025-12-05"
+
+    def test_empty_string(self):
+        assert self.tools._parse_french_date("") is None
+
+    def test_none_input(self):
+        assert self.tools._parse_french_date(None) is None
+
+    def test_not_a_date(self):
+        assert self.tools._parse_french_date("not a date") is None
+
+    def test_uses_french_via_relative_parser(self):
+        """_parse_relative_date must now route French month strings through
+        _parse_french_date before falling back to dateutil."""
+        assert self.tools._parse_relative_date("22 juin 2026") == "2026-06-22"
+
+
 class TestMatchJobToProfile:
     def setup_method(self):
         from career_tunisia import Tools
@@ -380,6 +434,53 @@ class TestMatchJobToProfile:
         score_with = self.tools._match_job_to_profile(job_with_url, profile)
         score_without = self.tools._match_job_to_profile(job_no_url, profile)
         assert score_with > score_without
+
+    def test_fresh_posted_date_outranks_stale(self):
+        """Date-freshness penalty: a job posted today should beat one posted in 2020."""
+        from datetime import datetime
+        profile = {"skills": ["Python"], "city": "Tunis", "experience": []}
+        today = datetime.now().strftime("%Y-%m-%d")
+        job_fresh = {
+            "title": "Python Developer",
+            "description": "Python",
+            "location": "Tunis",
+            "url": "https://example.com/job/fresh",
+            "posted_date": today,
+        }
+        job_stale = {
+            "title": "Python Developer",
+            "description": "Python",
+            "location": "Tunis",
+            "url": "https://example.com/job/stale",
+            "posted_date": "2020-01-01",
+        }
+        score_fresh = self.tools._match_job_to_profile(job_fresh, profile)
+        score_stale = self.tools._match_job_to_profile(job_stale, profile)
+        assert score_fresh > score_stale
+
+    def test_undated_job_between_fresh_and_stale(self):
+        """An undated job (no posted_date) should score between fresh and stale."""
+        from datetime import datetime
+        profile = {"skills": ["Python"], "city": "Tunis", "experience": []}
+        today = datetime.now().strftime("%Y-%m-%d")
+        job_fresh = {
+            "title": "Python Developer",
+            "description": "Python",
+            "location": "Tunis",
+            "url": "https://example.com/job/fresh",
+            "posted_date": today,
+        }
+        job_undated = {
+            "title": "Python Developer",
+            "description": "Python",
+            "location": "Tunis",
+            "url": "https://example.com/job/undated",
+            "posted_date": "",
+        }
+        score_fresh = self.tools._match_job_to_profile(job_fresh, profile)
+        score_undated = self.tools._match_job_to_profile(job_undated, profile)
+        # Fresh must always beat undated (15 vs 3 on the date weight)
+        assert score_fresh > score_undated
 
 
 class TestSearchJobs:

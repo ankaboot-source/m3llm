@@ -401,8 +401,8 @@ class Tools:
             description="Enable scraping from EmploiTunisie.com",
         )
         tunisie_emploi_enabled: bool = Field(
-            default=True,
-            description="Enable scraping from Tunisie-Emploi.tn",
+            default=False,
+            description="Enable scraping from Tunisie-Emploi.tn (currently a blog, not a job board — disabled by default)",
         )
         max_pages_per_site: int = Field(
             default=3,
@@ -475,11 +475,93 @@ class Tools:
                 return (now - relativedelta(weeks=amount)).strftime("%Y-%m-%d")
             elif unit == "mois":
                 return (now - relativedelta(months=amount)).strftime("%Y-%m-%d")
-        # Try dateutil parser as fallback
+        # Try French month-name parsing first (dateutil has no French locale)
+        french = self._parse_french_date(date_str)
+        if french:
+            return french
+        # Try dateutil parser as final fallback
         try:
             parsed = dateutil_parser.parse(date_str, dayfirst=True)
             return parsed.strftime("%Y-%m-%d")
         except (ValueError, TypeError):
+            return None
+
+    def _parse_french_date(self, date_str: str) -> Optional[str]:
+        """Parse absolute French date strings containing French month names.
+
+        Handles full and abbreviated month names (with optional trailing dot and
+        optional accents), e.g. "21 mai 2025", "13 février 2025", "Le 5 déc. 2025",
+        "21 mai 25". When the year is missing the current year is assumed; when
+        the day is missing the 1st of the month is used. Returns None if no
+        French month is found, so callers can fall back to dateutil/relative
+        parsing.
+        """
+        if not date_str:
+            return None
+        text = date_str.strip().lower()
+        # Strip a leading "le " (e.g. "Le 21 mai 2025")
+        text = re.sub(r"^\s*le\s+", "", text)
+        # Drop trailing comma/period
+        text = text.rstrip(",. ")
+        # Mapping: full + abbreviated French month names → number.
+        # Both accented and unaccented variants are listed.
+        fr_months = {
+            "janvier": 1, "janv": 1,
+            "février": 2, "fevrier": 2, "févr": 2, "fevr": 2,
+            "mars": 3,
+            "avril": 4, "avr": 4,
+            "mai": 5,
+            "juin": 6,
+            "juillet": 7, "juil": 7,
+            "août": 8, "aout": 8,
+            "septembre": 9, "sept": 9,
+            "octobre": 10, "oct": 10,
+            "novembre": 11, "nov": 11,
+            "décembre": 12, "decembre": 12, "déc": 12, "dec": 12,
+        }
+        # Find any month token in the text. The token may end with an optional ".".
+        # We support two layouts:
+        #   (a) "<day> <month> <year>"   (e.g. "21 mai 2025", "Le 5 déc. 2025")
+        #   (b) "<month> <year>"         (e.g. "mai 2025", "Juil, 2026") — day defaults to 1
+        # We try (a) first because it's the more specific / more common layout on
+        # keejob + farojob; we fall back to (b) for month+year-only pages.
+        month_pattern = r"[a-zéèêëàâîôûùç]+\.?"
+        # (a) day + month + year
+        m = re.search(
+            r"(\d{1,2})\s+(" + month_pattern + r")\s+(\d{2,4})",
+            text,
+        )
+        if m:
+            day = int(m.group(1))
+            month_name = m.group(2)
+            year_str = m.group(3)
+        else:
+            # (b) month + year (day defaults to 1)
+            m = re.search(
+                r"(" + month_pattern + r")\s+(\d{2,4})",
+                text,
+            )
+            if not m:
+                return None
+            month_name = m.group(1)
+            year_str = m.group(2)
+            day = 1
+        # Normalize month name: strip any trailing period, lookup
+        month_name = month_name.rstrip(".")
+        month_num = fr_months.get(month_name)
+        if not month_num:
+            return None
+        # Normalize 2-digit year
+        year = int(year_str)
+        if year < 100:
+            year = 2000 + year if year < 70 else 1900 + year
+        # Clamp day to the month's last day
+        from calendar import monthrange
+        last_day = monthrange(year, month_num)[1]
+        day = min(day, last_day)
+        try:
+            return f"{year:04d}-{month_num:02d}-{day:02d}"
+        except ValueError:
             return None
 
     def _scrape_tanitjobs(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
@@ -644,11 +726,22 @@ class Tools:
                                         location_str = txt
                                         break
 
-                        # Date: time element or relative date text
+                        # Date: Keejob has no <time> element. The date usually sits
+                        # in a <span> sibling of <i class="fas fa-clock"> (e.g. "22 juin 2026"),
+                        # or as a relative date text like "Il y a 3 jours".
                         posted_date = ""
-                        date_el = card.select_one("time")
-                        if date_el:
-                            posted_date = date_el.get("datetime", "") or date_el.get_text(strip=True)
+                        # 1) Try the explicit clock-icon sibling pattern
+                        clock_el = card.select_one("i.fa-clock + span, i.fa-clock")
+                        if clock_el:
+                            if clock_el.name == "span":
+                                txt = clock_el.get_text(strip=True)
+                            else:
+                                # <i> case — get the next sibling's text
+                                sib = clock_el.find_next_sibling(string=True) or clock_el.find_next_sibling()
+                                txt = sib.get_text(strip=True) if sib and hasattr(sib, "get_text") else (sib.strip() if sib else "")
+                            if txt:
+                                posted_date = self._parse_relative_date(txt) or txt
+                        # 2) Fall back to a span scan for relative-date cues
                         if not posted_date:
                             for el in card.select("span, time, .text-xs"):
                                 txt = el.get_text(strip=True)
@@ -737,7 +830,14 @@ class Tools:
                             card.select_one(".job-location a")
                             or card.select_one(".location, .job-location, [class*='location']")
                         )
-                        date_el = card.select_one("time.entry-date, time[datetime], .date, .posted-date, [class*='date']")
+                        # Prefer <time.entry-date>/<time[datetime]> first, then fall
+                        # back to generic date classes. A combined selector returns the
+                        # FIRST match in document order, which on Farojob's markup is
+                        # the parent <span class='job-date'> wrapper, not the inner
+                        # <time> — so we split the lookup.
+                        date_el = card.select_one("time.entry-date, time[datetime]")
+                        if not date_el:
+                            date_el = card.select_one(".date, .posted-date, [class*='date']")
                         type_el = card.select_one(".job-type, .type, [class*='type']")
                         link_el = card.select_one("h3.loop-item-title a, a[href*='/jobs/']")
 
@@ -770,7 +870,9 @@ class Tools:
                                     parsed = dateutil_parser.parse(date_text, dayfirst=True)
                                     posted_date = parsed.strftime("%Y-%m-%d")
                                 except (ValueError, TypeError):
-                                    posted_date = self._parse_relative_date(date_text) or ""
+                                    # _parse_relative_date now calls _parse_french_date
+                                    # internally, so this covers "22 juin 2026" too.
+                                    posted_date = self._parse_french_date(date_text) or self._parse_relative_date(date_text) or ""
 
                         jobs.append({
                             "source": "farojob",
@@ -925,11 +1027,21 @@ class Tools:
         return jobs
 
 
-    # French month names → numbers (for TunisieTravail date parsing)
+    # French month names → numbers (for TunisieTravail date parsing).
+    # Both full and abbreviated forms (with or without accents) are listed.
     _FR_MONTHS = {
-        "janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4,
-        "mai": 5, "juin": 6, "juillet": 7, "août": 8, "aout": 8,
-        "septembre": 9, "octobre": 10, "novembre": 11, "décembre": 12, "decembre": 12,
+        "janvier": 1, "janv": 1,
+        "février": 2, "fevrier": 2, "févr": 2, "fevr": 2,
+        "mars": 3,
+        "avril": 4, "avr": 4,
+        "mai": 5,
+        "juin": 6,
+        "juillet": 7, "juil": 7,
+        "août": 8, "aout": 8,
+        "septembre": 9, "sept": 9,
+        "octobre": 10, "oct": 10,
+        "novembre": 11, "nov": 11,
+        "décembre": 12, "decembre": 12, "déc": 12, "dec": 12,
     }
 
     def _parse_french_month_year(self, text: str) -> str:
@@ -951,6 +1063,8 @@ class Tools:
         if not m:
             return ""
         month_name, year = m.group(1), m.group(2)
+        # Strip a trailing period from the captured month name (e.g. "janv." → "janv")
+        month_name = month_name.rstrip(".")
         month_num = self._FR_MONTHS.get(month_name)
         if not month_num:
             return ""
@@ -1312,6 +1426,26 @@ class Tools:
         max_score += 15
         if job.get("url"):
             score += 15
+
+        # Date freshness penalty (weight: 15%) — penalize stale/undated offers
+        max_score += 15
+        posted = job.get("posted_date", "")
+        if posted:
+            try:
+                posted_dt = datetime.strptime(posted, "%Y-%m-%d")
+                age_days = (datetime.now() - posted_dt).days
+                if age_days <= 7:
+                    score += 15       # fresh: full credit
+                elif age_days <= 30:
+                    score += 10       # recent: 2/3 credit
+                elif age_days <= 60:
+                    score += 5        # aging: 1/3 credit
+                else:
+                    score += 0        # stale: no credit
+            except (ValueError, TypeError):
+                score += 5  # unparseable date: small partial credit
+        else:
+            score += 3  # no date at all: minimal credit (slight penalty vs dated offers)
 
         return round(score / max_score, 2) if max_score > 0 else 0.0
 
