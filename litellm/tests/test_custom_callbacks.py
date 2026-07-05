@@ -163,6 +163,255 @@ class TestMiddlewareRewrite:
         assert messages[1]["body"] == b"Hello world"
 
 
+class TestStripReasoningMiddleware:
+    """Test StripReasoningMiddleware request body rewriting."""
+
+    @pytest.fixture
+    def middleware(self):
+        from custom_callbacks import StripReasoningMiddleware
+
+        async def _app(scope, receive, send):
+            pass
+
+        return StripReasoningMiddleware(_app)
+
+    @pytest.mark.asyncio
+    async def test_strips_reasoning_details_from_messages(self, middleware):
+        """reasoning_details should be removed from assistant messages."""
+        import json
+        from custom_callbacks import StripReasoningMiddleware
+
+        request_body = {
+            "model": "m3llm",
+            "messages": [
+                {"role": "user", "content": "hi"},
+                {"role": "assistant", "content": "hello", "reasoning_details": [{"type": "reasoning.text", "text": "LEAKED"}]},
+                {"role": "user", "content": "again"},
+            ],
+        }
+        raw = json.dumps(request_body).encode()
+
+        received_body = {}
+
+        async def _app(scope, receive, send):
+            msg = await receive()
+            received_body["body"] = msg.get("body", b"")
+
+        mw = StripReasoningMiddleware(_app)
+
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/v1/chat/completions",
+            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode())],
+        }
+
+        body_sent = [False]
+
+        async def _receive():
+            if not body_sent[0]:
+                body_sent[0] = True
+                return {"type": "http.request", "body": raw, "more_body": False}
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def _send(msg):
+            pass
+
+        await mw(scope, _receive, _send)
+
+        parsed = json.loads(received_body["body"])
+        assert parsed["messages"][1].get("reasoning_details") is None
+        assert parsed["messages"][1]["content"] == "hello"
+        assert parsed["messages"][0]["content"] == "hi"
+
+    @pytest.mark.asyncio
+    async def test_strips_all_reasoning_field_variants(self, middleware):
+        """All reasoning_* field variants should be stripped."""
+        import json
+        from custom_callbacks import StripReasoningMiddleware
+
+        request_body = {
+            "model": "m3llm",
+            "messages": [
+                {
+                    "role": "assistant",
+                    "content": "ok",
+                    "reasoning_details": [{"text": "a"}],
+                    "reasoning_content": "b",
+                    "reasoning_items": [{"text": "c"}],
+                    "reasoning": "d",
+                },
+            ],
+        }
+        raw = json.dumps(request_body).encode()
+
+        received_body = {}
+
+        async def _app(scope, receive, send):
+            msg = await receive()
+            received_body["body"] = msg.get("body", b"")
+
+        mw = StripReasoningMiddleware(_app)
+
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/v1/chat/completions",
+            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode())],
+        }
+
+        body_sent = [False]
+
+        async def _receive():
+            if not body_sent[0]:
+                body_sent[0] = True
+                return {"type": "http.request", "body": raw, "more_body": False}
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def _send(msg):
+            pass
+
+        await mw(scope, _receive, _send)
+
+        parsed = json.loads(received_body["body"])
+        msg = parsed["messages"][0]
+        assert "reasoning_details" not in msg
+        assert "reasoning_content" not in msg
+        assert "reasoning_items" not in msg
+        assert "reasoning" not in msg
+        assert msg["content"] == "ok"
+
+    @pytest.mark.asyncio
+    async def test_passes_through_when_no_reasoning_fields(self, middleware):
+        """Request without reasoning fields passes through unchanged."""
+        import json
+        from custom_callbacks import StripReasoningMiddleware
+
+        request_body = {
+            "model": "m3llm",
+            "messages": [
+                {"role": "user", "content": "hi"},
+                {"role": "assistant", "content": "hello"},
+            ],
+        }
+        raw = json.dumps(request_body).encode()
+
+        received_body = {}
+
+        async def _app(scope, receive, send):
+            msg = await receive()
+            received_body["body"] = msg.get("body", b"")
+
+        mw = StripReasoningMiddleware(_app)
+
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/v1/chat/completions",
+            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode())],
+        }
+
+        body_sent = [False]
+
+        async def _receive():
+            if not body_sent[0]:
+                body_sent[0] = True
+                return {"type": "http.request", "body": raw, "more_body": False}
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def _send(msg):
+            pass
+
+        await mw(scope, _receive, _send)
+
+        # Body should be identical (no reasoning fields to strip)
+        assert json.loads(received_body["body"]) == json.loads(raw)
+
+    @pytest.mark.asyncio
+    async def test_skips_non_chat_paths(self, middleware):
+        """Non /chat/completions paths should pass through without buffering."""
+        from custom_callbacks import StripReasoningMiddleware
+
+        called = [False]
+
+        async def _app(scope, receive, send):
+            called[0] = True
+
+        mw = StripReasoningMiddleware(_app)
+
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/v1/embeddings",
+            "headers": [(b"content-type", b"application/json")],
+        }
+
+        async def _receive():
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+
+        async def _send(msg):
+            pass
+
+        await mw(scope, _receive, _send)
+        assert called[0] is True
+
+    @pytest.mark.asyncio
+    async def test_skips_non_post(self, middleware):
+        """GET requests should pass through without buffering."""
+        from custom_callbacks import StripReasoningMiddleware
+
+        called = [False]
+
+        async def _app(scope, receive, send):
+            called[0] = True
+
+        mw = StripReasoningMiddleware(_app)
+
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/v1/chat/completions",
+            "headers": [(b"content-type", b"application/json")],
+        }
+
+        async def _receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def _send(msg):
+            pass
+
+        await mw(scope, _receive, _send)
+        assert called[0] is True
+
+    @pytest.mark.asyncio
+    async def test_skips_non_json(self, middleware):
+        """Non-JSON content-type should pass through without buffering."""
+        from custom_callbacks import StripReasoningMiddleware
+
+        called = [False]
+
+        async def _app(scope, receive, send):
+            called[0] = True
+
+        mw = StripReasoningMiddleware(_app)
+
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/v1/chat/completions",
+            "headers": [(b"content-type", b"multipart/form-data")],
+        }
+
+        async def _receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def _send(msg):
+            pass
+
+        await mw(scope, _receive, _send)
+        assert called[0] is True
+
+
 class CapturingHandler(logging.Handler):
     def __init__(self):
         super().__init__()

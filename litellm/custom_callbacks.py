@@ -190,6 +190,135 @@ class RateLimitMiddleware:
         await self.app(scope, receive, _send)
 
 
+REASONING_FIELDS_TO_STRIP = (
+    "reasoning_details",
+    "reasoning_content",
+    "reasoning_items",
+    "reasoning",
+)
+
+
+def _strip_reasoning_from_request(body: bytes) -> bytes:
+    """Strip reasoning_* fields from the `messages` array of a chat completion request body.
+
+    Reasoning models (deepseek, hy3, nemotron) add `reasoning_details` to assistant
+    messages. When the request falls back to Mistral, it rejects these unknown
+    fields with a 400 `extra_forbidden`. Stripping them at the proxy request layer
+    prevents the 400 for ALL downstream paths (streaming, non-streaming, background
+    tasks) regardless of whether OpenWebUI filters run.
+    """
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return body
+
+    if not isinstance(data, dict):
+        return body
+
+    messages = data.get("messages")
+    if not isinstance(messages, list):
+        return body
+
+    changed = False
+    for msg in messages:
+        if not isinstance(msg, dict):
+            continue
+        for field in REASONING_FIELDS_TO_STRIP:
+            if field in msg:
+                del msg[field]
+                changed = True
+
+    if not changed:
+        return body
+
+    logger.info("stripped reasoning fields from %d messages", len(messages))
+    return json.dumps(data, ensure_ascii=False).encode("utf-8")
+
+
+class StripReasoningMiddleware:
+    """ASGI middleware that strips reasoning_* fields from incoming chat request bodies.
+
+    Runs on the REQUEST path (before LiteLLM routes to the provider), so it
+    prevents the Mistral 400 `extra_forbidden` on `reasoning_details` regardless
+    of streaming mode, fallback routing, or whether OpenWebUI filters ran.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        method = scope.get("method", "")
+        path = scope.get("path", "")
+        # Only intercept chat completion + embedding-style POST bodies
+        if method != "POST" or "/chat/completions" not in path:
+            await self.app(scope, receive, send)
+            return
+
+        # Check content-type is JSON
+        headers = scope.get("headers", []) or []
+        is_json = any(
+            h_name.lower() == b"content-type" and b"application/json" in h_val.lower()
+            for h_name, h_val in headers
+        )
+        if not is_json:
+            await self.app(scope, receive, send)
+            return
+
+        # Buffer the request body
+        body_parts = []
+        more_body = True
+        while more_body:
+            message = await receive()
+            if message["type"] == "http.request":
+                body_parts.append(message.get("body", b""))
+                more_body = message.get("more_body", False)
+            else:
+                # http.disconnect or other — pass through
+                await self.app(scope, receive, send)
+                return
+
+        original_body = b"".join(body_parts)
+        new_body = _strip_reasoning_from_request(original_body)
+
+        # If unchanged, replay original body downstream
+        if new_body is original_body or new_body == original_body:
+            # Replay buffered body via a new receive callable
+            replayed = False
+
+            async def _replay_receive():
+                nonlocal replayed
+                if not replayed:
+                    replayed = True
+                    return {
+                        "type": "http.request",
+                        "body": original_body,
+                        "more_body": False,
+                    }
+                return {"type": "http.request", "body": b"", "more_body": False}
+
+            await self.app(scope, _replay_receive, send)
+            return
+
+        # Body changed — send modified body downstream with updated content-length
+        async def _modified_receive():
+            return {"type": "http.request", "body": new_body, "more_body": False}
+
+        # We need to rewrite the content-length header in scope
+        new_headers = []
+        for h_name, h_val in headers:
+            if h_name.lower() == b"content-length":
+                new_headers.append((h_name, str(len(new_body)).encode()))
+            else:
+                new_headers.append((h_name, h_val))
+        scope = {**scope, "headers": new_headers}
+
+        await self.app(scope, _modified_receive, send)
+
+
 class M3LLMCallback:
     """LiteLLM custom callback — logs response metadata for observability."""
 
@@ -341,7 +470,8 @@ try:
     from litellm.proxy.proxy_server import app as _proxy_app
 
     _proxy_app.add_middleware(RateLimitMiddleware)
-    logger.info("RateLimitMiddleware registered on LiteLLM proxy")
+    _proxy_app.add_middleware(StripReasoningMiddleware)
+    logger.info("RateLimitMiddleware + StripReasoningMiddleware registered on LiteLLM proxy")
 except Exception:
     logger.warning("RateLimitMiddleware could not be registered — will use default error messages")
 
