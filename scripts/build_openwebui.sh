@@ -69,6 +69,14 @@ if grep -q "WEBUI_NAME += ' (Open WebUI)'" "$ENV_PY"; then
   echo "  Stripped (Open WebUI) branding suffix from env.py"
 fi
 
+# Replace the pre-hydration static title placeholder so the browser tab shows
+# "m3llm" before SSR hydrates, not the upstream "Open WebUI" default.
+APP_HTML="$SRC/src/app.html"
+if grep -q "<title>Open WebUI</title>" "$APP_HTML"; then
+  sed -i "s|<title>Open WebUI</title>|<title>m3llm</title>|" "$APP_HTML"
+  echo "  Replaced pre-hydration title with m3llm"
+fi
+
 docker build --network=host -t m3llm-prod-open-webui "$SRC"
 
 echo "Done: m3llm-prod-open-webui built successfully"
