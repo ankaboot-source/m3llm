@@ -1366,14 +1366,43 @@ class Tools:
         The heading is the first paragraph inside the cell, followed by the
         content blocks. Cell padding (``tcMar``) gives the text breathing
         room inside the frame.
+
+        **Table width is set explicitly** (``tblW`` in DXA) so that PDF
+        converters like office2pdf/typst (PdfItDown) calculate nested table
+        widths correctly. Without explicit widths, nested tables (content
+        tables inside the 1×1 frame cell) overflow the page in typst-based
+        renderers. A4 content width = 11906 - 2×1134 (margins) = 9638 DXA.
         """
+        # A4 page width (11906 DXA) - left margin (1134) - right margin (1134)
+        # = 9638 DXA content width. The section frame spans the full content
+        # width so nested tables can be constrained to the same value minus
+        # the frame's cell padding (150 twips × 2 = 300 DXA).
+        PAGE_CONTENT_WIDTH_DXA = 9638
+        FRAME_CELL_PADDING_DXA = 300  # 150 twips × 2 sides
+        INNER_TABLE_WIDTH_DXA = PAGE_CONTENT_WIDTH_DXA - FRAME_CELL_PADDING_DXA
+
         table = doc.add_table(rows=1, cols=1)
         cell = table.cell(0, 0)
+
+        # Set explicit table width (full content width) so PdfItDown/typst
+        # doesn't let the frame overflow the page.
+        tblPr = table._element.find(qn("w:tblPr"))
+        # Remove any existing tblW to avoid duplicates
+        for existing in tblPr.findall(qn("w:tblW")):
+            tblPr.remove(existing)
+        tblW = OxmlElement("w:tblW")
+        tblW.set(qn("w:w"), str(PAGE_CONTENT_WIDTH_DXA))
+        tblW.set(qn("w:type"), "dxa")
+        # tblW must come before tblBorders per CT_TblPr schema order
+        tblBorders_existing = tblPr.find(qn("w:tblBorders"))
+        if tblBorders_existing is not None:
+            tblBorders_existing.addprevious(tblW)
+        else:
+            tblPr.append(tblW)
 
         # Thick Deep Mocha border on all four sides (w:sz="18" ≈ 2.25pt).
         # ``doc.add_table`` always creates ``w:tblPr`` for us, so we can read
         # it directly — no need for a defensive None branch.
-        tblPr = table._element.find(qn("w:tblPr"))
         # Remove existing tblBorders to avoid duplicates
         for existing in tblPr.findall(qn("w:tblBorders")):
             tblPr.remove(existing)
@@ -1407,6 +1436,17 @@ class Tools:
             node.set(qn("w:type"), "dxa")
             tcMar.append(node)
         tcPr.append(tcMar)
+
+        # Set explicit cell width to match the table width
+        for existing in tcPr.findall(qn("w:tcW")):
+            tcPr.remove(existing)
+        tcW = OxmlElement("w:tcW")
+        tcW.set(qn("w:w"), str(PAGE_CONTENT_WIDTH_DXA))
+        tcW.set(qn("w:type"), "dxa")
+        tcPr.append(tcW)
+
+        # Store the inner table width on the cell for nested tables to use
+        cell._inner_table_width_dxa = INNER_TABLE_WIDTH_DXA
 
         # Clear the default empty paragraph in the cell
         cell._element.clear_content()
@@ -1479,9 +1519,43 @@ class Tools:
                 return
             # Add a nested table inside the cell
             inner = cell.add_table(rows=len(rows), cols=len(rows[0]))
+            # Set explicit table width so PdfItDown/typst doesn't overflow.
+            # Use the inner table width stored on the cell by the section
+            # frame, or fall back to a safe default (9000 DXA ≈ 15.8cm).
+            inner_width = getattr(cell, "_inner_table_width_dxa", 9000)
+            inner_tblPr = inner._element.find(qn("w:tblPr"))
+            if inner_tblPr is not None:
+                for existing in inner_tblPr.findall(qn("w:tblW")):
+                    inner_tblPr.remove(existing)
+                inner_tblW = OxmlElement("w:tblW")
+                inner_tblW.set(qn("w:w"), str(inner_width))
+                inner_tblW.set(qn("w:type"), "dxa")
+                inner_tblPr.append(inner_tblW)
+            # Set explicit column widths (equal split) + cell widths
+            num_cols = len(rows[0])
+            col_width = inner_width // num_cols
+            # Set column widths via tblGrid
+            tblGrid = inner._element.find(qn("w:tblGrid"))
+            if tblGrid is not None:
+                for existing in tblGrid.findall(qn("w:gridCol")):
+                    tblGrid.remove(existing)
+                for _ in range(num_cols):
+                    gridCol = OxmlElement("w:gridCol")
+                    gridCol.set(qn("w:w"), str(col_width))
+                    tblGrid.append(gridCol)
+            # Set cell widths
             for r, row in enumerate(rows):
                 for c, value in enumerate(row):
-                    inner.cell(r, c).text = str(value)
+                    inner_cell = inner.cell(r, c)
+                    inner_cell.text = str(value)
+                    # Set explicit cell width
+                    inner_tcPr = inner_cell._tc.get_or_add_tcPr()
+                    for existing in inner_tcPr.findall(qn("w:tcW")):
+                        inner_tcPr.remove(existing)
+                    inner_tcW = OxmlElement("w:tcW")
+                    inner_tcW.set(qn("w:w"), str(col_width))
+                    inner_tcW.set(qn("w:type"), "dxa")
+                    inner_tcPr.append(inner_tcW)
 
         elif btype == "divider":
             p = cell.add_paragraph()
