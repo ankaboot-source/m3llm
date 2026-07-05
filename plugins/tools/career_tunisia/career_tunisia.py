@@ -1232,8 +1232,14 @@ class Tools:
         logger.info(f"Tunisie-Emploi: found {len(jobs)} jobs")
         return jobs
 
-    def _match_job_to_profile(self, job: dict, user_profile: dict) -> float:
-        """Score a job against user profile (0.0 to 1.0). Higher = better match."""
+    def _match_job_to_profile(self, job: dict, user_profile: dict, keywords: str = "") -> float:
+        """Score a job against user profile + search keywords (0.0 to 1.0).
+
+        When a user_profile is provided, skills/location/experience drive the
+        score (profile-driven flow). When keywords are provided instead, keyword
+        relevance drives the score (job-first flow) so that jobs whose title or
+        description contain the search terms rank above irrelevant ones.
+        """
         score = 0.0
         max_score = 0.0
 
@@ -1246,8 +1252,23 @@ class Tools:
         job_location = job.get("location", "").lower()
         job_text = f"{job_title} {job_desc}"
 
-        # Skill matching (weight: 50%)
-        if user_skills:
+        kw_lower = (keywords or "").strip().lower()
+        kw_words = [w for w in re.split(r"\s+", kw_lower) if w]
+
+        # --- Keyword relevance (weight: 40%) — only when keywords provided ---
+        if kw_words:
+            max_score += 40
+            # Title match is worth more than description match
+            title_hits = sum(1 for w in kw_words if w in job_title)
+            desc_hits = sum(1 for w in kw_words if w in job_desc)
+            # Title hits count double
+            total_hits = (title_hits * 2) + desc_hits
+            total_possible = len(kw_words) * 2  # title weight
+            if total_possible > 0:
+                score += 40 * min(1.0, total_hits / total_possible)
+
+        # Skill matching (weight: 50% when no keywords, else 0%)
+        if user_skills and not kw_words:
             max_score += 50
             matched_skills = sum(1 for skill in user_skills if skill in job_text)
             if user_skills:
@@ -1260,6 +1281,10 @@ class Tools:
                 score += 20
             elif not job_location:
                 score += 10  # partial credit for unspecified location
+        elif not kw_words:
+            # No profile location and no keywords: small neutral weight
+            max_score += 20
+            score += 10
 
         # Experience level heuristic (weight: 15%)
         if user_experience:
@@ -1416,9 +1441,9 @@ class Tools:
             elif not url:
                 unique_jobs.append(job)
 
-        # Score and rank
+        # Score and rank (pass keywords so keyword-driven searches rank by relevance)
         for job in unique_jobs:
-            job["match_score"] = self._match_job_to_profile(job, profile)
+            job["match_score"] = self._match_job_to_profile(job, profile, keywords)
 
         unique_jobs.sort(key=lambda j: j.get("match_score", 0), reverse=True)
 
