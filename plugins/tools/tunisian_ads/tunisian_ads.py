@@ -413,7 +413,14 @@ class Tools:
             city = item.get("city", "-")
             date = item.get("date", "-")
             url = item.get("url", "")
-            link = f"[Voir]({url})"
+            # Show the full URL as the link text so it stays visible even if
+            # the LLM reconstructs the table or markdown rendering is stripped.
+            # Truncate very long URLs to keep the table readable.
+            if url:
+                display = url if len(url) <= 70 else url[:67] + "..."
+                link = f"[{display}]({url})"
+            else:
+                link = "-"
 
             rows.append(f"| {site} | {title} | {price} | {city} | {date} | {link} |")
 
@@ -1582,6 +1589,14 @@ class Tools:
         `category` is optional. When the user knows the exact product name
         (e.g. "Huawei MateBook D15"), pass `keyword` and leave `category`
         as None — it defaults to "autres" which all sites can serve.
+
+        IMPORTANT — LINKS ARE MANDATORY:
+        The returned JSON includes a `markdown_table` field with a "Lien"
+        column containing clickable links to every listing. You MUST
+        include this column (with working links) in any table you present
+        to the user. Never drop, hide, or omit the Lien column. If you
+        rebuild the table, copy the exact URL from each result's `url`
+        field. Users need the links to open the listings.
         """
         # Resolve which sites to query. Explicit `sites` always wins so
         # callers can override (e.g. tests, debugging).
@@ -1697,6 +1712,11 @@ class Tools:
         table = self._build_markdown_table(all_results)
 
         response = {
+            "_instruction": (
+                "OBLIGATOIRE: affichez le tableau markdown_table tel quel, "
+                "y compris la colonne 'Lien' avec les liens cliquables vers "
+                "chaque annonce. Ne supprimez jamais les liens."
+            ),
             "query": {
                 "category": category,
                 "date": date,
