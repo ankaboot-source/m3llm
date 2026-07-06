@@ -71,27 +71,68 @@ class OsmPOI(BaseModel):
 
 MAP_UI = """
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta name="color-scheme" content="light dark">
-        <title>Search Results</title>
+        <title>Résultats cartographiques</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Lexend+Deca&family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
         <style>
+         :root {
+             /* m3llm brand tokens — light mode */
+             --bg: #f5efe6;            /* Linen */
+             --card: #fff8ed;          /* Floral White */
+             --text: #3d2b20;          /* Dark Coffee */
+             --text-muted: #6b5a4e;
+             --border: #d4c4b4;        /* Pale Oak */
+             --mocha: #4a3a30;         /* Deep Mocha */
+             --mocha-soft: #ebe4da;    /* Soft Linen */
+             --accent: #4a3a30;
+             --accent-text: #fff8ed;
+             --shadow: 0 4px 12px rgba(61, 43, 32, 0.10);
+             --shadow-sm: 0 2px 4px rgba(61, 43, 32, 0.06);
+             --popup-bg: #fff8ed;
+             --popup-text: #3d2b20;
+             --popup-link: #4a3a30;
+         }
+
+         @media (prefers-color-scheme: dark) {
+             :root {
+                 --bg: #171717;
+                 --card: #262626;
+                 --text: #fff8ed;
+                 --text-muted: #b8a99a;
+                 --border: #3d2b20;
+                 --mocha: #d4c4b4;       /* Pale Oak on dark */
+                 --mocha-soft: #2a2018;
+                 --accent: #d4c4b4;       /* cream button on dark */
+                 --accent-text: #3d2b20;
+                 --shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+                 --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.35);
+                 --popup-bg: #262626;
+                 --popup-text: #fff8ed;
+                 --popup-link: #d4c4b4;
+             }
+         }
+
          * {
              margin: 0;
              padding: 0;
              box-sizing: border-box;
          }
 
-
          body {
-             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-             color: #333;
+             font-family: 'Lexend Deca', 'Archivo', system-ui, -apple-system, sans-serif;
+             background: var(--bg);
+             color: var(--text);
              line-height: 1.6;
              padding: 12px;
              min-height: 560px;
+             transition: background 0.2s ease, color 0.2s ease;
          }
 
          .container {
@@ -104,12 +145,13 @@ MAP_UI = """
              flex-wrap: wrap;
              align-items: start;
              justify-content: space-between;
+             gap: 24px;
          }
 
          @media (width <= 600px) {
              .results {
                  flex-direction: column;
-                 gap: 50px;
+                 gap: 24px;
              }
 
              .map-container {
@@ -118,13 +160,10 @@ MAP_UI = """
              }
          }
 
-
          @media (width > 600px) {
              .results {
                  flex-direction: row;
-                 gap: 50px;
              }
-
 
              .map-container {
                  flex: auto;
@@ -132,105 +171,174 @@ MAP_UI = """
          }
 
          h1 {
-             font-size: 2rem;
+             font-family: 'Archivo', system-ui, sans-serif;
+             font-size: 1.75rem;
              font-weight: 700;
-             color: #2c3e50;
+             color: var(--text);
              text-align: center;
-             margin-bottom: 5px;
+             margin-bottom: 4px;
+             letter-spacing: -0.01em;
          }
 
          .subtitle {
-             font-size: 0.9rem;
-             color: #6c757d;
+             font-size: 0.85rem;
+             color: var(--text-muted);
              text-align: center;
-             margin-bottom: 15px;
+             margin-bottom: 18px;
          }
 
          h2 {
-             font-size: 1.3rem;
-             color: #34495e;
-             margin: 20px 0 10px;
+             font-family: 'Archivo', system-ui, sans-serif;
+             font-size: 1.15rem;
+             color: var(--text);
+             margin: 0 0 10px;
              font-weight: 600;
          }
 
          #map {
              height: 400px;
              margin-bottom: 15px;
-             border-radius: 8px;
-             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-             border: 1px solid #ddd;
+             border-radius: 10px;
+             box-shadow: var(--shadow);
+             border: 1px solid var(--border);
+             background: var(--card);
          }
 
          .poi-list-container {
-             flex: initial;
+             flex: 0 0 320px;
+             min-width: 280px;
+         }
+
+         @media (width <= 600px) {
+             .poi-list-container {
+                 flex: auto;
+                 min-width: 100%;
+             }
          }
 
          #poi-list {
              list-style-type: none;
              max-height: 400px;
              overflow-y: auto;
+             display: flex;
+             flex-direction: column;
+             gap: 8px;
+             padding-right: 4px;
+         }
+
+         #poi-list::-webkit-scrollbar {
+             width: 6px;
+         }
+         #poi-list::-webkit-scrollbar-thumb {
+             background: var(--border);
+             border-radius: 3px;
          }
 
          #poi-list li {
              padding: 10px 12px;
-             margin: 0;
-             background-color: white;
-             border-radius: 6px;
+             background-color: var(--card);
+             border-radius: 8px;
              cursor: pointer;
-             transition: all 0.2s ease;
-             box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-             border: 1px solid #e9ecef;
+             transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+             box-shadow: var(--shadow-sm);
+             border: 1px solid var(--border);
              font-weight: 600;
-             color: #495057;
+             color: var(--text);
              display: flex;
              flex-direction: column;
          }
 
          #poi-list li:hover {
-             transform: translateY(-2px);
-             box-shadow: 0 3px 8px rgba(0, 0, 0, 0.1);
-             background-color: #f8f9fa;
-             color: #2c3e50;
+             transform: translateY(-1px);
+             box-shadow: var(--shadow);
          }
 
          #poi-list li.active {
-             background-color: #3498db;
-             color: white;
-             box-shadow: 0 3px 8px rgba(52, 152, 219, 0.2);
+             background-color: var(--accent);
+             color: var(--accent-text);
+             border-color: var(--accent);
          }
 
          .poi-description {
              font-size: 0.8rem;
-             color: #555; /* Slightly lighter than default */
+             color: var(--text-muted);
              margin-top: 4px;
              font-weight: 400;
          }
 
          .poi-distance {
-             font-size: 0.8rem;
-             color: #444; /* Slightly lighter than default */
+             font-size: 0.78rem;
+             color: var(--text-muted);
              margin-top: 4px;
-             font-weight: 400;
+             font-weight: 500;
          }
 
-         #poi-list li.active .poi-description {
-             color: rgba(255, 255, 255, 0.9); /* Lighter text for active state */
+         #poi-list li.active .poi-description,
+         #poi-list li.active .poi-distance {
+             color: rgba(255, 248, 237, 0.85);
+         }
+
+         /* Leaflet popup theming */
+         .leaflet-popup-content-wrapper {
+             background: var(--popup-bg);
+             color: var(--popup-text);
+             border-radius: 8px;
+             box-shadow: var(--shadow);
+         }
+         .leaflet-popup-tip {
+             background: var(--popup-bg);
+         }
+         .leaflet-popup-content h3 {
+             font-family: 'Archivo', system-ui, sans-serif;
+             font-size: 1rem;
+             margin-bottom: 4px;
+         }
+         .leaflet-popup-content a {
+             color: var(--popup-link);
+             text-decoration: underline;
+         }
+         .leaflet-popup-content p {
+             font-size: 0.85rem;
+             margin: 2px 0;
+             color: var(--popup-text);
+         }
+         .leaflet-container a.leaflet-popup-close-button {
+             color: var(--text-muted);
+         }
+
+         /* Map controls on dark */
+         @media (prefers-color-scheme: dark) {
+             .leaflet-bar a {
+                 background: #262626;
+                 color: #fff8ed;
+                 border-color: #3d2b20;
+             }
+             .leaflet-bar a:hover {
+                 background: #3d2b20;
+             }
+             .leaflet-control-attribution {
+                 background: rgba(38, 38, 38, 0.85) !important;
+                 color: #b8a99a !important;
+             }
+             .leaflet-control-attribution a {
+                 color: #d4c4b4 !important;
+             }
          }
         </style>
     </head>
     <body>
         <div class="container" id="app">
-            <h1>Map Results for {REPLACE_WITH_CATEGORY}</h1>
-            <p class="subtitle">Data from OpenStreetMap</p>
+            <h1>{REPLACE_WITH_CATEGORY} — Carte</h1>
+            <p class="subtitle">Données OpenStreetMap</p>
 
             <div class="results">
                 <div class="map-container">
-                    <h2>Map</h2>
+                    <h2>Carte</h2>
                     <div id="map"></div>
                 </div>
 
                 <div class="poi-list-container">
-                    <h2>POI List</h2>
+                    <h2>Liste des lieux</h2>
                     <ul id="poi-list"></ul>
                 </div>
             </div>
@@ -272,9 +380,11 @@ MAP_UI = """
                  map.setView([poiData[0].lat, poiData[0].lon], 12);
              }
 
-             // Add OpenStreetMap tiles
+             // Add tiles — CartoDB Voyager (no hotlink protection, brand-neutral)
              L.tileLayer('{REPLACE_WITH_TILE_SERVER}', {
-                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+                 subdomains: 'abcd',
+                 maxZoom: 20
              }).addTo(map);
 
              // Store markers and popup references
@@ -287,7 +397,7 @@ MAP_UI = """
                  const header = `<h3><a target="_blank" href="${osmLink}">${poi.name}</a></h3>`;
                  const address = `<p>${poi.address ?? ''}</p>`;
                  const description = `<p>${poi.description}</p>`;
-                 const coords = `<p>Coordinates: ${poi.lat.toFixed(4)}, ${poi.lon.toFixed(4)}</p>`;
+                 const coords = `<p>Coordonnées : ${poi.lat.toFixed(4)}, ${poi.lon.toFixed(4)}</p>`;
                  const distance = `${poi.distance.toFixed(2)} ${poi.distance_unit}`;
 
                  marker.bindPopup(`${header}${address}${description}<p>${distance}</p>${coords}`);
@@ -2564,8 +2674,8 @@ class Tools:
             description="Include raw OSM data in search results or not."
         )
         tile_server: str = Field(
-            default="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-            description="OSM Tile Server"
+            default="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+            description="Tile server (CartoDB Voyager by default — no hotlink protection, brand-neutral)"
         )
         pass
 
@@ -2990,9 +3100,22 @@ class Tools:
         headers = {"Content-Disposition": "inline"}
         results_json = json.dumps(results)
 
+        # Translate English POICategory to French for display
+        category_fr_map = {
+            "Groceries": "Épiceries",
+            "Recreation": "Loisirs",
+            "Restaurants & Bars": "Restaurants & Bars",
+            "Travel & Tourism": "Tourisme",
+            "Healthcare": "Santé",
+            "Education & Schools": "Éducation",
+            "Fuel & EV Charging": "Carburant & recharge",
+            "Religious Locations": "Lieux de culte",
+        }
+        category_fr = category_fr_map.get(category, category)
+
         ui_html = (MAP_UI
                    .replace("{REPLACE_WITH_POI_RESULTS}", results_json)
-                   .replace("{REPLACE_WITH_CATEGORY}", category)
+                   .replace("{REPLACE_WITH_CATEGORY}", category_fr)
                    .replace("{REPLACE_WITH_TILE_SERVER}", self.valves.tile_server))
 
         return HTMLResponse(content=ui_html, headers=headers)
