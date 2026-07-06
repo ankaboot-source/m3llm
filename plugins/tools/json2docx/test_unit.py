@@ -1050,6 +1050,224 @@ class TestFicheTemplate:
         assert len(frame_tables) >= 3, "each section must have its own frame"
 
 
+class _FakeSession:
+    """Minimal stand-in for ``requests.Session`` used by the image tests."""
+
+    def __init__(self, calls, get_fn):
+        self._calls = calls
+        self._get_fn = get_fn
+
+    def get(self, url, timeout=15):
+        return self._get_fn(url, timeout=timeout)
+
+
+class _ExplodingSession:
+    """Session whose ``.get(...)`` always raises — used to assert graceful fallback."""
+
+    def get(self, url, timeout=15):  # pragma: no cover — defensive
+        raise RuntimeError(f"simulated network failure for {url}")
+
+
+class TestImageBlock:
+    """Validate the ``image`` content block type in resume and fiche templates.
+
+    The image block downloads a raster image from a URL via
+    ``self.session.get`` and embeds it as a centered picture (with an
+    optional italic caption). SVG URLs and network errors must fall back
+    to a placeholder paragraph so DOCX generation never crashes.
+    """
+
+    @staticmethod
+    def _make_tiny_png() -> bytes:
+        """Return a 1×1 red PNG (decodable by python-docx's add_picture)."""
+        import struct
+        import zlib
+
+        sig = b"\x89PNG\r\n\x1a\n"
+
+        def _chunk(name: bytes, data: bytes) -> bytes:
+            crc = zlib.crc32(name + data) & 0xFFFFFFFF
+            return struct.pack(">I", len(data)) + name + data + struct.pack(">I", crc)
+
+        # IHDR: 1x1, 8-bit RGB
+        ihdr_data = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+        # IDAT: 1 RGB pixel (red) preceded by a filter byte
+        idat_data = zlib.compress(b"\x00\xff\x00\x00")
+        return sig + _chunk(b"IHDR", ihdr_data) + _chunk(b"IDAT", idat_data) + _chunk(b"IEND", b"")
+
+    def _install_fake_session(self, tools, *, body=None, raise_status=False):
+        """Replace ``tools.session`` with a stub returning ``body`` for any URL.
+
+        Returns the list that records every URL passed to ``.get`` so tests
+        can assert the renderer hit the right endpoint(s).
+        """
+        if body is None:
+            body = self._make_tiny_png()
+        calls = []
+
+        def _fake_get(url, timeout=15):
+            calls.append(url)
+
+            class _Resp:
+                def __init__(self, content):
+                    self.content = content
+
+                def raise_for_status(self):
+                    if raise_status:
+                        raise RuntimeError("simulated HTTP error")
+
+            return _Resp(body)
+
+        tools.session = _FakeSession(calls, _fake_get)
+        return calls
+
+    def test_resume_image_block_embeds_raster(self, tools, output_path):
+        """A raster URL produces a paragraph with an embedded inline shape."""
+        from docx import Document
+
+        calls = self._install_fake_session(tools)
+
+        content = {
+            "name": "Imagery",
+            "sections": [
+                {"heading": "Gallery", "content": [
+                    {"type": "image",
+                     "url": "https://example.com/photo.png",
+                     "width_cm": 8,
+                     "alt": "A scenic view"},
+                ]},
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+        assert calls == ["https://example.com/photo.png"]
+        doc = Document(output_path)
+        # An inline picture was embedded.
+        assert len(doc.inline_shapes) >= 1, "raster image must embed an inline shape"
+        # The alt text was rendered as an italic caption below the image.
+        all_text = "\n".join(p.text for p in doc.paragraphs)
+        assert "A scenic view" in all_text
+        caption_para = [p for p in doc.paragraphs if p.text == "A scenic view"]
+        assert caption_para, "caption paragraph missing"
+        assert any(r.italic for r in caption_para[0].runs), "caption run must be italic"
+
+    def test_resume_image_svg_falls_back_to_placeholder(self, tools, output_path):
+        """An SVG URL does not crash; it renders an italic placeholder."""
+        from docx import Document
+
+        # session.get must NOT be called for SVG (we skip the network round-trip).
+        # Use an exploding session to verify the SVG branch never reaches the network.
+        tools.session = _ExplodingSession()
+
+        content = {
+            "name": "Svg",
+            "sections": [
+                {"heading": "H", "content": [
+                    {"type": "image",
+                     "url": "https://example.com/vector.svg",
+                     "alt": "vector graphic"},
+                ]},
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+        doc = Document(output_path)
+        all_text = "\n".join(p.text for p in doc.paragraphs)
+        assert "vector graphic" in all_text
+        assert "[Illustration:" in all_text
+        # No network call was made (SVG branch never reaches self.session.get).
+        # And no inline shape was added.
+        assert len(doc.inline_shapes) == 0
+
+    def test_resume_image_svg_without_alt(self, tools, output_path):
+        """An SVG URL with no alt text still renders a generic placeholder."""
+        from docx import Document
+
+        tools.session = _ExplodingSession()
+
+        content = {
+            "name": "SvgNoAlt",
+            "sections": [
+                {"heading": "H", "content": [
+                    {"type": "image", "url": "https://example.com/vector.svg"},
+                ]},
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+        doc = Document(output_path)
+        all_text = "\n".join(p.text for p in doc.paragraphs)
+        assert "[Illustration]" in all_text
+
+    def test_resume_image_empty_url_is_skipped(self, tools, output_path):
+        """An empty ``url`` is silently skipped — no paragraph, no error."""
+        from docx import Document
+
+        content = {
+            "name": "NoImage",
+            "sections": [
+                {"heading": "H", "content": [
+                    {"type": "image", "url": "", "alt": "should not appear"},
+                ]},
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+        doc = Document(output_path)
+        all_text = "\n".join(p.text for p in doc.paragraphs)
+        assert "should not appear" not in all_text
+        assert len(doc.inline_shapes) == 0
+
+    def test_resume_image_unreachable_url_falls_back(self, tools, output_path):
+        """A network/HTTP error produces a placeholder, not a crash."""
+        from docx import Document
+
+        tools.session = _ExplodingSession()
+
+        content = {
+            "name": "Broken",
+            "sections": [
+                {"heading": "H", "content": [
+                    {"type": "image",
+                     "url": "https://example.com/missing.png",
+                     "alt": "missing art"},
+                ]},
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+        doc = Document(output_path)
+        all_text = "\n".join(p.text for p in doc.paragraphs)
+        assert "missing art" in all_text
+        # No inline shape — only the placeholder paragraph was added.
+        assert len(doc.inline_shapes) == 0
+
+    def test_fiche_image_block_embeds_raster(self, tools, output_path):
+        """The image block also works inside a fiche section frame (cell)."""
+        from docx import Document
+
+        calls = self._install_fake_session(tools)
+
+        content = {
+            "title": "WithImage",
+            "sections": [
+                {"heading": "Section", "content": [
+                    {"type": "image",
+                     "url": "https://example.com/diagram.png",
+                     "width_cm": 12,
+                     "alt": "Diagram"},
+                ]},
+            ],
+        }
+        result = tools.generate_docx("fiche", content, output_path=output_path)
+        assert result == output_path
+        assert calls == ["https://example.com/diagram.png"]
+        doc = Document(output_path)
+        assert len(doc.inline_shapes) >= 1, "fiche image must embed an inline shape"
+        all_text = "\n".join(p.text for p in all_paragraphs(doc))
+        assert "Diagram" in all_text
+
+
 class TestUploadToSupabase:
     """Validate _upload_to_supabase bucket check/create behavior."""
 

@@ -8,6 +8,7 @@ version: 1.1.0
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import random
@@ -146,8 +147,9 @@ class Tools:
                    Block types: ``paragraph`` (``{text}``), ``entry``
                    (``{title, bullets}``), ``bullets`` (``{items}``),
                    ``skills_columns`` (``{columns: [[...], ...]}``),
-                   ``table`` (``{rows: [[...], ...]}``), ``divider``,
-                   ``page_break``.
+                   ``table`` (``{rows: [[...], ...]}``), ``image``
+                   (``{url, width_cm, alt}`` — raster only, SVG falls
+                   back to a placeholder), ``divider``, ``page_break``.
 
                 - ``"cover_letter"`` (aliases: ``"coverletter"``, ``"lm"``,
                    ``"lettre_motivation"``) — cover letter / lettre de
@@ -168,7 +170,7 @@ class Tools:
                    ``language`` (str, optional — ``"ar"``/``"he"``/``"fa"``/``"ur"`` → RTL),
                    ``sections`` (list of ``{heading, content: [block, ...]}``).
                    Block types: same as ``resume`` (``paragraph``, ``bullets``,
-                   ``table``, ``divider``, ``page_break``).
+                   ``table``, ``image``, ``divider``, ``page_break``).
 
             content: Either a JSON string or a Python dict describing the
                 document body. When passing a JSON string, it must be a single
@@ -1010,6 +1012,9 @@ class Tools:
                 for c, value in enumerate(row):
                     table.cell(r, c).text = str(value)
 
+        elif btype == "image":
+            self._add_image_block(doc, block, add_paragraph_fn=doc.add_paragraph, rtl=rtl)
+
         elif btype == "divider":
             p = doc.add_paragraph()
             pPr = p._p.get_or_add_pPr()
@@ -1589,6 +1594,9 @@ class Tools:
                     inner_tcW.set(qn("w:type"), "dxa")
                     inner_tcPr.append(inner_tcW)
 
+        elif btype == "image":
+            self._add_image_block(cell, block, add_paragraph_fn=cell.add_paragraph, rtl=rtl)
+
         elif btype == "divider":
             p = cell.add_paragraph()
             pPr = p._p.get_or_add_pPr()
@@ -1609,6 +1617,87 @@ class Tools:
             run.add_break(WD_BREAK.PAGE)
 
         # Unknown block types silently skipped — defensive default
+
+    def _add_image_block(
+        self,
+        container: Any,
+        block: Dict[str, Any],
+        add_paragraph_fn: Any,
+        rtl: bool = False,
+    ) -> None:
+        """Download an image from a URL and embed it in the document.
+
+        Shared helper used by both ``_render_resume_block`` (where the
+        container is the document body) and ``_render_fiche_block`` (where
+        the container is a table cell). The ``add_paragraph_fn`` is either
+        ``doc.add_paragraph`` or ``cell.add_paragraph`` depending on context.
+
+        Block shape::
+
+            {"type": "image",
+             "url": "https://example.com/foo.png",
+             "width_cm": 10,        # optional, default 10
+             "alt": "caption text"}  # optional, rendered as italic caption
+
+        Behaviour:
+            - Empty ``url`` → silently skipped.
+            - ``.svg`` URLs → python-docx cannot embed SVG, so the alt
+              text (or a generic placeholder) is rendered as italic text
+              instead of crashing.
+            - Any network/HTTP error → falls back to a placeholder
+              paragraph so DOCX generation never aborts.
+        """
+        url = (block.get("url") or "").strip()
+        if not url:
+            return
+
+        width_cm = block.get("width_cm", 10)
+        alt_text = str(block.get("alt") or "").strip()
+
+        # SVG isn't supported by python-docx — fall back to a placeholder
+        # line so the document still generates cleanly.
+        url_path = url.lower().split("?", 1)[0]
+        if url_path.endswith(".svg"):
+            p = add_paragraph_fn()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            run = p.add_run(
+                f"[Illustration: {alt_text}]" if alt_text else "[Illustration]"
+            )
+            run.italic = True
+            if rtl:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+            return
+
+        try:
+            resp = self.session.get(url, timeout=15)
+            resp.raise_for_status()
+            stream = io.BytesIO(resp.content)
+            p = add_paragraph_fn()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            run = p.add_run()
+            run.add_picture(stream, width=Cm(width_cm))
+            if alt_text:
+                cap = add_paragraph_fn()
+                cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                cap_run = cap.add_run(alt_text)
+                cap_run.italic = True
+                cap_run.font.size = Pt(9)
+                if rtl:
+                    cap.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                    self._set_rtl(cap)
+            if rtl:
+                self._set_rtl(p)
+        except Exception:  # noqa: BLE001 — never crash DOCX generation
+            p = add_paragraph_fn()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            run = p.add_run(
+                f"[Illustration: {alt_text}]" if alt_text else "[Illustration non disponible]"
+            )
+            run.italic = True
+            if rtl:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
 
     def _add_fiche_footer(self, doc: Document, rtl: bool = False) -> None:
         """Set up the fiche footer as a real Word section footer (every page).

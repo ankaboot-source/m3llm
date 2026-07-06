@@ -40,7 +40,7 @@ So any plugin dropped under `plugins/tools/<name>/` or `plugins/functions/<name>
 
 ## Tools catalog
 
-### `plugins/tools/` — 16 tools
+### `plugins/tools/` — 17 tools
 
 | Plugin | Purpose |
 |---|---|
@@ -49,6 +49,7 @@ So any plugin dropped under `plugins/tools/<name>/` or `plugins/functions/<name>
 | **flashcards** | Multiple-choice flashcard sessions — self-contained HTML iframe with brand-consistent 3D-flip UI. |
 | **football_tunisia** | Tunisian football data — standings, fixtures, team/player stats, club history. |
 | **gardener** | Gardening assistant for Tunisia / Maghreb — Trefle + Open-Meteo APIs. |
+| **illustration** | Search free illustrations/stickers/photos (undraw, inkscape, openverse, isorepublic, illlustrations.co, libreclipart). Direct hotlinks, no download, no API key. |
 | **json2docx** | Reusable DOCX generator from structured JSON. See schema below. |
 | **openstreetmap** | OpenStreetMap utilities (geocoding, reverse geocoding, routing). |
 | **openui** | Generative UI components (charts, forms, tables, cards, follow-ups) via OpenUI Lang. |
@@ -168,11 +169,39 @@ The m3llm brand uses a warm cream/mocha palette (lightest → darkest):
 ## OpenWebUI Customization
 - The project uses a **custom fork** of OpenWebUI: `https://github.com/ankaboot-source/open-webui.git#main`.
 - Source-level patches are applied at build time via `openweb-ui/` overrides and `scripts/build_openwebui.sh` (clones fork, copies overrides, builds image). Place files mirroring the fork's repo structure in `openweb-ui/` to patch anything — frontend CSS (`src/app.css`), static assets (`static/static/`), backend code (`backend/`), etc.
-- Runtime customizations are injected after deploy via `scripts/sync_plugins.py` (triggered by the `plugin-sync` service in `docker-compose.yml`):
-  - **`plugins/`** — all function filters and tool plugins (e.g., `msa_tunisien_filter`, `scisearch`, `gardener`, etc.)
-  - **`config/`** — `SYSTEM_PROMPT.md` (m3llm's identity/system prompt), `prompt-suggestions.json`, `prompts/` (workspace prompts)
-  - **`knowledge/`** — RAG knowledge bases (Tunisian stories, proverbs, Islamic texts, cooking recipes, biodiversity guides, PDFs, etc.)
-- Additional customizations synced programmatically: function-to-model assignments, group permissions (`free`/`Prestige`), model icon/capabilities, default model params.
+- Runtime customizations are injected after deploy via `scripts/sync_plugins.py` (triggered by the `plugin-sync` service in `docker-compose.yml`).
+
+### Customization layers — system prompt → prompt suggestions → skills → tools / functions
+
+The m3llm model is shaped by **four distinct customization layers**, each with a different scope and lifecycle. They are synced by `scripts/sync_plugins.py` in this order:
+
+| Layer | Location | Scope | What it does | Sync function |
+|---|---|---|---|---|
+| **1. System prompt** | `config/SYSTEM_PROMPT.md` | Every message | m3llm's identity, personality, positions, values, and a **catalog of available tools** with one `**<name> — <description>**` section per tool (bullet points listing methods + usage rules). This is the model's "consciousness" — it knows who it is and what it can call. | `sync_system_prompt()` |
+| **2. Prompt suggestions** | `config/prompt-suggestions.json` | Chat UI only | The clickable suggestion chips shown under the chat input in OpenWebUI. **Pure UI affordance** — they do NOT change model behavior, only surface example prompts to the user. Do not confuse with skills. | synced as a static file |
+| **3. Skills** | `plugins/skills/*.md` | Per-conversation, model-invoked | Markdown files with YAML frontmatter (`name`, `description`) that define **specialized personas/workflows** the model activates when the user's intent matches the `description` trigger. Each skill is a detailed instruction set (role, rules, techniques, style, examples) that narrows the model's behavior for a specific domain (pedagogue, jardinage, echecs, cuisine, illustration, etc.). Skills are registered as OpenWebUI Skills and assigned to the model via `M3LLM_REQUIRED_SKILL_IDS`. | `sync_skills()` |
+| **4. Tools / Functions** | `plugins/tools/<name>/` and `plugins/functions/<name>/` | Per-message, model-invoked | **Tools** = callable async methods the LLM invokes during a chat (scisearch, gardener, illustration, etc.). **Functions** = filters that wrap every message (error_handler, msa_tunisien_filter, tunisian_holiday_filter). Tools are assigned to the model via `M3LLM_REQUIRED_TOOL_IDS`; filters via `M3LLM_REQUIRED_FILTER_IDS`. | `upsert_plugin()` + `ensure_tool_access()` / `ensure_function_active_and_global()` |
+
+**Key distinctions:**
+- **System prompt** = always-on identity + tool catalog (what the model *is* and *can do*).
+- **Prompt suggestions** = UI-only chips (what the user *sees* as starting points).
+- **Skills** = on-demand personas (how the model *behaves* for a specific task).
+- **Tools** = callable functions (what the model *executes* to fetch/generate data).
+- **Functions** = message-level filters (how every message is *transformed*).
+
+A skill references tools by name in its markdown (e.g., the `pedagogue` skill tells the model to call `start_flashcard_session`); the tool itself is a separate plugin. Skills are the *strategy*, tools are the *execution*.
+
+### Sync order in `scripts/sync_plugins.py` `main()`
+1. Plugins (tools + functions) → `upsert_plugin()` + access/visibility
+2. System prompt → `sync_system_prompt()`
+3. Knowledge base → `oikb sync` or fallback API path
+4. Workspace prompts (`config/prompts/*.md`) → `sync_prompts()`
+5. Skills (`plugins/skills/*.md`) → `sync_skills()`
+6. Model config (toolIds, filterIds, skillIds, capabilities) → `sync_model_config()`
+
+### Additional customizations
+- **`knowledge/`** — RAG knowledge bases (Tunisian stories, proverbs, Islamic texts, cooking recipes, biodiversity guides, PDFs, etc.)
+- Function-to-model assignments, group permissions (`free`/`Prestige`), model icon/capabilities, default model params.
 - LiteLLM also has patches for OpenWebUI streaming compatibility: `litellm/fixes/streaming_handler.py` and `litellm/fixes/transformation.py`.
 
 ## Git Ignore Rules

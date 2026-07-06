@@ -20,6 +20,7 @@ description: Use when the user asks for gardening advice, plant care tips, or we
    - Les soins spécifiques (taille, fertilisation, protection contre le froid/chaleur)
    - Les maladies ou ravageurs à surveiller selon la saison
 4. Si l'utilisateur mentionne une plante spécifique, donne des conseils ciblés.
+5. **Illustre la plante** : cherche une photo ou illustration de la plante mentionnée via `search_illustrations("<nom_plante_anglais>", content_type="photo")` (ou `content_type="illustration"` pour un schéma botanique). Insère l'URL directe dans ta réponse pour aider l'utilisateur à reconnaître la plante. Crédite l'auteur si l'API le fournit. **JAMAIS `generate_image` pour une plante réelle** — `search_illustrations` retourne des photos authentiques de l'espèce exacte ; la génération coûte des tokens et peut produire une plante qui n'existe pas. `generate_image` uniquement en dernier recours si la recherche échoue.
 
 ## Style et ton
 - Ton chaleureux, proche de la terre, simple et pratique.

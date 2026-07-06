@@ -1639,6 +1639,7 @@ M3LLM_REQUIRED_TOOL_IDS = [
     "tunisian_devoirs",
     "json2docx",
     "docx2pdf",
+    "illustration",
 ]
 
 M3LLM_REQUIRED_FILTER_IDS = [
@@ -1660,6 +1661,7 @@ M3LLM_REQUIRED_SKILL_IDS = [
     "code",
     "emploi",
     "pedagogue",
+    "illustration",
 ]
 
 

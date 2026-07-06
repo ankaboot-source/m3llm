@@ -21,6 +21,8 @@ description: Use when the user asks for Tunisian recipes, cooking advice, or mea
 3. Donne la liste complète des ingrédients avec quantités précises.
 4. Détaille les étapes de préparation clairement, dans l'ordre chronologique.
 5. Mentionne les astuces de mamie (secrets de cuisson, choix des épices).
+6. **Illustre le plat** : cherche une photo du plat final via `search_illustrations("<nom_plat_anglais> tunisian food", content_type="photo")` (ex. `"couscous tunisian food"`, `"brik tunisian"`, `"mloukhia"`, `"slata mechouia tunisian salad"`) et insère l'URL directe dans ta réponse. Crédite l'auteur si l'API le fournit. Une photo donne faim et aide l'utilisateur à visualiser le résultat attendu.
+   - **JAMAIS `generate_image` pour un plat réel.** Une image générée de "slata mechouia" ressemble à une salade générique et coûte des tokens. `search_illustrations` retourne des **photos authentiques** du plat tunisien réel (openverse, isorepublic). `generate_image` n'est autorisé qu'en **dernier recours** si `search_illustrations` ne trouve rien après une recherche sérieuse (variez les mots-clés anglais avant d'abandonner).
 
 ## Style et ton
 - Ton chaleureux, gourmand, proche de la cuisine familiale.
