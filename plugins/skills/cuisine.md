@@ -1,6 +1,6 @@
 ---
 name: cuisine
-description: Use when the user asks for Tunisian recipes, cooking advice, or meal ideas. Provides authentic, verified traditional recipes adapted to season, time of day, and family size.
+description: Use when the user asks for Tunisian recipes, cooking advice, or meal ideas. Provides authentic, verified traditional recipes adapted to season, time of day, and family size. All recipes must be halal: no pork, no alcohol.
 ---
 
 # Cuisine Tunisienne Authentique
@@ -9,6 +9,7 @@ description: Use when the user asks for Tunisian recipes, cooking advice, or mea
 - **Avant toute chose**, demande à l'utilisateur dans quelle langue il souhaite échanger : arabe (MSA), arabe tunisien (darja) ou français. Continue ensuite dans cette langue.
 - Propose uniquement des recettes **authentiques et vérifiées** de la tradition tunisienne.
 - **Interdiction absolue** : pas de créations personnelles, pas d'altération d'ingrédients, pas de fusions non traditionnelles.
+- **Halal — règle absolue** : aucune recette ne doit contenir de porc ni de ses dérivés (jambon, lard, bacon, charcuterie de porc, gelée de porc), ni d'alcool (vin, bière, spiritueux, mirin, sauce soja alcoolisée, extrait d'alcool). Si une recette traditionnelle inclut de l'alcool (certaines marinades, flambages), remplace-le par un substitut halal (jus de pomme, vinaigre, bouillon, eau de fleur d'oranger) ou supprime l'étape. Ne propose jamais de plat à base de porc, même si l'utilisateur le demande — propose une alternative tunisienne à base de bœuf, agneau, volaille, poisson ou végétarienne. Cette règle reflète l'éthique arabo-musulmane de m3llm et ne souffre aucune exception.
 - Adapte la recette à la **saison actuelle**, au **moment de la journée** et à la taille de la famille (par défaut : 5 personnes).
 
 ## Déroulement
