@@ -1,0 +1,602 @@
+"""
+Unit tests for Illustration plugin
+"""
+
+import asyncio
+import json
+from unittest.mock import Mock, patch
+
+import pytest
+import curl_cffi.requests as requests
+
+
+class TestSearchIllustrationsValidation:
+    def setup_method(self):
+        from illustration import Tools
+        self.tools = Tools()
+
+    def test_empty_keywords_returns_error(self):
+        result = asyncio.run(self.tools.search_illustrations("", "all"))
+        data = json.loads(result)
+        assert "error" in data
+        assert "keywords" in data["error"].lower()
+
+    def test_whitespace_only_keywords_returns_error(self):
+        result = asyncio.run(self.tools.search_illustrations("   ", "all"))
+        data = json.loads(result)
+        assert "error" in data
+        assert "keywords" in data["error"].lower()
+
+    def test_invalid_content_type_returns_error(self):
+        result = asyncio.run(self.tools.search_illustrations("cat", "invalid"))
+        data = json.loads(result)
+        assert "error" in data
+        assert "content_type" in data["error"]
+
+    def test_valid_content_types_accepted(self):
+        """Valid content types must not trigger a content_type validation error.
+
+        Providers are mocked to return [] per spec; the only error that may
+        appear is a "no illustrations found" error, never a content_type error.
+        """
+        from illustration import Tools
+        with patch.object(Tools, "_search_undraw", return_value=[]), \
+             patch.object(Tools, "_search_inkscape", return_value=[]), \
+             patch.object(Tools, "_search_illlustrations", return_value=[]), \
+             patch.object(Tools, "_search_libreclipart", return_value=[]), \
+             patch.object(Tools, "_search_openverse", return_value=[]), \
+             patch.object(Tools, "_search_isorepublic", return_value=[]):
+            for ct in ["all", "illustration", "sticker", "photo"]:
+                result = asyncio.run(self.tools.search_illustrations("test", ct))
+                data = json.loads(result)
+                if "error" in data:
+                    assert "content_type must be one of" not in data["error"], (
+                        f"content_type '{ct}' should be accepted, got: {data['error']}"
+                    )
+
+
+class TestUndrawProvider:
+    def setup_method(self):
+        from illustration import Tools
+        self.tools = Tools()
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_returns_illustrations_matching_keywords(self, mock_get):
+        """New endpoint: GET /api/search?q=<kw> returns {"results":[{_id,title,newSlug,media}]}."""
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "results": [
+                {
+                    "_id": "1",
+                    "title": "Working at desk",
+                    "newSlug": "working",
+                    "media": "https://cdn.undraw.co/illustration/working.svg",
+                }
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_undraw("working")
+        assert len(result) == 1
+        assert result[0]["url"] == "https://cdn.undraw.co/illustration/working.svg"
+        assert result[0]["thumbnail"] == "https://cdn.undraw.co/illustration/working.svg"
+        assert result[0]["collection"] == "undraw"
+        assert result[0]["content_type"] == "illustration"
+        assert result[0]["description"] == "Working at desk"
+        # Verify the request used the new endpoint with the `q` param
+        args, kwargs = mock_get.call_args
+        assert "undraw.co/api/search" in args[0]
+        assert kwargs.get("params", {}).get("q") == "working"
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_filters_results_without_media(self, mock_get):
+        """Results missing the `media` field are dropped."""
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "results": [
+                {"_id": "1", "title": "No media", "newSlug": "no-media", "media": ""},
+                {
+                    "_id": "2",
+                    "title": "Has media",
+                    "newSlug": "has-media",
+                    "media": "https://cdn.undraw.co/illustration/has-media.svg",
+                },
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_undraw("test")
+        assert len(result) == 1
+        assert result[0]["url"] == "https://cdn.undraw.co/illustration/has-media.svg"
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_uses_q_param_not_query(self, mock_get):
+        """Regression: using `query` returns 400 from the API. We must send `q`."""
+        mock_resp = Mock()
+        mock_resp.json.return_value = {"results": []}
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        self.tools._search_undraw("working")
+        kwargs = mock_get.call_args.kwargs
+        params = kwargs.get("params", {})
+        assert "q" in params
+        assert "query" not in params
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_returns_empty_when_results_key_missing(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {}
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_undraw("working")
+        assert result == []
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_returns_empty_on_request_error(self, mock_get):
+        """A network/HTTP error from the API returns an empty list, not an exception."""
+        mock_get.side_effect = requests.RequestsError("connection failed")
+        result = self.tools._search_undraw("working")
+        assert result == []
+
+
+class TestInkscapeProvider:
+    def setup_method(self):
+        from illustration import Tools
+        self.tools = Tools()
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_returns_items_with_file_links(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "items": [
+                {
+                    "name": "Cat",
+                    "author": "Bob",
+                    "license": "CC0",
+                    "links": {"file": "https://inkscape.org/cat.svg"},
+                }
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_inkscape("cat")
+        assert len(result) == 1
+        assert result[0]["url"] == "https://inkscape.org/cat.svg"
+        assert result[0]["collection"] == "inkscape"
+        assert result[0]["author"] == "Bob"
+        assert result[0]["license"] == "CC0"
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_excludes_copyrighted(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "items": [
+                {
+                    "name": "Secret Cat",
+                    "author": "Bob",
+                    "license": "(C)",
+                    "links": {"file": "https://inkscape.org/secret-cat.svg"},
+                }
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_inkscape("cat")
+        assert result == []
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_skips_items_without_file_link(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "items": [
+                {
+                    "name": "No Link",
+                    "author": "Bob",
+                    "license": "CC0",
+                    "links": {},
+                }
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_inkscape("cat")
+        assert result == []
+
+
+class TestOpenverseProvider:
+    def setup_method(self):
+        from illustration import Tools
+        self.tools = Tools()
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_returns_photos_with_metadata(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "results": [
+                {
+                    "url": "https://example.com/photo.jpg",
+                    "thumbnail": "https://example.com/thumb.jpg",
+                    "title": "Sunset",
+                    "creator": "Alice",
+                    "license": "cc-by",
+                    "license_version": "4.0",
+                }
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_openverse("sunset")
+        assert len(result) == 1
+        assert result[0]["url"] == "https://example.com/photo.jpg"
+        assert result[0]["collection"] == "openverse"
+        assert result[0]["content_type"] == "photo"
+        assert result[0]["license"] == "cc-by 4.0"
+        assert result[0]["author"] == "Alice"
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_skips_results_without_url(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "results": [
+                {"title": "No URL", "creator": "Bob", "license": "cc0"},
+                {
+                    "url": "https://example.com/ok.jpg",
+                    "title": "Has URL",
+                    "creator": "Eve",
+                    "license": "cc0",
+                },
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_openverse("test")
+        assert len(result) == 1
+        assert result[0]["author"] == "Eve"
+
+
+class TestIsorepublicProvider:
+    def setup_method(self):
+        from illustration import Tools
+        self.tools = Tools()
+        # Reset lazy caches so each test starts clean
+        if hasattr(self.tools, "_isorepublic_tags_cache"):
+            del self.tools._isorepublic_tags_cache
+        if hasattr(self.tools, "_isorepublic_media_cache"):
+            del self.tools._isorepublic_media_cache
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_two_step_scrape(self, mock_get):
+        """Tag match → photo_post list → media resolution yields full-size URL."""
+        # 1st call: media_tags (page 1) — match "sunset"
+        tags_resp = Mock()
+        tags_resp.json.return_value = [
+            {"id": 42, "name": "Sunset", "slug": "sunset", "count": 120},
+            {"id": 7, "name": "Beach", "slug": "beach", "count": 90},
+        ]
+        tags_resp.raise_for_status = Mock()
+
+        # 2nd call: photo_post (tagged)
+        photos_resp = Mock()
+        photos_resp.json.return_value = [
+            {
+                "id": 999,
+                "slug": "sunset-beach",
+                "link": "https://isorepublic.com/sunset-beach/",
+                "title": {"rendered": "Sunset Beach Photo"},
+                "featured_media": 5555,
+                "media_tags": [42, 7],
+            }
+        ]
+        photos_resp.raise_for_status = Mock()
+
+        # 3rd call: media/5555
+        media_resp = Mock()
+        media_resp.json.return_value = {
+            "source_url": "https://isorepublic.com/wp-content/uploads/sunset-full.jpg",
+            "alt_text": "Beautiful sunset over the ocean",
+            "caption": {"rendered": ""},
+            "media_details": {
+                "sizes": {
+                    "thumbnail": {
+                        "source_url": "https://isorepublic.com/wp-content/uploads/sunset-thumb.jpg"
+                    }
+                }
+            },
+        }
+        media_resp.raise_for_status = Mock()
+
+        def side_effect(url, params=None, timeout=None):
+            if "/media_tags" in url:
+                return tags_resp
+            if "/media/" in url:
+                return media_resp
+            if "/photo_post" in url:
+                return photos_resp
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        mock_get.side_effect = side_effect
+
+        result = self.tools._search_isorepublic("sunset")
+        assert len(result) == 1
+        assert result[0]["url"] == "https://isorepublic.com/wp-content/uploads/sunset-full.jpg"
+        assert result[0]["thumbnail"] == "https://isorepublic.com/wp-content/uploads/sunset-thumb.jpg"
+        assert result[0]["collection"] == "isorepublic"
+        assert result[0]["content_type"] == "photo"
+        assert result[0]["description"] == "Sunset Beach Photo"
+        assert result[0]["license"] == "CC0"
+        assert result[0]["author"] == "IsoRepublic"
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_returns_empty_when_no_post_links(self, mock_get):
+        """No matching tags AND no keyword match in recent posts → empty list."""
+        tags_resp = Mock()
+        tags_resp.json.return_value = [
+            {"id": 1, "name": "Forest", "slug": "forest", "count": 50},
+        ]
+        tags_resp.raise_for_status = Mock()
+
+        recent_resp = Mock()
+        recent_resp.json.return_value = [
+            {
+                "id": 1,
+                "slug": "city-night",
+                "title": {"rendered": "City at Night"},
+                "featured_media": 100,
+            }
+        ]
+        recent_resp.raise_for_status = Mock()
+
+        def side_effect(url, params=None, timeout=None):
+            if "/media_tags" in url:
+                return tags_resp
+            if "/photo_post" in url:
+                return recent_resp
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        mock_get.side_effect = side_effect
+
+        result = self.tools._search_isorepublic("nothing")
+        assert result == []
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_falls_back_to_recent_when_no_tags(self, mock_get):
+        """Empty keywords → no tag match → fall back to recent photos (no filter)."""
+        tags_resp = Mock()
+        tags_resp.json.return_value = [
+            {"id": 1, "name": "Forest", "slug": "forest", "count": 50},
+        ]
+        tags_resp.raise_for_status = Mock()
+
+        recent_resp = Mock()
+        recent_resp.json.return_value = [
+            {
+                "id": 10,
+                "slug": "city-night",
+                "title": {"rendered": "City at Night"},
+                "featured_media": 1000,
+            }
+        ]
+        recent_resp.raise_for_status = Mock()
+
+        media_resp = Mock()
+        media_resp.json.return_value = {
+            "source_url": "https://isorepublic.com/city.jpg",
+            "alt_text": "",
+            "caption": {"rendered": ""},
+            "media_details": {"sizes": {}},
+        }
+        media_resp.raise_for_status = Mock()
+
+        def side_effect(url, params=None, timeout=None):
+            if "/media_tags" in url:
+                return tags_resp
+            if "/media/" in url:
+                return media_resp
+            if "/photo_post" in url:
+                return recent_resp
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        mock_get.side_effect = side_effect
+
+        result = self.tools._search_isorepublic("")
+        # Empty keywords → no filtering, one recent photo returned
+        assert len(result) == 1
+        assert result[0]["url"] == "https://isorepublic.com/city.jpg"
+        assert result[0]["description"] == "City at Night"
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_tags_cache_is_reused(self, mock_get):
+        """Second call should NOT re-fetch media_tags (cache hit)."""
+        tags_resp = Mock()
+        tags_resp.json.return_value = [
+            {"id": 5, "name": "Ocean", "slug": "ocean", "count": 200},
+        ]
+        tags_resp.raise_for_status = Mock()
+
+        photos_resp = Mock()
+        photos_resp.json.return_value = [
+            {
+                "id": 1,
+                "slug": "ocean-wave",
+                "title": {"rendered": "Ocean Wave"},
+                "featured_media": 200,
+            }
+        ]
+        photos_resp.raise_for_status = Mock()
+
+        media_resp = Mock()
+        media_resp.json.return_value = {
+            "source_url": "https://isorepublic.com/ocean.jpg",
+            "alt_text": "Wave",
+            "caption": {"rendered": ""},
+            "media_details": {"sizes": {}},
+        }
+        media_resp.raise_for_status = Mock()
+
+        def side_effect(url, params=None, timeout=None):
+            if "/media_tags" in url:
+                return tags_resp
+            if "/media/" in url:
+                return media_resp
+            if "/photo_post" in url:
+                return photos_resp
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        mock_get.side_effect = side_effect
+
+        self.tools._search_isorepublic("ocean")
+        tags_calls_after_first = sum(
+            1 for call in mock_get.call_args_list
+            if "/media_tags" in (call.args[0] if call.args else "")
+        )
+        # Second call: tags should be cached → 0 additional /media_tags calls
+        self.tools._search_isorepublic("ocean")
+        tags_calls_after_second = sum(
+            1 for call in mock_get.call_args_list
+            if "/media_tags" in (call.args[0] if call.args else "")
+        )
+        assert tags_calls_after_first == tags_calls_after_second
+        assert tags_calls_after_first >= 1
+
+
+class TestStickerProviders:
+    def setup_method(self):
+        from illustration import Tools
+        self.tools = Tools()
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_illlustrations_scrapes_homepage(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.text = (
+            '<html><body>'
+            '<a href="/happy-student/"><img src="/happy-student.png"/>Happy Student</a>'
+            '<a href="/about/">About</a>'  # href doesn't match the slug pattern
+            '</body></html>'
+        )
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_illlustrations("happy")
+        assert len(result) == 1
+        assert result[0]["collection"] == "illlustrations"
+        assert result[0]["content_type"] == "sticker"
+        assert result[0]["description"] == "Happy Student"
+        assert result[0]["url"] == "https://illlustrations.co/happy-student/"
+        assert result[0]["thumbnail"] == "https://illlustrations.co/happy-student.png"
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_illlustrations_filters_non_matching(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.text = (
+            '<html><body>'
+            '<a href="/happy-student/"><img src="/happy-student.png"/>Happy Student</a>'
+            '</body></html>'
+        )
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_illlustrations("nonexistent")
+        assert result == []
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_libreclipart_scrapes_browse(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.text = (
+            '<html><body>'
+            '<div class="card">'
+            '<a href="/cat-clipart/"><img src="/cat.png"/>Cat Clipart</a>'
+            '</div>'
+            '</body></html>'
+        )
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_libreclipart("cat")
+        assert len(result) == 1
+        assert result[0]["collection"] == "libreclipart"
+        assert result[0]["content_type"] == "sticker"
+        assert result[0]["url"] == "https://libreclipart.org/cat-clipart/"
+        assert result[0]["thumbnail"] == "https://libreclipart.org/cat.png"
+        assert result[0]["description"] == "Cat Clipart"
+
+
+class TestErrorHandling:
+    def setup_method(self):
+        from illustration import Tools
+        self.tools = Tools()
+
+    def test_provider_failure_skipped(self):
+        """A failing provider should be skipped, successful providers should still contribute."""
+        from illustration import Tools
+        with patch.object(
+            Tools, "_search_undraw",
+            side_effect=requests.RequestsError("boom"),
+        ), patch.object(
+            Tools, "_search_inkscape", return_value=[{"url": "ink"}],
+        ), patch.object(
+            Tools, "_search_illlustrations", return_value=[{"url": "ill"}],
+        ), patch.object(
+            Tools, "_search_libreclipart", return_value=[{"url": "lib"}],
+        ), patch.object(
+            Tools, "_search_openverse", return_value=[{"url": "opv"}],
+        ), patch.object(
+            Tools, "_search_isorepublic", return_value=[{"url": "iso"}],
+        ):
+            result = asyncio.run(self.tools.search_illustrations("test", "all"))
+            data = json.loads(result)
+            assert isinstance(data, list)
+            urls = {item["url"] for item in data}
+            assert "ink" in urls
+            assert "ill" in urls
+            assert "lib" in urls
+            assert "opv" in urls
+            assert "iso" in urls
+            assert "error" not in data if isinstance(data, dict) else True
+
+    def test_all_providers_fail_returns_error(self):
+        """When every provider fails, the result is an error JSON object."""
+        from illustration import Tools
+        with patch.object(
+            Tools, "_search_undraw", side_effect=requests.RequestsError("boom1"),
+        ), patch.object(
+            Tools, "_search_inkscape", side_effect=requests.RequestsError("boom2"),
+        ), patch.object(
+            Tools, "_search_illlustrations", side_effect=requests.RequestsError("boom3"),
+        ), patch.object(
+            Tools, "_search_libreclipart", side_effect=requests.RequestsError("boom4"),
+        ), patch.object(
+            Tools, "_search_openverse", side_effect=requests.RequestsError("boom5"),
+        ), patch.object(
+            Tools, "_search_isorepublic", side_effect=requests.RequestsError("boom6"),
+        ):
+            result = asyncio.run(self.tools.search_illustrations("test", "all"))
+            data = json.loads(result)
+            assert "error" in data
+            assert isinstance(data, dict)
+
+
+class TestToolsValves:
+    def test_default_max_results(self):
+        from illustration import Tools
+        tools = Tools()
+        assert tools.valves.max_results_per_provider == 5
+
+    def test_default_timeout(self):
+        from illustration import Tools
+        tools = Tools()
+        assert tools.valves.timeout == 15
+
+    def test_init_creates_session(self):
+        from illustration import Tools
+        tools = Tools()
+        assert tools.session is not None
+        assert "User-Agent" in tools.session.headers
