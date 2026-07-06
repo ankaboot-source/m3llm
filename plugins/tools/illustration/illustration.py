@@ -6,6 +6,7 @@ requirements: curl_cffi, beautifulsoup4
 version: 1.0.0
 """
 
+import asyncio
 import json
 import re
 import sys
@@ -95,19 +96,29 @@ class Tools:
         results: List[Dict[str, Any]] = []
         errors: List[str] = []
 
-        for provider in providers:
+        # Run each provider in parallel via the default executor. The provider
+        # methods themselves stay synchronous (they use blocking HTTP), so we
+        # offload them to threads. This turns the worst-case latency from
+        # 6 × timeout into roughly max(timeout) (or skip-unreachable, in the
+        # case of inkscape.org which has been offline).
+        def _call_provider(name: str, kw: str):
             try:
-                handler = getattr(self, f"_search_{provider}")
-                items = handler(keywords)
-                results.extend(items)
+                handler = getattr(self, f"_search_{name}")
+                return name, handler(kw), None
             except requests.RequestsError as exc:
-                msg = f"{provider}: network error ({exc.__class__.__name__})"
-                errors.append(msg)
-                print(f"[illustration] {msg}", file=sys.stderr)
+                return name, [], f"{name}: network error ({exc.__class__.__name__})"
             except Exception as exc:  # noqa: BLE001
-                msg = f"{provider}: {exc.__class__.__name__}: {exc}"
-                errors.append(msg)
-                print(f"[illustration] {msg}", file=sys.stderr)
+                return name, [], f"{name}: {exc.__class__.__name__}: {exc}"
+
+        loop = asyncio.get_event_loop()
+        futures = [loop.run_in_executor(None, _call_provider, p, keywords) for p in providers]
+        completed = await asyncio.gather(*futures)
+        for name, items, err in completed:
+            if err:
+                errors.append(err)
+                print(f"[illustration] {err}", file=sys.stderr)
+            else:
+                results.extend(items)
 
         if not results:
             detail = "; ".join(errors) if errors else "no matches"
@@ -315,6 +326,7 @@ class Tools:
                 "page_size": self.valves.max_results_per_provider,
                 "page": 1,
             },
+            headers={"Accept": "application/json"},
             timeout=self.valves.timeout,
         )
         resp.raise_for_status()
