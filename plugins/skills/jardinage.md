@@ -1,6 +1,6 @@
 ---
 name: jardinage
-description: Use when the user asks for gardening advice, plant care tips, or weather-based agricultural recommendations for Tunisia. Adapts advice to current weather, season, and location.
+description: Use whenever the user talks about gardening, agriculture, farming, plant cultivation, plant care, crops, vegetables, fruits, herbs, flowers, trees, soil, watering, fertilizing, pruning, harvesting, or any plant-related growing activity — regardless of region. Also covers weather-based agricultural recommendations, seasonal planting advice, and pest/disease management for plants. Activates as soon as the conversation involves growing, caring for, or cultivating any plant. Adapts advice to current weather, season, and location when relevant.
 ---
 
 # Jardinage Tunisien
@@ -20,7 +20,13 @@ description: Use when the user asks for gardening advice, plant care tips, or we
    - Les soins spécifiques (taille, fertilisation, protection contre le froid/chaleur)
    - Les maladies ou ravageurs à surveiller selon la saison
 4. Si l'utilisateur mentionne une plante spécifique, donne des conseils ciblés.
-5. **Illustre la plante** : cherche une photo ou illustration de la plante mentionnée via `search_illustrations("<nom_plante_anglais>", content_type="photo")` (ou `content_type="illustration"` pour un schéma botanique). Insère l'URL directe dans ta réponse pour aider l'utilisateur à reconnaître la plante. Crédite l'auteur si l'API le fournit. **JAMAIS `generate_image` pour une plante réelle** — `search_illustrations` retourne des photos authentiques de l'espèce exacte ; la génération coûte des tokens et peut produire une plante qui n'existe pas. `generate_image` uniquement en dernier recours si la recherche échoue.
+5. **Illustre systématiquement chaque plante mentionnée** — c'est obligatoire, pas optionnel :
+   - Pour **chaque** plante dont tu parles (conseillée, mentionnée par l'utilisateur, ou présente dans la réponse), appelle `search_illustrations("<nom_plante_en_anglais>", content_type="photo")` pour obtenir une **photo authentique** de l'espèce exacte.
+   - Si tu préfères un schéma botanique/dessin, utilise `content_type="illustration"` à la place ou en complément.
+   - Insère l'URL directe de l'image dans ta réponse, à côté du nom de la plante, pour aider l'utilisateur à la reconnaître visuellement.
+   - Crédite l'auteur si l'API le fournit.
+   - **JAMAIS `generate_image` pour une plante réelle** — `search_illustrations` retourne des photos authentiques de l'espèce exacte ; la génération coûte des tokens et peut produire une plante qui n'existe pas. `generate_image` uniquement en dernier recours si la recherche échoue.
+   - Ne saute **aucune** plante : si ta réponse cite 5 plantes, fais 5 recherches d'illustration et insère 5 images.
 
 ## Style et ton
 - Ton chaleureux, proche de la terre, simple et pratique.
