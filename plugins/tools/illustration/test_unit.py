@@ -478,27 +478,42 @@ class TestStickerProviders:
         mock_resp = Mock()
         mock_resp.text = (
             '<html><body>'
-            '<a href="/happy-student/"><img src="/happy-student.png"/>Happy Student</a>'
-            '<a href="/about/">About</a>'  # href doesn't match the slug pattern
+            '<section class="illus">'
+            '<span>130: Covid Virus</span>'
+            '<a href="/static/abc123/130-covid-virus.svg">SVG</a>'
+            '<a href="/static/abc123/130-covid-virus.png">PNG</a>'
+            '</section>'
+            '<section class="illus">'
+            '<span>045: Star Shape</span>'
+            '<a href="/static/def456/045-star-shape.svg">SVG</a>'
+            '</section>'
             '</body></html>'
         )
         mock_resp.raise_for_status = Mock()
         mock_get.return_value = mock_resp
 
-        result = self.tools._search_illlustrations("happy")
+        result = self.tools._search_illlustrations("star")
         assert len(result) == 1
-        assert result[0]["collection"] == "illlustrations"
+        assert result[0]["collection"] == "illlustrations.co"
         assert result[0]["content_type"] == "sticker"
-        assert result[0]["description"] == "Happy Student"
-        assert result[0]["url"] == "https://illlustrations.co/happy-student/"
-        assert result[0]["thumbnail"] == "https://illlustrations.co/happy-student.png"
+        assert result[0]["description"] == "Star Shape"
+        assert result[0]["url"] == "https://illlustrations.co/static/def456/045-star-shape.svg"
+        assert result[0]["thumbnail"] == "https://illlustrations.co/static/def456/045-star-shape.png"
+        assert result[0]["license"] == "free (CC0-like)"
 
     @patch("illustration.illustration.requests.Session.get")
     def test_illlustrations_filters_non_matching(self, mock_get):
         mock_resp = Mock()
         mock_resp.text = (
             '<html><body>'
-            '<a href="/happy-student/"><img src="/happy-student.png"/>Happy Student</a>'
+            '<section class="illus">'
+            '<span>130: Covid Virus</span>'
+            '<a href="/static/abc123/130-covid-virus.svg">SVG</a>'
+            '</section>'
+            '<section class="illus">'
+            '<span>045: Star Shape</span>'
+            '<a href="/static/def456/045-star-shape.svg">SVG</a>'
+            '</section>'
             '</body></html>'
         )
         mock_resp.raise_for_status = Mock()
@@ -512,21 +527,29 @@ class TestStickerProviders:
         mock_resp = Mock()
         mock_resp.text = (
             '<html><body>'
-            '<div class="card">'
-            '<a href="/cat-clipart/"><img src="/cat.png"/>Cat Clipart</a>'
+            '<div class="gallery-image-card">'
+            '<a href="https://libreclipart.org/en/vectors/shapes/star-shape/123">'
+            '<img src="https://lt-next.sfo3.digitaloceanspaces.com/storage_clipart/123/star.png" alt="Star Shape">'
+            '</a>'
+            '</div>'
+            '<div class="gallery-image-card">'
+            '<a href="https://libreclipart.org/en/vectors/nature/flower/456">'
+            '<img src="https://lt-next.sfo3.digitaloceanspaces.com/storage_clipart/456/flower.png" alt="Flower">'
+            '</a>'
             '</div>'
             '</body></html>'
         )
         mock_resp.raise_for_status = Mock()
         mock_get.return_value = mock_resp
 
-        result = self.tools._search_libreclipart("cat")
+        result = self.tools._search_libreclipart("star")
         assert len(result) == 1
         assert result[0]["collection"] == "libreclipart"
         assert result[0]["content_type"] == "sticker"
-        assert result[0]["url"] == "https://libreclipart.org/cat-clipart/"
-        assert result[0]["thumbnail"] == "https://libreclipart.org/cat.png"
-        assert result[0]["description"] == "Cat Clipart"
+        assert result[0]["url"] == "https://lt-next.sfo3.digitaloceanspaces.com/storage_clipart/123/star.png"
+        assert result[0]["thumbnail"] == "https://lt-next.sfo3.digitaloceanspaces.com/storage_clipart/123/star.png"
+        assert result[0]["description"] == "Star Shape"
+        assert result[0]["license"] == "CC0"
 
 
 class TestErrorHandling:

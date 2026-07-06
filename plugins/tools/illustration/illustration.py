@@ -210,43 +210,56 @@ class Tools:
     # ------------------------------------------------------------------
     # Provider: illlustrations.co (stickers)
     # ------------------------------------------------------------------
+    # All ~314 illustrations are listed on the homepage. Each item is exposed
+    # as an <a href="/static/<hash>/<NNN>-<slug>.svg"> link; the slug encodes
+    # the title (e.g. `130-covid-virus.svg` → "Covid Virus"). The PNG variant
+    # sits at the same path with a .png extension.
+    _ILLLUSTRATIONS_SVG_RE = re.compile(
+        r"^/static/[a-f0-9]+/\d+-[a-z0-9-]+\.svg$"
+    )
+
     def _search_illlustrations(self, keywords: str) -> List[Dict[str, Any]]:
         kw_lower = keywords.lower()
         terms = [t for t in re.split(r"[\s,]+", kw_lower) if t]
-        resp = self.session.get(ILLLUSTRACTIONS_HOME, timeout=self.valves.timeout)
-        resp.raise_for_status()
+        try:
+            resp = self.session.get(
+                ILLLUSTRACTIONS_HOME, timeout=self.valves.timeout
+            )
+            resp.raise_for_status()
+        except requests.RequestsError:
+            return []
         soup = BeautifulSoup(resp.text, "html.parser")
         out: List[Dict[str, Any]] = []
+        seen: set[str] = set()
 
-        # Look for illustration links/cards on the homepage
         for a in soup.find_all("a", href=True):
-            href = a["href"]
-            # Item pages look like /<slug>/ or /category/<slug>/
-            if not re.match(r"^/[a-z0-9-]+/?$", href):
+            href = a.get("href", "")
+            if not isinstance(href, str):
                 continue
-            title = a.get_text(strip=True) or href.strip("/")
+            if not self._ILLLUSTRATIONS_SVG_RE.match(href):
+                continue
+            if href in seen:
+                continue
+            seen.add(href)
+            # Filename: "<NNN>-<slug>.svg" → title = title-cased slug
+            filename = href.rsplit("/", 1)[-1]  # e.g. "130-covid-virus.svg"
+            stem = filename[:-4]  # strip ".svg"
+            slug = re.sub(r"^\d+-", "", stem)  # strip leading "NNN-"
+            title = slug.replace("-", " ").strip().title()
+
             haystack = title.lower()
             if terms and not any(t in haystack for t in terms):
                 continue
-            item_url = href if href.startswith("http") else f"https://illlustrations.co{href}"
-            # Try to find an image inside the link
-            img = a.find("img")
-            thumb = ""
-            if img and img.get("src"):
-                thumb = img["src"]
-                if thumb.startswith("/"):
-                    thumb = f"https://illlustrations.co{thumb}"
-            elif img and img.get("data-src"):
-                thumb = img["data-src"]
-                if thumb.startswith("/"):
-                    thumb = f"https://illlustrations.co{thumb}"
+
+            url = f"https://illlustrations.co{href}"
+            thumbnail = url[:-4] + ".png"  # PNG variant at same path
             out.append({
-                "url": item_url,
-                "thumbnail": thumb or item_url,
+                "url": url,
+                "thumbnail": thumbnail,
                 "description": title,
-                "collection": "illlustrations",
+                "collection": "illlustrations.co",
                 "content_type": "sticker",
-                "license": "free",
+                "license": "free (CC0-like)",
                 "author": "illlustrations.co",
             })
             if len(out) >= self.valves.max_results_per_provider:
@@ -257,61 +270,52 @@ class Tools:
     # ------------------------------------------------------------------
     # Provider: libreclipart.org (stickers)
     # ------------------------------------------------------------------
+    # The browse endpoint ignores `?q=` and `?page=`, so we scrape page 1
+    # of the gallery and filter by keyword against each image's alt text.
+    # The CDN thumbnail at lt-next.sfo3.digitaloceanspaces.com is hotlinkable.
     def _search_libreclipart(self, keywords: str) -> List[Dict[str, Any]]:
         kw_lower = keywords.lower()
         terms = [t for t in re.split(r"[\s,]+", kw_lower) if t]
         out: List[Dict[str, Any]] = []
-        page = 1
-        max_pages = 5
+        cap = self.valves.max_results_per_provider
+        seen: set[str] = set()
 
-        while len(out) < self.valves.max_results_per_provider and page <= max_pages:
+        try:
             resp = self.session.get(
-                LIBRECLIPART_BROWSE,
-                params={"cd": 1, "page": page, "q": keywords},
-                timeout=self.valves.timeout,
+                LIBRECLIPART_BROWSE, timeout=self.valves.timeout
             )
             resp.raise_for_status()
-            soup = BeautifulSoup(resp.text, "html.parser")
-            cards = soup.select(".clipart-item, .item, .card, article")
-            if not cards:
-                # Fallback: any img with a parent link
-                cards = [img.parent for img in soup.find_all("img") if img.parent and img.parent.name == "a"]
+        except requests.RequestsError:
+            return out
+        soup = BeautifulSoup(resp.text, "html.parser")
+        cards = soup.find_all("div", class_="gallery-image-card")
 
-            if not cards:
+        for card in cards:
+            if len(out) >= cap:
                 break
-
-            for card in cards:
-                title = card.get_text(strip=True)
-                haystack = title.lower()
-                if terms and not any(t in haystack for t in terms):
-                    continue
-                link = card if card.name == "a" else card.find("a", href=True)
-                img = card.find("img") if card.name != "img" else card
-                if not link or not img:
-                    continue
-                href = link["href"]
-                if href.startswith("/"):
-                    href = f"https://libreclipart.org{href}"
-                src = img.get("src") or img.get("data-src") or ""
-                if src.startswith("/"):
-                    src = f"https://libreclipart.org{src}"
-                out.append({
-                    "url": href,
-                    "thumbnail": src or href,
-                    "description": title or "Clipart",
-                    "collection": "libreclipart",
-                    "content_type": "sticker",
-                    "license": "CC0",
-                    "author": "libreclipart.org community",
-                })
-                if len(out) >= self.valves.max_results_per_provider:
-                    break
-
-            # Check for next page
-            next_link = soup.select_one("a.next, .pagination a[rel=next]")
-            if not next_link:
-                break
-            page += 1
+            img = card.find("img")
+            if not img:
+                continue
+            alt_raw = img.get("alt") or ""
+            alt = alt_raw.strip() if isinstance(alt_raw, str) else ""
+            src = img.get("src") or img.get("data-src") or ""
+            if not isinstance(src, str) or not src:
+                continue
+            haystack = alt.lower()
+            if terms and not any(t in haystack for t in terms):
+                continue
+            if src in seen:
+                continue
+            seen.add(src)
+            out.append({
+                "url": src,
+                "thumbnail": src,
+                "description": alt,
+                "collection": "libreclipart",
+                "content_type": "sticker",
+                "license": "CC0",
+                "author": "libreclipart.org",
+            })
 
         return out
 
