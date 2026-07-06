@@ -95,8 +95,20 @@ search_illustrations("flood tunisia", content_type="photo")
 → openverse/isorepublic photos → URL + attribution
 ```
 
+## Embarquement dans les DOCX (règle CRITIQUE)
+
+Quand tu veux **embarquer une illustration dans un document DOCX** (fiche de révision, CV, lettre) via `generate_docx` avec un bloc `{"type": "image", "url": "...", "width_cm": 12, "alt": "..."}` :
+
+- **Les URLs `.svg` NE PEUVENT PAS être embarquées** — python-docx ne supporte que le raster (PNG/JPG/GIF). Un SVG génère un placeholder textuel `[Illustration: ...]` au lieu d'une vraie image.
+- **Utilise obligatoirement `content_type="photo"`** (openverse/isorepublic) pour obtenir des URLs raster (`.jpg`, `.png`) embarquables dans le DOCX.
+- **Les illustrations undraw/inkscape (SVG)** sont parfaites pour **afficher dans le chat** (lien cliquable) mais **inutilisables dans un DOCX**.
+- Si tu veux absolument une illustration vectorielle dans le DOCX, cherche d'abord une version raster (PNG) du même concept sur openverse.
+
+**Résumé : DOCX embarqué → `content_type="photo"` → URL `.jpg`/`.png`. Chat affiché → tout `content_type` OK.**
+
 ## Limites
 - Les bases anglophones : traduis les mots-clés arabes/français vers l'anglais sans demander.
 - undraw ne supporte pas la couleur via URL : la recolorisation se fait en remplaçant `#6c63ff` dans le SVG. L'outil gère cela automatiquement si `brand_color` est défini.
 - openverse a une limite de taux (20 req/min sans clé) — l'outil gère les retries.
 - Certaines bases (storyset, blush, pixels.market, magnific) sont exclues car payantes ou sans API gratuit.
+- **SVG non embarquable dans DOCX** — voir la section "Embarquement dans les DOCX" ci-dessus.
