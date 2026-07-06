@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import threading
+import io
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse
 
@@ -1111,6 +1112,7 @@ class TestImageBlock:
             class _Resp:
                 def __init__(self, content):
                     self.content = content
+                    self.headers = {"Content-Type": "image/png"}
 
                 def raise_for_status(self):
                     if raise_status:
@@ -1301,6 +1303,50 @@ class TestImageBlock:
         with zipfile.ZipFile(output_path) as zf:
             media_names = [n for n in zf.namelist() if n.startswith("word/media/")]
         assert media_names, "nested-form image must embed into word/media/"
+
+    def test_image_webp_is_converted_to_png(self, tools, output_path):
+        """Hosts like Wikimedia serve WebP to Chrome-impersonating clients.
+
+        python-docx cannot embed WebP, so the renderer must convert non-PNG /
+        non-JPEG rasters to PNG via PIL before embedding. This test feeds a
+        real WebP blob through the fake session and asserts an inline shape
+        is produced (i.e. the conversion succeeded).
+        """
+        from docx import Document
+        from PIL import Image
+
+        # Build a 2×2 red WebP in memory.
+        img = Image.new("RGB", (2, 2), (255, 0, 0))
+        webp_buf = io.BytesIO()
+        img.save(webp_buf, format="WEBP")
+        webp_bytes = webp_buf.getvalue()
+
+        calls = self._install_fake_session(tools, body=webp_bytes)
+        # Override the fake response Content-Type to image/webp.
+        original_get = tools.session.get
+
+        def _webp_get(url, timeout=15):
+            resp = original_get(url, timeout=timeout)
+            resp.headers = {"Content-Type": "image/webp"}
+            return resp
+
+        tools.session.get = _webp_get
+
+        content = {
+            "name": "Webp",
+            "sections": [
+                {"heading": "H", "content": [
+                    {"type": "image",
+                     "url": "https://example.com/flag.webp",
+                     "width_cm": 6,
+                     "alt": "webp flag"},
+                ]},
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+        doc = Document(output_path)
+        assert len(doc.inline_shapes) >= 1, "WebP must be converted to PNG and embedded"
 
 
 class TestUploadToSupabase:

@@ -2,14 +2,14 @@
 
 ## Setup
 - `cp config/.env.example .env` then set API keys (Litellm, OpenAlex, Trefle, OpenWeatherMap).
-- Install deps: `pip install litellm pydantic aladhan hijridate requests feedparser beautifulsoup4 python-dateutil python-chess oikb`
+- Install deps: `pip install litellm pydantic aladhan hijridate curl_cffi feedparser beautifulsoup4 python-dateutil python-chess oikb`
 
 ## Plugin Architecture
 - Plugins live in `plugins/functions/` (filters) and `plugins/tools/` (tools). Each is a self-contained directory that OpenWebUI's sync mechanism (`scripts/sync_plugins.py`) registers into the m3llm workspace model.
 - **Tools** expose async methods the LLM can call. A tool plugin must:
   - Provide a `<plugin>.py` module docstring declaring `title`, `author`, `description`, `requirements`, `version`.
   - Define `class Tools:` with a nested `class Valves(BaseModel)` for user-configurable settings (each valve uses `Field(default=..., description=...)`).
-  - `__init__` creates `self.valves = self.Valves()` and (for HTTP tools) `self.session = requests.Session()`.
+  - `__init__` creates `self.valves = self.Valves()` and (for HTTP tools) `self.session = curl_cffi.requests.Session(impersonate="chrome120")` (never `requests.Session()`).
   - Async methods on the class become tool calls (no extra decorator — naming + docstring is enough).
   - An `__init__.py` re-exports `Tools` so the plugin is importable.
 - **Functions** (filters) wrap every LLM message. Same `Valves` pattern but live in a `class Pipe:` with an `outlet(body: dict) -> dict` method.
@@ -140,7 +140,7 @@ out = tools.generate_docx("resume", content, output_path="/tmp/x.docx")
 
 ## Coding Rules
 - Python 3.9+, type hints for public methods.
-- Use `requests` (not urllib) for HTTP calls; share sessions via `requests.Session()`.
+- **HTTP client policy — never use `requests`.** Use `curl_cffi` (preferred) or `camoufox` for all outbound HTTP calls. `curl_cffi` impersonates a real browser TLS fingerprint + headers, bypassing Cloudflare / anti-bot blocks that silently break image embedding, scraping, and API calls. Share sessions via `curl_cffi.requests.Session(impersonate="chrome120")`. Prefer `async` HTTP calls (`curl_cffi.AsyncSession` or `camoufox.AsyncCamoufox`) where the calling context is already async; set an explicit `timeout` on every call for a predictable user experience. Never import the `requests` library in new or modified plugin code.
 - All user-facing errors must route through `plugins/functions/error_handler/error_handler.py`.
 - No new files unless explicitly requested; modify existing plugin files.
 

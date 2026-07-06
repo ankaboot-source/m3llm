@@ -2,7 +2,7 @@
 title: json2docx
 author: M3LLM Team
 description: Generate DOCX files from structured JSON content using named templates (resume, cover_letter). Reusable by other tools/skills. Auto-uploads to Supabase Storage when configured.
-requirements: python-docx, requests
+requirements: python-docx, curl_cffi, Pillow
 version: 1.1.0
 """
 
@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
-import requests
+from curl_cffi import requests
 
 # python-docx's ``add_paragraph(text, style=...)`` internally calls
 # ``document_part.get_style_id(name, ...)`` which fires a deprecation
@@ -120,7 +120,11 @@ class Tools:
     def __init__(self):
         self.valves = self.Valves()
         self._template_cache: Dict[str, Document] = {}
-        self.session = requests.Session()
+        # curl_cffi impersonates a real browser TLS fingerprint + headers,
+        # bypassing Cloudflare / anti-bot blocks that silently break image
+        # embedding (Wikimedia, etc.) and API calls. The sync Session is
+        # API-compatible with `requests.Session` (.get/.post/.content/...).
+        self.session = requests.Session(impersonate="chrome120")
 
     # -----------------------------------------------------------------------
     # Public API
@@ -398,7 +402,7 @@ class Tools:
                         f"HTTP {bucket_check.status_code} — {bucket_check.text[:200]}"
                     )
                 }
-        except requests.RequestException as exc:
+        except requests.RequestsError as exc:
             return {"error": f"Supabase bucket check error: {exc}"}
 
         # --- Upload the DOCX bytes ---
@@ -422,7 +426,7 @@ class Tools:
                 data=doc_bytes,
                 timeout=30,
             )
-        except requests.RequestException as exc:
+        except requests.RequestsError as exc:
             return {"error": f"Supabase upload error: {exc}"}
 
         if upload.status_code not in (200, 201):
@@ -1618,6 +1622,40 @@ class Tools:
 
         # Unknown block types silently skipped — defensive default
 
+    @staticmethod
+    def _normalize_image_bytes(raw: bytes, content_type: str) -> io.BytesIO:
+        """Return a BytesIO stream that python-docx can embed.
+
+        python-docx only supports PNG and JPEG. Hosts like Wikimedia serve
+        WebP to Chrome-impersonating clients (curl_cffi), so any non-PNG /
+        non-JPEG raster is converted to PNG via PIL. If PIL is unavailable
+        or the bytes aren't a decodable image, the raw stream is returned
+        and the caller's ``add_picture`` will raise (caught upstream).
+        """
+        ct = (content_type or "").split(";")[0].strip().lower()
+        if ct in ("image/png", "image/jpeg", "image/jpg"):
+            return io.BytesIO(raw)
+        # Try PIL conversion for WebP / GIF / TIFF / BMP / anything else.
+        try:
+            from PIL import Image
+
+            img = Image.open(io.BytesIO(raw))
+            # Flatten RGBA → RGB on white, so the PNG embeds cleanly in DOCX.
+            if img.mode in ("RGBA", "LA", "P"):
+                bg = Image.new("RGB", img.size, (255, 255, 255))
+                if img.mode == "P":
+                    img = img.convert("RGBA")
+                bg.paste(img, mask=img.split()[-1] if img.mode in ("RGBA", "LA") else None)
+                img = bg
+            elif img.mode != "RGB":
+                img = img.convert("RGB")
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            buf.seek(0)
+            return buf
+        except Exception:  # noqa: BLE001 — fall back to raw bytes
+            return io.BytesIO(raw)
+
     def _add_image_block(
         self,
         container: Any,
@@ -1683,7 +1721,16 @@ class Tools:
         try:
             resp = self.session.get(url, timeout=15)
             resp.raise_for_status()
-            stream = io.BytesIO(resp.content)
+            raw = resp.content
+            content_type = ""
+            try:
+                content_type = (resp.headers.get("Content-Type") or "").lower()
+            except (AttributeError, KeyError):
+                content_type = ""
+            # python-docx only embeds PNG and JPEG. Hosts like Wikimedia
+            # serve WebP to Chrome-impersonating clients (curl_cffi), so
+            # normalize any other raster to PNG via PIL before embedding.
+            stream = self._normalize_image_bytes(raw, content_type)
             p = add_paragraph_fn()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             run = p.add_run()
