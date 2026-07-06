@@ -86,6 +86,13 @@ docker build --network=host -t m3llm-prod-open-webui "$SRC"
 echo "=== Pre-installing pdfitdown (docx2pdf dependency) ==="
 cat > /tmp/Dockerfile.pdfitdown <<'EOF'
 FROM m3llm-prod-open-webui
+# pdfitdown (Typst/office2pdf engine) needs an emoji font to render emoji
+# glyphs in the generated PDF. The base image (python:3.11-slim-bookworm)
+# ships no font packages, so emoji "sautent" (disappear/tofu) in production.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends fonts-noto-color-emoji \
+ && rm -rf /var/lib/apt/lists/* \
+ && fc-cache -f
 RUN pip install --no-cache-dir pdfitdown
 EOF
 docker build --network=host -t m3llm-prod-open-webui -f /tmp/Dockerfile.pdfitdown /tmp
