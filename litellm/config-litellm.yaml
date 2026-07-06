@@ -73,6 +73,58 @@ model_list:
       input_cost_per_token: 0.00000009
       output_cost_per_token: 0.00000018
 
+  # ===== VISION group (image input) — separate group so text traffic stays
+  # on the cheap/free text-only deployments above. Wired via router_settings
+  # .fallbacks below: when a request carrying an image_url hits the m3llm
+  # (text-only) group, OpenRouter returns 404 "No endpoints found that support
+  # image input"; LiteLLM then falls through to this m3llm-vision group.
+  # Free-first ordering; the paid gemini-2.5-flash-lite is the safety net
+  # when free tiers hit OpenRouter's 20 rpm / 50 req-day limit.
+  #
+  # Use cases: washing-machine how-to, Tunisian place recognition, CV portrait review.
+  - model_name: m3llm-vision
+    litellm_params:
+      model: openrouter/nvidia/nemotron-nano-12b-v2-vl:free
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 20
+    model_info:
+      supports_vision: true
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+      max_input_tokens: 128000
+      max_output_tokens: 128000
+      mode: chat
+
+  - model_name: m3llm-vision
+    litellm_params:
+      model: openrouter/google/gemma-4-31b-it:free
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 20
+    model_info:
+      supports_vision: true
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+      max_input_tokens: 262144
+      max_output_tokens: 8192
+      mode: chat
+
+  # Paid safety net — $0.10/M in, $0.40/M out, 1M ctx, strongest vision quality/$
+  - model_name: m3llm-vision
+    litellm_params:
+      model: openrouter/google/gemini-2.5-flash-lite
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 60
+    model_info:
+      supports_vision: true
+      input_cost_per_token: 0.0000001
+      output_cost_per_token: 0.0000004
+      max_input_tokens: 1048576
+      max_output_tokens: 65535
+      mode: chat
+
 
   - model_name: kharbech
     litellm_params:
@@ -121,6 +173,14 @@ router_settings:
   retry_after: 1
   cooldown_time: 60
   allowed_fails: 3
+  enable_pre_call_checks: true
+  # When the m3llm (text-only) group rejects an image request (OpenRouter
+  # 404 "No endpoints found that support image input"), fall through to the
+  # m3llm-vision group which holds the vision-capable deployments. This is
+  # the documented LiteLLM cross-group failover mechanism for modality
+  # mismatches (context_window_fallbacks only fires on token-overflow).
+  fallbacks:
+    - m3llm: ["m3llm-vision"]
 
 
 litellm_settings:
