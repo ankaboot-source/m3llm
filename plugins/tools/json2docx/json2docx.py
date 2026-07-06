@@ -34,7 +34,7 @@ warnings.filterwarnings(
 
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_LINE_SPACING
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Inches, Pt, RGBColor
@@ -494,7 +494,7 @@ class Tools:
     # Regex matching Markdown links: [text](url) and bold **text**.
     # Used by ``_add_markdown_runs`` to split a string into typed segments.
     _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^\s)]+)\)")
-    _MD_BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
+    _MD_BOLD_RE = re.compile(r"\*\*(.+?)\*\*", re.DOTALL)
 
     def _add_markdown_runs(
         self,
@@ -560,21 +560,36 @@ class Tools:
         color: Optional[RGBColor] = None,
         bold_default: bool = False,
     ) -> None:
-        """Split ``text`` on ``**bold**`` markers and add runs to ``paragraph``."""
+        """Split ``text`` on ``**bold**`` markers and add runs to ``paragraph``.
+
+        Newlines (``\\n``) inside a run are converted to real Word line
+        breaks (``<w:br/>``) so multi-line paragraph text renders on
+        separate lines instead of being collapsed to a single line by
+        Word/LibreOffice (which ignores literal newlines inside ``<w:t>``).
+        """
         parts = self._MD_BOLD_RE.split(text)
         # re.split with one capture group yields: [plain, bold_inner, plain, ...]
         for j, part in enumerate(parts):
             if not part:
                 continue
-            run = paragraph.add_run(part)
-            run.font.size = Pt(base_size_pt)
-            if color is not None:
-                run.font.color.rgb = color
-            # Odd indices (1, 3, ...) are the captured bold groups.
-            if j % 2 == 1:
-                run.bold = True
-            elif bold_default:
-                run.bold = True
+            is_bold = (j % 2 == 1) or bold_default
+            # Split on newlines and add a line break between segments so
+            # multi-line text (e.g. fill-in-the-blank exercises) renders
+            # on separate lines instead of one collapsed line.
+            lines = part.split("\n")
+            for k, line in enumerate(lines):
+                if k > 0:
+                    br_run = paragraph.add_run()
+                    br_run.add_break(WD_BREAK.LINE)
+                    if is_bold:
+                        br_run.bold = True
+                if line:
+                    run = paragraph.add_run(line)
+                    run.font.size = Pt(base_size_pt)
+                    if color is not None:
+                        run.font.color.rgb = color
+                    if is_bold:
+                        run.bold = True
 
     # -----------------------------------------------------------------------
     # Internal helpers
@@ -937,7 +952,12 @@ class Tools:
 
         if btype == "paragraph":
             text = block.get("text", "")
-            p = doc.add_paragraph(str(text))
+            p = doc.add_paragraph()
+            self._add_markdown_runs(
+                p, str(text),
+                base_size_pt=11,
+                color=COLOR_DARK,
+            )
             if rtl:
                 p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
                 self._set_rtl(p)
@@ -1197,14 +1217,26 @@ class Tools:
             if not part:
                 continue
             if part.startswith("**") and part.endswith("**") and len(part) >= 4:
-                run = p.add_run(part[2:-2])
-                run.bold = True
+                is_bold = True
+                segment = part[2:-2]
             else:
-                run = p.add_run(part)
-                if bold_default:
-                    run.bold = True
-            run.font.size = Pt(base_size)
-            run.font.color.rgb = color
+                is_bold = bold_default
+                segment = part
+            # Split on newlines and insert real Word line breaks so
+            # multi-line body paragraphs render on separate lines.
+            lines = segment.split("\n")
+            for k, line in enumerate(lines):
+                if k > 0:
+                    br_run = p.add_run()
+                    br_run.add_break(WD_BREAK.LINE)
+                    if is_bold:
+                        br_run.bold = True
+                if line:
+                    run = p.add_run(line)
+                    run.font.size = Pt(base_size)
+                    run.font.color.rgb = color
+                    if is_bold:
+                        run.bold = True
 
         if alignment is not None:
             p.alignment = alignment
