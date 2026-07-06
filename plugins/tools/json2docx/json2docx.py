@@ -153,7 +153,10 @@ class Tools:
                    ``skills_columns`` (``{columns: [[...], ...]}``),
                    ``table`` (``{rows: [[...], ...]}``), ``image``
                    (``{url, width_cm, alt}`` — raster only, SVG falls
-                   back to a placeholder), ``divider``, ``page_break``.
+                   back to a placeholder), ``divider``, ``page_break``,
+                   ``writing_space`` (``{lines, line_height_cm}`` —
+                   blank ruled lines for handwriting, e.g. cahier de
+                   vacances).
 
                 - ``"cover_letter"`` (aliases: ``"coverletter"``, ``"lm"``,
                    ``"lettre_motivation"``) — cover letter / lettre de
@@ -174,7 +177,8 @@ class Tools:
                    ``language`` (str, optional — ``"ar"``/``"he"``/``"fa"``/``"ur"`` → RTL),
                    ``sections`` (list of ``{heading, content: [block, ...]}``).
                    Block types: same as ``resume`` (``paragraph``, ``bullets``,
-                   ``table``, ``image``, ``divider``, ``page_break``).
+                   ``table``, ``image``, ``divider``, ``page_break``,
+                   ``writing_space``).
 
             content: Either a JSON string or a Python dict describing the
                 document body. When passing a JSON string, it must be a single
@@ -1038,6 +1042,9 @@ class Tools:
             run = p.add_run()
             run.add_break(WD_BREAK.PAGE)
 
+        elif btype == "writing_space":
+            self._add_writing_space(doc, block, add_paragraph_fn=doc.add_paragraph, rtl=rtl)
+
         # Unknown block types are silently skipped — defensive default.
 
     def _render_cover_letter(self, doc: Document, content: Dict[str, Any]) -> None:
@@ -1620,6 +1627,9 @@ class Tools:
             run = p.add_run()
             run.add_break(WD_BREAK.PAGE)
 
+        elif btype == "writing_space":
+            self._add_writing_space(cell, block, add_paragraph_fn=cell.add_paragraph, rtl=rtl)
+
         # Unknown block types silently skipped — defensive default
 
     @staticmethod
@@ -1753,6 +1763,71 @@ class Tools:
                 f"[Illustration: {alt_text}]" if alt_text else "[Illustration non disponible]"
             )
             run.italic = True
+            if rtl:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                self._set_rtl(p)
+
+    def _add_writing_space(
+        self,
+        container: Any,
+        block: Dict[str, Any],
+        add_paragraph_fn: Any,
+        rtl: bool = False,
+    ) -> None:
+        """Render N blank ruled lines for handwriting (cahier de vacances).
+
+        Each line is an empty paragraph with:
+            - exact line height = ``line_height_cm`` (default 0.8cm)
+            - no space before/after
+            - a subtle Pale Oak bottom border (Seyilines / réglures)
+
+        Block shape::
+
+            {"type": "writing_space",
+             "lines": 6,            # optional, default 6
+             "line_height_cm": 0.8} # optional, default 0.8
+
+        Defensive defaults: non-int / non-positive ``lines`` → 6;
+        non-positive ``line_height_cm`` → 0.8. The block is silently
+        skipped when ``lines`` resolves to 0 or negative.
+        """
+        # --- Resolve parameters defensively ---
+        try:
+            lines = int(block.get("lines", 6))
+        except (TypeError, ValueError):
+            lines = 6
+        if lines <= 0:
+            return
+        try:
+            line_height_cm = float(block.get("line_height_cm", 0.8))
+        except (TypeError, ValueError):
+            line_height_cm = 0.8
+        if line_height_cm <= 0:
+            line_height_cm = 0.8
+
+        # 1cm ≈ 28.3464567pt. EXACT line spacing so the rendered height
+        # matches ``line_height_cm`` regardless of font metrics.
+        line_height_pt = Pt(line_height_cm * 28.35)
+
+        for _ in range(lines):
+            p = add_paragraph_fn()
+            pf = p.paragraph_format
+            pf.space_before = Pt(0)
+            pf.space_after = Pt(0)
+            pf.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+            pf.line_spacing = line_height_pt
+
+            # Subtle bottom border (Pale Oak) for the ruled line.
+            pPr = p._p.get_or_add_pPr()
+            pBdr = OxmlElement("w:pBdr")
+            bottom = OxmlElement("w:bottom")
+            bottom.set(qn("w:val"), "single")
+            bottom.set(qn("w:sz"), "4")
+            bottom.set(qn("w:space"), "0")
+            bottom.set(qn("w:color"), "D4C4B4")
+            pBdr.append(bottom)
+            pPr.append(pBdr)
+
             if rtl:
                 p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
                 self._set_rtl(p)

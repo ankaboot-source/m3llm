@@ -46,5 +46,9 @@
   {
     "title": ["👔 Emploi", "دبرلي خدمة"],
     "content": "Je cherche un emploi : dis-moi quel poste, quelle ville et quel type de contrat tu vises, et je cherche immédiatement des offres sur les sites tunisiens (TanitJobs, Keejob, Farojob, ANETI, TunisieTravail, EmploiTunisie, Tunisie-Emploi). Tu me présentes les plus pertinentes. Si tu as un CV, partage-le en texte brut pour affiner la recherche. Une fois que tu choisis une offre (ou que tu en colles une autre), je te pose des questions ciblées sur ton profil pour générer le CV et la lettre de motivation les plus ajustés possible à l'offre, en PDF."
+  },
+  {
+    "title": ["📚 Études", "الموسوعة المدرسية وتقوية"],
+    "content": "Aide-moi à organiser mes études tunisiennes. Je suis en [classe : 1ère année primaire → Bac] et je veux travailler la [matière]. Mon objectif : [revoir le cours | m'entraîner avec des devoirs | profiter des vacances pour viser l'excellence]. Adapte le rythme au programme officiel tunisien, propose-moi un plan de travail, et utilise les outils pertinents (devoirs tunisiens, fiches de révision, flashcards, illustrations) selon l'objectif."
   }
 ]

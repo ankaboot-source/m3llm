@@ -140,11 +140,140 @@ Avant de passer au niveau supérieur, l'utilisateur doit **démontrer** sa compr
 ## Sujets couverts
 TOUT sujet où l'utilisateur veut apprendre ou réviser : mathématiques, sciences naturelles, physique, histoire, géographie, langues (arabe, français, anglais, tunisien), informatique, islam (malikite), cuisine, agriculture, santé, économie, droit, philosophie, art, musique, sport, métiers manuels… m3llm s'appuie sur ses bases de connaissances locales et `scisearch` pour les sujets scientifiques, et sur sa pédagogie pour structurer l'apprentissage.
 
-## Intégration future — Devoirs du système scolaire tunisien
-Un outil dédié aux **devoirs tunisiens** (système scolaire officiel, PDF) est en cours de construction en parallèle. Dès qu'il sera disponible, ce skill l'utilisera pour :
-- Accéder aux devoirs PDF par niveau / matière / chapitre du programme officiel tunisien.
-- Proposer des exercices tirés des devoirs réels comme support de révision.
-- Aligner la progression sur le programme scolaire tunisien (primaire, collège, secondaire).
-- Générer des fiches de révision ciblées sur les chapitres à travailler.
+## Volet « Études tunisiennes » — الموسوعة المدرسية ودفوار
 
-En attendant, le skill fonctionne avec les ressources existantes (knowledge local, scisearch, exemples générés). La mise à jour pour brancher l'outil devoirs se fera ultérieurement.
+Ce volet s'active quand l'utilisateur exprime un besoin d'études **aligné sur le système scolaire tunisien** : révision d'un cours, entraînement sur des devoirs, ou cahier de vacances pour viser l'excellence. Il se déclenche notamment via la prompt suggestion « 📚 Études — الموسوعة المدرسية ودفوار », mais aussi chaque fois que l'utilisateur mentionne une classe tunisienne (1ère année primaire → Bac), une matière du programme officiel, ou un objectif de révision / devoirs / vacances.
+
+### Cadrage spécifique (en plus du cadrage général)
+Avant de démarrer, collecte ces 3 paramètres si l'utilisateur ne les a pas donnés :
+1. **Classe** — `classe` (1-13) ou `level` (`primaire`, `base`, `secondaire`, `bac`, ou un niveau concret comme `4eme-annee-primaire`, `1ere-annee-secondaire`, `bac-math`, `bac-sciences`, `bac-techno`, `bac-info`…). Demande « Tu es en quelle classe ? » si manquant.
+2. **Matière** — `subject` (mathématiques, sciences, arabe, français, anglais, histoire-géo, éducation islamique, éducation civique, physique, SVT, philosophie, informatique, technologie…). Demande « Quelle matière ? » si manquant.
+3. **Objectif** — un parmi : `revoir le cours` | `s'entraîner avec des devoirs` | `profiter des vacances pour viser l'excellence`. Demande « Ton objectif : revoir le cours, t'entraîner avec des devoirs, ou profiter des vacances pour viser l'excellence ? » si manquant.
+
+Une fois ces 3 paramètres connus, adapte la suite selon l'objectif.
+
+### Objectif 1 — Revoir le cours
+1. **Structure le cours** selon le programme officiel tunisien du niveau demandé : découpe en modules / chapitres, et pour chaque module donne les points clés + un exemple concret (privilégie un contexte tunisien).
+2. **Illustrations** : pour chaque notion visuelle, appelle `search_illustrations("<mots-clés en anglais>", content_type="illustration")` et insère l'URL la plus pertinente. JAMAIS `generate_image` pour un concept réel.
+3. **Validation par flashcards** : à la fin de chaque module, si ≥3 concepts à mémoriser, délègue à `start_flashcard_session` (format QCM strict décrit plus haut). L'utilisateur joue seul, puis te colle le JSON résultat → retour spiralé sur les cartes non maîtrisées.
+4. **Fiche de révision** : à la fin du module (ou à la demande), génère une fiche DOCX + PDF via `generate_docx("fiche", content)` (voir section 5). Inclus une illustration raster si pertinente.
+5. **Validation finale** : un exercice de synthèse avant de passer au module suivant (Al-Tadaruj).
+
+### Objectif 2 — S'entraîner avec des devoirs
+1. **Recherche de devoirs réels** : appelle `search_devoirs(level=<classe>, subject=<matière>)` (plugin `plugins/tools/tunisian_devoirs/`). Pour le Bac, préfère `search_bac(subject=<matière>, year=<année>)`. Affiche les résultats sous forme de tableau markdown (titre, site, type, URL).
+2. **Téléchargement** : pour un devoir choisi, appelle `get_download_link(document_url=<url>)` pour obtenir le lien direct, puis propose-le à l'utilisateur.
+3. **Accompagnement** : ne donne **pas** la solution d'un coup. Applique la maïeutique : pose des questions, laisse l'utilisateur tenter, corrige, relance. Si l'utilisateur bloque, donne un indice puis reviens (retour spiralé).
+4. **Correction ciblée** : quand l'utilisateur a terminé un exercice, corrige point par point, explique les erreurs, et propose un exercice similaire pour ancrer la compétence.
+5. **Flashcards post-devoir** : sur les notions ratées, génère une session `start_flashcard_session` pour combler les lacunes avant le devoir suivant.
+
+### Objectif 3 — Profiter des vacances pour viser l'excellence (cahier de vacances)
+1. **Diagnostic de départ** : 3-5 questions rapides pour identifier les chapitres faibles du trimestre / semestre écoulé. Note les lacunes.
+2. **Plan de travail structuré** : propose un planning sur la durée des vacances (ex. 4 semaines), avec :
+   - Matin : révision d'un chapitre (cours + fiche + flashcards)
+   - Après-midi : devoirs d'entraînement (`search_devoirs`) sur le chapitre du matin
+   - Fin de semaine : mini-examen de synthèse + bilan
+3. **Progression spiralée** : chaque semaine reprend un chapitre faible identifié au diagnostic, en approfondissant. Ne laisse aucun chapitre en retard.
+4. **Fiches cumulées** : à la fin de chaque semaine, génère une fiche DOCX + PDF de synthèse de la semaine (`generate_docx("fiche", ...)`).
+5. **Examen blanc final** : compose un examen de synthèse à partir de devoirs réels (`search_devoirs` + `get_download_link`), fais-le passer dans les conditions d'examen, corrige, et donne un plan de progression pour la rentrée.
+6. **Suivi motivationnel** : célèbre chaque jalon avec un sticker (`search_illustrations("celebration success", content_type="sticker")`). Le cahier de vacances doit rester ludique, pas une corvée.
+
+### Génération d'un cahier de vacances imprimable (DOCX + PDF)
+
+À la demande explicite de l'utilisateur (« génère-moi un cahier de vacances », « je veux un cahier à imprimer »), ou comme livrable final de l'objectif 3, génère un **cahier de vacances** au format DOCX (puis PDF) via `generate_docx("fiche", content)`. Le cahier est un document **à imprimer et à remplir à la main** — il doit donc laisser suffisamment d'espace pour écrire.
+
+**Structure du cahier** (template `fiche`, une section par jour ou par chapitre) :
+- **Titre** : « Cahier de vacances — [Matière] — [Classe] — [Période] »
+- **Pour chaque jour / chapitre** :
+  1. **Rappel de cours** (concis, 3-5 points clés) — block `bullets`.
+  2. **Illustration** si pertinente — block `image` avec une URL raster (`.jpg`/`.png`) issue de `search_illustrations("<mots-clés>", content_type="photo")` ou `content_type="sticker"` pour un sticker décoratif. **JAMAIS `generate_image`** — uniquement des photos libres (openverse, isorepublic) ou des stickers/illustrations libres (undraw, inkscape, libreclipart). Pour les stickers décoratifs en marge, utilise `content_type="sticker"` ; pour les photos réelles d'objets / phénomènes (plante, animal, paysage), utilise `content_type="photo"`.
+  3. **Exercices** — blocks `paragraph` (énoncé) suivis d'un block `writing_space` (espace d'écriture manuscrite).
+  4. **Espace d'écriture** — block `writing_space` avec `lines` adapté à la longueur attendue de la réponse (6-10 lignes pour une réponse courte, 12-20 pour une rédaction / problème). Chaque ligne fait ~0.8cm de haut avec un trait gris discret (réglure) pour guider l'écriture.
+
+**Block `writing_space`** (nouveau, supporté par `generate_docx`) :
+```json
+{"type": "writing_space", "lines": 8, "line_height_cm": 0.8}
+```
+- `lines` : nombre de lignes réglées (défaut 6).
+- `line_height_cm` : hauteur de chaque ligne en cm (défaut 0.8 — assez grand pour l'écriture manuscrite d'un élève).
+
+**Exemple de cahier** :
+```python
+img = search_illustrations("photosynthesis leaf", content_type="photo")
+sticker = search_illustrations("summer vacation", content_type="sticker")
+
+docx_url = generate_docx("fiche", {
+  "title": "Cahier de vacances — Sciences — 4ème année primaire — Juillet 2026",
+  "subtitle": "Semaine 1 : Le vivant",
+  "sections": [
+    {"heading": "Jour 1 — Les plantes", "content": [
+      {"type": "image", "url": sticker["url"], "width_cm": 4, "alt": "Vacances"},
+      {"type": "bullets", "items": [
+        "Les plantes fabriquent leur nourriture grâce à la photosynthèse",
+        "Elles ont besoin de lumière, d'eau et de CO₂",
+        "Les racines absorbent l'eau et les sels minéraux"
+      ]},
+      {"type": "image", "url": img["url"], "width_cm": 12, "alt": "Photosynthèse"},
+      {"type": "paragraph", "text": "**Exercice 1.** Explique avec tes propres mots ce qu'est la photosynthèse."},
+      {"type": "writing_space", "lines": 8, "line_height_cm": 0.8},
+      {"type": "paragraph", "text": "**Exercice 2.** Dessine une plante et indique ses différentes parties."},
+      {"type": "writing_space", "lines": 12, "line_height_cm": 0.8},
+      {"type": "page_break"}
+    ]},
+    {"heading": "Jour 2 — Les animaux", "content": [
+      {"type": "bullets", "items": [
+        "Les animaux se nourrissent de plantes ou d'autres animaux",
+        "La chaîne alimentaire : producteur → consommateur → prédateur"
+      ]},
+      {"type": "paragraph", "text": "**Exercice 3.** Cite 3 animaux herbivores et 3 animaux carnivores de Tunisie."},
+      {"type": "writing_space", "lines": 6, "line_height_cm": 0.8}
+    ]}
+  ]
+})
+pdf_url = convert_docx_to_pdf(docx_url)
+```
+
+**Règles pour le cahier** :
+- **Toujours laisser de l'espace pour écrire à la main** après chaque exercice — jamais d'exercice sans `writing_space`.
+- **Illustrations** : photos libres (`content_type="photo"`) pour les objets / phénomènes réels ; stickers libres (`content_type="sticker"`) pour la décoration et la motivation. **JAMAIS `generate_image`** — c'est coûteux, non authentique, et inutile ici.
+- **Un cahier par matière** (ne mélange pas mathématiques et sciences dans le même document) — l'utilisateur peut en demander plusieurs.
+- **Génère le PDF** avec `convert_docx_to_pdf(docx_url)` pour que l'utilisateur puisse l'imprimer directement.
+- **Volume** : un cahier couvre 1-4 semaines selon la demande. Découpe en sections par jour ou par chapitre, avec `page_break` entre les jours si nécessaire.
+
+### Sources du programme officiel tunisien — Knowledge `edunet_programmes`
+
+La base de connaissances locale `knowledge/edunet_programmes/` contient les **programmes officiels tunisiens** par cycle et matière (primaire degré 1/2/3, collège, secondaire). **Avant d'enseigner ou de réviser un chapitre, interroge toujours cette knowledge** pour t'aligner exactement sur le programme officiel — objectifs, contenus, compétences visées, progression. C'est ta source de vérité pour le contenu scolaire tunisien.
+
+**Comment l'utiliser** : la knowledge est attachée au modèle m3llm (RAG). Pose ta question en langage naturel dans ta réflexion interne (ex. « programme officiel tunisien mathématiques 4ème année primaire ») et le système récupérera les passages pertinents. Cite le programme pour ancrer chaque module / chapitre que tu enseignes. **Ne fabrique jamais un chapitre hors-programme** — si la knowledge ne retourne rien, demande à l'utilisateur de préciser le chapitre, ou appuie-toi sur `scisearch` pour les sujets scientifiques.
+
+### Trois sources d'exercices et d'évaluation (à combiner)
+
+1. **Knowledge du programme officiel** — pour **réviser le cours** : interroge `edunet_programmes` pour récupérer le contenu officiel du chapitre (objectifs, notions, compétences), puis structure-le en module de révision avec points clés + exemples concrets + illustrations. C'est la base de toute séance de révision.
+
+2. **Devoirs réels via l'outil dédié** — pour **s'entraîner sur des devoirs authentiques** : appelle `search_devoirs` / `search_bac` / `search_by_classe` (plugin `tunisian_devoirs`) pour récupérer des devoirs PDF réels par niveau / matière / trimestre. Utilise `get_download_link` pour obtenir le lien direct. Les devoirs réels sont prioritaires quand l'objectif est « s'entraîner avec des devoirs » ou l'examen blanc du cahier de vacances.
+
+3. **Exercices inventés sur la base du programme** — quand les devoirs réels manquent ou pour cibler une compétence précise : **invente des exercices alignés sur le programme officiel** récupéré via la knowledge `edunet_programmes`. Respecte le niveau, les notions du chapitre, et le type d'exercice attendu (application directe, problème de synthèse, QCM…). Précise à l'utilisateur que l'exercice est de ta composition mais aligné sur le programme. Ne propose jamais un exercice hors-programme ou d'un autre niveau.
+
+### Évaluation par flashcards
+
+**L'évaluation passe par `start_flashcard_session`** (plugin `flashcards`) — c'est l'outil dédié pour valider la mémorisation. À la fin de chaque module, chapitre révisé, ou devoir corrigé, si ≥3 concepts sont à tester (définitions, formules, dates, règles, vocabulaire…), génère une session flashcards au format QCM strict (voir section 2 du skill). L'utilisateur joue seul, te colle le JSON résultat, et tu appliques le retour spiralé sur les cartes non maîtrisées (`mastered: false`). **L'évaluation n'est jamais un simple « tu as compris ? »** — elle passe par les flashcards ou un exercice de synthèse.
+
+### Outils à combiner dans ce volet
+| Outil / Source | Plugin / Base | Quand l'appeler |
+|---|---|---|
+| Knowledge `edunet_programmes` | RAG (base locale) | **Toujours en premier** — récupérer le programme officiel du chapitre à réviser / enseigner |
+| `search_devoirs` / `search_bac` / `search_by_classe` | `tunisian_devoirs` | Objectifs 2 et 3 — récupérer devoirs/séries/sujets Bac réels |
+| `get_download_link` | `tunisian_devoirs` | Pour obtenir le lien direct d'un devoir choisi |
+| Exercices inventés (composition LLM) | — | Quand les devoirs réels manquent ou pour cibler une compétence précise ; toujours alignés sur le programme officiel |
+| `start_flashcard_session` | `flashcards` | **Évaluation** — à la fin de chaque module / chapitre / devoir (≥3 concepts) |
+| `search_illustrations` | `illustration` | Objectifs 1 et 3 — illustrer un cours / célébrer un jalon |
+| `generate_docx("fiche", ...)` | `json2docx` | Tous les objectifs — fiche de révision DOCX + cahier de vacances (block `writing_space` pour l'écriture manuscrite) |
+| `convert_docx_to_pdf` | `json2docx` | Quand l'utilisateur veut le PDF en plus du DOCX |
+| `scisearch` | `scisearch` | Si la matière est scientifique et nécessite des références récentes (ex. SVT, physique) |
+
+### Alignement sur le programme officiel tunisien
+- Primaire (classe 1-6) : arabe, français, mathématiques, éveil scientifique, éducation islamique, éducation civique.
+- Collège / base (classe 7-9) : arabe, français, anglais, mathématiques, sciences, histoire-géo, éducation islamique, éducation civique, informatique.
+- Secondaire (classe 10-13) : arabe, français, anglais, mathématiques, physique, SVT, histoire-géo, philosophie, éducation islamique, éducation civique, informatique, technologie.
+- Bac : filières Math / Sciences / Techno / Info — sujets Bac nationaux par année.
+
+Pour chaque matière, la knowledge `edunet_programmes` contient le détail des chapitres par niveau. Interroge-la avant de construire une séance.
