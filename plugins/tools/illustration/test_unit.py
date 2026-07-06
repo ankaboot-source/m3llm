@@ -79,7 +79,8 @@ class TestUndrawProvider:
 
         result = self.tools._search_undraw("working")
         assert len(result) == 1
-        assert result[0]["url"] == "https://cdn.undraw.co/illustration/working.svg"
+        assert result[0]["url"] is None
+        assert result[0]["vector"] == "https://cdn.undraw.co/illustration/working.svg"
         assert result[0]["thumbnail"] == "https://cdn.undraw.co/illustration/working.svg"
         assert result[0]["collection"] == "undraw"
         assert result[0]["content_type"] == "illustration"
@@ -109,7 +110,8 @@ class TestUndrawProvider:
 
         result = self.tools._search_undraw("test")
         assert len(result) == 1
-        assert result[0]["url"] == "https://cdn.undraw.co/illustration/has-media.svg"
+        assert result[0]["url"] is None
+        assert result[0]["vector"] == "https://cdn.undraw.co/illustration/has-media.svg"
 
     @patch("illustration.illustration.requests.Session.get")
     def test_uses_q_param_not_query(self, mock_get):
@@ -166,7 +168,8 @@ class TestInkscapeProvider:
 
         result = self.tools._search_inkscape("cat")
         assert len(result) == 1
-        assert result[0]["url"] == "https://inkscape.org/cat.svg"
+        assert result[0]["url"] is None
+        assert result[0]["vector"] == "https://inkscape.org/cat.svg"
         assert result[0]["collection"] == "inkscape"
         assert result[0]["author"] == "Bob"
         assert result[0]["license"] == "CC0"
@@ -236,6 +239,7 @@ class TestOpenverseProvider:
         result = self.tools._search_openverse("sunset")
         assert len(result) == 1
         assert result[0]["url"] == "https://example.com/photo.jpg"
+        assert result[0]["vector"] is None
         assert result[0]["collection"] == "openverse"
         assert result[0]["content_type"] == "photo"
         assert result[0]["license"] == "cc-by 4.0"
@@ -328,6 +332,7 @@ class TestIsorepublicProvider:
         result = self.tools._search_isorepublic("sunset")
         assert len(result) == 1
         assert result[0]["url"] == "https://isorepublic.com/wp-content/uploads/sunset-full.jpg"
+        assert result[0]["vector"] is None
         assert result[0]["thumbnail"] == "https://isorepublic.com/wp-content/uploads/sunset-thumb.jpg"
         assert result[0]["collection"] == "isorepublic"
         assert result[0]["content_type"] == "photo"
@@ -411,6 +416,7 @@ class TestIsorepublicProvider:
         # Empty keywords → no filtering, one recent photo returned
         assert len(result) == 1
         assert result[0]["url"] == "https://isorepublic.com/city.jpg"
+        assert result[0]["vector"] is None
         assert result[0]["description"] == "City at Night"
 
     @patch("illustration.illustration.requests.Session.get")
@@ -497,7 +503,8 @@ class TestStickerProviders:
         assert result[0]["collection"] == "illlustrations.co"
         assert result[0]["content_type"] == "sticker"
         assert result[0]["description"] == "Star Shape"
-        assert result[0]["url"] == "https://illlustrations.co/static/def456/045-star-shape.svg"
+        assert result[0]["url"] == "https://illlustrations.co/static/def456/045-star-shape.png"
+        assert result[0]["vector"] == "https://illlustrations.co/static/def456/045-star-shape.svg"
         assert result[0]["thumbnail"] == "https://illlustrations.co/static/def456/045-star-shape.png"
         assert result[0]["license"] == "free (CC0-like)"
 
@@ -547,6 +554,7 @@ class TestStickerProviders:
         assert result[0]["collection"] == "libreclipart"
         assert result[0]["content_type"] == "sticker"
         assert result[0]["url"] == "https://lt-next.sfo3.digitaloceanspaces.com/storage_clipart/123/star.png"
+        assert result[0]["vector"] is None
         assert result[0]["thumbnail"] == "https://lt-next.sfo3.digitaloceanspaces.com/storage_clipart/123/star.png"
         assert result[0]["description"] == "Star Shape"
         assert result[0]["license"] == "CC0"

@@ -68,8 +68,9 @@ class Tools:
     # ------------------------------------------------------------------
     async def search_illustrations(self, keywords: str, content_type: str = "all") -> str:
         """Search free online illustration/photo databases by keywords.
-        Returns a JSON array of results, each with a direct image URL, description,
-        collection, content_type, license, and author. Use this to illustrate
+        Returns a JSON array of results, each with: url (raster PNG/JPG — preferred for
+        DOCX embedding), vector (SVG URL or null — for chat display, NOT DOCX), thumbnail,
+        description, collection, content_type, license, author. Use this to illustrate
         concepts, encourage a learner, enrich a worksheet, or humanize an exchange.
         content_type: "all" (default) | "illustration" | "sticker" | "photo".
         """
@@ -159,7 +160,8 @@ class Tools:
             if not url:
                 continue
             results.append({
-                "url": url,
+                "url": None,
+                "vector": url,
                 "thumbnail": url,
                 "description": title,
                 "collection": "undraw",
@@ -193,8 +195,10 @@ class Tools:
             if not file_url:
                 continue
             name = (item.get("name") or "").strip()
+            is_svg = file_url.lower().endswith(".svg")
             out.append({
-                "url": file_url,
+                "url": None if is_svg else file_url,
+                "vector": file_url if is_svg else None,
                 "thumbnail": item.get("icon") or file_url,
                 "description": name,
                 "collection": "inkscape",
@@ -251,11 +255,12 @@ class Tools:
             if terms and not any(t in haystack for t in terms):
                 continue
 
-            url = f"https://illlustrations.co{href}"
-            thumbnail = url[:-4] + ".png"  # PNG variant at same path
+            svg_url = f"https://illlustrations.co{href}"
+            png_url = svg_url[:-4] + ".png"  # PNG variant at same path
             out.append({
-                "url": url,
-                "thumbnail": thumbnail,
+                "url": png_url,
+                "vector": svg_url,
+                "thumbnail": png_url,
                 "description": title,
                 "collection": "illlustrations.co",
                 "content_type": "sticker",
@@ -309,6 +314,7 @@ class Tools:
             seen.add(src)
             out.append({
                 "url": src,
+                "vector": None,
                 "thumbnail": src,
                 "description": alt,
                 "collection": "libreclipart",
@@ -347,6 +353,7 @@ class Tools:
             license_str = f"{lic} {lic_ver}".strip() or "free"
             out.append({
                 "url": url,
+                "vector": None,
                 "thumbnail": item.get("thumbnail") or url,
                 "description": (item.get("title") or "").strip() or keywords,
                 "collection": "openverse",
@@ -516,6 +523,7 @@ class Tools:
             caption = re.sub(r"<[^>]+>", "", caption_obj.get("rendered", "") or "").strip()
             out.append({
                 "url": source_url,
+                "vector": None,
                 "thumbnail": thumb,
                 "description": title_clean or alt_text or caption or keywords,
                 "collection": "isorepublic",

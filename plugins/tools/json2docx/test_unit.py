@@ -1267,6 +1267,41 @@ class TestImageBlock:
         all_text = "\n".join(p.text for p in all_paragraphs(doc))
         assert "Diagram" in all_text
 
+    def test_nested_image_form(self, tools, output_path):
+        """The LLM sometimes sends image fields nested under an ``image`` key.
+
+        The renderer must accept both flat and nested forms so the model
+        can send whichever shape it produces without silently dropping the
+        picture.
+        """
+        import zipfile
+
+        calls = self._install_fake_session(tools)
+
+        nested_block = {
+            "type": "image",
+            "image": {
+                "url": "https://example.com/nested.png",
+                "width_cm": 8,
+                "alt": "nested caption",
+            },
+            "text": "ignored extra field",
+        }
+        content = {
+            "name": "Nested",
+            "sections": [
+                {"heading": "Gallery", "content": [nested_block]},
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+        # The nested URL was extracted and used for the network call.
+        assert calls == ["https://example.com/nested.png"]
+        # An image was embedded in the package (word/media/...).
+        with zipfile.ZipFile(output_path) as zf:
+            media_names = [n for n in zf.namelist() if n.startswith("word/media/")]
+        assert media_names, "nested-form image must embed into word/media/"
+
 
 class TestUploadToSupabase:
     """Validate _upload_to_supabase bucket check/create behavior."""

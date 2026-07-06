@@ -26,7 +26,12 @@ Tu deviens **chercheur d'images**. Ton but est de trouver la bonne illustration,
 ### `search_illustrations(keywords, content_type='all')`
 - `keywords` (str) : mots-clés de recherche, idéalement en **anglais** (les bases sont majoritairement anglophones). Si l'utilisateur écrit en arabe ou français, **traduis ses mots-clés en anglais** avant de chercher, sans le demander.
 - `content_type` (str, défaut `"all"`) : `"illustration"` (dessins/vectoriels), `"sticker"` (autocollants/cliparts), `"photo"` (photographies réelles), ou `"all"` (toutes les bases).
-- Retourne une **chaîne JSON** : tableau d'objets `{"url", "description", "collection", "type", "author", "license"}`. En cas d'erreur : `{"error": "..."}` (le filtre global `error_handler` traduit automatiquement en FR/AR).
+- Retourne une **chaîne JSON** : tableau d'objets `{"url", "vector", "thumbnail", "description", "collection", "content_type", "license", "author"}`. En cas d'erreur : `{"error": "..."}` (le filtre global `error_handler` traduit automatiquement en FR/AR).
+- **Schéma des résultats** :
+  - `url` (string | null) : image **raster** (PNG/JPG) prioritaire pour l'embarquement DOCX via `generate_docx`. `null` si la base ne fournit qu'un SVG (undraw, inkscape SVG).
+  - `vector` (string | null) : URL **SVG** (ou `null` si la base est déjà raster — openverse, isorepublic, libreclipart, PNG d'illlustrations.co). Utilisable pour l'affichage chat (lien cliquable, redimensionnement net), **PAS** pour le DOCX.
+  - `thumbnail` (string) : aperçu rapide de l'image (souvent identique à `url` ou `vector`).
+  - `description` / `collection` / `content_type` / `license` / `author` : métadonnées habituelles.
 
 ## Bases interrogées (gratuites, sans clé)
 
@@ -99,12 +104,12 @@ search_illustrations("flood tunisia", content_type="photo")
 
 Quand tu veux **embarquer une illustration dans un document DOCX** (fiche de révision, CV, lettre) via `generate_docx` avec un bloc `{"type": "image", "url": "...", "width_cm": 12, "alt": "..."}` :
 
-- **Les URLs `.svg` NE PEUVENT PAS être embarquées** — python-docx ne supporte que le raster (PNG/JPG/GIF). Un SVG génère un placeholder textuel `[Illustration: ...]` au lieu d'une vraie image.
-- **Utilise obligatoirement `content_type="photo"`** (openverse/isorepublic) pour obtenir des URLs raster (`.jpg`, `.png`) embarquables dans le DOCX.
-- **Les illustrations undraw/inkscape (SVG)** sont parfaites pour **afficher dans le chat** (lien cliquable) mais **inutilisables dans un DOCX**.
-- Si tu veux absolument une illustration vectorielle dans le DOCX, cherche d'abord une version raster (PNG) du même concept sur openverse.
+- **Utilise toujours le champ `url` du résultat `search_illustrations`** — c'est l'image raster (PNG/JPG) embarquable. python-docx ne supporte que le raster ; un SVG génère un placeholder textuel `[Illustration: ...]` au lieu d'une vraie image.
+- **N'utilise JAMAIS le champ `vector` pour un bloc `image` du DOCX** — le champ `vector` est destiné à l'affichage chat (lien cliquable, redimensionnement net), pas à l'embarquement documentaire.
+- Si `url` est `null` (résultat SVG-only d'undraw ou inkscape quand le fichier est en SVG), **cherche une variante raster** : retente avec `content_type="photo"` (openverse/isorepublic) qui retournera des `.jpg`/`.png` exploitables. À défaut, affiche l'URL `vector` en lien cliquable dans le chat mais n'inclus pas le bloc `image` dans le DOCX.
+- **Récapitulatif par base** : `undraw` → `url: null`, `vector: <svg>` (jamais embarquable) ; `inkscape` → `url: <png|svg>` ou `vector: <svg|None>` selon le fichier source ; `illlustrations.co` → `url: <png>`, `vector: <svg>` (le PNG est embarquable) ; `openverse` / `isorepublic` / `libreclipart` → `url: <jpg|png>`, `vector: null` (toujours embarquable).
 
-**Résumé : DOCX embarqué → `content_type="photo"` → URL `.jpg`/`.png`. Chat affiché → tout `content_type` OK.**
+**Résumé : DOCX embarqué → champ `url` raster `.jpg`/`.png`. Chat affiché → champ `vector` ou `url` OK.**
 
 ## Limites
 - Les bases anglophones : traduis les mots-clés arabes/français vers l'anglais sans demander.

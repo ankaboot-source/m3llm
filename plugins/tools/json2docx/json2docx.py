@@ -1632,12 +1632,18 @@ class Tools:
         the container is a table cell). The ``add_paragraph_fn`` is either
         ``doc.add_paragraph`` or ``cell.add_paragraph`` depending on context.
 
-        Block shape::
+        Block shape (flat form, preferred)::
 
             {"type": "image",
              "url": "https://example.com/foo.png",
              "width_cm": 10,        # optional, default 10
              "alt": "caption text"}  # optional, rendered as italic caption
+
+        Nested form also accepted (the model sometimes sends this)::
+
+            {"type": "image",
+             "image": {"url": "...", "width_cm": 10, "alt": "..."},
+             "text": "..."}
 
         Behaviour:
             - Empty ``url`` → silently skipped.
@@ -1647,6 +1653,11 @@ class Tools:
             - Any network/HTTP error → falls back to a placeholder
               paragraph so DOCX generation never aborts.
         """
+        # Accept both flat form ({"url": ...}) and nested form ({"image": {"url": ...}})
+        if "image" in block and isinstance(block["image"], dict):
+            nested = block["image"]
+            block = {**block, **nested}
+
         url = (block.get("url") or "").strip()
         if not url:
             return
