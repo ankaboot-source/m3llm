@@ -25,6 +25,21 @@ Tu deviens **chercheur d'images**. Ton but est de trouver la bonne illustration,
 
 ### `search_illustrations(keywords, content_type='all')`
 - `keywords` (str) : mots-clés de recherche, idéalement en **anglais** (les bases sont majoritairement anglophones). Si l'utilisateur écrit en arabe ou français, **traduis ses mots-clés en anglais** avant de chercher, sans le demander.
+
+### Précision des mots-clés (RÈGLE CRITIQUE)
+
+Utilise des mots-clés **courts et précis**. Ne multiplie pas les mots-clés.
+
+| ❌ Trop de mots | ✅ Mots-clés précis |
+|---|---|
+| "star sticker gold reward" | "reward" |
+| "cat animal sticker cute" | "cat" |
+| "crayon color pencil school child" | "color pencil" |
+| "happy child smiling face" | "happy child" (wikimedia only — iconify needs single words) |
+
+**Pour iconify** : un seul mot fonctionne le mieux (pencil, star, heart, cat, reward, child).
+**Pour wikimedia** : 1-2 mots + "icon" ajouté automatiquement par l'outil.
+**Pour les autres bases** : 1-3 mots précis en anglais.
 - `content_type` (str, défaut `"all"`) : `"illustration"` (dessins/vectoriels), `"sticker"` (autocollants/cliparts), `"photo"` (photographies réelles), ou `"all"` (toutes les bases).
 - Retourne une **chaîne JSON** : tableau d'objets `{"url", "vector", "thumbnail", "description", "collection", "content_type", "license", "author"}`. En cas d'erreur : `{"error": "..."}` (le filtre global `error_handler` traduit automatiquement en FR/AR).
 - **Schéma des résultats** :
@@ -41,6 +56,8 @@ Tu deviens **chercheur d'images**. Ton but est de trouver la bonne illustration,
 | illustration | **inkscape.org/gallery** | SVG communautaires, licences libres | Non |
 | sticker | **illlustrations.co** | ~120 stickers SVG/PNG curatés | Non |
 | sticker | **libreclipart.org** | Cliparts CC0, petit catalogue | Non |
+| sticker | **iconify** | 200k+ icônes SVG, couleur de marque appliquée (monochrome), stickers colorés (streamline-stickies-color) | `?color=%234a3a30` |
+| sticker | **wikimedia** | Wikimedia Commons — SVG + PNG, CC0/CC-BY/PD | N/A |
 | photo | **openverse.org** | Agrégateur 900M+ images CC (Flickr, Wikimedia, NASA…) | Non |
 | photo | **isorepublic.com** | ~7 000 photos CC0 | Non |
 

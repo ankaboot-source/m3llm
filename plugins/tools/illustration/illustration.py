@@ -25,13 +25,16 @@ OPENVERSE_API = "https://api.openverse.org/v1/images/"
 ISOREPUBLIC_API = "https://isorepublic.com/wp-json/wp/v2"
 ILLLUSTRACTIONS_HOME = "https://illlustrations.co/"
 LIBRECLIPART_BROWSE = "https://libreclipart.org/"
+ICONIFY_API = "https://api.iconify.design/search"
+ICONIFY_CDN = "https://api.iconify.design"
+WIKIMEDIA_API = "https://commons.wikimedia.org/w/api.php"
 
 # Brand color (Deep Mocha) — reserved for future URL-color providers
 BRAND_COLOR = "#4a3a30"
 
 # Content type groups
 ILLUSTRATION_PROVIDERS = ["undraw", "inkscape"]
-STICKER_PROVIDERS = ["illlustrations", "libreclipart"]
+STICKER_PROVIDERS = ["illlustrations", "libreclipart", "iconify", "wikimedia"]
 PHOTO_PROVIDERS = ["openverse", "isorepublic"]
 
 
@@ -324,6 +327,165 @@ class Tools:
             })
 
         return out
+
+    # ------------------------------------------------------------------
+    # Provider: iconify.design (stickers) — 200k+ SVG icons
+    # ------------------------------------------------------------------
+    def _search_iconify(self, keywords: str) -> List[Dict[str, Any]]:
+        """Iconify — 200k+ icons, SVG only, brand-color customizable.
+
+        Endpoint: GET https://api.iconify.design/search?query=<kw>&limit=<n>
+        Response: {"icons": ["<prefix>:<name>", ...], "total": int, "limit": int}
+        Monochrome collections get the brand color via the `?color=` query param.
+        Colored collections (e.g. "streamline-stickies-color") keep their original
+        palette and skip the color override.
+        """
+        results: List[Dict[str, Any]] = []
+        try:
+            resp = self.session.get(
+                ICONIFY_API,
+                params={
+                    "query": keywords,
+                    "limit": self.valves.max_results_per_provider * 2,
+                },
+                timeout=self.valves.timeout,
+                headers={"Accept": "application/json"},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except requests.RequestsError:
+            return results
+
+        icons = data.get("icons", []) or []
+        for icon_name in icons[: self.valves.max_results_per_provider]:
+            # icon_name is like "mdi:star" or "streamline-stickies-color:reward"
+            prefix = icon_name.split(":")[0] if ":" in icon_name else ""
+            # Colored sticker collections don't support brand color override
+            is_colored = "color" in prefix.lower() or "stickies" in prefix.lower()
+            if is_colored:
+                svg_url = f"{ICONIFY_CDN}/{icon_name}.svg"
+            else:
+                # Monochrome: apply brand color
+                svg_url = f"{ICONIFY_CDN}/{icon_name}.svg?color=%234a3a30"
+            # Build a readable description from the icon name
+            desc = icon_name.split(":")[-1].replace("-", " ").title()
+            results.append({
+                "url": None,  # SVG only, no raster
+                "vector": svg_url,
+                "thumbnail": svg_url,  # SVG can be used as thumbnail in chat
+                "description": desc,
+                "collection": "iconify",
+                "content_type": "sticker",
+                "license": "MIT/Apache-2.0",
+                "author": f"Iconify ({prefix})",
+            })
+        return results
+
+    # ------------------------------------------------------------------
+    # Provider: wikimedia commons (stickers) — free media, SVG + PNG
+    # ------------------------------------------------------------------
+    def _search_wikimedia(self, keywords: str) -> List[Dict[str, Any]]:
+        """Wikimedia Commons — free media, SVG + PNG, CC0/CC-BY/PD.
+
+        Two-step search:
+        1. action=query&list=search&srnamespace=6 (File namespace) — finds
+           file titles matching "<keywords> icon" in title.
+        2. action=query&prop=imageinfo&iiprop=url|extmetadata — resolves
+           the actual file URL and license/author metadata.
+        """
+        results: List[Dict[str, Any]] = []
+        try:
+            # Step 1: search for files matching keywords + "icon"
+            search_resp = self.session.get(
+                WIKIMEDIA_API,
+                params={
+                    "action": "query",
+                    "list": "search",
+                    "srsearch": f"{keywords} icon",
+                    "srnamespace": 6,  # File namespace
+                    "format": "json",
+                    "srlimit": self.valves.max_results_per_provider * 2,
+                },
+                timeout=self.valves.timeout,
+                headers={"Accept": "application/json"},
+            )
+            search_resp.raise_for_status()
+            search_data = search_resp.json()
+            search_items = search_data.get("query", {}).get("search", [])
+
+            # Filter to SVG/PNG files only
+            image_titles: List[str] = []
+            for item in search_items:
+                title = item.get("title", "")
+                if title.startswith("File:") and title.lower().endswith((".svg", ".png")):
+                    image_titles.append(title)
+
+            if not image_titles:
+                return results
+
+            # Step 2: batch fetch image URLs + metadata
+            titles_param = "|".join(image_titles[: self.valves.max_results_per_provider])
+            info_resp = self.session.get(
+                WIKIMEDIA_API,
+                params={
+                    "action": "query",
+                    "titles": titles_param,
+                    "prop": "imageinfo",
+                    "iiprop": "url|extmetadata",
+                    "format": "json",
+                },
+                timeout=self.valves.timeout,
+                headers={"Accept": "application/json"},
+            )
+            info_resp.raise_for_status()
+            info_data = info_resp.json()
+            pages = info_data.get("query", {}).get("pages", {})
+
+            for page in pages.values():
+                imageinfo = page.get("imageinfo", [])
+                if not imageinfo:
+                    continue
+                info = imageinfo[0]
+                url = info.get("url", "")
+                if not url:
+                    continue
+
+                extmeta = info.get("extmetadata", {})
+                license_name = extmeta.get("LicenseShortName", {}).get("value", "Unknown")
+                artist_html = extmeta.get("Artist", {}).get("value", "")
+                # Strip HTML from artist
+                artist = re.sub(r"<[^>]+>", "", artist_html).strip() if artist_html else "Wikimedia"
+
+                # Build description from file title (strip "File:" and extension)
+                raw_title = page.get("title", "").replace("File:", "")
+                desc = raw_title.rsplit(".", 1)[0].replace("-", " ").replace("_", " ").title()
+
+                if url.lower().endswith(".svg"):
+                    results.append({
+                        "url": None,
+                        "vector": url,
+                        "thumbnail": url,
+                        "description": desc,
+                        "collection": "wikimedia",
+                        "content_type": "sticker",
+                        "license": license_name,
+                        "author": artist,
+                    })
+                else:
+                    # PNG raster
+                    results.append({
+                        "url": url,
+                        "vector": None,
+                        "thumbnail": url,
+                        "description": desc,
+                        "collection": "wikimedia",
+                        "content_type": "sticker",
+                        "license": license_name,
+                        "author": artist,
+                    })
+        except requests.RequestsError:
+            pass
+        return results
 
     # ------------------------------------------------------------------
     # Provider: openverse.org (photos)

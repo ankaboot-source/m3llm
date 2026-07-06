@@ -44,6 +44,8 @@ class TestSearchIllustrationsValidation:
              patch.object(Tools, "_search_inkscape", return_value=[]), \
              patch.object(Tools, "_search_illlustrations", return_value=[]), \
              patch.object(Tools, "_search_libreclipart", return_value=[]), \
+             patch.object(Tools, "_search_iconify", return_value=[]), \
+             patch.object(Tools, "_search_wikimedia", return_value=[]), \
              patch.object(Tools, "_search_openverse", return_value=[]), \
              patch.object(Tools, "_search_isorepublic", return_value=[]):
             for ct in ["all", "illustration", "sticker", "photo"]:
@@ -560,6 +562,110 @@ class TestStickerProviders:
         assert result[0]["license"] == "CC0"
 
 
+class TestIconify:
+    def setup_method(self):
+        from illustration import Tools
+        self.tools = Tools()
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_iconify_search_returns_svg_with_brand_color(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "icons": ["mdi:star", "mdi:heart", "streamline-stickies-color:reward"],
+            "total": 3,
+            "limit": 10,
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        results = self.tools._search_iconify("star")
+        assert len(results) == 3
+        # Monochrome icons get brand color
+        assert "color=%234a3a30" in results[0]["vector"]
+        assert results[0]["url"] is None
+        assert results[0]["content_type"] == "sticker"
+        assert results[0]["collection"] == "iconify"
+        # Colored stickers don't get brand color
+        assert "color=" not in results[2]["vector"]
+        assert "stickies" in results[2]["vector"]
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_iconify_empty_results(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {"icons": [], "total": 0, "limit": 10}
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+        results = self.tools._search_iconify("nonexistentterm")
+        assert results == []
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_iconify_network_error(self, mock_get):
+        mock_get.side_effect = requests.RequestsError("timeout")
+        results = self.tools._search_iconify("star")
+        assert results == []
+
+
+class TestWikimedia:
+    def setup_method(self):
+        from illustration import Tools
+        self.tools = Tools()
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_wikimedia_search_returns_png_and_svg(self, mock_get):
+        # First call: search
+        search_resp = Mock()
+        search_resp.json.return_value = {
+            "query": {
+                "search": [
+                    {"title": "File:Star icon.svg"},
+                    {"title": "File:Red star.png"},
+                    {"title": "File:Not an image.txt"},  # should be filtered
+                ]
+            }
+        }
+        search_resp.raise_for_status = Mock()
+        # Second call: imageinfo
+        info_resp = Mock()
+        info_resp.json.return_value = {
+            "query": {
+                "pages": {
+                    "1": {"title": "File:Star icon.svg", "imageinfo": [{"url": "https://upload.wikimedia.org/star.svg", "extmetadata": {"LicenseShortName": {"value": "CC0"}, "Artist": {"value": "<a>John</a>"}}}]},
+                    "2": {"title": "File:Red star.png", "imageinfo": [{"url": "https://upload.wikimedia.org/red_star.png", "extmetadata": {"LicenseShortName": {"value": "CC-BY-4.0"}, "Artist": {"value": "Jane"}}}]},
+                }
+            }
+        }
+        info_resp.raise_for_status = Mock()
+        mock_get.side_effect = [search_resp, info_resp]
+
+        results = self.tools._search_wikimedia("star")
+        assert len(results) == 2
+        # SVG result
+        assert results[0]["url"] is None
+        assert results[0]["vector"] == "https://upload.wikimedia.org/star.svg"
+        assert results[0]["license"] == "CC0"
+        assert results[0]["author"] == "John"
+        # PNG result
+        assert results[1]["url"] == "https://upload.wikimedia.org/red_star.png"
+        assert results[1]["vector"] is None
+        assert results[1]["license"] == "CC-BY-4.0"
+        assert results[1]["collection"] == "wikimedia"
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_wikimedia_no_results(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {"query": {"search": []}}
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+        results = self.tools._search_wikimedia("nonexistent")
+        assert results == []
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_wikimedia_network_error(self, mock_get):
+        mock_get.side_effect = requests.RequestsError("timeout")
+        results = self.tools._search_wikimedia("star")
+        assert results == []
+
+
 class TestErrorHandling:
     def setup_method(self):
         from illustration import Tools
@@ -578,6 +684,10 @@ class TestErrorHandling:
         ), patch.object(
             Tools, "_search_libreclipart", return_value=[{"url": "lib"}],
         ), patch.object(
+            Tools, "_search_iconify", return_value=[{"url": "ico"}],
+        ), patch.object(
+            Tools, "_search_wikimedia", return_value=[{"url": "wik"}],
+        ), patch.object(
             Tools, "_search_openverse", return_value=[{"url": "opv"}],
         ), patch.object(
             Tools, "_search_isorepublic", return_value=[{"url": "iso"}],
@@ -589,6 +699,8 @@ class TestErrorHandling:
             assert "ink" in urls
             assert "ill" in urls
             assert "lib" in urls
+            assert "ico" in urls
+            assert "wik" in urls
             assert "opv" in urls
             assert "iso" in urls
             assert "error" not in data if isinstance(data, dict) else True
@@ -605,9 +717,13 @@ class TestErrorHandling:
         ), patch.object(
             Tools, "_search_libreclipart", side_effect=requests.RequestsError("boom4"),
         ), patch.object(
-            Tools, "_search_openverse", side_effect=requests.RequestsError("boom5"),
+            Tools, "_search_iconify", side_effect=requests.RequestsError("boom5"),
         ), patch.object(
-            Tools, "_search_isorepublic", side_effect=requests.RequestsError("boom6"),
+            Tools, "_search_wikimedia", side_effect=requests.RequestsError("boom6"),
+        ), patch.object(
+            Tools, "_search_openverse", side_effect=requests.RequestsError("boom7"),
+        ), patch.object(
+            Tools, "_search_isorepublic", side_effect=requests.RequestsError("boom8"),
         ):
             result = asyncio.run(self.tools.search_illustrations("test", "all"))
             data = json.loads(result)
