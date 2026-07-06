@@ -10,11 +10,17 @@ import asyncio
 import json
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict, Any, Optional
 
 from curl_cffi import requests
 from bs4 import BeautifulSoup
 from pydantic import BaseModel, Field
+
+
+# Dedicated thread pool for parallel HTTP fan-out (IsoRepublic tag/media fetches).
+# Bounded to avoid overwhelming the event loop's default executor on large fan-outs.
+_ISO_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="isorepublic")
 
 
 # Provider endpoints
@@ -116,8 +122,20 @@ class Tools:
 
         loop = asyncio.get_event_loop()
         futures = [loop.run_in_executor(None, _call_provider, p, keywords) for p in providers]
-        completed = await asyncio.gather(*futures)
-        for name, items, err in completed:
+        # Cap total wait time: return partial results from fast providers
+        # without waiting for a hung provider to hit its own HTTP timeout.
+        done, pending = await asyncio.wait(
+            futures, timeout=self.valves.timeout, return_when=asyncio.ALL_COMPLETED
+        )
+        for f in pending:
+            f.cancel()
+        for f in done:
+            if f.cancelled():
+                continue
+            try:
+                name, items, err = f.result()
+            except Exception:
+                continue
             if err:
                 errors.append(err)
                 print(f"[illustration] {err}", file=sys.stderr)
@@ -533,13 +551,19 @@ class Tools:
     # ------------------------------------------------------------------
     # Lazy caches initialised on first call
     def _isorepublic_tags(self) -> List[Dict[str, Any]]:
-        """Lazily load and cache all IsoRepublic media_tags (≈4543 across 46 pages)."""
+        """Lazily load and cache all IsoRepublic media_tags (≈4543 across 46 pages).
+
+        Pages are fetched in parallel via a bounded thread pool to keep the
+        first-call latency close to a single round-trip instead of 46 sequential
+        requests. Subsequent calls return the cached list with no HTTP traffic.
+        """
         if hasattr(self, "_isorepublic_tags_cache") and self._isorepublic_tags_cache:
             return self._isorepublic_tags_cache
         self._isorepublic_tags_cache: List[Dict[str, Any]] = []
         if not hasattr(self, "_isorepublic_media_cache"):
             self._isorepublic_media_cache: Dict[int, Dict[str, Any]] = {}
-        for page in range(1, 47):  # 46 pages × 100 per page = 4543 tags
+
+        def _fetch_page(page: int) -> List[Dict[str, Any]]:
             try:
                 resp = self.session.get(
                     f"{ISOREPUBLIC_API}/media_tags",
@@ -547,22 +571,27 @@ class Tools:
                     timeout=self.valves.timeout,
                 )
                 resp.raise_for_status()
-                batch = resp.json()
+                return resp.json() or []
             except requests.RequestsError as exc:
                 print(
                     f"[illustration] isorepublic tags fetch failed on page {page}: {exc}",
                     file=sys.stderr,
                 )
-                break
-            if not batch:
-                break
-            self._isorepublic_tags_cache.extend(batch)
+                return []
+
+        # Fan out all 46 pages in parallel; order doesn't matter (we only match
+        # by name/slug later). Bounded by _ISO_POOL's max_workers.
+        futures = [_ISO_POOL.submit(_fetch_page, p) for p in range(1, 47)]
+        for fut in futures:
+            batch = fut.result()
+            if batch:
+                self._isorepublic_tags_cache.extend(batch)
         return self._isorepublic_tags_cache
 
     def _isorepublic_resolve_media(self, media_id: int) -> Optional[Dict[str, Any]]:
         """Fetch a single media object and cache it. Returns None on error."""
         if not hasattr(self, "_isorepublic_media_cache"):
-            self._isorepublic_media_cache = {}
+            self._isorepublic_media_cache: Dict[int, Dict[str, Any]] = {}
         if media_id in self._isorepublic_media_cache:
             return self._isorepublic_media_cache[media_id]
         try:
@@ -586,14 +615,15 @@ class Tools:
         out: List[Dict[str, Any]] = []
         cap = self.valves.max_results_per_provider
 
-        # 1. Load tags cache (lazy) and match keywords to tag names/slugs.
+        # 1. Load tags cache (lazy, parallel fan-out on first call) and match
+        #    keywords to tag names/slugs.
         try:
             tags = self._isorepublic_tags()
         except requests.RequestsError as exc:
             print(f"[illustration] isorepublic tags cache failed: {exc}", file=sys.stderr)
             tags = []
         if not hasattr(self, "_isorepublic_media_cache"):
-            self._isorepublic_media_cache = {}
+            self._isorepublic_media_cache: Dict[int, Dict[str, Any]] = {}
 
         words = [w for w in re.split(r"[\s,]+", (keywords or "").lower()) if w]
         matched_tag_ids: List[int] = []
@@ -659,14 +689,31 @@ class Tools:
                 photos = recent
         photos = photos[:cap]
 
-        # 4. Resolve each photo to a full-size image URL.
+        # 4. Resolve each photo's featured media in parallel (bounded pool).
+        #    Previously this was sequential and dominated latency when cap > 1.
+        media_ids: List[int] = []
+        for photo in photos:
+            featured = photo.get("featured_media")
+            if featured:
+                media_ids.append(int(featured))
+
+        media_map: Dict[int, Optional[Dict[str, Any]]] = {}
+        if media_ids:
+            futures = {
+                mid: _ISO_POOL.submit(self._isorepublic_resolve_media, mid)
+                for mid in media_ids
+            }
+            for mid, fut in futures.items():
+                media_map[mid] = fut.result()
+
+        # 5. Build output rows from resolved media.
         for photo in photos:
             if len(out) >= cap:
                 break
             featured = photo.get("featured_media")
             if not featured:
                 continue
-            media = self._isorepublic_resolve_media(int(featured))
+            media = media_map.get(int(featured))
             if not media:
                 continue
             source_url = media.get("source_url")
