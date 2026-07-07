@@ -50,5 +50,9 @@
   {
     "title": ["📚 Études", "الموسوعة المدرسية وتقوية"],
     "content": "Aide-moi à organiser mes études tunisiennes. Je suis en [classe : 1ère année primaire → Bac] et je veux travailler la [matière]. Mon objectif : [revoir le cours | m'entraîner avec des devoirs | profiter des vacances pour viser l'excellence]. Adapte le rythme au programme officiel tunisien, propose-moi un plan de travail, et utilise les outils pertinents (devoirs tunisiens, fiches de révision, flashcards, illustrations) selon l'objectif."
+  },
+  {
+    "title": ["🏤 Administration", "إجراءات إدارية بلا عرق"],
+    "content": "Je veux réussir une démarche administrative tunisienne sans prise de tête. Demande-moi quelle procédure (ex : extrait de naissance, passeport, visa Schengen, affiliation CNSS, permis de conduire, immatriculation véhicule, création d'entreprise…) et dans quelle ville, puis accompagne-moi pas à pas : pièces requises, délais, frais, bureau le plus proche avec itinéraire, checklist, conseils de bon sens et pièges à éviter."
   }
 ]

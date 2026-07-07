@@ -1662,6 +1662,7 @@ M3LLM_REQUIRED_SKILL_IDS = [
     "emploi",
     "pedagogue",
     "illustration",
+    "demarches-tunisie",
 ]
 
 
