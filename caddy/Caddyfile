@@ -24,24 +24,6 @@ https://m3llm.cafe {
         respond "Forbidden" 403
     }
 
-    # Avatar redirect cache: OpenWebUI's /api/v1/models/model/profile/image
-    # returns 302 with no Cache-Control header (deliberate upstream choice —
-    # see open-webui/open-webui#26858). The browser caches the 302 target, so
-    # after an admin updates a model's profile_image_url, users keep seeing the
-    # old avatar until a hard refresh. Scope no-store to this one route so the
-    # per-render revalidation cost only applies to the avatar endpoint, not the
-    # whole app. Recommended by upstream maintainers as the deployment-level fix.
-    @modelProfileImage path /api/v1/models/model/profile/image
-    handle @modelProfileImage {
-        header_down Cache-Control no-store
-        reverse_proxy open-webui:8080 {
-            transport http {
-                response_header_timeout 5m
-            }
-            header_down X-Accel-Buffering no
-        }
-    }
-
     reverse_proxy open-webui:8080 {
         transport http {
             response_header_timeout 5m
