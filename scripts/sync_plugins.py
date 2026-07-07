@@ -1609,8 +1609,9 @@ def sync_groups_and_config(token):
 # /static/favicon.png (the coffee cup). Using the absolute URL works because:
 #   1. The validator accepts HTTP(S) URLs with a hostname.
 #   2. The /model/profile/image endpoint 302-redirects to it when
-#      ENABLE_PROFILE_IMAGE_URL_FORWARDING is true (default in v0.10.2).
-# The image is deployed at https://m3llm.cafe/static/assets/m3llm-chechia.png.
+#      ENABLE_PROFILE_IMAGE_URL_FORWARDING is true (set in .env.example; upstream
+#      default is True but .env.example previously overrode it to false).
+# The image is deployed at https://m3llm.cafe/static/m3llm-chechia.png.
 M3LLM_ICON_PATH = "https://m3llm.cafe/static/m3llm-chechia.png"
 
 M3LLM_REQUIRED_CAPABILITIES = {

@@ -558,23 +558,12 @@ async def get_model_profile_image(
 ):
     profile_image_url = None
     updated_at = None
-    _log = logging.getLogger('open_webui')
 
     # First, check the database for regular models
     model_meta = await Models.get_model_meta_by_id(id, db=db)
-    _log.warning(
-        '[AVATAR-DEBUG] id=%r model_meta=%r',
-        id,
-        None if model_meta is None else (model_meta[0], str(model_meta[1])),
-    )
     if model_meta:
         meta, updated_at = model_meta
         profile_image_url = (meta or {}).get('profile_image_url')
-        _log.warning(
-            '[AVATAR-DEBUG] meta=%r profile_image_url=%r',
-            meta,
-            profile_image_url,
-        )
 
     # Fallback: check arena models stored in config (not in the DB)
     if not profile_image_url:
@@ -584,11 +573,6 @@ async def get_model_profile_image(
                 profile_image_url = arena_model.get('meta', {}).get('profile_image_url')
                 break
 
-    _log.warning(
-        '[AVATAR-DEBUG] final profile_image_url=%r forwarding=%r',
-        profile_image_url,
-        ENABLE_PROFILE_IMAGE_URL_FORWARDING,
-    )
     if profile_image_url:
         if profile_image_url.startswith('http'):
             if ENABLE_PROFILE_IMAGE_URL_FORWARDING:
