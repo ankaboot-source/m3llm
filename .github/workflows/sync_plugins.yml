@@ -78,12 +78,12 @@ jobs:
             exec 9>/tmp/m3llm-sync.lock
             flock -n 9 || { echo "Sync already running, skipping"; exit 0; }
 
-            # Run sync detached so the SSH action returns quickly.
+            # Run sync in foreground so output streams to GitHub Actions logs.
             # Knowledge deduplicates by filename, so routine syncs are fast.
-            # Logs go to /var/log/plugin-sync.log on the prod server.
-            nohup docker compose --profile sync run --rm plugin-sync \
-              > /var/log/plugin-sync.log 2>&1 &
-            echo "Sync started in background (sha=$(git rev-parse --short HEAD))"
+            # Also tee to /var/log/plugin-sync.log for server-side persistence.
+            docker compose --profile sync run --rm plugin-sync \
+              2>&1 | tee /var/log/plugin-sync.log
+            echo "Sync completed (sha=$(git rev-parse --short HEAD))"
         env:
           WEBUI_ADMIN_EMAIL: ${{ vars.WEBUI_ADMIN_EMAIL }}
           WEBUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}
