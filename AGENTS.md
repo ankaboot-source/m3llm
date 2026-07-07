@@ -138,6 +138,46 @@ out = tools.generate_docx("resume", content, output_path="/tmp/x.docx")
 - Run single plugin tests: `pytest plugins/tools/scisearch/test_*.py`
 - Tests per plugin: `test_unit.py` (unit) + `test_integration.py` (integration).
 
+## Functional E2E Test (browser) — mandatory after any user-facing feature
+
+After deploying a new feature (new tool, new skill, tool behavior change, prompt change, UI customization), the orchestrator MUST run a full end-to-end browser test on **https://m3llm.cafe** before declaring the work done. Unit/integration tests are not enough — they do not validate that the model actually invokes the tool, that the sync assigned it, or that the user sees the expected result.
+
+### Prerequisites
+- The deploy workflow (`.github/workflows/deploy.yml`) must be **completed + success** for the sha being tested (`gh run list --workflow=deploy.yml --limit 1 --json status,conclusion,headSha`).
+- The `plugin-sync` service must have finished (it runs at the end of the deploy job). If in doubt, wait 1-2 min after the green deploy.
+
+### Procedure (run for EACH use case below)
+
+1. **Open a fresh chat** — navigate to `https://m3llm.cafe`, click `New Chat` (button[aria-label="New Chat"]). The home view has no input; the chat input only appears after entering a chat. If `/new` 404s, use the root + New Chat button.
+2. **Locate the input** — OpenWebUI uses a `contenteditable` div (NOT a textarea). Select with `[contenteditable="true"]`. Type the query with `browser_type`.
+3. **Submit** — click `button[type="submit"]` (the send button). Do not rely on Enter.
+4. **Wait for the tool call** — the assistant message shows `Exploring <tool_name>` while the tool runs. Wait 10-20s (`browser_wait`), then `browser_snapshot`. If still "Exploring", wait again (max 60s).
+5. **Read the result** — the snapshot text contains the assistant's final answer + any `View Result from <tool>` blocks. Check:
+   - The tool was found (no `Error: Tool "<name>" not found.` — if seen, the sync failed or the plugin id is wrong; check `M3LLM_REQUIRED_TOOL_IDS` in `scripts/sync_plugins.py` and re-trigger sync).
+   - The tool returned the expected data shape (images, papers, weather, etc.).
+   - The model used the tool output in its answer (not a fallback "I can't search the web" message).
+6. **Screenshot for the record** — `browser_screenshot` of the final answer (optional but recommended for regression evidence).
+
+### Mandatory use cases per feature type
+
+| Feature type | Test query (example) | What to verify |
+|---|---|---|
+| **New tool** | A query that forces the model to call the new tool (e.g. "cherche-moi des illustrations de couscous osbane" for `illustration`) | Tool is invoked, returns data, model uses it |
+| **Tool behavior change** | A query that exercises the changed path (e.g. a new provider in `illustration`) | New provider's results appear (check `author`/`source` field for the real hosting site) |
+| **New skill** | A query matching the skill's `description` trigger | Model activates the skill persona (tone/style matches the skill markdown) |
+| **System prompt change** | A generic greeting or capability question | Model identity/positions match the new prompt |
+| **UI customization** (CSS, app.css) | Any page load | Visual change is applied (theme, fonts, buttons) — screenshot + visual check |
+| **Filter change** (error_handler, msa, holiday) | A message that triggers the filter (Arabic MSA input, an API error, a holiday date) | Filter transforms the message as expected |
+
+### Multi-use-case rule
+Test **at least 2 distinct use cases** per feature — one happy path (query that should succeed) and one edge case (empty results, bad input, offline upstream). For a new tool, also test a query that should return 0 results from old providers but non-zero from the new one (regression of the original gap).
+
+### Failure handling
+- If the tool is "not found": the plugin is not registered or not assigned to the model. Check `scripts/sync_plugins.py` `M3LLM_REQUIRED_TOOL_IDS`, then re-run the sync (`docker compose --profile sync run --rm plugin-sync` on prod, or push a no-op commit to re-trigger deploy).
+- If the tool returns an error: check `plugins/functions/error_handler/error_handler.py` routing and the tool's own error path.
+- If the model ignores the tool: check the system prompt catalog (`config/SYSTEM_PROMPT.md`) lists the tool, and the tool's docstring is clear enough for the model to pick it.
+- Do NOT mark the feature done until at least one happy-path use case passes end-to-end in the browser.
+
 ## Coding Rules
 - Python 3.9+, type hints for public methods.
 - **HTTP client policy — never use `requests`.** Use `curl_cffi` (preferred) or `camoufox` for all outbound HTTP calls. `curl_cffi` impersonates a real browser TLS fingerprint + headers, bypassing Cloudflare / anti-bot blocks that silently break image embedding, scraping, and API calls. Share sessions via `curl_cffi.requests.Session(impersonate="chrome120")`. Prefer `async` HTTP calls (`curl_cffi.AsyncSession` or `camoufox.AsyncCamoufox`) where the calling context is already async; set an explicit `timeout` on every call for a predictable user experience. Never import the `requests` library in new or modified plugin code.

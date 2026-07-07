@@ -150,7 +150,10 @@ services:
     container_name: searxng
     restart: unless-stopped
     volumes:
-      - ./searxng:/etc/searxng:rw
+      # Mount only the settings file (read-only) so docker never takes ownership
+      # of the git-tracked searxng/ directory (which would break git reset --hard
+      # on subsequent deploys). The container's /etc/searxng is otherwise ephemeral.
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
       - searxng-data:/var/cache/searxng:rw
     environment:
       - SEARXNG_BASE_URL=http://searxng:8080/
