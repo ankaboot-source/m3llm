@@ -67,6 +67,11 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
 
+            # Repopulate the gitignored searxng/ runtime dir (git reset removes
+            # untracked files under it). Docker bind-mounts ./searxng:/etc/searxng:rw.
+            mkdir -p searxng
+            cp -f config/searxng-settings.yml searxng/settings.yml
+
             # Ensure services are running (no rebuild if already up)
             docker compose up -d
 

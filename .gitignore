@@ -45,6 +45,11 @@ doc/
 # OpenUI bundle — downloaded by build_openwebui.sh
 openweb-ui/static/static/openui/dist/
 
+# SearXNG runtime config dir — populated from config/searxng-settings.yml
+# by deploy.yml/sync_plugins.yml before docker compose up. Docker chowns it
+# to the container user; gitignored so git reset --hard never fails on it.
+searxng/
+
 
 # Superpowers brainstorming sessions
 .superpowers/
