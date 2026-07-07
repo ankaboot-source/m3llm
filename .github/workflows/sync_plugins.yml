@@ -84,6 +84,13 @@ jobs:
             docker compose --profile sync run --rm plugin-sync \
               2>&1 | tee /var/log/plugin-sync.log
             echo "Sync completed (sha=$(git rev-parse --short HEAD))"
+
+            # Capture recent OpenWebUI container logs to diagnose any 500 errors
+            # from model updates during the sync.
+            echo "===== OpenWebUI container logs (last 200 lines) ====="
+            docker logs --tail 200 m3llm-prod 2>&1 || \
+              docker compose logs --tail=200 open-webui 2>&1 || true
+            echo "===== End OpenWebUI logs ====="
         env:
           WEBUI_ADMIN_EMAIL: ${{ vars.WEBUI_ADMIN_EMAIL }}
           WEBUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}
