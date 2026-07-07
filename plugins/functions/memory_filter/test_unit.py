@@ -151,14 +151,17 @@ class TestCallLitellm:
         f.valves.litellm_api_key = "key"
         f.valves.extraction_model = "m3llm"
         mock_resp = MagicMock()
-        mock_resp.status = 200
-        mock_resp.json = AsyncMock(return_value={
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(return_value={
             "choices": [{"message": {"content": '["User likes chess", "User lives in Tunis"]'}}]
         })
-        mock_ctx = AsyncMock()
-        mock_ctx.__aenter__.return_value = mock_resp
-        mock_ctx.__aexit__.return_value = None
-        with patch("memory_filter.memory_filter.aiohttp.ClientSession.post", return_value=mock_ctx):
+        mock_resp.text = ""
+        with patch("memory_filter.memory_filter.AsyncSession") as mock_session_cls:
+            mock_session = AsyncMock()
+            mock_session.post = AsyncMock(return_value=mock_resp)
+            mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_session.__aexit__ = AsyncMock(return_value=None)
+            mock_session_cls.return_value = mock_session
             result = await f._call_litellm([{"role": "system", "content": "sys"}, {"role": "user", "content": "u"}])
         assert result == ["User likes chess", "User lives in Tunis"]
 
@@ -168,14 +171,89 @@ class TestCallLitellm:
         f.valves.litellm_api_url = "http://litellm:4000"
         f.valves.litellm_api_key = "key"
         mock_resp = MagicMock()
-        mock_resp.status = 200
-        mock_resp.json = AsyncMock(return_value={
-            "choices": [{"message": {"content": "not json"}}]
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(side_effect=ValueError("not json"))
+        mock_resp.text = "not json"
+        with patch("memory_filter.memory_filter.AsyncSession") as mock_session_cls:
+            mock_session = AsyncMock()
+            mock_session.post = AsyncMock(return_value=mock_resp)
+            mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_session.__aexit__ = AsyncMock(return_value=None)
+            mock_session_cls.return_value = mock_session
+            result = await f._call_litellm([{"role": "user", "content": "u"}])
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_call_litellm_no_key_returns_empty(self):
+        f = Filter()
+        f.valves.litellm_api_key = ""
+        with patch.dict("os.environ", {}, clear=True):
+            result = await f._call_litellm([{"role": "user", "content": "u"}])
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_call_litellm_resolves_key_from_env_openai(self):
+        f = Filter()
+        f.valves.litellm_api_key = ""
+        f.valves.litellm_api_url = "http://litellm:4000"
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(return_value={
+            "choices": [{"message": {"content": "[]"}}]
         })
-        mock_ctx = AsyncMock()
-        mock_ctx.__aenter__.return_value = mock_resp
-        mock_ctx.__aexit__.return_value = None
-        with patch("memory_filter.memory_filter.aiohttp.ClientSession.post", return_value=mock_ctx):
+        mock_resp.text = ""
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "env-key"}, clear=False):
+            with patch("memory_filter.memory_filter.AsyncSession") as mock_session_cls:
+                mock_session = AsyncMock()
+                mock_session.post = AsyncMock(return_value=mock_resp)
+                mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+                mock_session.__aexit__ = AsyncMock(return_value=None)
+                mock_session_cls.return_value = mock_session
+                result = await f._call_litellm([{"role": "user", "content": "u"}])
+        assert result == []
+        # Verify the Authorization header used the env key
+        call_kwargs = mock_session.post.call_args
+        assert call_kwargs.kwargs["headers"]["Authorization"] == "Bearer env-key"
+
+    @pytest.mark.asyncio
+    async def test_call_litellm_resolves_key_from_env_litellm_master(self):
+        f = Filter()
+        f.valves.litellm_api_key = ""
+        f.valves.litellm_api_url = "http://litellm:4000"
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(return_value={
+            "choices": [{"message": {"content": "[]"}}]
+        })
+        mock_resp.text = ""
+        # OPENAI_API_KEY absent, LITELLM_MASTER_KEY present
+        env = {"LITELLM_MASTER_KEY": "master-key"}
+        with patch.dict("os.environ", env, clear=True):
+            with patch("memory_filter.memory_filter.AsyncSession") as mock_session_cls:
+                mock_session = AsyncMock()
+                mock_session.post = AsyncMock(return_value=mock_resp)
+                mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+                mock_session.__aexit__ = AsyncMock(return_value=None)
+                mock_session_cls.return_value = mock_session
+                result = await f._call_litellm([{"role": "user", "content": "u"}])
+        assert result == []
+        call_kwargs = mock_session.post.call_args
+        assert call_kwargs.kwargs["headers"]["Authorization"] == "Bearer master-key"
+
+    @pytest.mark.asyncio
+    async def test_call_litellm_non_200_returns_empty(self):
+        f = Filter()
+        f.valves.litellm_api_key = "key"
+        f.valves.litellm_api_url = "http://litellm:4000"
+        mock_resp = MagicMock()
+        mock_resp.status_code = 401
+        mock_resp.text = "Unauthorized"
+        with patch("memory_filter.memory_filter.AsyncSession") as mock_session_cls:
+            mock_session = AsyncMock()
+            mock_session.post = AsyncMock(return_value=mock_resp)
+            mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+            mock_session.__aexit__ = AsyncMock(return_value=None)
+            mock_session_cls.return_value = mock_session
             result = await f._call_litellm([{"role": "user", "content": "u"}])
         assert result == []
 

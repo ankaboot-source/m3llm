@@ -9,9 +9,32 @@ from pydantic import BaseModel, Field
 from typing import List, Optional
 import json
 import logging
-import aiohttp
+import os
+
+from curl_cffi import AsyncSession
 
 logger = logging.getLogger("memory_filter")
+
+
+def _resolve_litellm_key(valve_key: str) -> str:
+    """Resolve the LiteLLM API key.
+
+    Priority:
+    1. Explicit valve value (admin-configured).
+    2. OPENAI_API_KEY env var (set on the open-webui container in prod).
+    3. LITELLM_MASTER_KEY env var (fallback).
+
+    Returns "" if none found — the caller logs a diagnostic.
+    """
+    if valve_key and valve_key.strip():
+        return valve_key.strip()
+    for env_name in ("OPENAI_API_KEY", "LITELLM_MASTER_KEY"):
+        v = os.environ.get(env_name)
+        if v and v.strip():
+            logger.info("memory_filter: litellm key resolved from env %s", env_name)
+            return v.strip()
+    logger.warning("memory_filter: no litellm key found (valve empty, OPENAI_API_KEY/LITELLM_MASTER_KEY unset)")
+    return ""
 
 # In-process OpenWebUI imports — the filter runs inside OWUI, so we can
 # call the memory routers directly without HTTP or admin tokens.
@@ -44,20 +67,37 @@ Extract durable, long-lived facts such as:
 - Professional background and career path: current job, past roles, industry, company
 - Education: degrees, schools, field of study
 - Skills (technical, soft, languages)
-- Learning progress: what they are studying, level, courses
 - Stated goals and ongoing projects
 - Preferences: food, style, tools, workflows
 - Any answers the user has shared to personal questions (parcours pro, background, family situation, etc.)
+
+LEARNING PROGRESS (critical — for the pedagogue / Al-Tadaruj method):
+Extract structured learning state whenever the user is studying, revising, or being taught:
+- Subject being learned (e.g. "mathematics", "arabic grammar", "Python programming")
+- Level / chapter / unit currently being studied (e.g. "4ème année primaire", "Bac math", "chapter 3: fractions")
+- Concepts mastered (the user demonstrated competence — from flashcard results, correct answers, successful exercises)
+- Concepts still struggling with (flashcards marked mastered:false, wrong answers, confusion)
+- Last session position (what was the last topic / activity — e.g. "last session: flashcards on photosynthesis, 4/5 mastered")
+- Learning objective (exam prep, skill acquisition, curiosity, professional)
+- Preferred learning language if different from general language preference
+
+Format learning facts as single sentences starting with "User", e.g.:
+- "User is learning mathematics at 4ème année primaire level"
+- "User mastered fractions addition but struggles with mixed numbers"
+- "User last studied photosynthesis flashcards on 2026-07-07, mastered 4/5 cards"
+- "User is preparing for Bac math exam"
+- "User learning objective: professional Python programming"
 
 DO NOT extract:
 - Ephemeral or task-specific requests ("remember to remind me tomorrow")
 - One-time questions that are not about the user
 - Assistant summaries or opinions
 - Facts about the assistant or third parties (unless directly related to the user)
+- Transient emotional states ("user is frustrated right now")
 
 Translate any non-English fact to English for storage consistency.
 
-Return a JSON array of strings, one fact per item. Each fact should be a single sentence starting with "User". Example: ["User likes chess", "User lives in Tunis", "User works as a data engineer", "User studied at ENIT"]. If no durable facts are present, return an empty array [].
+Return a JSON array of strings, one fact per item. Each fact should be a single sentence starting with "User". Example: ["User likes chess", "User lives in Tunis", "User works as a data engineer", "User studied at ENIT", "User is learning Python programming at intermediate level", "User mastered loops but struggles with recursion"]. If no durable facts are present, return an empty array [].
 
 Return ONLY the JSON array, no other text."""
 
@@ -107,11 +147,15 @@ class Valves(BaseModel):
     )
     litellm_api_key: str = Field(
         default="",
-        description="Clé API LiteLLM",
+        description="Clé API LiteLLM. Si vide, le filtre lit OPENAI_API_KEY puis LITELLM_MASTER_KEY des variables d'environnement du container open-webui.",
     )
     extraction_model: str = Field(
         default="m3llm",
-        description="Modèle pour l'extraction de mémoire (défaut: m3llm, le workspace model)",
+        description="Modèle pour l'extraction (défaut: m3llm). L'appel HTTP passe par LiteLLM qui route vers un upstream distinct — pas de récursion avec le filtre.",
+    )
+    litellm_timeout: int = Field(
+        default=30,
+        description="Timeout en secondes pour l'appel LLM d'extraction",
     )
     max_memories: int = Field(
         default=100,
@@ -131,8 +175,9 @@ class Filter:
         review_interval: int = Field(default=5, description="Ré-extraire tous les N tours après le premier déclenchement")
         messages_to_consider: int = Field(default=4, description="Derniers N messages à scanner")
         litellm_api_url: str = Field(default="http://litellm:4000", description="URL LiteLLM")
-        litellm_api_key: str = Field(default="", description="Clé LiteLLM")
+        litellm_api_key: str = Field(default="", description="Clé LiteLLM (si vide: lit OPENAI_API_KEY/LITELLM_MASTER_KEY env)")
         extraction_model: str = Field(default="m3llm", description="Modèle d'extraction (défaut: m3llm)")
+        litellm_timeout: int = Field(default=30, description="Timeout LLM en secondes")
         max_memories: int = Field(default=100, description="Max souvenirs par utilisateur")
         priority: int = Field(default=15, description="Priorité du filtre")
 
@@ -203,10 +248,19 @@ class Filter:
             return False
 
     async def _call_litellm(self, messages: list) -> list:
-        """Call LiteLLM proxy for extraction. Returns parsed JSON list of strings."""
+        """Call LiteLLM proxy for extraction. Returns parsed JSON list of strings.
+
+        Uses curl_cffi AsyncSession (Chrome impersonation) per project HTTP policy.
+        The API key is resolved from the valve or env vars (OPENAI_API_KEY / LITELLM_MASTER_KEY).
+        """
+        api_key = _resolve_litellm_key(self.valves.litellm_api_key)
+        if not api_key:
+            logger.warning("memory_filter: skipping litellm call — no API key resolved")
+            return []
+
         url = f"{self.valves.litellm_api_url}/v1/chat/completions"
         headers = {
-            "Authorization": f"Bearer {self.valves.litellm_api_key}",
+            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
         payload = {
@@ -214,25 +268,34 @@ class Filter:
             "messages": messages,
             "temperature": 0,
         }
+        timeout = float(self.valves.litellm_timeout)
         try:
-            async with aiohttp.ClientSession(headers=headers) as session:
-                async with session.post(url, json=payload) as resp:
-                    if resp.status != 200:
-                        logger.warning("litellm call failed: status=%s", resp.status)
-                        return []
-                    data = await resp.json()
-                    content = data["choices"][0]["message"]["content"]
-                    # Parse JSON array from content (strip markdown fences if present)
+            async with AsyncSession(impersonate="chrome120", timeout=timeout) as session:
+                resp = await session.post(url, json=payload, headers=headers)
+                if resp.status_code != 200:
+                    body_snippet = resp.text[:300] if resp.text else ""
+                    logger.warning(
+                        "memory_filter: litellm call failed status=%s model=%s body=%s",
+                        resp.status_code, self.valves.extraction_model, body_snippet,
+                    )
+                    return []
+                data = resp.json()
+                content = data["choices"][0]["message"]["content"]
+                # Parse JSON array from content (strip markdown fences if present)
+                content = content.strip()
+                if content.startswith("```"):
+                    content = content.split("```")[1]
+                    if content.startswith("json"):
+                        content = content[4:]
                     content = content.strip()
-                    if content.startswith("```"):
-                        content = content.split("```")[1]
-                        if content.startswith("json"):
-                            content = content[4:]
-                        content = content.strip()
-                    parsed = json.loads(content)
-                    return parsed if isinstance(parsed, list) else []
+                parsed = json.loads(content)
+                if isinstance(parsed, list):
+                    logger.info("memory_filter: extracted %d candidate memories", len(parsed))
+                    return parsed
+                logger.warning("memory_filter: litellm returned non-list JSON: %s", type(parsed).__name__)
+                return []
         except Exception as e:
-            logger.warning("litellm call error: %s", e)
+            logger.warning("memory_filter: litellm call error: %s", e)
             return []
 
     async def _consolidate(self, existing: list, candidates: list) -> list:
