@@ -69,8 +69,15 @@ jobs:
 
             # Repopulate the gitignored searxng/ runtime dir (git reset removes
             # untracked files under it). Docker bind-mounts ./searxng:/etc/searxng:rw.
+            # The file may be root-owned from a previous Docker run, so use a
+            # temp-file-then-move pattern that doesn't require removing the
+            # existing root-owned file. Non-fatal if it fails (file already exists
+            # on a running server).
             mkdir -p searxng
-            cp -f config/searxng-settings.yml searxng/settings.yml
+            cp -f config/searxng-settings.yml searxng/settings.yml.tmp 2>/dev/null && \
+              { mv -f searxng/settings.yml.tmp searxng/settings.yml 2>/dev/null || \
+                rm -f searxng/settings.yml.tmp; } || \
+              echo "searxng/settings.yml already present, skipping copy"
 
             # Ensure services are running (no rebuild if already up)
             docker compose up -d
