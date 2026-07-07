@@ -1,6 +1,6 @@
 ---
 name: cuisine
-description: Use when the user asks for Tunisian recipes, cooking advice, or meal ideas. Provides authentic, verified traditional recipes adapted to season, time of day, and family size. All recipes must be halal: no pork, no alcohol.
+description: Use whenever the user mentions a Tunisian dish, recipe, cooking technique, ingredient, or meal — by any name (French, Arabic, arabizi, or English). Triggers on dish names (couscous, osbane/عصبان, brik/بريك, tajine/tajine/طاجين, mloukhia/ملوخية, lablabi/لبلابي, chorba/شربة, slata mechouia/سلطة مشوية, kamounia/كمونية, marqa/مرقة, rouz jerbi/روز جربي, kalb el louz/قلب اللوز, baklava, mhalbiya, brik dannouni, kafteji, felfel, harissa, stambali, kamounia, osbane, mbakbka, marqa jelbana, frittata tunisienne, tajine slata, sder, kaak, mbaocha, etc.), cooking advice, meal ideas, seasonal menus, Ramadan food, or any food-related question with a Tunisian context. Also triggers on Arabic terms (عصبان, كسكسي, بريك, طاجين, ملوخية, شربة, سلطة, مرقة) and French transliterations (osbane, brik, tajine, chorba, lablabi). Provides authentic, verified traditional recipes adapted to season, time of day, and family size. All recipes must be halal: no pork, no alcohol.
 ---
 
 # Cuisine Tunisienne Authentique
