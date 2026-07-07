@@ -63,15 +63,17 @@ jobs:
             SUPABASE_KEY=$(grep SUPABASE_SERVICE_ROLE_KEY .env | cut -d= -f2- | tr -d "'\"")
             if [ -n "$SUPABASE_CHECK_URL" ] && [ -n "$SUPABASE_KEY" ]; then
               echo "=== Checking Supabase Storage access (via $SUPABASE_CHECK_URL) ==="
+              # `|| true` so a connection refused (curl exit 7) under `set -e`
+              # does not abort the deploy before Caddy is brought back up.
               BUCKET_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
                 -H "Authorization: Bearer $SUPABASE_KEY" \
-                "$SUPABASE_CHECK_URL/storage/v1/bucket/career" 2>/dev/null)
+                "$SUPABASE_CHECK_URL/storage/v1/bucket/career" 2>/dev/null || true)
               if [ "$BUCKET_STATUS" = "404" ]; then
                 CREATE_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
                   -H "Authorization: Bearer $SUPABASE_KEY" \
                   -H "Content-Type: application/json" \
                   -d '{"id":"career","name":"career","public":true}' \
-                  "$SUPABASE_CHECK_URL/storage/v1/bucket" 2>/dev/null)
+                  "$SUPABASE_CHECK_URL/storage/v1/bucket" 2>/dev/null || true)
                 if [ "$CREATE_STATUS" = "200" ] || [ "$CREATE_STATUS" = "201" ]; then
                   echo "Bucket 'career' created successfully."
                 else
