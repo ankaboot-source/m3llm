@@ -4,6 +4,11 @@ author: Badreddine
 description: Interactive multiple-choice flashcard sessions — self-contained HTML iframe with brand-consistent 3D-flip UI. Build a deck of questions with options, flip to reveal the answer, validate understanding, export results.
 requirements: fastapi
 version: 1.0.0
+
+Rule for the calling model: when you call start_flashcard_session, it MUST be the
+final content of your message. Do NOT append any text, explanation, encouragement,
+conclusion, or remark after the tool call. The user interacts with the iframe;
+any text after the call is noise that degrades the experience.
 """
 
 import html as html_mod
