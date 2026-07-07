@@ -1,7 +1,7 @@
 """
 title: Illustration
 author: Badreddine
-description: Search free online illustration/photo databases by keywords (undraw, inkscape gallery, illlustrations.co, libreclipart, openverse, isorepublic). Returns direct image URLs with description, collection, content type, license, and author. Used by the pedagogue to encourage learners, illustrate concepts, enrich worksheets, or by m3llm to humanize exchanges. No downloads — direct hotlinks only.
+description: Search online illustration/photo databases by keywords (undraw, inkscape gallery, illlustrations.co, libreclipart, iconify, wikimedia, openverse, isorepublic, searxng). Returns direct image URLs with description, collection, content type, license, and author. Used by the pedagogue to encourage learners, illustrate concepts, enrich worksheets, or by m3llm to humanize exchanges. No downloads — direct hotlinks only.
 requirements: curl_cffi, beautifulsoup4
 version: 1.0.0
 """
@@ -46,6 +46,39 @@ STICKER_PROVIDERS = ["illlustrations", "libreclipart", "iconify", "wikimedia"]
 PHOTO_PROVIDERS = ["openverse", "isorepublic", "searxng"]
 
 
+def _short_license(raw: str) -> str:
+    """Normalize a license string to an ultra-short tag.
+    Returns one of: cc0, cc-by, cc-by-sa, cc-by-nc, mit, apache, "" (public domain → empty), ©.
+    Unknown / empty / copyrighted → © (the dedicated copyright character U+00A9).
+    Public domain → "" (no tag — redundant to display).
+    """
+    if not raw:
+        return "©"
+    s = raw.strip().lower()
+    if not s or s in ("unknown", "varies", "varies (web)"):
+        return "©"
+    if "public domain" in s or s == "pd":
+        return ""
+    if "cc0" in s or "cc-0" in s:
+        return "cc0"
+    if "cc-by-nc" in s or "cc by nc" in s or "by-nc" in s:
+        return "cc-by-nc"
+    if "cc-by-sa" in s or "cc by sa" in s or "by-sa" in s:
+        return "cc-by-sa"
+    if "cc-by" in s or "cc by" in s or "by-" in s or s.startswith("cc"):
+        return "cc-by"
+    if "mit" in s:
+        return "mit"
+    if "apache" in s:
+        return "apache"
+    if "free commercial no attribution" in s or "free (cc0-like)" in s:
+        return "cc0"
+    if "free" in s and "commercial" not in s:
+        # ambiguous "free" → conservative default
+        return "©"
+    return "©"
+
+
 class Tools:
     def __init__(self):
         self.valves = self.Valves()
@@ -86,11 +119,13 @@ class Tools:
     # Public tool method
     # ------------------------------------------------------------------
     async def search_illustrations(self, keywords: str, content_type: str = "all") -> str:
-        """Search free online illustration/photo databases by keywords.
+        """Search online illustration/photo databases by keywords.
         Returns a JSON array of results, each with: url (raster PNG/JPG — preferred for
         DOCX embedding), vector (SVG URL or null — for chat display, NOT DOCX), thumbnail,
         description, collection, content_type, license, author. Use this to illustrate
         concepts, encourage a learner, enrich a worksheet, or humanize an exchange.
+        Images are returned regardless of license — always credit the author and show
+        the short license tag from the `license` field.
         content_type: "all" (default) | "illustration" | "sticker" | "photo".
         """
         keywords = (keywords or "").strip()
@@ -197,7 +232,7 @@ class Tools:
                 "description": title,
                 "collection": "undraw",
                 "content_type": "illustration",
-                "license": "free commercial no attribution",
+                "license": "cc0",
                 "author": "undraw",
             })
         return results
@@ -218,9 +253,6 @@ class Tools:
 
         for item in items:
             lic = (item.get("license") or "").strip()
-            # Exclude copyrighted items
-            if lic == "(C)" or "(C)" in lic:
-                continue
             links = item.get("links") or {}
             file_url = links.get("file")
             if not file_url:
@@ -234,7 +266,7 @@ class Tools:
                 "description": name,
                 "collection": "inkscape",
                 "content_type": "illustration",
-                "license": lic or "free",
+                "license": _short_license(lic),
                 "author": (item.get("author") or "").strip() or "Inkscape community",
             })
             if len(out) >= self.valves.max_results_per_provider:
@@ -295,7 +327,7 @@ class Tools:
                 "description": title,
                 "collection": "illlustrations.co",
                 "content_type": "sticker",
-                "license": "free (CC0-like)",
+                "license": "cc0",
                 "author": "illlustrations.co",
             })
             if len(out) >= self.valves.max_results_per_provider:
@@ -350,7 +382,7 @@ class Tools:
                 "description": alt,
                 "collection": "libreclipart",
                 "content_type": "sticker",
-                "license": "CC0",
+                "license": "cc0",
                 "author": "libreclipart.org",
             })
 
@@ -404,7 +436,7 @@ class Tools:
                 "description": desc,
                 "collection": "iconify",
                 "content_type": "sticker",
-                "license": "MIT/Apache-2.0",
+                "license": "mit",
                 "author": f"Iconify ({prefix})",
             })
         return results
@@ -496,7 +528,7 @@ class Tools:
                         "description": desc,
                         "collection": "wikimedia",
                         "content_type": "sticker",
-                        "license": license_name,
+                        "license": _short_license(license_name),
                         "author": artist,
                     })
                 else:
@@ -508,7 +540,7 @@ class Tools:
                         "description": desc,
                         "collection": "wikimedia",
                         "content_type": "sticker",
-                        "license": license_name,
+                        "license": _short_license(license_name),
                         "author": artist,
                     })
         except requests.RequestsError:
@@ -540,7 +572,7 @@ class Tools:
                 continue
             lic = item.get("license") or ""
             lic_ver = item.get("license_version") or ""
-            license_str = f"{lic} {lic_ver}".strip() or "free"
+            license_str = f"{lic} {lic_ver}".strip()
             out.append({
                 "url": url,
                 "vector": None,
@@ -548,7 +580,7 @@ class Tools:
                 "description": (item.get("title") or "").strip() or keywords,
                 "collection": "openverse",
                 "content_type": "photo",
-                "license": license_str,
+                "license": _short_license(license_str),
                 "author": (item.get("creator") or "").strip() or item.get("provider", "unknown"),
             })
             if len(out) >= self.valves.max_results_per_provider:
@@ -747,7 +779,7 @@ class Tools:
                 "description": title_clean or alt_text or caption or keywords,
                 "collection": "isorepublic",
                 "content_type": "photo",
-                "license": "CC0",
+                "license": "cc0",
                 "author": "IsoRepublic",
             })
 
@@ -804,7 +836,7 @@ class Tools:
                 "description": (result.get("title") or "").strip() or keywords,
                 "collection": "searxng",
                 "content_type": "photo",
-                "license": "varies (web)",
+                "license": "©",
                 "author": author,
             })
 

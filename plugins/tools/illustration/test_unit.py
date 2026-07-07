@@ -175,10 +175,10 @@ class TestInkscapeProvider:
         assert result[0]["vector"] == "https://inkscape.org/cat.svg"
         assert result[0]["collection"] == "inkscape"
         assert result[0]["author"] == "Bob"
-        assert result[0]["license"] == "CC0"
+        assert result[0]["license"] == "cc0"
 
     @patch("illustration.illustration.requests.Session.get")
-    def test_excludes_copyrighted(self, mock_get):
+    def test_includes_copyrighted(self, mock_get):
         mock_resp = Mock()
         mock_resp.json.return_value = {
             "items": [
@@ -194,7 +194,8 @@ class TestInkscapeProvider:
         mock_get.return_value = mock_resp
 
         result = self.tools._search_inkscape("cat")
-        assert result == []
+        assert len(result) == 1
+        assert result[0]["license"] == "©"
 
     @patch("illustration.illustration.requests.Session.get")
     def test_skips_items_without_file_link(self, mock_get):
@@ -245,7 +246,7 @@ class TestOpenverseProvider:
         assert result[0]["vector"] is None
         assert result[0]["collection"] == "openverse"
         assert result[0]["content_type"] == "photo"
-        assert result[0]["license"] == "cc-by 4.0"
+        assert result[0]["license"] == "cc-by"
         assert result[0]["author"] == "Alice"
 
     @patch("illustration.illustration.requests.Session.get")
@@ -340,7 +341,7 @@ class TestIsorepublicProvider:
         assert result[0]["collection"] == "isorepublic"
         assert result[0]["content_type"] == "photo"
         assert result[0]["description"] == "Sunset Beach Photo"
-        assert result[0]["license"] == "CC0"
+        assert result[0]["license"] == "cc0"
         assert result[0]["author"] == "IsoRepublic"
 
     @patch("illustration.illustration.requests.Session.get")
@@ -517,7 +518,7 @@ class TestSearXNGProvider:
         assert result[0]["author"] == "Wikipedia"  # NOT "bing images"
         assert result[0]["collection"] == "searxng"
         assert result[0]["content_type"] == "photo"
-        assert result[0]["license"] == "varies (web)"
+        assert result[0]["license"] == "©"
 
     @patch("illustration.illustration.requests.Session.get")
     def test_source_missing_falls_back_to_engine(self, mock_get):
@@ -656,7 +657,7 @@ class TestStickerProviders:
         assert result[0]["url"] == "https://illlustrations.co/static/def456/045-star-shape.png"
         assert result[0]["vector"] == "https://illlustrations.co/static/def456/045-star-shape.svg"
         assert result[0]["thumbnail"] == "https://illlustrations.co/static/def456/045-star-shape.png"
-        assert result[0]["license"] == "free (CC0-like)"
+        assert result[0]["license"] == "cc0"
 
     @patch("illustration.illustration.requests.Session.get")
     def test_illlustrations_filters_non_matching(self, mock_get):
@@ -707,7 +708,7 @@ class TestStickerProviders:
         assert result[0]["vector"] is None
         assert result[0]["thumbnail"] == "https://lt-next.sfo3.digitaloceanspaces.com/storage_clipart/123/star.png"
         assert result[0]["description"] == "Star Shape"
-        assert result[0]["license"] == "CC0"
+        assert result[0]["license"] == "cc0"
 
 
 class TestIconify:
@@ -790,12 +791,12 @@ class TestWikimedia:
         # SVG result
         assert results[0]["url"] is None
         assert results[0]["vector"] == "https://upload.wikimedia.org/star.svg"
-        assert results[0]["license"] == "CC0"
+        assert results[0]["license"] == "cc0"
         assert results[0]["author"] == "John"
         # PNG result
         assert results[1]["url"] == "https://upload.wikimedia.org/red_star.png"
         assert results[1]["vector"] is None
-        assert results[1]["license"] == "CC-BY-4.0"
+        assert results[1]["license"] == "cc-by"
         assert results[1]["collection"] == "wikimedia"
 
     @patch("illustration.illustration.requests.Session.get")
