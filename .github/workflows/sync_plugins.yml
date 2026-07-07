@@ -78,15 +78,17 @@ jobs:
             exec 9>/tmp/m3llm-sync.lock
             flock -n 9 || { echo "Sync already running, skipping"; exit 0; }
 
-            # Run sync in foreground so output streams to GitHub Actions logs.
-            # Knowledge deduplicates by filename, so routine syncs are fast.
-            # Also tee to /var/log/plugin-sync.log for server-side persistence.
-            docker compose --profile sync run --rm plugin-sync \
-              2>&1 | tee /var/log/plugin-sync.log
-            echo "Sync completed (sha=$(git rev-parse --short HEAD))"
+            # Run sync detached to minimize GitHub Actions minutes (~1-7 min sync
+            # would bill foreground; detached returns immediately). Logs persist
+            # server-side at /var/log/plugin-sync.log.
+            nohup docker compose --profile sync run --rm plugin-sync \
+              > /var/log/plugin-sync.log 2>&1 &
+            echo "Sync started in background (sha=$(git rev-parse --short HEAD))"
+            echo "Server-side log: /var/log/plugin-sync.log"
 
-            # Capture recent OpenWebUI container logs to diagnose any 500 errors
-            # from model updates during the sync.
+            # Capture recent OpenWebUI container logs to aid diagnosis of any
+            # 500 errors from model updates during the sync.
+            sleep 20
             echo "===== OpenWebUI container logs (last 200 lines) ====="
             docker logs --tail 200 m3llm-prod 2>&1 || \
               docker compose logs --tail=200 open-webui 2>&1 || true
