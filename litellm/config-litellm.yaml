@@ -94,7 +94,6 @@ model_list:
       output_cost_per_token: 0.0
       max_input_tokens: 128000
       max_output_tokens: 128000
-      mode: chat
 
   - model_name: m3llm-vision
     litellm_params:
@@ -108,7 +107,6 @@ model_list:
       output_cost_per_token: 0.0
       max_input_tokens: 262144
       max_output_tokens: 8192
-      mode: chat
 
   # Paid safety net — $0.10/M in, $0.40/M out, 1M ctx, strongest vision quality/$
   - model_name: m3llm-vision
@@ -123,7 +121,6 @@ model_list:
       output_cost_per_token: 0.0000004
       max_input_tokens: 1048576
       max_output_tokens: 65535
-      mode: chat
 
 
   - model_name: kharbech
@@ -173,7 +170,6 @@ router_settings:
   retry_after: 1
   cooldown_time: 60
   allowed_fails: 3
-  enable_pre_call_checks: true
   # When the m3llm (text-only) group rejects an image request (OpenRouter
   # 404 "No endpoints found that support image input"), fall through to the
   # m3llm-vision group which holds the vision-capable deployments. This is
