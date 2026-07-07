@@ -498,5 +498,109 @@ class TestBadRequestDetection:
         assert "Désolé" in result["error"]["message"]
 
 
+class TestFilterStreamErrorInterception:
+    """Test mid-stream error interception in Filter.stream (SSE error chunks)."""
+
+    def setup_method(self):
+        self.filter = Filter()
+
+    @pytest.mark.asyncio
+    async def test_stream_passes_normal_chunk(self):
+        """Normal SSE chunks (with choices) should pass through unchanged."""
+        event = {"choices": [{"delta": {"content": "Hello"}, "finish_reason": None}]}
+        result = await self.filter.stream(event)
+        assert result == event
+
+    @pytest.mark.asyncio
+    async def test_stream_intercepts_rate_limit_error_dict(self):
+        """Mid-stream rate-limit error chunk should be rewritten to friendly message."""
+        event = {
+            "error": {
+                "message": "litellm.MidStreamFallbackError: litellm.RateLimitError: RateLimitError: OpenrouterException - rate_limit_exceeded"
+            }
+        }
+        result = await self.filter.stream(event)
+        assert "Désolé" in result["error"]["message"]
+        assert "سَمْحْنِي" in result["error"]["message"]
+        # Original technical text must be gone
+        assert "MidStreamFallbackError" not in result["error"]["message"]
+
+    @pytest.mark.asyncio
+    async def test_stream_intercepts_provider_unavailable(self):
+        """Mid-stream provider-unavailable error should be rewritten."""
+        event = {"error": {"message": "MidStreamFallbackError: Connection timed out"}}
+        result = await self.filter.stream(event)
+        assert "machine à café" in result["error"]["message"]
+
+    @pytest.mark.asyncio
+    async def test_stream_intercepts_string_error(self):
+        """String-type error should be rewritten."""
+        event = {"error": "Rate limit exceeded for end_user: 123"}
+        result = await self.filter.stream(event)
+        assert "Désolé" in result["error"]
+
+    @pytest.mark.asyncio
+    async def test_stream_emits_enriched_events_on_rate_limit(self):
+        """Should emit sound + notification + status on mid-stream rate limit."""
+        emitted = []
+        async def mock_emitter(payload):
+            emitted.append(payload)
+        event = {"error": {"message": "rate_limit_exceeded"}}
+        await self.filter.stream(event, __event_emitter__=mock_emitter)
+        types = [e["type"] for e in emitted]
+        assert "execute" in types
+        assert "notification" in types
+        assert "status" in types
+        status = next(e for e in emitted if e["type"] == "status")
+        assert status["data"]["description"] == "Erreur : Limite atteinte"
+
+    @pytest.mark.asyncio
+    async def test_stream_no_events_without_error(self):
+        """Normal chunks should not emit any events."""
+        emitted = []
+        async def mock_emitter(payload):
+            emitted.append(payload)
+        event = {"choices": [{"delta": {"content": "Hi"}}]}
+        await self.filter.stream(event, __event_emitter__=mock_emitter)
+        assert len(emitted) == 0
+
+    @pytest.mark.asyncio
+    async def test_stream_no_crash_with_none_emitter(self):
+        """Should not crash when __event_emitter__ is None."""
+        event = {"error": {"message": "Rate limit exceeded"}}
+        result = await self.filter.stream(event, __event_emitter__=None)
+        assert "Désolé" in result["error"]["message"]
+
+    @pytest.mark.asyncio
+    async def test_stream_unrecognized_error_passes_through(self):
+        """Errors that don't match any pattern should pass through unchanged."""
+        event = {"error": {"message": "Some unknown weird thing"}}
+        result = await self.filter.stream(event)
+        assert result == event
+
+    @pytest.mark.asyncio
+    async def test_stream_empty_error_message_passes_through(self):
+        """Empty error message should pass through."""
+        event = {"error": {"message": ""}}
+        result = await self.filter.stream(event)
+        assert result == event
+
+    @pytest.mark.asyncio
+    async def test_stream_real_midstream_fallback_error(self):
+        """Reproduce the exact error from the user report."""
+        real_error = (
+            "litellm.MidStreamFallbackError: litellm.RateLimitError: RateLimitError: "
+            "OpenrouterException - Message: JSON error injected into SSE stream, "
+            "Metadata: {'error_type': 'rate_limit_exceeded'}, User ID: No fallback "
+            "model group found for original model_group=m3llm-vision. "
+            "Fallbacks=[{'m3llm': ['m3llm-vision']}]. Received Model Group=m3llm-vision"
+        )
+        event = {"error": {"message": real_error}}
+        result = await self.filter.stream(event)
+        assert "MidStreamFallbackError" not in result["error"]["message"]
+        assert "OpenrouterException" not in result["error"]["message"]
+        assert "Désolé" in result["error"]["message"]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

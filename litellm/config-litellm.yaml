@@ -175,8 +175,15 @@ router_settings:
   # m3llm-vision group which holds the vision-capable deployments. This is
   # the documented LiteLLM cross-group failover mechanism for modality
   # mismatches (context_window_fallbacks only fires on token-overflow).
+  #
+  # m3llm-vision self-fallback: when a free vision deployment is rate-limited
+  # mid-stream, the Router raises MidStreamFallbackError and looks for a
+  # fallback group. Without this entry it has nowhere to route and the raw
+  # error leaks to the user. Self-cycling lets the Router retry a healthy
+  # deployment in the same group (e.g. the gemini-2.5-flash-lite paid net).
   fallbacks:
     - m3llm: ["m3llm-vision"]
+    - m3llm-vision: ["m3llm-vision"]
 
 
 litellm_settings:

@@ -409,7 +409,57 @@ class Filter:
 
     async def stream(self, event: dict,
                      __user__: Optional[dict] = None,
-                     __metadata__: Optional[dict] = None) -> dict:
+                     __metadata__: Optional[dict] = None,
+                     __event_emitter__=None) -> dict:
+        """Stream - intercepte les chunks d'erreur mid-stream (SSE).
+
+        Les erreurs mid-stream (MidStreamFallbackError, RateLimitError, ...)
+        arrivent comme des chunks SSE sans ``choices`` mais avec une clé
+        ``error``. OpenWebUI les persiste et les émet au frontend avant que
+        ``outlet`` ne puisse les intercepter. On les réécrit ici.
+        """
+        error = event.get("error")
+        if not error:
+            return event
+
+        # Extraire le message d'erreur (dict ou string)
+        if isinstance(error, dict):
+            msg = error.get("message", "") or error.get("detail", "")
+        elif isinstance(error, str):
+            msg = error
+        else:
+            return event
+
+        if not msg:
+            return event
+
+        # Classifier et reformater
+        if self._is_rate_limit_error(msg):
+            error_type = "Limite atteinte"
+            formatted = self._format_error_message(msg)
+        elif self._is_provider_unavailable_error(msg):
+            error_type = "Service indisponible"
+            formatted = self._format_error_message(msg)
+        elif self._is_bad_request_error(msg):
+            error_type = "Requête invalide"
+            formatted = self._format_error_message(msg)
+        elif self._is_error_response(msg):
+            error_type = "Erreur"
+            formatted = self._format_error_message(msg)
+        else:
+            return event
+
+        # Réécrire l'erreur dans l'event
+        event = dict(event)
+        if isinstance(error, dict):
+            event["error"] = dict(error)
+            event["error"]["message"] = formatted
+        else:
+            event["error"] = formatted
+
+        # Emettre les événements enrichis (son + notification + status)
+        await self._emit_enriched_events(error_type, formatted, __event_emitter__)
+
         return event
 
     async def _emit_enriched_events(self, error_type: str, formatted_msg: str, __event_emitter__=None):
