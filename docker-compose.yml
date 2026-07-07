@@ -145,6 +145,19 @@ services:
     networks:
       - m3llm-net
 
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    container_name: searxng
+    restart: unless-stopped
+    volumes:
+      - ./searxng:/etc/searxng:rw
+      - searxng-data:/var/cache/searxng:rw
+    environment:
+      - SEARXNG_BASE_URL=http://searxng:8080/
+      - SEARXNG_SECRET=${SEARXNG_SECRET}
+    networks:
+      - m3llm-net
+
   open-webui:
     image: m3llm-prod-open-webui:latest
     container_name: m3llm-prod
@@ -254,6 +267,7 @@ volumes:
   caddy_data:
   caddy_config:
   redis_data:
+  searxng-data:
 
 networks:
   m3llm-net:

@@ -47,7 +47,8 @@ class TestSearchIllustrationsValidation:
              patch.object(Tools, "_search_iconify", return_value=[]), \
              patch.object(Tools, "_search_wikimedia", return_value=[]), \
              patch.object(Tools, "_search_openverse", return_value=[]), \
-             patch.object(Tools, "_search_isorepublic", return_value=[]):
+             patch.object(Tools, "_search_isorepublic", return_value=[]), \
+             patch.object(Tools, "_search_searxng", return_value=[]):
             for ct in ["all", "illustration", "sticker", "photo"]:
                 result = asyncio.run(self.tools.search_illustrations("test", ct))
                 data = json.loads(result)
@@ -476,6 +477,153 @@ class TestIsorepublicProvider:
         assert tags_calls_after_first >= 1
 
 
+class TestSearXNGProvider:
+    def setup_method(self):
+        from illustration import Tools
+        self.tools = Tools()
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_returns_photos_with_metadata(self, mock_get):
+        """SearXNG response is mapped to the standard row shape.
+
+        `source` (the real hosting site) is surfaced as `author`, NOT the
+        search engine name — so the user knows where the photo actually
+        came from.
+        """
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "results": [
+                {
+                    "url": "https://example.com/page",
+                    "img_src": "https://example.com/image.jpg",
+                    "thumbnail_src": "https://example.com/thumb.jpg",
+                    "title": "Couscous Osbane",
+                    "content": "A traditional Tunisian dish",
+                    "source": "Wikipedia",
+                    "engine": "bing images",
+                    "engines": ["bing images"],
+                }
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_searxng("couscous")
+        assert len(result) == 1
+        assert result[0]["url"] == "https://example.com/image.jpg"
+        assert result[0]["vector"] is None
+        assert result[0]["thumbnail"] == "https://example.com/thumb.jpg"
+        assert result[0]["description"] == "Couscous Osbane"
+        assert result[0]["author"] == "Wikipedia"  # NOT "bing images"
+        assert result[0]["collection"] == "searxng"
+        assert result[0]["content_type"] == "photo"
+        assert result[0]["license"] == "varies (web)"
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_source_missing_falls_back_to_engine(self, mock_get):
+        """When `source` is None/empty, `author` falls back to the engine name."""
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "results": [
+                {
+                    "url": "https://example.com/page",
+                    "img_src": "https://example.com/image.jpg",
+                    "thumbnail_src": "https://example.com/thumb.jpg",
+                    "title": "No Source Listed",
+                    "source": None,
+                    "engine": "bing images",
+                }
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_searxng("test")
+        assert len(result) == 1
+        assert result[0]["author"] == "bing images"
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_skips_results_without_img_src(self, mock_get):
+        """Results missing `img_src` are dropped (cannot embed a non-image)."""
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "results": [
+                {
+                    "url": "https://example.com/page",
+                    "title": "No Image",
+                    "source": "Wikipedia",
+                },
+                {
+                    "url": "https://example.com/page2",
+                    "img_src": "https://example.com/has-image.jpg",
+                    "thumbnail_src": "https://example.com/has-thumb.jpg",
+                    "title": "Has Image",
+                    "source": "Flickr",
+                },
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_searxng("test")
+        assert len(result) == 1
+        assert result[0]["author"] == "Flickr"
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_returns_empty_when_results_key_missing(self, mock_get):
+        mock_resp = Mock()
+        mock_resp.json.return_value = {}
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_searxng("anything")
+        assert result == []
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_returns_empty_on_request_error(self, mock_get):
+        """A network/HTTP error from SearXNG returns an empty list, not an exception."""
+        mock_get.side_effect = requests.RequestsError("connection failed")
+        result = self.tools._search_searxng("couscous")
+        assert result == []
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_sends_json_format_and_image_category(self, mock_get):
+        """The request must use format=json and categories=images so SearXNG
+        returns JSON (without format=json it returns 406/HTML)."""
+        mock_resp = Mock()
+        mock_resp.json.return_value = {"results": []}
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        self.tools._search_searxng("couscous")
+        kwargs = mock_get.call_args.kwargs
+        params = kwargs.get("params", {})
+        assert params.get("format") == "json"
+        assert params.get("categories") == "images"
+        assert "q" in params
+
+    @patch("illustration.illustration.requests.Session.get")
+    def test_caps_results_at_max(self, mock_get):
+        """At most `max_results_per_provider` (default 5) rows are returned."""
+        mock_resp = Mock()
+        mock_resp.json.return_value = {
+            "results": [
+                {
+                    "img_src": f"https://example.com/img{i}.jpg",
+                    "thumbnail_src": f"https://example.com/thumb{i}.jpg",
+                    "title": f"Image {i}",
+                    "source": "Wikipedia",
+                }
+                for i in range(20)
+            ]
+        }
+        mock_resp.raise_for_status = Mock()
+        mock_get.return_value = mock_resp
+
+        result = self.tools._search_searxng("test")
+        assert len(result) == self.tools.valves.max_results_per_provider
+
+
 class TestStickerProviders:
     def setup_method(self):
         from illustration import Tools
@@ -691,6 +839,8 @@ class TestErrorHandling:
             Tools, "_search_openverse", return_value=[{"url": "opv"}],
         ), patch.object(
             Tools, "_search_isorepublic", return_value=[{"url": "iso"}],
+        ), patch.object(
+            Tools, "_search_searxng", return_value=[{"url": "srx"}],
         ):
             result = asyncio.run(self.tools.search_illustrations("test", "all"))
             data = json.loads(result)
@@ -703,6 +853,7 @@ class TestErrorHandling:
             assert "wik" in urls
             assert "opv" in urls
             assert "iso" in urls
+            assert "srx" in urls
             assert "error" not in data if isinstance(data, dict) else True
 
     def test_all_providers_fail_returns_error(self):
@@ -724,6 +875,8 @@ class TestErrorHandling:
             Tools, "_search_openverse", side_effect=requests.RequestsError("boom7"),
         ), patch.object(
             Tools, "_search_isorepublic", side_effect=requests.RequestsError("boom8"),
+        ), patch.object(
+            Tools, "_search_searxng", side_effect=requests.RequestsError("boom9"),
         ):
             result = asyncio.run(self.tools.search_illustrations("test", "all"))
             data = json.loads(result)

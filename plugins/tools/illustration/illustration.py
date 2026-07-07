@@ -12,6 +12,7 @@ import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict, Any, Optional
+from urllib.parse import quote
 
 from curl_cffi import requests
 from bs4 import BeautifulSoup
@@ -34,6 +35,7 @@ LIBRECLIPART_BROWSE = "https://libreclipart.org/"
 ICONIFY_API = "https://api.iconify.design/search"
 ICONIFY_CDN = "https://api.iconify.design"
 WIKIMEDIA_API = "https://commons.wikimedia.org/w/api.php"
+SEARXNG_API = "http://searxng:8080/search"
 
 # Brand color (Deep Mocha) — reserved for future URL-color providers
 BRAND_COLOR = "#4a3a30"
@@ -41,7 +43,7 @@ BRAND_COLOR = "#4a3a30"
 # Content type groups
 ILLUSTRATION_PROVIDERS = ["undraw", "inkscape"]
 STICKER_PROVIDERS = ["illlustrations", "libreclipart", "iconify", "wikimedia"]
-PHOTO_PROVIDERS = ["openverse", "isorepublic"]
+PHOTO_PROVIDERS = ["openverse", "isorepublic", "searxng"]
 
 
 class Tools:
@@ -70,6 +72,14 @@ class Tools:
         brand_color: str = Field(
             default="#4a3a30",
             description="Brand color hex (Deep Mocha) for future URL-color providers"
+        )
+        searxng_url: str = Field(
+            default="http://searxng:8080",
+            description="Base URL of the self-hosted SearXNG instance"
+        )
+        searxng_engines: str = Field(
+            default="bing images,duckduckgo images,brave.images",
+            description="Comma-separated SearXNG image engine names"
         )
 
     # ------------------------------------------------------------------
@@ -739,6 +749,63 @@ class Tools:
                 "content_type": "photo",
                 "license": "CC0",
                 "author": "IsoRepublic",
+            })
+
+        return out
+
+    # ------------------------------------------------------------------
+    # Provider: searxng (photos) — self-hosted meta-search image backend
+    # ------------------------------------------------------------------
+    def _search_searxng(self, keywords: str) -> List[Dict[str, Any]]:
+        """Search the self-hosted SearXNG meta-search image endpoint.
+
+        Endpoint: GET {searxng_url}/search?q=<kw>&format=json&categories=images&engines=<list>
+        Response: {"results": [{"url","title","img_src","thumbnail_src","content",
+                                  "engine","engines","source",...}, ...]}
+
+        `img_src` is the full-size image URL. With `image_proxy: true` in the
+        SearXNG config, this is rewritten through `/image_proxy?url=` to bypass
+        hotlink 403s on the original host. `source` is the real site hosting
+        the image (e.g. "Wikipedia", "Flickr") — we surface that in `author`
+        rather than the search engine name, so the user sees where the photo
+        actually came from.
+        """
+        out: List[Dict[str, Any]] = []
+        try:
+            url = f"{self.valves.searxng_url.rstrip('/')}/search"
+            resp = self.session.get(
+                url,
+                params={
+                    "q": keywords,
+                    "format": "json",
+                    "categories": "images",
+                    "engines": self.valves.searxng_engines,
+                    "safesearch": 1,
+                },
+                headers={"Accept": "application/json"},
+                timeout=self.valves.timeout,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except requests.RequestsError:
+            return out
+
+        for result in (data.get("results") or [])[: self.valves.max_results_per_provider]:
+            img_src = result.get("img_src")
+            if not img_src:
+                continue
+            # `source` is the real site hosting the photo (e.g. "Wikipedia",
+            # "Flickr"). Fall back to `engine` only if missing.
+            author = result.get("source") or result.get("engine") or "unknown"
+            out.append({
+                "url": img_src,
+                "vector": None,
+                "thumbnail": result.get("thumbnail_src") or img_src,
+                "description": (result.get("title") or "").strip() or keywords,
+                "collection": "searxng",
+                "content_type": "photo",
+                "license": "varies (web)",
+                "author": author,
             })
 
         return out

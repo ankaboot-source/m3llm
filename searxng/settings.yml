@@ -1,0 +1,12 @@
+use_default_settings: true
+
+server:
+  secret_key: "${SEARXNG_SECRET}"
+  limiter: false
+  image_proxy: true
+  method: GET
+
+search:
+  formats:
+    - html
+    - json
