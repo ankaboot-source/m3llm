@@ -981,3 +981,119 @@ span:has(> .animate-size){
 }
 
 /* Astuce : surcharger --mm-speed sur :root pour régler la vitesse. */
+
+/* ===========================================
+   M3LLM — Optimisations accueil & notifications
+   Autonome : redéclare le sprite machmoum (--mm-flower)
+   pour ne pas dépendre de machmoum-spinner.css.
+   =========================================== */
+
+:root{
+	--mm-flower: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%22168%22%20viewBox%3D%220%200%2024%20168%22%3E%3Cg%20transform%3D%22translate(0%200)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2024)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2048)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2072)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M13.06%2013.46%20Q12.39%2016.60%2013.36%2018.21%20Q14.51%2018.21%2015.14%2016.92%20Q15.47%2014.37%2013.06%2013.46%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%2096)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M13.06%2013.46%20Q12.39%2016.60%2013.36%2018.21%20Q14.51%2018.21%2015.14%2016.92%20Q15.47%2014.37%2013.06%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M11.29%2011.44%20Q8.50%2013.05%206.67%2012.63%20Q6.32%2011.53%207.36%2010.53%20Q9.68%209.43%2011.29%2011.44%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%20120)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M13.06%2013.46%20Q12.39%2016.60%2013.36%2018.21%20Q14.51%2018.21%2015.14%2016.92%20Q15.47%2014.37%2013.06%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M11.29%2011.44%20Q8.50%2013.05%206.67%2012.63%20Q6.32%2011.53%207.36%2010.53%20Q9.68%209.43%2011.29%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M12.00%2013.46%20Q12.39%2016.60%2011.43%2018.21%20Q10.28%2018.21%209.65%2016.92%20Q9.32%2014.37%2012.00%2013.46%20Z%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(0%20144)%22%20fill%3D%22%233D2B20%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M12.00%2010.20%20Q14.39%208.05%2014.55%206.18%20Q13.62%205.50%2012.35%206.18%20Q10.59%208.05%2012.00%2010.20%20Z%22%2F%3E%3Cpath%20d%3D%22M13.71%2011.44%20Q16.50%2013.05%2018.33%2012.63%20Q18.68%2011.53%2017.64%2010.53%20Q15.32%209.43%2013.71%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M13.06%2013.46%20Q12.39%2016.60%2013.36%2018.21%20Q14.51%2018.21%2015.14%2016.92%20Q15.47%2014.37%2013.06%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M11.29%2011.44%20Q8.50%2013.05%206.67%2012.63%20Q6.32%2011.53%207.36%2010.53%20Q9.68%209.43%2011.29%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M12.00%2013.46%20Q12.39%2016.60%2011.43%2018.21%20Q10.28%2018.21%209.65%2016.92%20Q9.32%2014.37%2012.00%2013.46%20Z%22%2F%3E%3Cpath%20d%3D%22M11.29%2011.44%20Q8.50%2013.05%206.67%2012.63%20Q6.32%2011.53%207.36%2010.53%20Q9.68%209.43%2011.29%2011.44%20Z%22%2F%3E%3Cpath%20d%3D%22M12.00%2013.46%20Q12.39%2016.60%2011.43%2018.21%20Q10.28%2018.21%209.65%2016.92%20Q9.32%2014.37%2012.00%2013.46%20Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+	--mm-home-lift: 10rem; /* réglage : de combien remonter l'accueil */
+}
+
+@keyframes mm-bloom{
+	from{ -webkit-mask-position:0% 0%;   mask-position:0% 0%; }
+	to  { -webkit-mask-position:0% 100%; mask-position:0% 100%; }
+}
+
+/* 1) Pastille "chat terminé à consulter" (sidebar) → fleur de jasmin.
+      La fleur éclot une fois à l'apparition, puis reste complète. */
+.size-1\.5.bg-sky-500.rounded-full{
+	width:1.15rem !important;
+	height:1.15rem !important;
+	margin:-0.33rem !important; /* la fleur ne remplit ~55% du cadre : garde l'encombrement du point d'origine */
+	border-radius:0 !important;
+	background-color:#4A3A30 !important; /* Deep Mocha */
+	-webkit-mask:var(--mm-flower) no-repeat 0% 0% / 100% 700%;
+	        mask:var(--mm-flower) no-repeat 0% 0% / 100% 700%;
+	/* PAS de !important sur mask-position : l'animation doit l'animer */
+	animation:mm-bloom .9s steps(6) 1 forwards;
+}
+.dark .size-1\.5.bg-sky-500.rounded-full{
+	background-color:#D4C4B4 !important; /* Pale Oak */
+}
+
+/* 2) Chips de prompt suggestion — hover : lift + jasmin qui éclot */
+#chat-pane [role='list'] button[role='listitem']{
+	position:relative !important;
+	padding-right:2.1rem !important; /* réserve la place de la fleur */
+	transition:transform .22s cubic-bezier(.34,1.56,.64,1),
+	           background-color .22s ease, box-shadow .22s ease !important;
+}
+#chat-pane [role='list'] button[role='listitem']::after{
+	content:"";
+	position:absolute;
+	top:50%; right:.4rem;
+	width:1.5rem; height:1.5rem;
+	transform:translateY(-50%);
+	background-color:currentColor;
+	-webkit-mask:var(--mm-flower) no-repeat 0% 0% / 100% 700%;
+	        mask:var(--mm-flower) no-repeat 0% 0% / 100% 700%;
+	opacity:0;
+	pointer-events:none;
+}
+#chat-pane [role='list'] button[role='listitem']:hover{
+	background-color:#EBE4DA !important;
+	transform:translateY(-2px) !important;
+	box-shadow:0 4px 14px rgba(61,43,32,.14) !important;
+}
+#chat-pane [role='list'] button[role='listitem']:hover::after{
+	opacity:.85;
+	animation:mm-bloom .7s steps(6) 1 forwards;
+}
+.dark #chat-pane [role='list'] button[role='listitem']:hover{
+	background-color:#D4C4B4 !important; /* Pale Oak */
+	color:#3D2B20 !important;            /* Dark Coffee */
+	box-shadow:0 4px 14px rgba(0,0,0,.35) !important;
+}
+
+@media (prefers-reduced-motion: reduce){
+	.size-1\.5.bg-sky-500.rounded-full,
+	#chat-pane [role='list'] button[role='listitem']:hover::after{
+		animation:none !important;
+		-webkit-mask-position:0% 100% !important;
+		        mask-position:0% 100% !important;
+	}
+	#chat-pane [role='list'] button[role='listitem']{ transition:none !important; }
+	#chat-pane [role='list'] button[role='listitem']:hover{ transform:none !important; }
+	#chat-pane [role='list'] button[role='listitem']:hover::after{ opacity:.85; }
+}
+
+/* 3) Remonter l'ensemble accueil (avatar + input + suggestions).
+      Solution validée en live par l'utilisateur : marge négative sur
+      le wrapper centré. Régler --mm-home-lift au besoin. */
+#chat-pane .flex.items-center.h-full{
+	margin-top:calc(-1 * var(--mm-home-lift)) !important;
+}
+/* Garde-fou petits écrans : ne pas couper le haut du contenu */
+@media (max-height: 700px){
+	#chat-pane .flex.items-center.h-full{
+		margin-top:-4rem !important;
+	}
+}
+
+/* 4) Coche verte de réussite (cercle + check) → fleur de jasmin.
+      Ciblée par le tracé du path (pas de classe unique sur ce svg).
+      Suit currentColor : reste verte là où elle était verte. */
+svg:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
+	background-color:currentColor !important;
+	-webkit-mask:var(--mm-flower) no-repeat 0% 0% / 100% 700%;
+	        mask:var(--mm-flower) no-repeat 0% 0% / 100% 700%;
+	/* PAS de !important sur mask-position : l'animation doit l'animer */
+	animation:mm-bloom .9s steps(6) 1 forwards;
+}
+svg:has(> path[d^="M9 12.75 11.25 15 15 9.75"]) > *{ display:none !important; }
+/* La fleur ne remplit ~55% du cadre : on agrandit sans changer l'encombrement */
+svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
+	width:1.5rem !important; height:1.5rem !important;
+	margin:-0.25rem !important;
+}
+@media (prefers-reduced-motion: reduce){
+	svg:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
+		animation:none !important;
+		-webkit-mask-position:0% 100% !important;
+		        mask-position:0% 100% !important;
+	}
+}
