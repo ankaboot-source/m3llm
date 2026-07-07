@@ -56,6 +56,9 @@ jobs:
             # settings template. Docker bind-mounts ./searxng:/etc/searxng:rw,
             # so the file must exist before `docker compose up` or Docker will
             # create a directory at the mount point and crash-loop the container.
+            # Clean any stale searxng/ dir/file (Docker may have created a
+            # directory at the mount point if the file was missing on first run).
+            rm -rf searxng
             mkdir -p searxng
             cp -f config/searxng-settings.yml searxng/settings.yml
 
