@@ -86,11 +86,13 @@ p,
 	overflow: visible !important;
 }
 
-/* Move input box closer to prompts */
+/* Move input box closer to prompts
+   NOTE: the enhanced lift (--mm-home-lift) now lives in custom.css
+   (optims-accueil block). Keeping only align-items/padding here to
+   avoid a duplicate margin-top that would override custom.css. */
 #chat-pane .flex.items-center.h-full {
 	align-items: flex-start !important;
 	padding-top: 0 !important;
-	margin-top: -3rem !important;
 }
 
 #chat-pane .flex.items-center .text-center {
@@ -205,10 +207,10 @@ div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 	background-color: #6b7280 !important;
 	color: #f3f4f6 !important;
 }
-/* Sidebar: unread dot Deep Mocha */
-.size-1\.5.bg-sky-500.rounded-full {
-	background-color: #4A3A30 !important;
-}
+/* Sidebar: unread dot Deep Mocha
+   NOTE: the jasmine-flower bloom now lives in custom.css (optims-accueil
+   block). Removed the background-color rule here to avoid overriding the
+   mask-based flower with a solid color. */
 /* Suggestions: card-style borders and backgrounds */
 .waterfall.flex.flex-col.flex-1.shrink-0 {
 	border: 1px solid rgba(0, 0, 0, 0.08) !important;
