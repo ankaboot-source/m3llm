@@ -618,6 +618,10 @@ footer {{
   flex-direction: column;
   gap: 10px;
 }}
+#all-answers #send-btn-2 {{
+  align-self: center;
+  margin-bottom: 4px;
+}}
 #all-answers .answer-item {{
   background: var(--linen);
   border: 1px solid var(--pale-oak);
@@ -655,6 +659,10 @@ footer {{
 .btn-primary:focus-visible {{
   outline: 2px solid var(--pale-oak);
   outline-offset: 2px;
+}}
+.btn-primary:disabled {{
+  opacity: 0.6;
+  cursor: default;
 }}
 @media (prefers-color-scheme: dark) {{
   .btn-primary {{ background: var(--pale-oak); color: var(--dark-coffee); }}
@@ -722,6 +730,7 @@ footer {{
     <div id="summary-stats"></div>
     <div id="summary-actions">
       <button id="answers-btn" class="btn-primary" type="button">Voir toutes les réponses</button>
+      <button id="send-btn" class="btn-primary" type="button">Envoyer les résultats à m3llm</button>
       <button id="copy-btn" class="icon-btn" type="button" aria-label="Copier les résultats en Markdown">📋 Copier les résultats</button>
     </div>
     <div id="all-answers" hidden></div>
@@ -1124,7 +1133,7 @@ footer {{
     if (box.hidden) {{
       if (!box.dataset.built) {{
         const cards = Object.values(state.cards);
-        let html = '';
+        let html = '<button id="send-btn-2" class="btn-primary" type="button">Envoyer les résultats à m3llm</button>';
         cards.forEach(function(c, i) {{
           const correct = c.options[c.correct_index] || '';
           html += '<div class="answer-item">';
@@ -1137,6 +1146,8 @@ footer {{
         }});
         box.innerHTML = html;
         box.dataset.built = '1';
+        const send2 = document.getElementById('send-btn-2');
+        if (send2) send2.addEventListener('click', sendToModel);
       }}
       box.hidden = false;
       if (btn) btn.textContent = 'Masquer les réponses';
@@ -1147,6 +1158,70 @@ footer {{
     reportHeight();
   }}
 
+  // Build a structured summary of the session for the model. Unlike
+  // buildMarkdown() (a revision checklist that omits correct answers),
+  // this summary includes the full picture: score, each question with
+  // the user's answer, the correct answer, and whether it was mastered
+  // on first try. The model uses this to continue the conversation
+  // (suggest revisions, explain missed concepts, propose harder questions).
+  function buildSessionSummary() {{
+    var totalTime = Date.now() - state.sessionStart;
+    var cards = Object.values(state.cards);
+    var total = cards.length;
+    var masteredFirstTry = cards.filter(function(c) {{ return (c.attempts || 1) === 1; }}).length;
+    var missed = cards.filter(function(c) {{ return (c.attempts || 1) > 1; }});
+
+    var lines = [];
+    lines.push('**Résultats du quiz — ' + (TITLE || 'Flashcards') + '**');
+    lines.push('');
+    lines.push('Résultat : ' + masteredFirstTry + '/' + total + ' réussis du premier coup · Temps : ' + formatTime(totalTime));
+    lines.push('');
+    if (missed.length > 0) {{
+      lines.push('**Questions ratées (' + missed.length + ') :**');
+      lines.push('');
+      missed.forEach(function(c, i) {{
+        var userAns = (c.selected_index !== null && c.options[c.selected_index]) || '—';
+        var correctAns = c.options[c.correct_index] || '';
+        lines.push((i + 1) + '. ' + c.front);
+        lines.push('   - Ma réponse : ' + userAns);
+        lines.push('   - Bonne réponse : ' + correctAns);
+        if (c.back) lines.push('   - Explication : ' + c.back);
+      }});
+    }} else {{
+      lines.push('Toutes les questions ont été réussies du premier coup.');
+    }}
+    lines.push('');
+    lines.push('Sur la base de ces résultats, peux-tu continuer : réviser les questions ratées, expliquer les concepts mal compris, ou proposer des questions plus avancées ?');
+    return lines.join('\\n');
+  }}
+
+  function sendToModel() {{
+    const summary = buildSessionSummary();
+    const btns = [document.getElementById('send-btn'), document.getElementById('send-btn-2')];
+    const showFeedback = (text) => {{
+      btns.forEach(function(b) {{
+        if (!b) return;
+        const original = b.dataset.originalText || b.textContent;
+        b.dataset.originalText = original;
+        b.textContent = text;
+        b.disabled = true;
+        setTimeout(function() {{
+          b.textContent = original;
+          b.disabled = false;
+        }}, 2500);
+      }});
+    }};
+    try {{
+      // OpenWebUI Rich UI bridge: postMessage to parent with type 'input:prompt:submit'
+      // sends the text as a new user message in the current chat. Cross-origin
+      // (srcdoc iframe) triggers a "Confirm Prompt from Embed" dialog for safety.
+      window.parent.postMessage({{ type: 'input:prompt:submit', text: summary }}, '*');
+      showFeedback('✓ Envoyé — confirme dans le chat');
+    }} catch (e) {{
+      showFeedback('⚠ Échec envoi');
+    }}
+  }}
+
   // Event listeners
   document.getElementById('next-btn').addEventListener('click', next);
 
@@ -1154,6 +1229,8 @@ footer {{
   if (hintBtn) hintBtn.addEventListener('click', showHint);
 
   document.getElementById('answers-btn').addEventListener('click', toggleAllAnswers);
+  const sendBtn = document.getElementById('send-btn');
+  if (sendBtn) sendBtn.addEventListener('click', sendToModel);
   const copyBtn = document.getElementById('copy-btn');
   if (copyBtn) copyBtn.addEventListener('click', copyResultsAsMarkdown);
 

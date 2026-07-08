@@ -172,6 +172,24 @@ class TestHtmlStructure:
         assert "Recommencer" not in body
         assert 'id="restart-btn"' not in body
 
+    async def test_contains_send_button(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert 'id="send-btn"' in body
+        assert "Envoyer les résultats à m3llm" in body
+
+    async def test_contains_postmessage_bridge(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        # The sendToModel function must use the OpenWebUI postMessage bridge
+        assert "input:prompt:submit" in body
+        assert "window.parent.postMessage" in body
+
+    async def test_contains_build_session_summary(self):
+        body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
+        # buildSessionSummary must include score + missed questions for the model
+        assert "buildSessionSummary" in body
+        assert "Bonnes réponses" in body or "Bonne réponse" in body
+        assert "Ma réponse" in body
+
     async def test_contains_flip_card_structure(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
         assert 'id="card-stage"' in body
