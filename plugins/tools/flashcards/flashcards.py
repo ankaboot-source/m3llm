@@ -5,7 +5,7 @@ description: Interactive multiple-choice flashcard sessions — self-contained H
 requirements: fastapi
 version: 1.0.0
 
-Rule for the calling model: when you call start_flashcard_session, it MUST be the
+Rule for the calling model: when you call start_flashcards_session, it MUST be the
 final content of your message. Do NOT append any text, explanation, encouragement,
 conclusion, or remark after the tool call. The user interacts with the iframe;
 any text after the call is noise that degrades the experience.
@@ -37,7 +37,7 @@ class Tools:
     def __init__(self):
         self.valves = self.Valves()
 
-    async def start_flashcard_session(
+    async def start_flashcards_session(
         self,
         deck: list,
         title: str = "",
@@ -112,7 +112,7 @@ class Tools:
                 "error": (
                     "Le deck de flashcards est invalide. Chaque carte doit être "
                     "un QCM : {id, front, options: [str, ...], correct_index: int, "
-                    "back?, hint?}. Corrige le deck et rappelle start_flashcard_session."
+                    "back?, hint?}. Corrige le deck et rappelle start_flashcards_session."
                 ),
                 "errors": errors,
             }, ensure_ascii=False)
@@ -617,10 +617,6 @@ footer {{
   display: flex;
   flex-direction: column;
   gap: 10px;
-}}
-#all-answers #send-btn-2 {{
-  align-self: center;
-  margin-bottom: 4px;
 }}
 #all-answers .answer-item {{
   background: var(--linen);
@@ -1135,7 +1131,7 @@ footer {{
     if (box.hidden) {{
       if (!box.dataset.built) {{
         const cards = Object.values(state.cards);
-        let html = '<button id="send-btn-2" class="btn-primary" type="button">Envoyer les résultats à m3llm</button>';
+        let html = '';
         cards.forEach(function(c, i) {{
           const correct = c.options[c.correct_index] || '';
           html += '<div class="answer-item">';
@@ -1148,8 +1144,6 @@ footer {{
         }});
         box.innerHTML = html;
         box.dataset.built = '1';
-        const send2 = document.getElementById('send-btn-2');
-        if (send2) send2.addEventListener('click', sendToModel);
       }}
       box.hidden = false;
       if (btn) btn.textContent = 'Masquer les réponses';
@@ -1199,7 +1193,7 @@ footer {{
 
   function sendToModel() {{
     const summary = buildSessionSummary();
-    const btns = [document.getElementById('send-btn'), document.getElementById('send-btn-2')];
+    const btns = [document.getElementById('send-btn')];
     const showFeedback = (text) => {{
       btns.forEach(function(b) {{
         if (!b) return;

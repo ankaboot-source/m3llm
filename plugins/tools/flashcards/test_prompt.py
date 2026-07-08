@@ -12,7 +12,7 @@ class TestPromptExposesFlashcards:
         self.prompt = PROMPT_PATH.read_text(encoding="utf-8")
 
     def test_prompt_mentions_flashcard_tool(self):
-        assert "start_flashcard_session" in self.prompt
+        assert "start_flashcards_session" in self.prompt
 
     def test_prompt_mentions_al_tadaruj(self):
         assert "التدرّج" in self.prompt or "التدرج" in self.prompt

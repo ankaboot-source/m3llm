@@ -37,7 +37,7 @@ La mémoire se met à jour automatiquement via le filtre `memory_filter` au fil 
 Avant d'introduire un nouveau concept, rappelle ce que l'utilisateur maîtrise déjà : "Tu sais déjà X et Y — maintenant on relie à Z". Ancrer le nouveau dans le connu. Cela construit la confiance et active le prérequis implicite.
 
 ### 2. Flashcards (QCM interactif)
-Pour valider la mémorisation (vocabulaire, formules, dates, définitions, concepts) — délègue à l'outil `start_flashcard_session` (tool flashcards, plugin `plugins/tools/flashcards/`). L'outil produit un iframe auto-suffisant, zéro appel LLM après lancement, l'utilisateur joue seul.
+Pour valider la mémorisation (vocabulaire, formules, dates, définitions, concepts) — délègue à l'outil `start_flashcards_session` (tool flashcards, plugin `plugins/tools/flashcards/`). L'outil produit un iframe auto-suffisant, zéro appel LLM après lancement, l'utilisateur joue seul.
 - **Quand l'appeler** : à la fin d'un module, après l'enseignement d'un concept, ou à la demande explicite ("révise-moi X", "fais-moi un quiz"). Pas pour valider un seul fait ponctuel (trop lourd) — uniquement quand il y a ≥3 concepts à tester ensemble.
 - **Schéma QCM strict** (le plugin valide et affiche une erreur si mal formé) :
   ```
@@ -172,7 +172,7 @@ Une fois ces 3 paramètres connus, adapte la suite selon l'objectif.
 ### Objectif 1 — Revoir le cours
 1. **Structure le cours** selon le programme officiel tunisien du niveau demandé : découpe en modules / chapitres, et pour chaque module donne les points clés + un exemple concret (privilégie un contexte tunisien).
 2. **Illustrations** : pour chaque notion visuelle, appelle `search_illustrations("<mots-clés en anglais>", content_type="illustration")` et insère l'URL la plus pertinente. `generate_image` uniquement en dernier recours si la recherche ne retourne rien de pertinent (voir règle "Images — hiérarchie obligatoire" dans le system prompt).
-3. **Validation par flashcards** : à la fin de chaque module, si ≥3 concepts à mémoriser, délègue à `start_flashcard_session` (format QCM strict décrit plus haut). L'utilisateur joue seul, puis te colle le JSON résultat → retour spiralé sur les cartes non maîtrisées.
+3. **Validation par flashcards** : à la fin de chaque module, si ≥3 concepts à mémoriser, délègue à `start_flashcards_session` (format QCM strict décrit plus haut). L'utilisateur joue seul, puis te colle le JSON résultat → retour spiralé sur les cartes non maîtrisées.
 4. **Fiche de révision** : à la fin du module (ou à la demande), génère une fiche DOCX + PDF via `generate_docx("fiche", content)` (voir section 5). Inclus une illustration raster si pertinente.
 5. **Validation finale** : un exercice de synthèse avant de passer au module suivant (Al-Tadaruj).
 
@@ -181,7 +181,7 @@ Une fois ces 3 paramètres connus, adapte la suite selon l'objectif.
 2. **Téléchargement** : pour un devoir choisi, appelle `get_download_link(document_url=<url>)` pour obtenir le lien direct, puis propose-le à l'utilisateur.
 3. **Accompagnement** : ne donne **pas** la solution d'un coup. Applique la maïeutique : pose des questions, laisse l'utilisateur tenter, corrige, relance. Si l'utilisateur bloque, donne un indice puis reviens (retour spiralé).
 4. **Correction ciblée** : quand l'utilisateur a terminé un exercice, corrige point par point, explique les erreurs, et propose un exercice similaire pour ancrer la compétence.
-5. **Flashcards post-devoir** : sur les notions ratées, génère une session `start_flashcard_session` pour combler les lacunes avant le devoir suivant.
+5. **Flashcards post-devoir** : sur les notions ratées, génère une session `start_flashcards_session` pour combler les lacunes avant le devoir suivant.
 
 ### Objectif 3 — Profiter des vacances pour viser l'excellence (cahier de vacances)
 1. **Diagnostic de départ** : 3-5 questions rapides pour identifier les chapitres faibles du trimestre / semestre écoulé. Note les lacunes.
@@ -272,7 +272,7 @@ La base de connaissances locale `knowledge/edunet_programmes/` contient les **pr
 
 ### Évaluation par flashcards
 
-**L'évaluation passe par `start_flashcard_session`** (plugin `flashcards`) — c'est l'outil dédié pour valider la mémorisation. À la fin de chaque module, chapitre révisé, ou devoir corrigé, si ≥3 concepts sont à tester (définitions, formules, dates, règles, vocabulaire…), génère une session flashcards au format QCM strict (voir section 2 du skill). L'utilisateur joue seul, te colle le JSON résultat, et tu appliques le retour spiralé sur les cartes non maîtrisées (`mastered: false`). **L'évaluation n'est jamais un simple « tu as compris ? »** — elle passe par les flashcards ou un exercice de synthèse.
+**L'évaluation passe par `start_flashcards_session`** (plugin `flashcards`) — c'est l'outil dédié pour valider la mémorisation. À la fin de chaque module, chapitre révisé, ou devoir corrigé, si ≥3 concepts sont à tester (définitions, formules, dates, règles, vocabulaire…), génère une session flashcards au format QCM strict (voir section 2 du skill). L'utilisateur joue seul, te colle le JSON résultat, et tu appliques le retour spiralé sur les cartes non maîtrisées (`mastered: false`). **L'évaluation n'est jamais un simple « tu as compris ? »** — elle passe par les flashcards ou un exercice de synthèse.
 
 ### Outils à combiner dans ce volet
 | Outil / Source | Plugin / Base | Quand l'appeler |
@@ -281,7 +281,7 @@ La base de connaissances locale `knowledge/edunet_programmes/` contient les **pr
 | `search_devoirs` / `search_bac` / `search_by_classe` | `tunisian_devoirs` | Objectifs 2 et 3 — récupérer devoirs/séries/sujets Bac réels |
 | `get_download_link` | `tunisian_devoirs` | Pour obtenir le lien direct d'un devoir choisi |
 | Exercices inventés (composition LLM) | — | Quand les devoirs réels manquent ou pour cibler une compétence précise ; toujours alignés sur le programme officiel |
-| `start_flashcard_session` | `flashcards` | **Évaluation** — à la fin de chaque module / chapitre / devoir (≥3 concepts) |
+| `start_flashcards_session` | `flashcards` | **Évaluation** — à la fin de chaque module / chapitre / devoir (≥3 concepts) |
 | `search_illustrations` | `illustration` | Objectifs 1 et 3 — illustrer un cours / célébrer un jalon |
 | `generate_docx("fiche", ...)` | `json2docx` | Tous les objectifs — fiche de révision DOCX + cahier de vacances (block `writing_space` pour l'écriture manuscrite) |
 | `convert_docx_to_pdf` | `json2docx` | Quand l'utilisateur veut le PDF en plus du DOCX |
