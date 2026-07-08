@@ -164,9 +164,13 @@ class TestHtmlStructure:
         assert "data-grade=" not in body
         assert "Évaluez votre confiance" not in body
 
-    async def test_contains_restart_button(self):
+    async def test_contains_answers_button(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
-        assert "Recommencer" in body
+        assert 'id="answers-btn"' in body
+        assert "Voir toutes les réponses" in body
+        # The old "Recommencer" button is gone
+        assert "Recommencer" not in body
+        assert 'id="restart-btn"' not in body
 
     async def test_contains_flip_card_structure(self):
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
@@ -203,8 +207,9 @@ class TestHtmlStructure:
         assert "choisir" in body
         assert "suivant" in body
         assert "indice" in body
-        assert "recommencer" in body
         assert "copier" in body
+        # The "R recommencer" shortcut is gone (restart button removed)
+        assert "recommencer" not in body
         # Old grade-related shortcuts must be gone
         assert "noter" not in body
 

@@ -612,6 +612,35 @@ footer {{
   justify-content: center;
   flex-wrap: wrap;
 }}
+#all-answers {{
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}}
+#all-answers .answer-item {{
+  background: var(--linen);
+  border: 1px solid var(--pale-oak);
+  border-radius: 8px;
+  padding: 10px 12px;
+  text-align: left;
+}}
+#all-answers .answer-q {{
+  font-weight: 600;
+  color: var(--text-strong);
+  margin-bottom: 4px;
+}}
+#all-answers .answer-a {{
+  color: var(--mocha);
+  font-weight: 600;
+}}
+#all-answers .answer-back {{
+  margin-top: 6px;
+  color: var(--text-light);
+  font-size: 0.88rem;
+  border-top: 1px dashed var(--pale-oak);
+  padding-top: 6px;
+}}
 .btn-primary {{
   background: var(--mocha);
   color: var(--floral-white);
@@ -686,15 +715,16 @@ footer {{
   </div>
   <footer>
     {hint_btn}
-    <span id="keyboard-hint">1-N choisir · Space suivant · I indice · R recommencer · C copier</span>
+    <span id="keyboard-hint">1-N choisir · Space suivant · I indice · C copier</span>
   </footer>
   <div id="summary" hidden>
     <h2>Session terminée</h2>
     <div id="summary-stats"></div>
     <div id="summary-actions">
-      <button id="restart-btn" class="btn-primary" type="button">Recommencer</button>
+      <button id="answers-btn" class="btn-primary" type="button">Voir toutes les réponses</button>
       <button id="copy-btn" class="icon-btn" type="button" aria-label="Copier les résultats en Markdown">📋 Copier les résultats</button>
     </div>
+    <div id="all-answers" hidden></div>
   </div>
 </div>
 <script>
@@ -959,7 +989,7 @@ footer {{
   function updateKeyboardHint(optionCount) {{
     const n = Math.max(1, Math.min(9, optionCount || 1));
     document.getElementById('keyboard-hint').textContent =
-      '1-' + n + ' choisir · Space suivant · I indice · R recommencer · C copier';
+      '1-' + n + ' choisir · Space suivant · I indice · C copier';
   }}
 
   function updateProgress() {{
@@ -1088,13 +1118,42 @@ footer {{
     document.body.removeChild(ta);
   }}
 
+  function toggleAllAnswers() {{
+    const box = document.getElementById('all-answers');
+    const btn = document.getElementById('answers-btn');
+    if (box.hidden) {{
+      if (!box.dataset.built) {{
+        const cards = Object.values(state.cards);
+        let html = '';
+        cards.forEach(function(c, i) {{
+          const correct = c.options[c.correct_index] || '';
+          html += '<div class="answer-item">';
+          html += '<div class="answer-q">' + (i + 1) + '. ' + sanitizeHtml(mdToHtml(c.front)) + '</div>';
+          html += '<div class="answer-a">✓ ' + sanitizeHtml(mdToHtml(correct)) + '</div>';
+          if (c.back) {{
+            html += '<div class="answer-back">' + sanitizeHtml(mdToHtml(c.back)) + '</div>';
+          }}
+          html += '</div>';
+        }});
+        box.innerHTML = html;
+        box.dataset.built = '1';
+      }}
+      box.hidden = false;
+      if (btn) btn.textContent = 'Masquer les réponses';
+    }} else {{
+      box.hidden = true;
+      if (btn) btn.textContent = 'Voir toutes les réponses';
+    }}
+    reportHeight();
+  }}
+
   // Event listeners
   document.getElementById('next-btn').addEventListener('click', next);
 
   const hintBtn = document.getElementById('hint-btn');
   if (hintBtn) hintBtn.addEventListener('click', showHint);
 
-  document.getElementById('restart-btn').addEventListener('click', init);
+  document.getElementById('answers-btn').addEventListener('click', toggleAllAnswers);
   const copyBtn = document.getElementById('copy-btn');
   if (copyBtn) copyBtn.addEventListener('click', copyResultsAsMarkdown);
 
@@ -1123,12 +1182,6 @@ footer {{
     // I: hint
     if ((e.key === 'i' || e.key === 'I') && SHOW_HINTS) {{
       if (!isFlipped) showHint();
-      return;
-    }}
-
-    // R: restart
-    if (e.key === 'r' || e.key === 'R') {{
-      init();
       return;
     }}
 
