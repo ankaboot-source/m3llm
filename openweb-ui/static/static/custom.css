@@ -1100,3 +1100,19 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
 		        mask-position:0% 100% !important;
 	}
 }
+
+/* Open WebUI copyright mention for licence conformity */
+#chat-pane .flex.items-center.h-full::after{
+	content:"Propulsé par Open WebUI";
+	position:fixed;
+	bottom:0.75rem;
+	left:50%;
+	transform:translateX(-50%);
+	font-size:0.7rem;
+	letter-spacing:0.02em;
+	opacity:0.45;
+	color:inherit;
+	white-space:nowrap;
+	pointer-events:none;
+	z-index:10;
+}
