@@ -77,6 +77,22 @@ if grep -q "<title>Open WebUI</title>" "$APP_HTML"; then
   echo "  Replaced pre-hydration title with m3llm"
 fi
 
+# Patch Chat.svelte onMessageHandler: trust opaque-origin ("null") iframes so
+# sandboxed srcdoc tool-result iframes (e.g. flashcards) can postMessage prompt
+# submissions to the parent chat. Upstream v0.10.2 silently drops ALL prompt-type
+# messages from cross-origin iframes unless the user enabled
+# iframeSandboxAllowSameOrigin. But OWUI's own tool-result iframes are loaded via
+# srcdoc with sandbox="allow-scripts allow-popups allow-downloads" (no
+# allow-same-origin), giving them an opaque origin ("null"). These are created by
+# OWUI itself, not external attackers (GHSA-3vv5-8xxp-4f55 is about window.open()
+# from external pages, which have real origins). Treating "null" as trusted is
+# safe and restores the Rich UI postMessage bridge for the default sandbox.
+CHAT_SVELTE="$SRC/src/lib/components/chat/Chat.svelte"
+if grep -q "const isSameOrigin = event.origin === window.origin;" "$CHAT_SVELTE"; then
+  sed -i 's|const isSameOrigin = event.origin === window.origin;|const isSameOrigin = event.origin === window.origin || event.origin === "null";|' "$CHAT_SVELTE"
+  echo "  Patched Chat.svelte onMessageHandler to trust opaque-origin (srcdoc) iframes"
+fi
+
 docker build --network=host -t m3llm-prod-open-webui "$SRC"
 
 # Pre-install pdfitdown (Rust-compiled PyO3 wheel, 32MB) into the image so
