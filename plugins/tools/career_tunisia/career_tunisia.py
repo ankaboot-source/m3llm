@@ -1392,7 +1392,9 @@ class Tools:
         >= min_match_score (default 0.5).
 
         This function returns job listings ONLY — it does NOT generate CVs or cover letters.
-        After the user picks a job, call generate_cv + generate_cover_letter + create_pdf_documents
+        After the user picks a job, call generate_cv + generate_cover_letter, then
+        generate_docx("resume", ...) + convert_docx_to_pdf(docx_url) and
+        generate_docx("cover_letter", ...) + convert_docx_to_pdf(docx_url)
         separately to produce the tailored documents.
 
         `user_profile` is OPTIONAL. When empty, the search is driven entirely by
@@ -1510,7 +1512,7 @@ class Tools:
         top_jobs = matched_jobs[:max_results]
 
         # Build response (no PDF generation here — too slow; PDFs generated on-demand
-        # when the user picks a specific job via generate_cv + create_pdf_documents)
+        # when the user picks a specific job via generate_cv → generate_docx → convert_docx_to_pdf)
         response = {
             "total_scraped": total_scraped,
             "total_after_filter": len(unique_jobs),
