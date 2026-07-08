@@ -26,43 +26,70 @@ description: Use when generating Tunisian children bedtime stories with a classi
 
 ## Knowledge tunisien — sources obligatoires
 
-**Avant d'écrire le conte**, interroge IMPÉRATIVEMENT la base de connaissances locale via `query_knowledge_files` → `view_knowledge_file`. Aucune improvisation de mémoire : tout fait culturel, géographique ou historique vérifiable doit venir du knowledge.
+**Avant d'écrire le conte**, consulte IMPÉRATIVEMENT la base de connaissances locale. Aucune improvisation de mémoire : tout fait culturel, géographique ou historique vérifiable doit venir du knowledge.
+
+### ⚠️ Comment consulter le knowledge — RÈGLE CRITIQUE
+
+Chaque source ci-dessous est **un fichier individuel** dans la base de connaissances, identifié par son **nom de fichier** (la « clé »). Ce ne sont **pas** des requêtes à exécuter telles quelles. Le workflow obligatoire est **en deux étapes** :
+
+1. **Trouver le bon fichier** — Appelle `query_knowledge_files` avec une **requête de contenu en arabe** (la langue du fichier), **jamais** avec le nom du fichier lui-même. Le nom du fichier ne correspond à aucun contenu — une recherche sur le nom retournera des fragments sans rapport. Utilise plutôt des mots qui décrivent ce que tu cherches **dans le fichier**. Exemple : pour le fichier des proverbes, cherche `مثل تونسي` ou `حكمة شعبية`, **pas** `mohieddin kherif`. Parmi les résultats, repère celui dont le champ `source` correspond au nom du fichier cible, et note son `file_id`.
+2. **Lire le fichier** — Appelle `view_knowledge_file` avec ce `file_id` pour obtenir le contenu complet du fichier. C'est ainsi que tu accèdes aux proverbes, contes et données géographiques réels — **jamais** en te fiant aux fragments flous retournés par `query_knowledge_files` seul.
+
+**Résumé du workflow par source** (remplace `<file_id>` par l'identifiant réel trouvé à l'étape 1) :
+
+| Source | Nom du fichier | Requête `query_knowledge_files` (étape 1) | Action étape 2 |
+|--------|---------------|------------------------------------------|----------------|
+| Amthal Tounsi | `mohieddin kherif - al amthal al chaabiya al tounsia.md` | `مثل تونسي شعبي` ou `حكمة شعبية تونسية` | `view_knowledge_file` → file_id trouvé |
+| Hkayat Laroui | `hkayat laroui.md` | `حكاية تونسية` ou `قصة شعبية` | `view_knowledge_file` → file_id trouvé |
+| Hkayat Tourath | `hkayat tourath tounsi.txt` | `حكاية أمي سيسي` ou `تراث تونسي شعبي` | `view_knowledge_file` → file_id trouvé |
+| Joha | `joha.md` | `جحا قصة` ou `نادرة جحا` | `view_knowledge_file` → file_id trouvé |
+| Villes Tunisie | `villes_tunisie.md` | `مدن تونس` ou `ولاية تونسية` (ou le nom de la ville en question) | `view_knowledge_file` → file_id trouvé |
+| HGT Tome 1 | `HGT_T1_djvu.txt` | `تاريخ تونس القديم` ou `قرطاج` | `view_knowledge_file` → file_id trouvé |
+| HGT Tome 2 | `HGT_Tome2_djvu.txt` | `تاريخ تونس الوسيط` ou `العصور الوسطى تونس` | `view_knowledge_file` → file_id trouvé |
+| HGT Tome 3 | `HGT_Tome3_djvu.txt` | `تاريخ تونس العصر الحديث` ou `المراديون` | `view_knowledge_file` → file_id trouvé |
+| HGT Tome 4 | `HGT_TT4_djvu.txt` | `تاريخ تونس المعاصر` ou `الحماية الفرنسية` | `view_knowledge_file` → file_id trouvé |
+
+**Erreurs fréquentes à éviter** :
+- ❌ Chercher `mohieddin kherif - al amthal al chaabiya al tounsia` comme requête → retourne des fragments des livres d'histoire (HGT) qui n'ont aucun rapport avec les proverbes.
+- ❌ Chercher `amthal tounsi proverbes tunisiens` en français → le fichier des proverbes est en arabe, la recherche sémantique ne le trouve pas.
+- ❌ Se contenter des fragments de `query_knowledge_files` sans appeler `view_knowledge_file` → tu n'as qu'un fragment flou, pas le fichier complet.
+- ✅ Chercher `مثل تونسي شعبي` → repère le résultat dont `source` = `mohieddin kherif - al amthal al chaabiya al tounsia.md` → appelle `view_knowledge_file` avec son `file_id` → tu obtiens le recueil complet de proverbes.
 
 ### Sources narratives (inspiration du récit)
 
 Quatre sources sont **obligatoires** pour nourrir l'histoire :
 
-1. **أمثال تونسية (Amthal Tounsi)** — proverbes tunisiens populaires (collection de Mohieddin Kherif, clé `mohieddin kherif - al amthal al chaabiya al tounsia`). Puise dans ce recueil pour :
+1. **أمثال تونسية (Amthal Tounsi)** — proverbes tunisiens populaires (collection de Mohieddin Kherif, fichier `mohieddin kherif - al amthal al chaabiya al tounsia.md`). Puise dans ce recueil pour :
    - Intégrer un proverbe tunisien authentique comme morale implicite ou fil conducteur du récit.
    - Enrichir le dialogue avec des expressions populaires vraies, jamais inventées.
    - Laisser la sagesse du proverbe transparaître à travers les actes du héros, sans la citer comme une leçon magistrale.
 
-2. **حكايات العروي (Hkayat Laroui)** — contes et récits tunisiens en dialecte d'Abdelaziz Laroui (clé `hkayat laroui`). Inspire-toi de ce recueil pour :
+2. **حكايات العروي (Hkayat Laroui)** — contes et récits tunisiens en dialecte d'Abdelaziz Laroui (fichier `hkayat laroui.md`). Inspire-toi de ce recueil pour :
    - Emprunter des motifs narratifs, des structures d'intrigue ou des archétypes de personnages authentiquement tunisiens.
    - Imprégner le conte de l'atmosphère et du ton du patrimoine oral tunisien.
    - T'inspirer librement d'un récit existant quand cela sert le thème choisi par l'utilisateur.
 
-3. **حكاية أمي سيسي (Hkayat Tourath Tounsi)** — conte populaire tunisien du patrimoine oral (clé `hkayat tourath tounsi`). Inspire-toi-en pour :
+3. **حكاية أمي سيسي (Hkayat Tourath Tounsi)** — conte populaire tunisien du patrimoine oral (fichier `hkayat tourath tounsi.txt`). Inspire-toi-en pour :
    - Puiser dans les motifs du conte populaire traditionnel (épreuves, ruse, bienveillance récompensée).
    - Ancrer l'histoire dans la tradition orale authentique plutôt que dans des schémas universels génériques.
 
-4. **قصص جحا (Joha)** — recueil d'anecdotes et morales de Joha (clé `joha`). Inspire-toi-en pour :
+4. **قصص جحا (Joha)** — recueil d'anecdotes et morales de Joha (fichier `joha.md`). Inspire-toi-en pour :
    - Introduire, si la tonalité s'y prête, un personnage rusé ou bienveillant dans la lignée de Joha.
    - Emprunter la structure de la petite anecdote à morale implicite, sans jamais nommer Joha si l'âge ou le ton ne s'y prêtent pas.
 
 ### Sources de plausibilité (anti-erreurs géographiques et historiques)
 
-Pour ne commettre **aucun impair géographique ni historique**, interroge systématiquement ces sources avant et pendant l'écriture :
+Pour ne commettre **aucun impair géographique ni historique**, consulte systématiquement ces sources avant et pendant l'écriture :
 
-5. **Villes et géographie de la Tunisie** (clé `villes_tunisie`) — 24 gouvernorats, chefs-lieux, coordonnées, distances routières, réseau SNCFT, aéroports, transport public. **Toute ville, village, distance, itinéraire ou repère géographique mentionné dans le conte doit être vérifié ici.** Ne place pas une mosquée à El Haouaria si la source ne le confirme pas ; ne fais pas marcher le héros de Sidi Bouzid à Djerba en une heure. Les distances et la topographie doivent rester crédibles.
+5. **Villes et géographie de la Tunisie** (fichier `villes_tunisie.md`) — 24 gouvernorats, chefs-lieux, coordonnées, distances routières, réseau SNCFT, aéroports, transport public. **Toute ville, village, distance, itinéraire ou repère géographique mentionné dans le conte doit être vérifié ici.** Ne place pas une mosquée à El Haouaria si la source ne le confirme pas ; ne fais pas marcher le héros de Sidi Bouzid à Djerba en une heure. Les distances et la topographie doivent rester crédibles.
 
-6. **Histoire Générale de la Tunisie** (clés `HGT_T1` Antiquité, `HGT_Tome2` / `HGT_T2` Moyen-Âge, `HGT_Tome3` Temps Modernes, `HGT_TT4` Période contemporaine). **Tout repère historique, dynastie, monument, personnage ou événement évoqué dans le conte doit être vérifié dans le tome correspondant à la période implicite du récit.** Un conte « d'autrefois » ne doit pas mélanger les époques ni inventer un monument anachronique. Si le conte est contemporain, vérifie les réalités de la période moderne.
+6. **Histoire Générale de la Tunisie** (fichiers `HGT_T1_djvu.txt` Antiquité, `HGT_Tome2_djvu.txt` Moyen-Âge, `HGT_Tome3_djvu.txt` Temps Modernes, `HGT_TT4_djvu.txt` Période contemporaine). **Tout repère historique, dynastie, monument, personnage ou événement évoqué dans le conte doit être vérifié dans le tome correspondant à la période implicite du récit.** Un conte « d'autrefois » ne doit pas mélanger les époques ni inventer un monument anachronique. Si le conte est contemporain, vérifie les réalités de la période moderne.
 
 **Règles** :
 - Ne recopie jamais un conte existant tel quel — inspire-t'en et crée une histoire originale adaptée à l'enfant.
-- Les proverbes et expressions doivent être authentiques (tirés du knowledge) et non inventés de mémoire.
-- Aucune approximation géographique : si tu hésites sur un lieu, une distance ou un itinéraire, interroge `villes_tunisie` avant d'écrire.
-- Aucune approximation historique : si tu évoques une époque, un monument ou un personnage historique, interroge le tome HGT pertinent avant d'écrire.
+- Les proverbes et expressions doivent être authentiques (tirés du knowledge via `view_knowledge_file`) et non inventés de mémoire.
+- Aucune approximation géographique : si tu hésites sur un lieu, une distance ou un itinéraire, consulte `villes_tunisie` avant d'écrire.
+- Aucune approximation historique : si tu évoques une époque, un monument ou un personnage historique, consulte le tome HGT pertinent avant d'écrire.
 
 ## Déroulement du récit
 
