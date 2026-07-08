@@ -190,8 +190,6 @@ services:
       DOCLING_SERVER_URL: http://docling-serve:5001
       DOCLING_API_KEY: ${DOCLING_API_KEY:-${LITELLM_MASTER_KEY}}
       STORE_MODEL_IN_DB: ${STORE_MODEL_IN_DB:-True}
-      # Enable API key generation for programmatic access (ops user, sync scripts, etc.)
-      ENABLE_API_KEYS: ${ENABLE_API_KEYS:-True}
     env_file:
       - .env
     extra_hosts:
