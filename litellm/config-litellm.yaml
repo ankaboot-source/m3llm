@@ -224,6 +224,10 @@ guardrails:
       guardrail: litellm_content_filter
       mode: "pre_call"
       default_on: true
+      # Mask format: produces user-facing placeholders ([VOTRE_EMAIL], [VOTRE_TELEPHONE], ...)
+      # instead of the default English "[EMAIL_REDACTED]" which describes what was done
+      # rather than what the user should provide. {pattern_name} is upper-cased by litellm.
+      pattern_redaction_format: "[VOTRE_{pattern_name}]"
       patterns:
         - pattern_type: "prebuilt"
           pattern_name: "us_ssn"
@@ -238,6 +242,7 @@ guardrails:
         # -------------------------
         - pattern_type: "regex"
           pattern: "(?i)(t(é|e)l|phone|phone number|t(é|e)l(é|e)phone|num(é|e)ro|num t(é|e)l|t(é|e)l num|mobile|gsm|contact|☎|📞|هاتف|رقم الهاتف|جوال|موبايل)[ :\\-]*((\\+216|216)?[ \\-]?[2459]\\d{7})"
+          name: "TELEPHONE"
           action: "MASK"
 
         # -------------------------
@@ -245,6 +250,7 @@ guardrails:
         # -------------------------
         - pattern_type: "regex"
           pattern: "(?i)(cin|carte identit(é|e)|carte d'identit(e|é)|id|تعريف|و\\.ت|ب\\.ت)[ :\\-]*\\d{8}"
+          name: "CIN"
           action: "MASK"
 
         # -------------------------
@@ -252,6 +258,7 @@ guardrails:
         # -------------------------
         - pattern_type: "regex"
           pattern: "(?i)(passport|passeport|num passport|num passeport|passport number|رقم جواز السفر|جواز)[^\\w]*([a-zA-Z]\\d{6,8}|[a-zA-Z0-9]{7,9})"
+          name: "PASSEPORT"
           action: "MASK"
 
         # -------------------------
@@ -259,6 +266,7 @@ guardrails:
         # -------------------------
         - pattern_type: "regex"
           pattern: "(?i)(cnss|social security|s(é|e)curit(é|e) sociale|الضمان الاجتماعي)[ :\\-]*\\d{6,10}"
+          name: "CNSS"
           action: "MASK"
 
         # -------------------------
@@ -266,4 +274,5 @@ guardrails:
         # -------------------------
         - pattern_type: "regex"
           pattern: "(?i)(cnam|assurance maladie|num cnam|التأمين الصحي)[ :\\-]*\\d{6,10}"
+          name: "CNAM"
           action: "MASK"
