@@ -25,6 +25,12 @@ fi
 
 cp "$(pwd)/litellm/fixes/transformation.py" "$LITELLM_SRC/litellm/llms/openrouter/image_generation/transformation.py"
 cp "$(pwd)/litellm/fixes/streaming_handler.py" "$LITELLM_SRC/litellm/litellm_core_utils/streaming_handler.py"
+
+# Patch reset_budget_job.py: Prisma rejects {"not": None} on Json? fields.
+# The "if not raw: continue" check already filters null budget_limits in Python.
+sed -i '/where={"budget_limits": {"not": None}}/d' \
+  "$LITELLM_SRC/litellm/proxy/common_utils/reset_budget_job.py"
+
 docker build -t "$LITELLM_IMAGE" "$LITELLM_SRC"
 
 echo "=== Restarting litellm service only ==="
