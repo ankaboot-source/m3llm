@@ -87,21 +87,23 @@ class TestFetchMemories:
     @pytest.mark.asyncio
     async def test_fetch_memories_returns_list(self):
         f = Filter()
-        mock_user = MagicMock()
+        mock_user = MagicMock(id="u1")
         mock_mem = MagicMock()
         mock_mem.content = "User likes chess"
         mock_mem.id = "m1"
         with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
-             patch("memory_filter.memory_filter.get_memories", new=AsyncMock(return_value=[mock_mem])):
+             patch("memory_filter.memory_filter.Memories") as mock_memories_cls:
+            mock_memories_cls.get_memories_by_user_id = AsyncMock(return_value=[mock_mem])
             result = await f._fetch_memories(user=mock_user)
         assert result == [{"id": "m1", "content": "User likes chess"}]
 
     @pytest.mark.asyncio
     async def test_fetch_memories_failure_returns_empty(self):
         f = Filter()
-        mock_user = MagicMock()
+        mock_user = MagicMock(id="u1")
         with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
-             patch("memory_filter.memory_filter.get_memories", new=AsyncMock(side_effect=Exception("db down"))):
+             patch("memory_filter.memory_filter.Memories") as mock_memories_cls:
+            mock_memories_cls.get_memories_by_user_id = AsyncMock(side_effect=Exception("db down"))
             result = await f._fetch_memories(user=mock_user)
         assert result == []
 
@@ -117,21 +119,21 @@ class TestPostMemory:
     @pytest.mark.asyncio
     async def test_post_memory_success(self):
         f = Filter()
-        mock_user = MagicMock()
+        mock_user = MagicMock(id="u1")
         with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
-             patch("memory_filter.memory_filter.add_memory", new=AsyncMock()) as mock_add, \
-             patch("memory_filter.memory_filter.AddMemoryForm") as mock_form:
+             patch("memory_filter.memory_filter.Memories") as mock_memories_cls:
+            mock_memories_cls.insert_new_memory = AsyncMock(return_value=MagicMock())
             ok = await f._post_memory(user=mock_user, content="User likes chess")
         assert ok is True
-        mock_add.assert_called_once()
+        mock_memories_cls.insert_new_memory.assert_called_once_with(user_id="u1", content="User likes chess")
 
     @pytest.mark.asyncio
     async def test_post_memory_failure_returns_false(self):
         f = Filter()
-        mock_user = MagicMock()
+        mock_user = MagicMock(id="u1")
         with patch("memory_filter.memory_filter.OWUI_MEMORY_AVAILABLE", True), \
-             patch("memory_filter.memory_filter.add_memory", new=AsyncMock(side_effect=Exception("db error"))), \
-             patch("memory_filter.memory_filter.AddMemoryForm"):
+             patch("memory_filter.memory_filter.Memories") as mock_memories_cls:
+            mock_memories_cls.insert_new_memory = AsyncMock(side_effect=Exception("db error"))
             ok = await f._post_memory(user=mock_user, content="x")
         assert ok is False
 
@@ -305,7 +307,7 @@ class TestOutletOrchestration:
     async def test_outlet_at_threshold_triggers_extraction(self):
         f = Filter()
         f.valves.trigger_threshold = 3
-        mock_user = MagicMock()
+        mock_user = MagicMock(id="u1")
         body = {
             "messages": [
                 _msg("user", "prompt suggestion"),

@@ -40,19 +40,13 @@ def _resolve_litellm_key(valve_key: str) -> str:
 # call the memory routers directly without HTTP or admin tokens.
 try:
     from open_webui.models.users import Users
-    from open_webui.routers.memories import (
-        add_memory,
-        AddMemoryForm,
-        get_memories,
-    )
+    from open_webui.models.memories import Memories
     OWUI_MEMORY_AVAILABLE = True
 except ImportError:
     # Fallback for local dev / tests where open_webui is not importable
     OWUI_MEMORY_AVAILABLE = False
     Users = None
-    add_memory = None
-    AddMemoryForm = None
-    get_memories = None
+    Memories = None
 
 
 IDENTIFY_SYSTEM_PROMPT = """You are a memory extraction assistant. Given recent conversation messages, extract ALL durable personal data about the USER that would be useful to remember across future conversations.
@@ -217,13 +211,12 @@ class Filter:
         ]
 
     async def _fetch_memories(self, user) -> list:
-        """Fetch existing memories for the user via in-process OWUI router."""
+        """Fetch existing memories for the user via in-process OWUI model."""
         if not OWUI_MEMORY_AVAILABLE:
-            logger.warning("open_webui memory routers not available — cannot fetch memories")
+            logger.warning("open_webui memory model not available — cannot fetch memories")
             return []
         try:
-            memories = await get_memories(user=user)
-            # memories is a list of Memory objects with .content attribute
+            memories = await Memories.get_memories_by_user_id(user_id=user.id)
             result = []
             for m in memories:
                 if hasattr(m, "content"):
@@ -236,13 +229,13 @@ class Filter:
             return []
 
     async def _post_memory(self, user, content: str) -> bool:
-        """Store a single memory via in-process OWUI router."""
+        """Store a single memory via in-process OWUI model."""
         if not OWUI_MEMORY_AVAILABLE:
-            logger.warning("open_webui memory routers not available — cannot store memory")
+            logger.warning("open_webui memory model not available — cannot store memory")
             return False
         try:
-            await add_memory(form_data=AddMemoryForm(content=content), user=user)
-            return True
+            result = await Memories.insert_new_memory(user_id=user.id, content=content)
+            return result is not None
         except Exception as e:
             logger.warning("post_memory error: %s", e)
             return False
