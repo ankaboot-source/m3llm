@@ -167,10 +167,23 @@ class TestHtmlStructure:
     async def test_contains_answers_button(self):
         body = (await self.tools.start_flashcards_session(SAMPLE_DECK)).body.decode("utf-8")
         assert 'id="answers-btn"' in body
-        assert "Voir toutes les réponses" in body
+        assert "Voir la correction" in body
         # The old "Recommencer" button is gone
         assert "Recommencer" not in body
         assert 'id="restart-btn"' not in body
+
+    async def test_correction_shows_user_answer_and_status(self):
+        # The toggleAllAnswers function must render a full correction:
+        # user's answer, correct/wrong status, correct answer, explanation.
+        body = (await self.tools.start_flashcards_session(SAMPLE_DECK)).body.decode("utf-8")
+        assert "Votre réponse" in body
+        assert "Bonne réponse" in body
+        assert "answer-status" in body
+        assert "is-correct" in body
+        assert "is-wrong" in body
+        assert "is-unanswered" in body
+        assert "answer-user" in body
+        assert "Non répondu" in body
 
     async def test_contains_send_button(self):
         body = (await self.tools.start_flashcards_session(SAMPLE_DECK)).body.decode("utf-8")

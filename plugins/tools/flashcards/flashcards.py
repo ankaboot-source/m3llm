@@ -625,10 +625,54 @@ footer {{
   padding: 10px 12px;
   text-align: left;
 }}
+#all-answers .answer-item.is-correct {{
+  border-left: 4px solid #2e7d32;
+}}
+#all-answers .answer-item.is-wrong {{
+  border-left: 4px solid #c62828;
+}}
+#all-answers .answer-item.is-unanswered {{
+  border-left: 4px solid var(--pale-oak);
+}}
 #all-answers .answer-q {{
   font-weight: 600;
   color: var(--text-strong);
   margin-bottom: 4px;
+}}
+#all-answers .answer-status {{
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin-left: 4px;
+  background: var(--soft-linen);
+  color: var(--text-strong);
+}}
+#all-answers .is-correct .answer-status {{
+  background: #e8f5e9;
+  color: #2e7d32;
+}}
+#all-answers .is-wrong .answer-status {{
+  background: #ffebee;
+  color: #c62828;
+}}
+#all-answers .answer-user {{
+  color: var(--text);
+  margin-bottom: 4px;
+  font-size: 0.92rem;
+}}
+#all-answers .answer-tag {{
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #e8f5e9;
+  color: #2e7d32;
+  margin-left: 4px;
+}}
+#all-answers .answer-tag.retry {{
+  background: #fff3e0;
+  color: #e65100;
 }}
 #all-answers .answer-a {{
   color: var(--mocha);
@@ -725,7 +769,7 @@ footer {{
     <h2>Session terminée</h2>
     <div id="summary-stats"></div>
     <div id="summary-actions">
-      <button id="answers-btn" class="btn-primary" type="button">Voir toutes les réponses</button>
+      <button id="answers-btn" class="btn-primary" type="button">Voir la correction</button>
       <button id="send-btn" class="btn-primary" type="button">Envoyer les résultats à m3llm</button>
       <button id="copy-btn" class="icon-btn" type="button" aria-label="Copier les résultats en Markdown">📋 Copier les résultats</button>
     </div>
@@ -1134,9 +1178,22 @@ footer {{
         let html = '';
         cards.forEach(function(c, i) {{
           const correct = c.options[c.correct_index] || '';
-          html += '<div class="answer-item">';
-          html += '<div class="answer-q">' + (i + 1) + '. ' + sanitizeHtml(mdToHtml(c.front)) + '</div>';
-          html += '<div class="answer-a">✓ ' + sanitizeHtml(mdToHtml(correct)) + '</div>';
+          const answered = c.selected_index !== null && c.selected_index !== undefined;
+          const userAns = answered ? (c.options[c.selected_index] || '') : '';
+          const wasCorrect = answered && c.selected_index === c.correct_index;
+          const firstTry = (c.attempts || 1) === 1;
+          html += '<div class="answer-item' + (answered ? (wasCorrect ? ' is-correct' : ' is-wrong') : ' is-unanswered') + '">';
+          // Header line: status badge + question
+          const statusIcon = answered ? (wasCorrect ? '✓' : '✗') : '○';
+          const statusLabel = answered ? (wasCorrect ? 'Correct' : 'Faux') : 'Non répondu';
+          html += '<div class="answer-q">' + (i + 1) + '. ' + sanitizeHtml(mdToHtml(c.front)) + ' <span class="answer-status">' + statusIcon + ' ' + statusLabel + '</span></div>';
+          // User's answer (only if answered)
+          if (answered) {{
+            html += '<div class="answer-user">Votre réponse : ' + sanitizeHtml(mdToHtml(userAns)) + (firstTry ? ' <span class="answer-tag">1ʳᵉ tentative</span>' : ' <span class="answer-tag retry">réessayé</span>') + '</div>';
+          }}
+          // Correct answer
+          html += '<div class="answer-a">Bonne réponse : ' + sanitizeHtml(mdToHtml(correct)) + '</div>';
+          // Explanation / back
           if (c.back) {{
             html += '<div class="answer-back">' + sanitizeHtml(mdToHtml(c.back)) + '</div>';
           }}
@@ -1146,10 +1203,10 @@ footer {{
         box.dataset.built = '1';
       }}
       box.hidden = false;
-      if (btn) btn.textContent = 'Masquer les réponses';
+      if (btn) btn.textContent = 'Masquer la correction';
     }} else {{
       box.hidden = true;
-      if (btn) btn.textContent = 'Voir toutes les réponses';
+      if (btn) btn.textContent = 'Voir la correction';
     }}
     reportHeight();
   }}

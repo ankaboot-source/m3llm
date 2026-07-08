@@ -91,9 +91,18 @@ CHAT_SVELTE="$SRC/src/lib/components/chat/Chat.svelte"
 if grep -q "const isSameOrigin = event.origin === window.origin;" "$CHAT_SVELTE"; then
   sed -i 's|const isSameOrigin = event.origin === window.origin;|const isSameOrigin = event.origin === window.origin || event.origin === "null";|' "$CHAT_SVELTE"
   echo "  Patched Chat.svelte onMessageHandler to trust opaque-origin (srcdoc) iframes"
+  # Bust the Docker frontend-build cache: any change to this sentinel file
+  # invalidates the `COPY . .` layer, forcing `npm run build` to re-run and
+  # compile the patched Chat.svelte into the JS bundle. Without this, Docker
+  # reuses the cached frontend layer from a previous (unpatched) build.
+  date -u +"%Y-%m-%dT%H:%M:%SZ" > "$SRC/.patch-sentinel"
+else
+  echo "  WARNING: Chat.svelte isSameOrigin pattern not found — patch skipped!"
 fi
 
-docker build --network=host -t m3llm-prod-open-webui "$SRC"
+# --no-cache-filter=build forces only the frontend build stage to rebuild,
+# avoiding a full cache bust (backend layers stay cached).
+docker build --network=host --no-cache-filter=build -t m3llm-prod-open-webui "$SRC"
 
 # Pre-install pdfitdown (Rust-compiled PyO3 wheel, 32MB) into the image so
 # OpenWebUI doesn't need to pip-install it at runtime (which can timeout or
