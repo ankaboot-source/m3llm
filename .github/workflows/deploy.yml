@@ -57,9 +57,7 @@ jobs:
             # so the file must exist before `docker compose up` or Docker will
             # create a directory at the mount point and crash-loop the container.
             mkdir -p searxng
-            # The file may be owned by root (written by the searxng container
-            # via bind-mount), so use sudo to overwrite it.
-            sudo cp -f config/searxng-settings.yml searxng/settings.yml
+            cp -f config/searxng-settings.yml searxng/settings.yml
 
             # Stop host-level caddy to free up ports 80/443
             sudo systemctl stop caddy || true
