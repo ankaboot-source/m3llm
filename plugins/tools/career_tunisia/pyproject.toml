@@ -1,14 +1,11 @@
 [project]
 name = "career_tunisia"
 version = "1.0.0"
-description = "Tunisia career assistant — job board scraper, CV/cover letter generator with Supabase PDF upload"
+description = "Tunisia career assistant — job board scraper, CV/cover letter markdown generator"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "fpdf2>=2.8",
-    "requests",
     "pydantic>=2.0",
-    "supabase>=2.0",
     "curl-cffi>=0.7",
     "beautifulsoup4>=4.12",
     "python-dateutil>=2.8",

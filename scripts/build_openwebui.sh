@@ -86,11 +86,14 @@ docker build --network=host -t m3llm-prod-open-webui "$SRC"
 echo "=== Pre-installing pdfitdown (docx2pdf dependency) ==="
 cat > /tmp/Dockerfile.pdfitdown <<'EOF'
 FROM m3llm-prod-open-webui
-# pdfitdown (Typst/office2pdf engine) needs an emoji font to render emoji
-# glyphs in the generated PDF. The base image (python:3.11-slim-bookworm)
-# ships no font packages, so emoji "sautent" (disappear/tofu) in production.
+# pdfitdown (Typst/office2pdf engine) needs system fonts to render text
+# in the generated PDF. The base image (python:3.11-slim-bookworm) ships
+# no font packages, so:
+# - fonts-noto-color-emoji: emoji glyphs (otherwise tofu/missing)
+# - fonts-dejavu: DejaVu Sans includes Arabic/RTL glyphs needed for
+#   Arabic CVs and cover letters converted via docx2pdf.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends fonts-noto-color-emoji \
+ && apt-get install -y --no-install-recommends fonts-noto-color-emoji fonts-dejavu \
  && rm -rf /var/lib/apt/lists/* \
  && fc-cache -f
 RUN pip install --no-cache-dir pdfitdown

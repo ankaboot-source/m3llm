@@ -958,7 +958,22 @@ class Tools:
         Arabic / Hebrew resumes. Defaults to ``False`` so existing call
         sites that pre-date this argument keep their left-to-left layout.
         """
-        btype = block.get("type", "paragraph")
+        btype = block.get("type")
+        if not btype:
+            # Infer type from keys when the model omits "type".
+            # This is the most common cause of empty DOCX output: the LLM
+            # sends {"title": "...", "bullets": [...]} without "type": "entry",
+            # and the old default ("paragraph") silently dropped the bullets.
+            if "bullets" in block and "title" in block:
+                btype = "entry"
+            elif "items" in block:
+                btype = "bullets"
+            elif "columns" in block:
+                btype = "skills_columns"
+            elif "rows" in block:
+                btype = "table"
+            else:
+                btype = "paragraph"
 
         if btype == "paragraph":
             text = block.get("text", "")
@@ -1535,7 +1550,18 @@ class Tools:
         clickable hyperlinks (blue + underline). This keeps fiche content
         readable instead of showing raw ``[Tekiano](https://...)`` text.
         """
-        btype = block.get("type", "paragraph")
+        btype = block.get("type")
+        if not btype:
+            # Infer type from keys when the model omits "type".
+            # Same defensive inference as _render_resume_block — prevents
+            # the model's {"items": [...]} (no type) from rendering as an
+            # empty paragraph.
+            if "items" in block:
+                btype = "bullets"
+            elif "rows" in block:
+                btype = "table"
+            else:
+                btype = "paragraph"
 
         if btype == "paragraph":
             text = block.get("text", "")

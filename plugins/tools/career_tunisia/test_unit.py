@@ -8,30 +8,12 @@ from unittest.mock import Mock, patch
 import asyncio
 
 
-class TestValves:
-    def test_default_bucket_name(self):
-        from career_tunisia import Tools
-        tools = Tools()
-        assert tools.valves.bucket_name == "career"
-
-    def test_default_purge_days(self):
-        from career_tunisia import Tools
-        tools = Tools()
-        assert tools.valves.pdf_purge_days == 30
-
-    def test_supabase_url_default(self):
-        from career_tunisia import Tools
-        tools = Tools()
-        assert tools.valves.supabase_url == "http://kong:8000"
-
-
 class TestInitialization:
     def test_init(self):
         from career_tunisia import Tools
         tools = Tools()
         assert tools is not None
         assert tools.valves is not None
-        assert tools.session is not None
 
 
 class TestParseJobOffer:
@@ -217,25 +199,6 @@ class TestGenerateCoverLetter:
         assert "Mourad Ben Ali" in result
         assert "Microtiss" in result
         assert "Commercial Terrain" in result
-
-
-class TestCreateDocuments:
-    """Tests that create_pdf_documents validates config before attempting document generation."""
-
-    def setup_method(self):
-        from career_tunisia import Tools
-        self.tools = Tools()
-
-    def test_missing_supabase_config(self):
-        profile = json.dumps({"name": "Test"})
-        offer = json.dumps({"title": "Test Offer", "language": "fr"})
-        result = asyncio.run(self.tools.create_pdf_documents(profile, offer))
-        data = json.loads(result)
-        assert "error" in data
-        # The error may be about Supabase not being configured OR about
-        # json2docx not being available (when the import fails in the
-        # test environment). Both are valid "missing config" errors.
-        assert "Supabase" in data["error"] or "json2docx" in data["error"]
 
 
 class TestScraperValves:
