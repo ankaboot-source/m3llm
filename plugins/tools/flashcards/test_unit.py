@@ -272,8 +272,9 @@ class TestHtmlStructure:
         body = (await self.tools.start_flashcard_session(SAMPLE_DECK)).body.decode("utf-8")
         assert "function playBrandSound" in body
         assert "playBrandSound()" in body
-        assert "new Audio(origin + '/audio/notification.mp3')" in body
-        assert "window.parent.location.origin" in body
+        assert "new Audio('/audio/notification.mp3')" in body
+        # Must NOT access window.parent.location — throws SecurityError in sandboxed iframe
+        assert "window.parent.location" not in body
 
     async def test_respects_show_hints_false(self):
         self.tools.valves.show_hints = False
