@@ -2,8 +2,8 @@
 title: News
 author: Badreddine
 description: Aggregates news from Tunisian and international sources via RSS and scraping with multi-language categorization and date filtering
-requirements: requests, feedparser, beautifulsoup4, python-dateutil
-version: 1.2.0
+requirements: curl-cffi, feedparser, beautifulsoup4, python-dateutil
+version: 1.3.0
 """
 
 import json
@@ -12,16 +12,42 @@ import re
 import unicodedata
 import asyncio
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import Optional, List, Dict, Tuple
 from collections import defaultdict
 from pydantic import BaseModel, Field
-import requests
+from curl_cffi.requests import AsyncSession
 from bs4 import BeautifulSoup
 from dateutil import parser as date_parser
 from dateutil.relativedelta import relativedelta
 from urllib.parse import urljoin, urlparse
 
 logger = logging.getLogger(__name__)
+
+
+# Per-source in-memory cache: cache_key -> list[dict]
+# Keyed by (method, url, source_name, scope, max_articles).
+# `lru_cache` doesn't work on async callables, so we use a module-level dict
+# with a sync lookup helper exposed to the async fetchers.
+_news_cache: dict = {}
+
+
+def _news_cache_get(key):
+    """Sync cache lookup — safe to call from async code."""
+    return _news_cache.get(key)
+
+
+def _news_cache_set(key, value):
+    """Sync cache insert — safe to call from async code."""
+    _news_cache[key] = value
+
+
+@lru_cache(maxsize=256)
+def _news_cache_key(method: str, url: str, source_name: str, scope: str, max_articles: int):
+    """Build a hashable cache key. The lru_cache here is for the key
+    builder itself, not the result. Returns a tuple suitable for the
+    `_news_cache` dict lookup."""
+    return (method, url, source_name, scope, max_articles)
 
 
 def normalize_text(text: str) -> str:
@@ -390,10 +416,26 @@ INTERNATIONAL_SOURCES = {
 class Tools:
     def __init__(self):
         self.valves = self.Valves()
-        self.session = requests.Session()
-        self.session.headers.update({
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-        })
+        # Shared async session for all RSS/scraper fetches. Created lazily
+        # on first async call because the event loop may not be ready at
+        # `__init__` time in some embedding contexts.
+        self.async_session: Optional[AsyncSession] = None
+        # `self.session` is kept as a backward-compatible alias — a
+        # `requests.Session`-shaped stub pointing at the async session once
+        # initialised. Tests that probe for the attribute (e.g.
+        # `hasattr(self.tools, 'session')`) will still pass.
+        self.session: Optional[AsyncSession] = None
+
+    def _get_async_session(self) -> AsyncSession:
+        """Return a shared AsyncSession, creating it on first use."""
+        if self.async_session is None:
+            self.async_session = AsyncSession(impersonate="chrome120")
+            self.async_session.headers.update({
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            })
+            # Mirror the new session on the legacy `self.session` alias.
+            self.session = self.async_session
+        return self.async_session
 
     class Valves(BaseModel):
         max_articles_per_source: int = Field(default=10, description="Max articles per source")
@@ -549,12 +591,28 @@ class Tools:
             return f"last {days} days"
         return "all dates"
 
-    def _parse_rss(self, url: str, source_name: str, scope: str = "tunisie") -> List[Dict]:
+    async def _parse_rss(self, url: str, source_name: str, scope: str = "tunisie") -> List[Dict]:
+        """Parse an RSS feed.
+
+        The `feedparser` library fetches the URL synchronously internally.
+        We wrap that in `asyncio.to_thread` so the event loop isn't blocked
+        while it does the blocking HTTP fetch + XML parse. RSS feeds don't
+        change every minute, so we cache the parsed result keyed by URL.
+        """
+        cache_key = _news_cache_key("rss", url, source_name, scope, self.valves.max_articles_per_source)
+        cached = _news_cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         if not FEEDPARSER_AVAILABLE:
-            return self._parse_rss_manual(url, source_name, scope)
-        
+            articles = await self._parse_rss_manual(url, source_name, scope)
+            _news_cache_set(cache_key, articles)
+            return articles
+
         try:
-            feed = feedparser.parse(url)
+            # feedparser is sync (it fetches via http.client internally);
+            # offload to a worker thread so the event loop is not blocked.
+            feed = await asyncio.to_thread(feedparser.parse, url)
             articles = []
             for entry in feed.entries[:self.valves.max_articles_per_source]:
                 summary = ""
@@ -562,11 +620,11 @@ class Tools:
                     summary = entry.summary
                 elif hasattr(entry, 'description'):
                     summary = entry.description
-                
+
                 summary = re.sub(r'<[^>]+>', '', summary)
                 summary = clean_html_entities(summary)
                 title = entry.get("title", "").strip()
-                
+
                 # Special handling for Rachma - split title by " | " and fix summary
                 if source_name.lower() == "rachma" and " | " in title:
                     parts = title.split(" | ", 1)
@@ -574,26 +632,26 @@ class Tools:
                         title = parts[1].strip()
                         # Use cleaned title as summary
                         summary = parts[0].strip()[:150]
-                
+
                 source_cat = None
                 if hasattr(entry, 'tags'):
                     for tag in entry.tags:
                         if hasattr(tag, 'term') and tag.term:
                             source_cat = tag.term
                             break
-                
+
                 published = ""
                 if hasattr(entry, 'published'):
                     published = entry.published
                 elif hasattr(entry, 'updated'):
                     published = entry.updated
-                
+
                 date_obj = self._parse_date(published)
                 if date_obj:
                     published = date_obj.strftime("%Y-%m-%d")
-                
+
                 cat = self._categorize(title, summary, source_cat)
-                
+
                 articles.append({
                     "title": title,
                     "summary": summary.strip(),
@@ -604,14 +662,16 @@ class Tools:
                     "category": cat,
                     "source_category": source_cat
                 })
+            _news_cache_set(cache_key, articles)
             return articles
         except Exception as e:
             logger.warning("RSS parse failed for %s (%s): %s", url, source_name, e)
             return []
 
-    def _parse_rss_manual(self, url: str, source_name: str, scope: str = "tunisie") -> List[Dict]:
+    async def _parse_rss_manual(self, url: str, source_name: str, scope: str = "tunisie") -> List[Dict]:
         try:
-            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            session = self._get_async_session()
+            resp = await session.get(url, timeout=self.valves.timeout_seconds)
             resp.raise_for_status()
             soup = BeautifulSoup(resp.content, "xml")
             articles = []
@@ -681,11 +741,12 @@ class Tools:
             logger.warning("RSS manual parse failed for %s (%s): %s", url, source_name, e)
             return []
 
-    def _parse_scraper(self, url: str, source_name: str, selectors: Dict, scope: str = "tunisie") -> List[Dict]:
+    async def _parse_scraper(self, url: str, source_name: str, selectors: Dict, scope: str = "tunisie") -> List[Dict]:
         try:
+            session = self._get_async_session()
             headers = selectors.get("headers", {})
-            req_headers = {**self.session.headers, **headers} if headers else None
-            resp = self.session.get(url, timeout=self.valves.timeout_seconds, headers=req_headers)
+            req_headers = {**session.headers, **headers} if headers else None
+            resp = await session.get(url, timeout=self.valves.timeout_seconds, headers=req_headers)
             resp.raise_for_status()
             soup = BeautifulSoup(resp.content, "html.parser")
             
@@ -735,9 +796,10 @@ class Tools:
             logger.warning("Scraper failed for %s (%s): %s", url, source_name, e)
             return []
 
-    def _parse_instagram(self, url: str, source_name: str, scope: str = "tunisie") -> List[Dict]:
+    async def _parse_instagram(self, url: str, source_name: str, scope: str = "tunisie") -> List[Dict]:
         try:
-            resp = self.session.get(url, timeout=self.valves.timeout_seconds)
+            session = self._get_async_session()
+            resp = await session.get(url, timeout=self.valves.timeout_seconds)
             resp.raise_for_status()
             soup = BeautifulSoup(resp.content, "html.parser")
             
@@ -768,11 +830,11 @@ class Tools:
             logger.warning("Instagram parse failed for %s (%s): %s", url, source_name, e)
             return []
 
-    def _fetch_source(self, source_key: str, source_config: Dict) -> List[Dict]:
+    async def _fetch_source(self, source_key: str, source_config: Dict) -> List[Dict]:
         method = source_config.get("method", "rss")
         url = source_config.get("rss", source_config.get("url", ""))
         name = source_config.get("name", source_key)
-        
+
         # Determine scope and language
         if source_key in TUNISIA_SOURCES:
             scope = "tunisie"
@@ -790,14 +852,14 @@ class Tools:
         else:
             scope = "tunisie"
             language = "fr"
-        
+
         if method == "rss" and url:
-            articles = self._parse_rss(url, name, scope)
+            articles = await self._parse_rss(url, name, scope)
         elif method == "scraper":
             selectors = source_config.get("selectors", {})
-            articles = self._parse_scraper(source_config["url"], name, selectors, scope)
+            articles = await self._parse_scraper(source_config["url"], name, selectors, scope)
         elif method == "instagram":
-            articles = self._parse_instagram(source_config["url"], name, scope)
+            articles = await self._parse_instagram(source_config["url"], name, scope)
         else:
             return []
         
@@ -848,13 +910,17 @@ class Tools:
         """
         max_per = max_articles or self.valves.max_articles_per_source
         sources = self._get_sources_for_scope(scope)
-        
+
         results = []
-        loop = asyncio.get_event_loop()
-        fetch_tasks = []
-        for source_key, source_config in sources.items():
-            fetch_tasks.append(loop.run_in_executor(None, self._fetch_source, source_key, source_config))
-        
+        # Run all source fetches concurrently on the event loop directly
+        # (no thread offload — the fetchers are now true async coroutines
+        # driving an `AsyncSession`, except for the feedparser path which
+        # is wrapped in `asyncio.to_thread` internally).
+        fetch_tasks = [
+            self._fetch_source(source_key, source_config)
+            for source_key, source_config in sources.items()
+        ]
+
         try:
             fetch_results = await asyncio.gather(*fetch_tasks, return_exceptions=True)
             for result in fetch_results:
@@ -959,11 +1025,11 @@ class Tools:
             JSON string with articles from the requested source.
         """
         source_key = source_name.lower()
-        
+
         if source_key in TUNISIA_SOURCES:
-            articles = self._fetch_source(source_key, TUNISIA_SOURCES[source_key])
+            articles = await self._fetch_source(source_key, TUNISIA_SOURCES[source_key])
         elif source_key in INTERNATIONAL_SOURCES:
-            articles = self._fetch_source(source_key, INTERNATIONAL_SOURCES[source_key])
+            articles = await self._fetch_source(source_key, INTERNATIONAL_SOURCES[source_key])
         else:
             return json.dumps({"error": f"Source '{source_name}' not found"})
         

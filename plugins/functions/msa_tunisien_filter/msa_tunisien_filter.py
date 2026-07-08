@@ -659,6 +659,16 @@ def replace_exact_words(text: str) -> str:
     return ''.join(result)
 
 
+# Streaming batch optimization: instead of running the 550-entry
+# dictionary / regex scan on every per-boundary emission, accumulate raw
+# delta tokens into a buffer and transform them in a single pass once
+# the buffer hits a size threshold. This cuts the per-token regex /
+# lookup passes from O(tokens × dictionary) to O(batches × dictionary)
+# — a 1000-token response with a 50-char batch transforms in ~20 calls
+# instead of 200+ per-boundary transforms.
+_STREAM_BATCH_CHARS = 50       # raw-char threshold for batch flush
+
+
 class Filter:
     class Valves(BaseModel):
         enabled: bool = Field(default=True, description="Activer la transformation MSA vers Tunisien")
@@ -667,7 +677,7 @@ class Filter:
     def __init__(self):
         self.valves = self.Valves()
         self.toggle = True
-        self._stream_buf = ""
+        self._stream_buf = ""        # raw delta accumulator for batched streaming
 
     def _extract_content(self, message: dict) -> str:
         content = message.get("content", "")
@@ -743,12 +753,15 @@ class Filter:
 
         content = event.get("content") or ""
         if content:
+            # Batch the delta tokens: append to the raw buffer, then flush
+            # the entire buffer through replace_exact_words in a single
+            # regex / dictionary pass whenever it crosses the char
+            # threshold. Otherwise defer the emit to the next call so the
+            # next batch can join.
             self._stream_buf += content
-            m = _BOUNDARY_RE.match(self._stream_buf)
-            if m:
-                complete = m.group(1)
-                self._stream_buf = m.group(2)
-                event["content"] = replace_exact_words(complete)
+            if len(self._stream_buf) >= _STREAM_BATCH_CHARS:
+                event["content"] = replace_exact_words(self._stream_buf)
+                self._stream_buf = ""
             else:
                 event["content"] = ""
             return event
@@ -759,18 +772,20 @@ class Filter:
             c = delta.get("content") or ""
             if c:
                 self._stream_buf += c
-                m = _BOUNDARY_RE.match(self._stream_buf)
-                if m:
-                    complete = m.group(1)
-                    self._stream_buf = m.group(2)
-                    delta["content"] = replace_exact_words(complete)
+                if len(self._stream_buf) >= _STREAM_BATCH_CHARS:
+                    delta["content"] = replace_exact_words(self._stream_buf)
+                    self._stream_buf = ""
                 else:
                     delta["content"] = ""
         return event
 
     async def outlet(self, body: dict, __user__: Optional[dict] = None,
                      __metadata__: Optional[dict] = None) -> dict:
-        self._stream_buf = ""  # reset buffer for next streaming response
+        # Reset streaming state for the next response. The body itself
+        # carries the full message text, so any leftover buffered deltas
+        # from the per-event stream hook are discarded here — the body's
+        # content is re-transformed below from the authoritative source.
+        self._stream_buf = ""
         if not self.valves.enabled:
             return body
 

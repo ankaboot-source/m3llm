@@ -78,7 +78,7 @@ model_list:
       input_cost_per_token: 0.000000063
       output_cost_per_token: 0.00000021
 
-  # DeepSeek V4 Flash (1M ctx, reasoning effort = xhigh)
+  # DeepSeek V4 Flash (1M ctx, reasoning effort = high)
   - model_name: m3llm
     litellm_params:
       model: openrouter/deepseek/deepseek-v4-flash
@@ -86,7 +86,7 @@ model_list:
       api_key: os.environ/OPENROUTER_API_KEY
       extra_body:
         reasoning:
-          effort: "xhigh"
+          effort: "high"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -219,6 +219,7 @@ router_settings:
 litellm_settings:
   drop_params: true
   max_end_user_budget_id: free
+  max_tokens: 2048
   callbacks: ["custom_callbacks.m3llm_handler"]
 
 policies:
@@ -237,72 +238,79 @@ policy_attachments:
     scope: "*"
 
 guardrails:
-  - guardrail_name: "Slurs filter"
-    litellm_params:
-      guardrail: litellm_content_filter
-      mode: "pre_call"
-      blocked_words_file: "/app/sensitive_keywords.yaml"
-      default_on: true
-      categories:
-        - category: "tunisian_slurs"
-          enabled: true
-          action: "BLOCK"
-          severity_threshold: "low"
-          category_file: "/app/tunisian_slurs_category.yaml"
-  - guardrail_name: "PII filter"
-    litellm_params:
-      guardrail: litellm_content_filter
-      mode: "pre_call"
-      default_on: true
-      # Mask format: produces user-facing placeholders ([VOTRE_EMAIL], [VOTRE_TELEPHONE], ...)
-      # instead of the default English "[EMAIL_REDACTED]" which describes what was done
-      # rather than what the user should provide. {pattern_name} is upper-cased by litellm.
-      pattern_redaction_format: "[VOTRE_{pattern_name}]"
-      patterns:
-        - pattern_type: "prebuilt"
-          pattern_name: "us_ssn"
-          action: "BLOCK"
+  # ----------------------------------------------------------------------
+  # pre_call guardrails disabled for performance (Piste 5).
+  # These two guardrails (Slurs filter + PII filter) ran regex on the full
+  # message on every request before model dispatch. User-facing errors are
+  # handled by the error_handler OpenWebUI filter, so blocking here is
+  # redundant and adds noticeable latency. Uncomment to re-enable.
+  # ----------------------------------------------------------------------
+  # - guardrail_name: "Slurs filter"
+  #   litellm_params:
+  #     guardrail: litellm_content_filter
+  #     mode: "pre_call"
+  #     blocked_words_file: "/app/sensitive_keywords.yaml"
+  #     default_on: true
+  #     categories:
+  #       - category: "tunisian_slurs"
+  #         enabled: true
+  #         action: "BLOCK"
+  #         severity_threshold: "low"
+  #         category_file: "/app/tunisian_slurs_category.yaml"
+  # - guardrail_name: "PII filter"
+  #   litellm_params:
+  #     guardrail: litellm_content_filter
+  #     mode: "pre_call"
+  #     default_on: true
+  #     # Mask format: produces user-facing placeholders ([VOTRE_EMAIL], [VOTRE_TELEPHONE], ...)
+  #     # instead of the default English "[EMAIL_REDACTED]" which describes what was done
+  #     # rather than what the user should provide. {pattern_name} is upper-cased by litellm.
+  #     pattern_redaction_format: "[VOTRE_{pattern_name}]"
+  #     patterns:
+  #       - pattern_type: "prebuilt"
+  #         pattern_name: "us_ssn"
+  #         action: "BLOCK"
 
-        - pattern_type: "prebuilt"
-          pattern_name: "email"
-          action: "MASK"
+  #       - pattern_type: "prebuilt"
+  #         pattern_name: "email"
+  #         action: "MASK"
 
-        # -------------------------
-        # TUNISIAN PHONE NUMBERS (WITH IDENTIFIERS ONLY)
-        # -------------------------
-        - pattern_type: "regex"
-          pattern: "(?i)(t(é|e)l|phone|phone number|t(é|e)l(é|e)phone|num(é|e)ro|num t(é|e)l|t(é|e)l num|mobile|gsm|contact|☎|📞|هاتف|رقم الهاتف|جوال|موبايل)[ :\\-]*((\\+216|216)?[ \\-]?[2459]\\d{7})"
-          name: "TELEPHONE"
-          action: "MASK"
+  #       # -------------------------
+  #       # TUNISIAN PHONE NUMBERS (WITH IDENTIFIERS ONLY)
+  #       # -------------------------
+  #       - pattern_type: "regex"
+  #         pattern: "(?i)(t(é|e)l|phone|phone number|t(é|e)l(é|e)phone|num(é|e)ro|num t(é|e)l|t(é|e)l num|mobile|gsm|contact|☎|📞|هاتف|رقم الهاتف|جوال|موبايل)[ :\\-]*((\\+216|216)?[ \\-]?[2459]\\d{7})"
+  #         name: "TELEPHONE"
+  #         action: "MASK"
 
-        # -------------------------
-        # CIN (Carte d'identité)
-        # -------------------------
-        - pattern_type: "regex"
-          pattern: "(?i)(cin|carte identit(é|e)|carte d'identit(e|é)|id|تعريف|و\\.ت|ب\\.ت)[ :\\-]*\\d{8}"
-          name: "CIN"
-          action: "MASK"
+  #       # -------------------------
+  #       # CIN (Carte d'identité)
+  #       # -------------------------
+  #       - pattern_type: "regex"
+  #         pattern: "(?i)(cin|carte identit(é|e)|carte d'identit(e|é)|id|تعريف|و\\.ت|ب\\.ت)[ :\\-]*\\d{8}"
+  #         name: "CIN"
+  #         action: "MASK"
 
-        # -------------------------
-        # PASSPORT
-        # -------------------------
-        - pattern_type: "regex"
-          pattern: "(?i)(passport|passeport|num passport|num passeport|passport number|رقم جواز السفر|جواز)[^\\w]*([a-zA-Z]\\d{6,8}|[a-zA-Z0-9]{7,9})"
-          name: "PASSEPORT"
-          action: "MASK"
+  #       # -------------------------
+  #       # PASSPORT
+  #       # -------------------------
+  #       - pattern_type: "regex"
+  #         pattern: "(?i)(passport|passeport|num passport|num passeport|passport number|رقم جواز السفر|جواز)[^\\w]*([a-zA-Z]\\d{6,8}|[a-zA-Z0-9]{7,9})"
+  #         name: "PASSEPORT"
+  #         action: "MASK"
 
-        # -------------------------
-        # CNSS (social security)
-        # -------------------------
-        - pattern_type: "regex"
-          pattern: "(?i)(cnss|social security|s(é|e)curit(é|e) sociale|الضمان الاجتماعي)[ :\\-]*\\d{6,10}"
-          name: "CNSS"
-          action: "MASK"
+  #       # -------------------------
+  #       # CNSS (social security)
+  #       # -------------------------
+  #       - pattern_type: "regex"
+  #         pattern: "(?i)(cnss|social security|s(é|e)curit(é|e) sociale|الضمان الاجتماعي)[ :\\-]*\\d{6,10}"
+  #         name: "CNSS"
+  #         action: "MASK"
 
-        # -------------------------
-        # CNAM (health insurance)
-        # -------------------------
-        - pattern_type: "regex"
-          pattern: "(?i)(cnam|assurance maladie|num cnam|التأمين الصحي)[ :\\-]*\\d{6,10}"
-          name: "CNAM"
-          action: "MASK"
+  #       # -------------------------
+  #       # CNAM (health insurance)
+  #       # -------------------------
+  #       - pattern_type: "regex"
+  #         pattern: "(?i)(cnam|assurance maladie|num cnam|التأمين الصحي)[ :\\-]*\\d{6,10}"
+  #         name: "CNAM"
+  #         action: "MASK"

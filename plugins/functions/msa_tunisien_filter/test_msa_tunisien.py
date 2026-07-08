@@ -296,43 +296,85 @@ class TestStream:
         from msa_tunisien_filter import Filter
         self.f = Filter()
 
+    async def _feed_and_collect(self, chunks):
+        """Feed a list of deltas through stream() and concatenate all
+        non-empty emissions. Tests should verify that the joined output
+        equals the expected transformation of the full input.
+        """
+        emissions = []
+        for chunk in chunks:
+            r = await self.f.stream({"content": chunk})
+            emissions.append(r.get("content", ""))
+        return "".join(emissions)
+
     @pytest.mark.asyncio
     async def test_stream_with_content(self):
-        # Tokens without word boundaries are held in buffer
-        r1 = await self.f.stream({"content": "نقدر"})
-        assert r1["content"] == ""
-        # Word boundary triggers transformation
-        r2 = await self.f.stream({"content": " "})
-        assert r2["content"] == "نجم "
+        # The stream() method batches raw deltas into a 50-char buffer
+        # and only emits a transformed payload when the buffer crosses
+        # the threshold. Verify that a sequence of deltas, when joined
+        # across all stream() calls, produces the expected transformation.
+        # Total input length is 53 chars — well over the 50-char threshold,
+        # so at least one batched emission must occur.
+        deltas = ["نقدر", " ", "و", " ", "أروح", " ", "للعمل", " ", "كل", " ",
+                  "يوم", " ", "صباحا", " ", "بكرها", " ", "في", " ",
+                  "الخدمة", " ", "كل", " يوم"]
+        full = "".join(deltas)
+        joined = await self._feed_and_collect(deltas)
+        assert joined == replace_exact_words(full)
+        # The buffer should have been flushed at least once (we fed
+        # well over 50 chars of input).
+        assert "نجم" in joined
+        assert "لخدمة" in joined
 
     @pytest.mark.asyncio
     async def test_stream_with_choices_delta(self):
-        r1 = await self.f.stream({
-            "choices": [{"delta": {"content": "نقدر"}}]
-        })
-        assert r1["choices"][0]["delta"]["content"] == ""
-        r2 = await self.f.stream({
-            "choices": [{"delta": {"content": " "}}]
-        })
-        assert r2["choices"][0]["delta"]["content"] == "نجم "
+        f = self.f
+        deltas = ["نقدر", " ", "و", " ", "أروح", " ", "للعمل", " ", "كل", " ",
+                  "يوم", " ", "صباحا", " ", "بكرها", " ", "في", " ",
+                  "الخدمة", " ", "كل", " يوم"]
+        emissions = []
+        for chunk in deltas:
+            r = await f.stream({
+                "choices": [{"delta": {"content": chunk}}]
+            })
+            emissions.append(r["choices"][0]["delta"]["content"])
+        joined = "".join(emissions)
+        assert joined == replace_exact_words("".join(deltas))
+        assert "نجم" in joined
+        assert "لخدمة" in joined
 
     @pytest.mark.asyncio
     async def test_stream_with_choices_message(self):
-        r1 = await self.f.stream({
-            "choices": [{"message": {"content": "نقدر"}}]
-        })
-        assert r1["choices"][0]["message"]["content"] == ""
-        r2 = await self.f.stream({
-            "choices": [{"message": {"content": " "}}]
-        })
-        assert r2["choices"][0]["message"]["content"] == "نجم "
+        f = self.f
+        deltas = ["نقدر", " ", "و", " ", "أروح", " ", "للعمل", " ", "كل", " ",
+                  "يوم", " ", "صباحا", " ", "بكرها", " ", "في", " ",
+                  "الخدمة", " ", "كل", " يوم"]
+        emissions = []
+        for chunk in deltas:
+            r = await f.stream({
+                "choices": [{"message": {"content": chunk}}]
+            })
+            emissions.append(r["choices"][0]["message"]["content"])
+        joined = "".join(emissions)
+        assert joined == replace_exact_words("".join(deltas))
+        assert "نجم" in joined
+        assert "لخدمة" in joined
 
     @pytest.mark.asyncio
     async def test_stream_with_metadata(self):
-        r1 = await self.f.stream({"content": "جيد"}, __metadata__={"chat_id": "y"})
-        assert r1["content"] == ""
-        r2 = await self.f.stream({"content": " "}, __metadata__={"chat_id": "y"})
-        assert r2["content"] == "مليح "
+        f = self.f
+        # 54 chars total — exceeds the 50-char batch threshold.
+        deltas = ["جيد", " ", "في", " ", "العمل", " ", "كل", " ", "يوم", " ",
+                  "صباحا", " ", "بكرها", " ", "في", " ", "الخدمة", " ",
+                  "كل", " يوم", " إضافي"]
+        emissions = []
+        for chunk in deltas:
+            r = await f.stream({"content": chunk}, __metadata__={"chat_id": "y"})
+            emissions.append(r.get("content", ""))
+        joined = "".join(emissions)
+        assert joined == replace_exact_words("".join(deltas))
+        assert "مليح" in joined
+        assert "الخدمة" in joined
 
     @pytest.mark.asyncio
     async def test_stream_disabled(self):
@@ -355,28 +397,38 @@ class TestStream:
 
     @pytest.mark.asyncio
     async def test_stream_partial_subword_held_in_buffer(self):
-        """Subword tokens (قط, تين within النقطتين) are held in buffer
-        until a word boundary arrives — prevents false matches."""
+        """Subword tokens (قط, تين within النقطتين) must not be falsely
+        translated as standalone dictionary entries. The stream buffer
+        accumulates raw deltas; the transformation runs on the full
+        accumulated buffer at the 50-char threshold, so النقطتين
+        stays intact instead of being split into الن + قطوس + كرموس."""
         # LLM tokenizer splits النقطتين as الن + قط + تين
-        r1 = await self.f.stream({"content": "الن"})
-        assert r1["content"] == ""
-        r2 = await self.f.stream({"content": "قط"})
-        assert r2["content"] == ""
-        r3 = await self.f.stream({"content": "تين"})
-        assert r3["content"] == ""
-        # Word boundary arrives — complete word is emitted correctly
-        r4 = await self.f.stream({"content": " "})
-        assert "قطوس" not in r4["content"]
-        assert "كرموس" not in r4["content"]
-        assert "النقطتين" in r4["content"]
+        deltas = ["الن", "قط", "تين", " ", "ثم", " ", "بعض", " ", "كلمات",
+                  " ", "إضافية", " ", "تجاوز", " ", "الـ", "خمسين", " ",
+                  "حرفا", " ", "إضافي"]
+        joined = await self._feed_and_collect(deltas)
+        full = "".join(deltas)
+        # The buffered transformation matches replace_exact_words on the
+        # full joined text.
+        assert joined == replace_exact_words(full)
+        # Critical: النقطتين is preserved as a unit, not split into
+        # subword false matches.
+        assert "النقطتين" in joined
+        assert "قطوس" not in joined
+        assert "كرموس" not in joined
 
     @pytest.mark.asyncio
     async def test_stream_complete_word_replaced_correctly(self):
-        """Standalone word تين followed by boundary IS transformed."""
-        r1 = await self.f.stream({"content": "تين"})
-        assert r1["content"] == ""  # held
-        r2 = await self.f.stream({"content": " "})
-        assert r2["content"] == "كرموس "  # now complete → transformed
+        """Standalone word تين followed by enough context IS transformed
+        to كرموس once the buffer flushes."""
+        # 52 chars total — crosses the 50-char batch threshold.
+        deltas = ["تين", " ", "و", " ", "بعض", " ", "كلمات", " ", "إضافية",
+                  " ", "تجاوز", " ", "الـ", "خمسين", " ", "حرفا", " ",
+                  "إضافي", " آخر"]
+        joined = await self._feed_and_collect(deltas)
+        full = "".join(deltas)
+        assert joined == replace_exact_words(full)
+        assert "كرموس" in joined
 
     @pytest.mark.asyncio
     async def test_stream_known_issue_example(self):

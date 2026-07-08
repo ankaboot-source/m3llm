@@ -4,8 +4,17 @@ Unit tests for SciSearch plugin
 
 import pytest
 import json
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import AsyncMock, Mock, patch, MagicMock
 import subprocess
+
+
+@pytest.fixture(autouse=True)
+def _clear_provider_cache():
+    """Clear the module-level provider cache so each test gets a fresh mock response."""
+    import scisearch.scisearch as _scisearch_mod
+    _scisearch_mod._provider_cache.clear()
+    yield
+    _scisearch_mod._provider_cache.clear()
 
 
 class TestToolsValves:
@@ -41,8 +50,14 @@ class TestSearchOpenAlex:
         from scisearch import Tools
         self.tools = Tools()
 
-    @patch('scisearch.scisearch.requests.Session.get')
-    def test_search_openalex(self, mock_get):
+    def _make_async_session(self, response):
+        """Build a mock async session whose .get() returns *response* (awaitable)."""
+        session = MagicMock()
+        session.get = AsyncMock(return_value=response)
+        return session
+
+    @patch('scisearch.scisearch.Tools._get_async_session')
+    async def test_search_openalex(self, mock_get_session):
         mock_resp = Mock()
         mock_resp.json.return_value = {
             "results": [
@@ -58,37 +73,39 @@ class TestSearchOpenAlex:
             ]
         }
         mock_resp.raise_for_status = Mock()
-        mock_get.return_value = mock_resp
+        mock_get_session.return_value = self._make_async_session(mock_resp)
 
-        result = self.tools._search_openalex("test", 5)
+        result = await self.tools._search_openalex("test", 5)
         assert len(result) == 1
         assert result[0]["title"] == "Test Paper"
         assert result[0]["authors"][0] == "John Doe"
         assert result[0]["host"] == "Nature"
         assert result[0]["abstract"] == "Test abstract"
 
-    @patch('scisearch.scisearch.requests.Session.get')
-    def test_search_openalex_with_year_filter(self, mock_get):
+    @patch('scisearch.scisearch.Tools._get_async_session')
+    async def test_search_openalex_with_year_filter(self, mock_get_session):
         mock_resp = Mock()
         mock_resp.json.return_value = {"results": []}
         mock_resp.raise_for_status = Mock()
-        mock_get.return_value = mock_resp
+        mock_session = self._make_async_session(mock_resp)
+        mock_get_session.return_value = mock_session
 
-        self.tools._search_openalex("test", 5, year_from=2020, year_to=2024)
-        call_args = mock_get.call_args
+        await self.tools._search_openalex("test", 5, year_from=2020, year_to=2024)
+        call_args = mock_session.get.call_args
         params = call_args[1]["params"]
         assert params["from_publication_date"] == "2020-01-01"
         assert params["to_publication_date"] == "2024-12-31"
 
-    @patch('scisearch.scisearch.requests.Session.get')
-    def test_search_openalex_year_from_only(self, mock_get):
+    @patch('scisearch.scisearch.Tools._get_async_session')
+    async def test_search_openalex_year_from_only(self, mock_get_session):
         mock_resp = Mock()
         mock_resp.json.return_value = {"results": []}
         mock_resp.raise_for_status = Mock()
-        mock_get.return_value = mock_resp
+        mock_session = self._make_async_session(mock_resp)
+        mock_get_session.return_value = mock_session
 
-        self.tools._search_openalex("test", 5, year_from=2022)
-        call_args = mock_get.call_args
+        await self.tools._search_openalex("test", 5, year_from=2022)
+        call_args = mock_session.get.call_args
         params = call_args[1]["params"]
         assert params["from_publication_date"] == "2022-01-01"
         assert "to_publication_date" not in params
@@ -177,8 +194,8 @@ class TestBlacklistAndLinks:
         assert result is not None
         assert result["oa_url"] == "https://arxiv.org/pdf/2201.00001"
 
-    @patch('scisearch.scisearch.requests.Session.get')
-    def test_search_openalex_includes_no_doi(self, mock_get):
+    @patch('scisearch.scisearch.Tools._get_async_session')
+    async def test_search_openalex_includes_no_doi(self, mock_get_session):
         """Both papers should be returned — no longer filtered by access status."""
         mock_resp = Mock()
         mock_resp.json.return_value = {
@@ -206,9 +223,11 @@ class TestBlacklistAndLinks:
             ]
         }
         mock_resp.raise_for_status = Mock()
-        mock_get.return_value = mock_resp
+        session = MagicMock()
+        session.get = AsyncMock(return_value=mock_resp)
+        mock_get_session.return_value = session
 
-        result = self.tools._search_openalex("test", 5)
+        result = await self.tools._search_openalex("test", 5)
         assert len(result) == 2
         titles = [r["title"] for r in result]
         assert "Trapped" in titles
@@ -220,8 +239,8 @@ class TestSearchSemanticScholar:
         from scisearch import Tools
         self.tools = Tools()
 
-    @patch('scisearch.scisearch.requests.Session.get')
-    def test_search_semantic_scholar(self, mock_get):
+    @patch('scisearch.scisearch.Tools._get_async_session')
+    async def test_search_semantic_scholar(self, mock_get_session):
         mock_resp = Mock()
         mock_resp.status_code = 200
         mock_resp.json.return_value = {
@@ -239,26 +258,30 @@ class TestSearchSemanticScholar:
             ]
         }
         mock_resp.raise_for_status = Mock()
-        mock_get.return_value = mock_resp
+        session = MagicMock()
+        session.get = AsyncMock(return_value=mock_resp)
+        mock_get_session.return_value = session
 
-        result = self.tools._search_semantic_scholar("attention", 5)
+        result = await self.tools._search_semantic_scholar("attention", 5)
         assert len(result) == 1
         assert result[0]["title"] == "Attention Is All You Need"
         assert result[0]["doi"] == "10.5555/3295222.3295349"
         assert "arxiv.org/pdf" in result[0]["oa_url"]
 
-    @patch('scisearch.scisearch.requests.Session.get')
-    def test_search_semantic_scholar_rate_limited(self, mock_get):
+    @patch('scisearch.scisearch.Tools._get_async_session')
+    async def test_search_semantic_scholar_rate_limited(self, mock_get_session):
         """Should return empty list on 429 (rate limit), not crash."""
         mock_resp = Mock()
         mock_resp.status_code = 429
-        mock_get.return_value = mock_resp
+        session = MagicMock()
+        session.get = AsyncMock(return_value=mock_resp)
+        mock_get_session.return_value = session
 
-        result = self.tools._search_semantic_scholar("test", 5)
+        result = await self.tools._search_semantic_scholar("test", 5)
         assert result == []
 
-    @patch('scisearch.scisearch.requests.Session.get')
-    def test_search_semantic_scholar_paywalled_uses_scihub(self, mock_get):
+    @patch('scisearch.scisearch.Tools._get_async_session')
+    async def test_search_semantic_scholar_paywalled_uses_scihub(self, mock_get_session):
         """Paywalled papers should get Sci-Hub URL via DOI."""
         mock_resp = Mock()
         mock_resp.status_code = 200
@@ -277,9 +300,11 @@ class TestSearchSemanticScholar:
             ]
         }
         mock_resp.raise_for_status = Mock()
-        mock_get.return_value = mock_resp
+        session = MagicMock()
+        session.get = AsyncMock(return_value=mock_resp)
+        mock_get_session.return_value = session
 
-        result = self.tools._search_semantic_scholar("test", 5)
+        result = await self.tools._search_semantic_scholar("test", 5)
         assert len(result) == 1
         assert "sci-hub.africa" in result[0]["oa_url"]
         assert "10.1234/paywalled" in result[0]["oa_url"]
@@ -290,8 +315,8 @@ class TestSearchPubMed:
         from scisearch import Tools
         self.tools = Tools()
 
-    @patch('scisearch.scisearch.requests.Session.get')
-    def test_search_pubmed(self, mock_get):
+    @patch('scisearch.scisearch.Tools._get_async_session')
+    async def test_search_pubmed(self, mock_get_session):
         """Two calls: esearch (IDs) then esummary (details)."""
         search_resp = Mock()
         search_resp.json.return_value = {
@@ -315,23 +340,27 @@ class TestSearchPubMed:
         }
         summary_resp.raise_for_status = Mock()
 
-        mock_get.side_effect = [search_resp, summary_resp]
+        session = MagicMock()
+        session.get = AsyncMock(side_effect=[search_resp, summary_resp])
+        mock_get_session.return_value = session
 
-        result = self.tools._search_pubmed("cancer", 5)
+        result = await self.tools._search_pubmed("cancer", 5)
         assert len(result) == 1
         assert result[0]["title"] == "A Medical Paper"
         assert result[0]["doi"] == "10.1038/nmed.2023.001"
         assert result[0]["year"] == "2023"
         assert "sci-hub.africa" in result[0]["oa_url"]
 
-    @patch('scisearch.scisearch.requests.Session.get')
-    def test_search_pubmed_empty(self, mock_get):
+    @patch('scisearch.scisearch.Tools._get_async_session')
+    async def test_search_pubmed_empty(self, mock_get_session):
         mock_resp = Mock()
         mock_resp.json.return_value = {"esearchresult": {"idlist": []}}
         mock_resp.raise_for_status = Mock()
-        mock_get.return_value = mock_resp
+        session = MagicMock()
+        session.get = AsyncMock(return_value=mock_resp)
+        mock_get_session.return_value = session
 
-        result = self.tools._search_pubmed("nonexistent", 5)
+        result = await self.tools._search_pubmed("nonexistent", 5)
         assert result == []
 
 
@@ -389,5 +418,3 @@ class TestInterleave:
     def test_interleave_empty(self):
         result = self.tools._interleave([])
         assert result == []
-
-

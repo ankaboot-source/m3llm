@@ -2,8 +2,8 @@
 title: SciSearch
 author: Badreddine
 description: Global scientific paper search tool (OpenAlex, arXiv, Semantic Scholar, PubMed) with PDF download via Sci-Hub mirror (sci-hub.africa). Prioritizes Tunisian research when relevant. Can also synthesize the state of the art on a specific topic.
-requirements: requests
-version: 2.0.1
+requirements: curl-cffi
+version: 2.1.0
 """
 
 import asyncio
@@ -11,7 +11,7 @@ import json
 import subprocess
 from typing import Optional, List
 from pydantic import BaseModel, Field
-import requests
+from curl_cffi.requests import AsyncSession, Session
 
 
 OPENALEX_API = "https://api.openalex.org"
@@ -38,11 +38,36 @@ except ImportError:
     pass
 
 
+# Per-provider in-memory cache: cache_key -> list[dict]
+# Keyed by (provider, query, max_results, year_from, year_to).
+# `lru_cache` doesn't work on async callables, so we use a module-level dict
+# with a sync lookup helper exposed to `_search_*` async methods.
+_provider_cache: dict = {}
+
+
+def _cache_get(key):
+    """Sync cache lookup — safe to call from async code."""
+    return _provider_cache.get(key)
+
+
+def _cache_set(key, value):
+    """Sync cache insert — safe to call from async code."""
+    _provider_cache[key] = value
+
+
 class Tools:
     def __init__(self):
         self.valves = self.Valves()
-        self.session = requests.Session()
+        # `self.session` is a sync `curl_cffi` session. It is used by
+        # legacy sync methods (preserved for backward compatibility) and
+        # by the few non-async helpers (`get_paper`, `get_scihub_url`).
+        # The new async provider fetchers use `self.async_session`.
+        self.session = Session(impersonate="chrome120")
         self.session.headers.update({"User-Agent": "SciSearch-OpenWebUI/1.0"})
+        # Async session is lazily created on first async call because
+        # `AsyncSession()` is not always safe to instantiate at import
+        # time (event loop may not exist yet in some embedding contexts).
+        self.async_session: Optional[AsyncSession] = None
 
     class Valves(BaseModel):
         scihub_mirror: str = Field(default="https://sci-hub.africa", description="Sci-Hub mirror URL")
@@ -65,34 +90,58 @@ class Tools:
         except Exception as e:
             return {"error": str(e)}
 
-    def _search_openalex(self, query: str, max_results: int, 
-                         year_from: Optional[int] = None, year_to: Optional[int] = None) -> List[dict]:
+    def _get_async_session(self) -> AsyncSession:
+        """Return a shared AsyncSession, creating it on first use."""
+        if self.async_session is None:
+            self.async_session = AsyncSession(impersonate="chrome120")
+            self.async_session.headers.update({"User-Agent": "SciSearch-OpenWebUI/1.0"})
+        return self.async_session
+
+    async def _search_openalex(self, query: str, max_results: int,
+                                year_from: Optional[int] = None, year_to: Optional[int] = None) -> List[dict]:
         import re
+        # Cache lookup (sync helper — lru_cache is unsuitable for async).
+        cache_key = ("openalex", query, max_results, year_from, year_to)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         simple_query = re.sub(r'[^\w\s]', ' ', query)
         simple_query = re.sub(r'\s+', ' ', simple_query).strip()
-        
+
         url = f"{OPENALEX_API}/works"
         params = {"search": simple_query, "per_page": max_results}
         if year_from:
             params["from_publication_date"] = f"{year_from}-01-01"
         if year_to:
             params["to_publication_date"] = f"{year_to}-12-31"
+
+        session = self._get_async_session()
+        headers = {}
         if self.valves.openalex_api_key:
-            self.session.headers["Authorization"] = f"Bearer {self.valves.openalex_api_key}"
+            headers["Authorization"] = f"Bearer {self.valves.openalex_api_key}"
         try:
-            resp = self.session.get(url, params=params, timeout=30)
+            resp = await session.get(url, params=params, headers=headers, timeout=30)
             resp.raise_for_status()
             results = [self._format_paper(w) for w in resp.json().get("results", [])]
-            return [r for r in results if r is not None]
-        except Exception as e:
-            return []
+            results = [r for r in results if r is not None]
+        except Exception:
+            results = []
+        _cache_set(cache_key, results)
+        return results
 
-    def _search_arxiv(self, query: str, max_results: int,
-                      year_from: Optional[int] = None, year_to: Optional[int] = None) -> List[dict]:
+    async def _search_arxiv(self, query: str, max_results: int,
+                             year_from: Optional[int] = None, year_to: Optional[int] = None) -> List[dict]:
+        cache_key = ("arxiv", query, max_results, year_from, year_to)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         params = {"search_query": f"all:{query}", "max_results": max_results, "sortBy": "relevance"}
+        session = self._get_async_session()
         try:
             import xml.etree.ElementTree as ET
-            resp = self.session.get(ARXIV_API, params=params, timeout=30)
+            resp = await session.get(ARXIV_API, params=params, timeout=30)
             root = ET.fromstring(resp.content)
             ns = {"atom": "http://www.w3.org/2005/Atom"}
             papers = []
@@ -130,27 +179,35 @@ class Tools:
                     "doi": "", "title": title,
                     "authors": authors,
                     "year": pub_year,
-                    "open_access": True, 
-                    "oa_url": f"https://arxiv.org/pdf/{arxiv_id}" if arxiv_id else "", 
+                    "open_access": True,
+                    "oa_url": f"https://arxiv.org/pdf/{arxiv_id}" if arxiv_id else "",
                     "host": "arXiv",
                     "abstract": summary
                 }
                 papers.append(paper)
-            return papers
-        except Exception as e:
-            return []
+        except Exception:
+            papers = []
+        _cache_set(cache_key, papers)
+        return papers
 
-    def _search_semantic_scholar(self, query: str, max_results: int,
-                                  year_from: Optional[int] = None, year_to: Optional[int] = None) -> List[dict]:
+    async def _search_semantic_scholar(self, query: str, max_results: int,
+                                        year_from: Optional[int] = None, year_to: Optional[int] = None) -> List[dict]:
+        cache_key = ("semantic_scholar", query, max_results, year_from, year_to)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         url = f"{SEMANTIC_SCHOLAR_API}/paper/search"
         params = {
             "query": query,
             "limit": min(max_results, 100),
             "fields": "title,authors,year,abstract,openAccessPdf,externalIds,venue"
         }
+        session = self._get_async_session()
         try:
-            resp = self.session.get(url, params=params, timeout=30)
+            resp = await session.get(url, params=params, timeout=30)
             if resp.status_code == 429:
+                _cache_set(cache_key, [])
                 return []  # Rate limited — graceful fallback
             resp.raise_for_status()
             data = resp.json().get("data", [])
@@ -186,12 +243,19 @@ class Tools:
                     "host": item.get("venue", "") or "Semantic Scholar",
                     "abstract": (item.get("abstract") or "")[:500]
                 })
-            return papers
         except Exception:
-            return []
+            papers = []
+        _cache_set(cache_key, papers)
+        return papers
 
-    def _search_pubmed(self, query: str, max_results: int,
-                        year_from: Optional[int] = None, year_to: Optional[int] = None) -> List[dict]:
+    async def _search_pubmed(self, query: str, max_results: int,
+                              year_from: Optional[int] = None, year_to: Optional[int] = None) -> List[dict]:
+        cache_key = ("pubmed", query, max_results, year_from, year_to)
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
+
+        session = self._get_async_session()
         try:
             # Step 1: esearch to get PMIDs
             search_params = {
@@ -208,10 +272,11 @@ class Tools:
                 search_params["maxdate"] = f"{year_to}/12/31"
                 search_params["datetype"] = "pdat"
 
-            resp = self.session.get(PUBMED_ESEARCH, params=search_params, timeout=30)
+            resp = await session.get(PUBMED_ESEARCH, params=search_params, timeout=30)
             resp.raise_for_status()
             idlist = resp.json().get("esearchresult", {}).get("idlist", [])
             if not idlist:
+                _cache_set(cache_key, [])
                 return []
 
             # Step 2: esummary to get details
@@ -220,7 +285,7 @@ class Tools:
                 "id": ",".join(idlist[:max_results]),
                 "retmode": "json"
             }
-            resp = self.session.get(PUBMED_ESUMMARY, params=summary_params, timeout=30)
+            resp = await session.get(PUBMED_ESUMMARY, params=summary_params, timeout=30)
             resp.raise_for_status()
             result = resp.json().get("result", {})
             papers = []
@@ -254,9 +319,10 @@ class Tools:
                     "host": item.get("source", "") or "PubMed",
                     "abstract": ""
                 })
-            return papers
         except Exception:
-            return []
+            papers = []
+        _cache_set(cache_key, papers)
+        return papers
 
     @staticmethod
     def _normalize_title(title: str) -> str:
@@ -419,19 +485,20 @@ class Tools:
         
         results = []
         provider_results = []
-        # Run all providers in parallel (each is a blocking HTTP method,
-        # so we offload to threads via asyncio.to_thread).
+        # Run all providers concurrently using the async event loop directly
+        # (no thread offload — the providers are now true async coroutines
+        # driving `AsyncSession`).
         tasks = []
         for p in providers.split(","):
             p = p.strip()
             if p == "openalex":
-                tasks.append(asyncio.to_thread(self._search_openalex, query, max_results, year_from, year_to))
+                tasks.append(self._search_openalex(query, max_results, year_from, year_to))
             elif p == "arxiv":
-                tasks.append(asyncio.to_thread(self._search_arxiv, query, max_results, year_from, year_to))
+                tasks.append(self._search_arxiv(query, max_results, year_from, year_to))
             elif p == "semantic_scholar":
-                tasks.append(asyncio.to_thread(self._search_semantic_scholar, query, max_results, year_from, year_to))
+                tasks.append(self._search_semantic_scholar(query, max_results, year_from, year_to))
             elif p == "pubmed":
-                tasks.append(asyncio.to_thread(self._search_pubmed, query, max_results, year_from, year_to))
+                tasks.append(self._search_pubmed(query, max_results, year_from, year_to))
 
         if tasks:
             raw = await asyncio.gather(*tasks, return_exceptions=True)
@@ -476,7 +543,7 @@ class Tools:
         
         if doi.startswith("arXiv:"):
             arxiv_id = doi.replace("arXiv:", "")
-            papers = self._search_arxiv(arxiv_id, 1)
+            papers = await self._search_arxiv(arxiv_id, 1)
             if papers and papers[0].get("title"):
                 return json.dumps(papers[0], indent=2)
         

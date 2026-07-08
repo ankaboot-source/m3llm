@@ -22,12 +22,39 @@ from typing import Optional
 from urllib.parse import urljoin, quote_plus
 
 from curl_cffi import requests as cffi_requests
+from curl_cffi.requests import AsyncSession as CffiAsyncSession
+from functools import lru_cache
 from bs4 import BeautifulSoup
 from dateutil import parser as dateutil_parser
 from dateutil.relativedelta import relativedelta
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger("career_tunisia")
+
+
+# Per-scraper in-memory cache: cache_key -> list[dict]
+# Keyed by (scraper, keywords, location, max_pages).
+# `lru_cache` doesn't work on async callables, so we use a module-level
+# dict with a sync lookup helper exposed to the async scrapers.
+_scraper_cache: dict = {}
+
+
+def _scraper_cache_get(key):
+    """Sync cache lookup — safe to call from async code."""
+    return _scraper_cache.get(key)
+
+
+def _scraper_cache_set(key, value):
+    """Sync cache insert — safe to call from async code."""
+    _scraper_cache[key] = value
+
+
+@lru_cache(maxsize=128)
+def _scraper_cache_key(scraper: str, keywords: str, location: str, max_pages: int):
+    """Build a hashable cache key (the lru_cache here is for the key builder
+    itself, not the result). Returns a tuple suitable for `_scraper_cache`
+    dict lookup."""
+    return (scraper, keywords or "", location or "", max_pages)
 
 
 _SECTOR_KEYWORDS: dict[str, list[str]] = {
@@ -292,6 +319,21 @@ def _categorise_skill(skill: str) -> str:
 class Tools:
     def __init__(self):
         self.valves = self.Valves()
+        # Async session is created lazily on first async call (event loop
+        # may not be ready at __init__ time in some embedding contexts).
+        self.async_session: Optional[CffiAsyncSession] = None
+
+    def _get_async_session(self) -> CffiAsyncSession:
+        """Return a shared AsyncSession, creating it on first use."""
+        if self.async_session is None:
+            self.async_session = CffiAsyncSession(impersonate="chrome120")
+            self.async_session.headers.update({
+                "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "fr-TN,fr;q=0.9,ar;q=0.8,en;q=0.7",
+                "Accept-Encoding": "gzip, deflate, br",
+            })
+        return self.async_session
 
     class Valves(BaseModel):
         # ---- Job Scraper Valves ----
@@ -487,10 +529,15 @@ class Tools:
         except ValueError:
             return None
 
-    def _scrape_tanitjobs(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+    async def _scrape_tanitjobs(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
         """Scrape job listings from TanitJobs.com."""
+        cache_key = _scraper_cache_key("tanitjobs", keywords, location, max_pages)
+        cached = _scraper_cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         jobs = []
-        session = self._get_cffi_session()
+        session = self._get_async_session()
         base_url = "https://www.tanitjobs.com/jobs/"
 
         for page in range(1, max_pages + 1):
@@ -504,9 +551,10 @@ class Tools:
                 if location:
                     params["location"] = location
 
-                response = session.get(base_url, params=params, timeout=15)
+                response = await session.get(base_url, params=params, timeout=15)
                 if response.status_code == 403:
                     logger.warning("TanitJobs: 403 Forbidden (Cloudflare). Skipping.")
+                    _scraper_cache_set(cache_key, jobs)
                     return jobs
                 if response.status_code != 200:
                     logger.warning(f"TanitJobs page {page} returned status {response.status_code}")
@@ -558,18 +606,24 @@ class Tools:
                         logger.debug(f"TanitJobs: error parsing card: {e}")
                         continue
 
-                time.sleep(self.valves.request_delay)
+                await asyncio.sleep(self.valves.request_delay)
             except Exception as e:
                 logger.error(f"TanitJobs: error on page {page}: {e}")
                 break
 
         logger.info(f"TanitJobs: found {len(jobs)} jobs")
+        _scraper_cache_set(cache_key, jobs)
         return jobs
 
-    def _scrape_keejob(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+    async def _scrape_keejob(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
         """Scrape job listings from Keejob.com (Tailwind CSS redesign)."""
+        cache_key = _scraper_cache_key("keejob", keywords, location, max_pages)
+        cached = _scraper_cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         jobs = []
-        session = self._get_cffi_session()
+        session = self._get_async_session()
         base_url = "https://www.keejob.com/offres-emploi/"
         _CONTRACT_TYPES = {"CDI", "CDD", "SIVP", "Stage", "Stage/PFE", "Freelance", "Indépendant/Freelance", "Intérim", "Saisonnier", "Fonction publique"}
 
@@ -581,9 +635,10 @@ class Tools:
                 if page > 1:
                     params["page"] = str(page)
 
-                response = session.get(base_url, params=params, timeout=15)
+                response = await session.get(base_url, params=params, timeout=15)
                 if response.status_code == 403:
                     logger.warning("Keejob: 403 Forbidden. Skipping.")
+                    _scraper_cache_set(cache_key, jobs)
                     return jobs
                 if response.status_code != 200:
                     logger.warning(f"Keejob page {page} returned status {response.status_code}")
@@ -686,18 +741,24 @@ class Tools:
                         logger.debug(f"Keejob: error parsing card: {e}")
                         continue
 
-                time.sleep(self.valves.request_delay)
+                await asyncio.sleep(self.valves.request_delay)
             except Exception as e:
                 logger.error(f"Keejob: error on page {page}: {e}")
                 break
 
         logger.info(f"Keejob: found {len(jobs)} jobs")
+        _scraper_cache_set(cache_key, jobs)
         return jobs
 
-    def _scrape_farojob(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+    async def _scrape_farojob(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
         """Scrape job listings from Farojob.net (WordPress-based)."""
+        cache_key = _scraper_cache_key("farojob", keywords, location, max_pages)
+        cached = _scraper_cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         jobs = []
-        session = self._get_cffi_session()
+        session = self._get_async_session()
         base_url = "https://www.farojob.net/jobs/"
 
         for page in range(1, max_pages + 1):
@@ -710,7 +771,7 @@ class Tools:
                 if page > 1:
                     params["paged"] = str(page)
 
-                response = session.get(base_url, params=params, timeout=15)
+                response = await session.get(base_url, params=params, timeout=15)
                 if response.status_code != 200:
                     logger.warning(f"Farojob page {page} returned status {response.status_code}")
                     break
@@ -811,23 +872,29 @@ class Tools:
                         logger.debug(f"Farojob: error parsing card: {e}")
                         continue
 
-                time.sleep(self.valves.request_delay)
+                await asyncio.sleep(self.valves.request_delay)
             except Exception as e:
                 logger.error(f"Farojob: error on page {page}: {e}")
                 break
 
         logger.info(f"Farojob: found {len(jobs)} jobs")
+        _scraper_cache_set(cache_key, jobs)
         return jobs
 
-    def _scrape_aneti(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+    async def _scrape_aneti(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
         """Scrape job listings from ANETI (emploi.nat.tn) — government portal.
 
         ANETI's cadre offers list (page=146) shows ALL ~480 offers on a single
         page (client-side jQuery DataTable). Server-side keyword search is
         broken, so we fetch the full list and filter client-side.
         """
+        cache_key = _scraper_cache_key("aneti", keywords, location, max_pages)
+        cached = _scraper_cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         jobs = []
-        session = self._get_cffi_session()
+        session = self._get_async_session()
         base_url = "https://www.emploi.nat.tn/fo/Fr/global.php"
         params = {
             "page": "146",
@@ -841,13 +908,15 @@ class Tools:
         loc_lower = (location or "").strip().lower()
 
         try:
-            response = session.get(base_url, params=params, timeout=20, verify=False)
+            response = await session.get(base_url, params=params, timeout=20, verify=False)
 
             if response.status_code == 403:
                 logger.warning("ANETI: 403 Forbidden. Skipping.")
+                _scraper_cache_set(cache_key, jobs)
                 return jobs
             if response.status_code != 200:
                 logger.warning(f"ANETI returned status {response.status_code}")
+                _scraper_cache_set(cache_key, jobs)
                 return jobs
 
             soup = BeautifulSoup(response.text, "html.parser")
@@ -947,6 +1016,7 @@ class Tools:
             logger.error(f"ANETI: error fetching page: {e}")
 
         logger.info(f"ANETI: found {len(jobs)} jobs")
+        _scraper_cache_set(cache_key, jobs)
         return jobs
 
 
@@ -1061,7 +1131,7 @@ class Tools:
 
         return ""
 
-    def _scrape_tunisietravail(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+    async def _scrape_tunisietravail(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
         """Scrape TunisieTravail.net for job listings.
 
         Uses URL path /search/{keyword}/page/{n}/. Server-rendered HTML.
@@ -1072,14 +1142,19 @@ class Tools:
         from urllib.parse import quote_plus
         from bs4 import BeautifulSoup
 
+        cache_key = _scraper_cache_key("tunisietravail", keywords, location, max_pages)
+        cached = _scraper_cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         jobs = []
-        session = self._get_cffi_session()
+        session = self._get_async_session()
         kw_slug = quote_plus(keywords.strip().lower().replace(" ", "-"))
 
         for page in range(1, max_pages + 1):
             url = f"https://www.tunisietravail.net/search/{kw_slug}/page/{page}/"
             try:
-                resp = session.get(url, timeout=20)
+                resp = await session.get(url, timeout=20)
                 if resp.status_code != 200:
                     logger.warning(f"TunisieTravail page {page}: HTTP {resp.status_code}")
                     break
@@ -1125,15 +1200,16 @@ class Tools:
                         logger.warning(f"TunisieTravail parse error: {e}")
                         continue
 
-                time.sleep(self.valves.request_delay)
+                await asyncio.sleep(self.valves.request_delay)
             except Exception as e:
                 logger.error(f"TunisieTravail page {page} failed: {e}")
                 break
 
         logger.info(f"TunisieTravail: found {len(jobs)} jobs")
+        _scraper_cache_set(cache_key, jobs)
         return jobs
 
-    def _scrape_emploitunisie(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+    async def _scrape_emploitunisie(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
         """Scrape EmploiTunisie.com for job listings.
 
         Uses POST to /recherche-jobs-tunisie with 'keys' field. Server-rendered HTML.
@@ -1142,15 +1218,20 @@ class Tools:
         from urllib.parse import urljoin
         from bs4 import BeautifulSoup
 
+        cache_key = _scraper_cache_key("emploitunisie", keywords, location, max_pages)
+        cached = _scraper_cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         jobs = []
-        session = self._get_cffi_session()
+        session = self._get_async_session()
         base_url = "https://www.emploitunisie.com"
 
         for page in range(0, max_pages):
             url = f"{base_url}/recherche-jobs-tunisie?page={page}" if page > 0 else f"{base_url}/recherche-jobs-tunisie"
             try:
                 data = {"keys": keywords}
-                resp = session.post(url, data=data, timeout=20)
+                resp = await session.post(url, data=data, timeout=20)
                 if resp.status_code != 200:
                     logger.warning(f"EmploiTunisie page {page}: HTTP {resp.status_code}")
                     break
@@ -1199,15 +1280,16 @@ class Tools:
                         logger.warning(f"EmploiTunisie parse error: {e}")
                         continue
 
-                time.sleep(self.valves.request_delay)
+                await asyncio.sleep(self.valves.request_delay)
             except Exception as e:
                 logger.error(f"EmploiTunisie page {page} failed: {e}")
                 break
 
         logger.info(f"EmploiTunisie: found {len(jobs)} jobs")
+        _scraper_cache_set(cache_key, jobs)
         return jobs
 
-    def _scrape_tunisie_emploi(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
+    async def _scrape_tunisie_emploi(self, keywords: str, location: str = "", max_pages: int = 3) -> list:
         """Scrape Tunisie-Emploi.tn for job listings.
 
         Uses GET with ?s=<query> and ?jobsearch_paged=<page>. WP JobSearch plugin.
@@ -1216,15 +1298,20 @@ class Tools:
         from urllib.parse import urljoin, quote_plus
         from bs4 import BeautifulSoup
 
+        cache_key = _scraper_cache_key("tunisie_emploi", keywords, location, max_pages)
+        cached = _scraper_cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         jobs = []
-        session = self._get_cffi_session()
+        session = self._get_async_session()
         base_url = "https://www.tunisie-emploi.tn"
         kw_encoded = quote_plus(keywords)
 
         for page in range(1, max_pages + 1):
             url = f"{base_url}/?s={kw_encoded}&jobsearch_paged={page}"
             try:
-                resp = session.get(url, timeout=20)
+                resp = await session.get(url, timeout=20)
                 if resp.status_code != 200:
                     logger.warning(f"Tunisie-Emploi page {page}: HTTP {resp.status_code}")
                     break
@@ -1261,12 +1348,13 @@ class Tools:
                         logger.warning(f"Tunisie-Emploi parse error: {e}")
                         continue
 
-                time.sleep(self.valves.request_delay)
+                await asyncio.sleep(self.valves.request_delay)
             except Exception as e:
                 logger.error(f"Tunisie-Emploi page {page} failed: {e}")
                 break
 
         logger.info(f"Tunisie-Emploi: found {len(jobs)} jobs")
+        _scraper_cache_set(cache_key, jobs)
         return jobs
 
     def _match_job_to_profile(self, job: dict, user_profile: dict, keywords: str = "") -> float:
@@ -1452,10 +1540,10 @@ class Tools:
         if not scrapers:
             return json.dumps({"error": "Aucun site de scraping n'est activé. Activez au moins un site dans les paramètres."})
 
-        # Run scrapers concurrently
-        loop = asyncio.get_event_loop()
+        # Run scrapers concurrently on the event loop — no thread offload.
+        # Each scraper is a true async coroutine driving an `AsyncSession`.
         tasks = [
-            loop.run_in_executor(None, scraper_fn, keywords, location, max_pages)
+            scraper_fn(keywords, location, max_pages)
             for _, scraper_fn in scrapers
         ]
         results = await asyncio.gather(*tasks, return_exceptions=True)
