@@ -148,8 +148,8 @@ After deploying a new feature (new tool, new skill, tool behavior change, prompt
 
 ### Procedure (run for EACH use case below)
 
-1. **Open a fresh chat** — navigate to `https://m3llm.cafe`, click `New Chat` (button[aria-label="New Chat"]). The home view has no input; the chat input only appears after entering a chat. If `/new` 404s, use the root + New Chat button.
-2. **Locate the input** — OpenWebUI uses a `contenteditable` div (NOT a textarea). Select with `[contenteditable="true"]`. Type the query with `browser_type`.
+1. **Open a fresh chat** — navigate to `https://m3llm.cafe/` (do NOT use `/new` — it 404s). The home view IS a chat input: it has a `contenteditable` div with id `chat-input` and placeholder "Send a Message" at the bottom of the page. No need to click "New Chat" first — you can type directly into `#chat-input` on the home view. Clicking "New Chat" (button[aria-label="New Chat"]) also works but is unnecessary.
+2. **Locate the input** — The chat input is a `contenteditable` div with **`id="chat-input"`** (NOT a textarea). Select with `#chat-input`. Note: `[contenteditable="true"]` and `[contenteditable]` selectors do NOT match it in `browser_query` (likely due to shadow DOM or attribute casing), but `#chat-input` works reliably. Type the query with `browser_type` using selector `#chat-input`.
 3. **Submit** — click `button[type="submit"]` (the send button). Do not rely on Enter.
 4. **Wait for the tool call** — the assistant message shows `Exploring <tool_name>` while the tool runs. Wait 10-20s (`browser_wait`), then `browser_snapshot`. If still "Exploring", wait again (max 60s).
 5. **Read the result** — the snapshot text contains the assistant's final answer + any `View Result from <tool>` blocks. Check:
@@ -157,6 +157,15 @@ After deploying a new feature (new tool, new skill, tool behavior change, prompt
    - The tool returned the expected data shape (images, papers, weather, etc.).
    - The model used the tool output in its answer (not a fallback "I can't search the web" message).
 6. **Screenshot for the record** — `browser_screenshot` of the final answer (optional but recommended for regression evidence).
+
+### Iframe limitation — sandboxed tool results cannot be interacted with via browser tools
+
+Tool results that render as Rich UI (HTMLResponse → iframe via `srcdoc`) are sandboxed (`sandbox="allow-scripts allow-popups allow-downloads"`). The browser tools (`browser_click`, `browser_type`, `browser_query`) **cannot traverse into the iframe content** — selectors like `#opt-1` or `#send-btn` inside the iframe will return "Element not found". This is by design (sandbox isolation).
+
+For tools that render iframes (flashcards, openui, visuals_core, etc.):
+- **What you CAN verify**: the tool was invoked (snapshot shows "Explored <tool>"), the iframe is rendered (screenshot shows the quiz/chart/UI), the model used the output in its answer.
+- **What you CANNOT verify via browser**: clicking buttons inside the iframe, typing into iframe inputs, or the postMessage bridge from iframe to parent.
+- **Workaround for code verification**: grep the deployed plugin source (`grep "send-btn\|answers-btn" plugins/tools/flashcards/flashcards.py`) to confirm the new elements are in the code that was synced. Unit tests (`pytest plugins/tools/flashcards/test_unit.py`) cover the HTML structure assertions.
 
 ### Mandatory use cases per feature type
 
