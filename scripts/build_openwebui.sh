@@ -89,7 +89,7 @@ fi
 # safe and restores the Rich UI postMessage bridge for the default sandbox.
 CHAT_SVELTE="$SRC/src/lib/components/chat/Chat.svelte"
 if grep -q "const isSameOrigin = event.origin === window.origin;" "$CHAT_SVELTE"; then
-  sed -i 's|const isSameOrigin = event.origin === window.origin;|const isSameOrigin = event.origin === window.origin || event.origin === "null";|' "$CHAT_SVELTE"
+  sed -i 's#const isSameOrigin = event.origin === window.origin;#const isSameOrigin = event.origin === window.origin || event.origin === "null";#' "$CHAT_SVELTE"
   echo "  Patched Chat.svelte onMessageHandler to trust opaque-origin (srcdoc) iframes"
   # Bust the Docker frontend-build cache: any change to this sentinel file
   # invalidates the `COPY . .` layer, forcing `npm run build` to re-run and
