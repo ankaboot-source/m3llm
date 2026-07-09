@@ -78,8 +78,11 @@ model_list:
       input_cost_per_token: 0.000000063
       output_cost_per_token: 0.00000021
 
-  # DeepSeek V4 Flash (1M ctx, reasoning effort = high)
-  - model_name: m3llm
+  # DeepSeek V4 Flash — moved to m3llm-reasoning fallback group (46s avg TTFT
+  # with system prompt is unacceptable for the main pool). Kept as a fallback
+  # for complex reasoning tasks where the primary pool fails. Reasoning effort
+  # kept at "high" since this model is only reached as a last resort.
+  - model_name: m3llm-reasoning
     litellm_params:
       model: openrouter/deepseek/deepseek-v4-flash
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
@@ -212,8 +215,9 @@ router_settings:
   # error leaks to the user. Self-cycling lets the Router retry a healthy
   # deployment in the same group (e.g. the gemini-2.5-flash-lite paid net).
   fallbacks:
-    - m3llm: ["m3llm-vision"]
+    - m3llm: ["m3llm-reasoning", "m3llm-vision"]
     - m3llm-vision: ["m3llm-vision"]
+    - m3llm-reasoning: ["m3llm-vision"]
 
 
 litellm_settings:
