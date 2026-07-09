@@ -16,6 +16,7 @@ from chitranj import (
     difficulty_to_elo,
     difficulty_to_sunfish_depth,
     _board_to_svg_base64,
+    _board_to_html_response,
     MESSAGES,
     LESSON_EXERCISES,
 )
@@ -461,6 +462,48 @@ class TestTools:
             # If it succeeded (Sunfish fast enough), verify game continued
             assert "stockfish_move_uci" in result[1]
 
+    @pytest.mark.asyncio
+    @patch("asyncio.open_connection")
+    async def test_game_won_plays_brand_sound(self, mock_conn):
+        """When the user wins by checkmate, the brand signature sound must play."""
+        reader = _fake_reader([
+            "uciok", "readyok", "readyok",
+            "bestmove e7e5",  # engine reply (game already over, won't be used)
+        ])
+        writer = AsyncMock()
+        mock_conn.return_value = (reader, writer)
+
+        tools = Tools()
+        # Scholar's mate: position before Qxf7# (white queen on h5 takes f7).
+        fen_before_mate = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"
+        result = await tools._make_chess_move_async(
+            fen=fen_before_mate,
+            move="h5f7",  # Qh5xf7# — checkmate, white (user) wins
+            difficulty=10,
+        )
+        assert result[1]["status"] == "checkmate"
+        body = bytes(result[0].body).decode()
+        assert "function playBrandSound" in body
+        assert "playBrandSound()" in body
+        assert "/audio/notification.mp3" in body
+
+    def test_game_lost_no_brand_sound(self):
+        """When the user loses (engine mates), the brand sound must NOT play."""
+        import chess
+
+        # Fool's mate final position: black (engine) won, white (user) lost.
+        board = chess.Board("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 0 3")
+        status = Tools()._game_status(board)
+        assert status["status"] == "checkmate"
+        assert status["winner"] == "Noirs"  # engine won, user lost
+        html = _board_to_html_response(
+            board, size=480,
+            message="Échec et mat ! Noirs gagne.",
+            play_brand_sound=False,  # user lost → no sound
+        )
+        body = bytes(html.body).decode()
+        assert "playBrandSound" not in body
+
 
 class TestPuzzleTools:
     """Tests for the chess puzzle (coach) tools."""
@@ -538,6 +581,34 @@ class TestPuzzleTools:
 
         result2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
         assert result2[1]["solved"] is True
+
+    def test_puzzle_solved_plays_brand_sound(self):
+        """A successfully solved puzzle must embed the brand signature sound."""
+        from chitranj import PUZZLE_LIBRARY
+
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+        puzzle = PUZZLE_LIBRARY[pid]
+        solution = " ".join(puzzle["user_moves"])
+
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves=solution, puzzle_id=pid)
+        assert result2[1]["solved"] is True
+        body = bytes(result2[0].body).decode()
+        assert "function playBrandSound" in body
+        assert "playBrandSound()" in body
+        assert "/audio/notification.mp3" in body
+
+    def test_puzzle_wrong_solution_no_brand_sound(self):
+        """A failed puzzle attempt must NOT embed the brand signature sound."""
+        result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)
+        fen = result[1]["fen"]
+        pid = result[1]["puzzle_id"]
+
+        result2 = self.tools.try_puzzle_solution(fen=fen, moves="a1a2", puzzle_id=pid)
+        assert result2[1].get("error") is True
+        body = bytes(result2[0].body).decode()
+        assert "playBrandSound" not in body
 
     def test_try_puzzle_wrong_solution(self):
         result = self.tools.start_chess_puzzle(mate_in=1, difficulty=1)

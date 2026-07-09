@@ -2095,8 +2095,14 @@ def _board_to_html_response(
     lastmove: Optional[chess.Move] = None,
     size: int = 480,
     message: str = "",
+    play_brand_sound: bool = False,
 ) -> HTMLResponse:
-    """Render a chess board as an HTMLResponse for Rich UI embedding in OpenWebUI."""
+    """Render a chess board as an HTMLResponse for Rich UI embedding in OpenWebUI.
+
+    When *play_brand_sound* is True, the brand signature sound
+    (/audio/notification.mp3) is played on load — used when the user
+    wins a game or solves a puzzle successfully.
+    """
     _ensure_pieces_patched()
     svg_data = str(chess.svg.board(board, size=size, lastmove=lastmove, colors=BOARD_COLORS))
     svg_data = svg_data.replace(
@@ -2157,7 +2163,14 @@ def _board_to_html_response(
             'setTimeout(reportHeight,500);'
             '});}\n'
             'new ResizeObserver(function(){reportHeight();}).observe(document.documentElement);\n'
-        '</script>\n'
+            + ('function playBrandSound(){'
+               'try{'
+               'const audio=new Audio("/audio/notification.mp3");'
+               'audio.volume=0.6;'
+               'audio.play().catch(function(){});'
+               '}catch(e){}}\n'
+               'playBrandSound();\n' if play_brand_sound else '')
+            + '</script>\n'
         '</body>\n'
         '</html>'
     )
@@ -3388,7 +3401,7 @@ class Tools:
                 msg_fr_extra = f"\n\u2728 {game_name} — {attribution}"
                 msg = msg + msg_fr_extra
                 msg_ar = msg_ar + msg_fr_extra
-            html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+            html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}", play_brand_sound=True)
             context = {
                 "puzzle_id": puzzle_id,
                 "solved": True,
@@ -3438,7 +3451,7 @@ class Tools:
                 msg_fr_extra = f"\n\u2728 {game_name} — {attribution}"
                 msg = msg + msg_fr_extra
                 msg_ar = msg_ar + msg_fr_extra
-            html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
+            html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}", play_brand_sound=True)
             context = {
                 "puzzle_id": puzzle_id,
                 "solved": True,
@@ -3725,7 +3738,15 @@ class Tools:
                 winner=status_info.get("winner", ""),
                 reason=status_info["status"],
             )
-            html = _board_to_html_response(board, lastmove=user_move, size=self.valves.board_size, message=msg)
+            # Play the brand signature sound when the user (Blancs) wins by checkmate.
+            user_won = (
+                status_info["status"] == "checkmate"
+                and status_info.get("winner") == "Blancs"
+            )
+            html = _board_to_html_response(
+                board, lastmove=user_move, size=self.valves.board_size,
+                message=msg, play_brand_sound=user_won,
+            )
             context = {
                 "fen": board.fen(),
                 "user_move_uci": move,
