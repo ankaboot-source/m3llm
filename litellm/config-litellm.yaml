@@ -78,6 +78,20 @@ model_list:
       input_cost_per_token: 0.000000063
       output_cost_per_token: 0.00000021
 
+  # Cohere North Mini Code (free, fast, code-oriented)
+  - model_name: m3llm
+    litellm_params:
+      model: openrouter/cohere/north-mini-code:free
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 100
+    model_info:
+      supports_function_calling: true
+      supports_tool_choice: true
+      supports_parallel_function_calling: true
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
   # DeepSeek V4 Flash — moved to m3llm-reasoning fallback group (46s avg TTFT
   # with system prompt is unacceptable for the main pool). Kept as a fallback
   # for complex reasoning tasks where the primary pool fails. Reasoning effort
