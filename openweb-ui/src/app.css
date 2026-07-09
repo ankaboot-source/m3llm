@@ -101,22 +101,9 @@ p,
 	transform: translateY(-1rem) !important;
 }
 
-/* Voice mode: outline variant (brand Deep Mocha in light, neutral in dark) */
-button[aria-label="Voice mode"].bg-black {
-  background-color: transparent !important;
-  border: 2px solid #4a3a30 !important; /* Deep Mocha */
-  color: #4a3a30 !important;
-}
-button[aria-label="Voice mode"].bg-black:hover {
-  background-color: rgba(74, 58, 48, 0.08) !important;
-}
-.dark button[aria-label="Voice mode"].bg-black {
-  background-color: transparent !important;
-  border-color: var(--color-gray-400) !important;
-  color: #ffffff !important;
-}
-.dark button[aria-label="Voice mode"].bg-black:hover {
-  background-color: rgba(255, 255, 255, 0.1) !important;
+/* Voice mode button: hidden */
+button[aria-label="Voice mode"] {
+  display: none !important;
 }
 
 /* 1. Primary action buttons: brand palette.

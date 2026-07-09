@@ -96,25 +96,9 @@ p,
 	padding-bottom: 1.5rem !important;
 }
 
-/* Voice mode: soft linen */
-button[aria-label="Voice mode"].bg-black {
-	background-color: #FFF8ED !important;
-	border: 2px solid #FFF8ED !important;
-	color: #3D2B20 !important;
-}
-button[aria-label="Voice mode"].bg-black:hover {
-	background-color: #EBE4DA !important;
-	border-color: #EBE4DA !important;
-}
-.dark button[aria-label="Voice mode"].bg-black {
-	background-color: rgba(61, 43, 32, 0.15) !important;
-	border-color: rgba(61, 43, 32, 0.15) !important;
-	color: #D4C4B4 !important;
-}
-.dark button[aria-label="Voice mode"].bg-black:hover {
-	background-color: #D4C4B4 !important; /* Pale Oak — light */
-	border-color: #D4C4B4 !important;
-	color: #3D2B20 !important; /* Dark Coffee — brown */
+/* Voice mode button: hidden */
+button[aria-label="Voice mode"] {
+	display: none !important;
 }
 
 /* Primary Buttons: Deep Mocha (light) / Deep Mocha + light text (dark) */
