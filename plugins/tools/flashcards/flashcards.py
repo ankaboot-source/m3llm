@@ -707,26 +707,24 @@ footer {{
 @media (prefers-color-scheme: dark) {{
   .btn-primary {{ background: var(--pale-oak); color: var(--dark-coffee); }}
 }}
-.icon-btn {{
+.btn-secondary {{
   background: transparent;
   color: var(--text-light);
   border: 1px solid var(--pale-oak);
   border-radius: 8px;
-  padding: 8px 14px;
+  padding: 8px 18px;
   font-family: 'Lexend Deca', 'Archivo', system-ui, sans-serif;
   font-size: 0.9rem;
+  font-weight: 600;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }}
-.icon-btn:hover {{ background: var(--soft-linen); }}
-.icon-btn:focus-visible {{
+.btn-secondary:hover {{ background: var(--soft-linen); }}
+.btn-secondary:focus-visible {{
   outline: 2px solid var(--pale-oak);
   outline-offset: 2px;
 }}
 @media (prefers-color-scheme: dark) {{
-  .icon-btn:hover {{ background: #2a2a2a; }}
+  .btn-secondary:hover {{ background: #2a2a2a; }}
 }}
 @media (prefers-reduced-motion: reduce) {{
   #card {{ transition: none !important; }}
@@ -769,9 +767,8 @@ footer {{
     <h2>Session terminée</h2>
     <div id="summary-stats"></div>
     <div id="summary-actions">
-      <button id="answers-btn" class="btn-primary" type="button">Voir la correction</button>
+      <button id="answers-btn" class="btn-secondary" type="button">Voir la correction</button>
       <button id="send-btn" class="btn-primary" type="button">Envoyer les résultats à m3llm</button>
-      <button id="copy-btn" class="icon-btn" type="button" aria-label="Copier les résultats en Markdown">📋 Copier les résultats</button>
     </div>
     <div id="all-answers" hidden></div>
   </div>
@@ -1134,41 +1131,6 @@ footer {{
     return lines.join('\\n');
   }}
 
-  function copyResultsAsMarkdown() {{
-    const md = buildMarkdown();
-    const btn = document.getElementById('copy-btn');
-    const showFeedback = (text) => {{
-      if (!btn) return;
-      const original = btn.textContent;
-      btn.textContent = text;
-      setTimeout(() => {{ btn.textContent = original; }}, 1800);
-    }};
-    if (navigator.clipboard && navigator.clipboard.writeText) {{
-      navigator.clipboard.writeText(md).then(
-        () => showFeedback('✓ Copié !'),
-        () => fallbackCopy(md, showFeedback)
-      );
-    }} else {{
-      fallbackCopy(md, showFeedback);
-    }}
-  }}
-
-  function fallbackCopy(text, showFeedback) {{
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try {{
-      document.execCommand('copy');
-      showFeedback('✓ Copié !');
-    }} catch (e) {{
-      showFeedback('⚠ Échec copie');
-    }}
-    document.body.removeChild(ta);
-  }}
-
   function toggleAllAnswers() {{
     const box = document.getElementById('all-answers');
     const btn = document.getElementById('answers-btn');
@@ -1284,8 +1246,6 @@ footer {{
   document.getElementById('answers-btn').addEventListener('click', toggleAllAnswers);
   const sendBtn = document.getElementById('send-btn');
   if (sendBtn) sendBtn.addEventListener('click', sendToModel);
-  const copyBtn = document.getElementById('copy-btn');
-  if (copyBtn) copyBtn.addEventListener('click', copyResultsAsMarkdown);
 
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {{
@@ -1312,12 +1272,6 @@ footer {{
     // I: hint
     if ((e.key === 'i' || e.key === 'I') && SHOW_HINTS) {{
       if (!isFlipped) showHint();
-      return;
-    }}
-
-    // C: copy results (works anywhere)
-    if (e.key === 'c' || e.key === 'C') {{
-      copyResultsAsMarkdown();
       return;
     }}
   }});
