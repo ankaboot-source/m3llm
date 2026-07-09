@@ -5,6 +5,9 @@ model_list:
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
       rpm: 100
+      extra_body:
+        reasoning:
+          effort: "low"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -18,6 +21,9 @@ model_list:
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
       rpm: 100
+      extra_body:
+        reasoning:
+          effort: "low"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -31,6 +37,9 @@ model_list:
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
       rpm: 100
+      extra_body:
+        reasoning:
+          effort: "low"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -45,6 +54,9 @@ model_list:
       api_base: os.environ/CLOUDFLARE_API_BASE
       api_key: os.environ/CLOUDFLARE_AUTH_TOKEN
       rpm: 100
+      extra_body:
+        reasoning:
+          effort: "low"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -58,6 +70,9 @@ model_list:
       model: mistral/mistral-large-latest
       api_key: os.environ/MISTRAL_API_KEY
       rpm: 100
+      extra_body:
+        reasoning:
+          effort: "low"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
