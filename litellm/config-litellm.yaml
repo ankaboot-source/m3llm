@@ -5,9 +5,6 @@ model_list:
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
       rpm: 100
-      extra_body:
-        reasoning:
-          effort: "low"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -37,9 +34,6 @@ model_list:
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
       rpm: 100
-      extra_body:
-        reasoning:
-          effort: "low"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -54,9 +48,6 @@ model_list:
       api_base: os.environ/CLOUDFLARE_API_BASE
       api_key: os.environ/CLOUDFLARE_AUTH_TOKEN
       rpm: 100
-      extra_body:
-        reasoning:
-          effort: "low"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -70,9 +61,6 @@ model_list:
       model: mistral/mistral-large-latest
       api_key: os.environ/MISTRAL_API_KEY
       rpm: 100
-      extra_body:
-        reasoning:
-          effort: "low"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -80,12 +68,15 @@ model_list:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
 
-  # Tencent Hy3 preview (256K ctx, default reasoning = high)
+  # Tencent Hy3 preview (256K ctx, default reasoning = high → forced low)
   - model_name: m3llm
     litellm_params:
       model: openrouter/tencent/hy3-preview
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
+      extra_body:
+        reasoning:
+          effort: "low"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -110,15 +101,13 @@ model_list:
   # DeepSeek V4 Flash — moved to m3llm-reasoning fallback group (46s avg TTFT
   # with system prompt is unacceptable for the main pool). Kept as a fallback
   # for complex reasoning tasks where the primary pool fails. Reasoning effort
-  # kept at "high" since this model is only reached as a last resort.
+  # stays at default "high" — this model only supports high/xhigh, "low" is
+  # rejected by OpenRouter.
   - model_name: m3llm-reasoning
     litellm_params:
       model: openrouter/deepseek/deepseek-v4-flash
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
-      extra_body:
-        reasoning:
-          effort: "high"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
