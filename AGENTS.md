@@ -304,6 +304,22 @@ The `caddy_data` volume contains all TLS certificates issued by Let's Encrypt / 
 ### ⚠️ No HTML Modifications
 **Never** modify `openweb-ui/src/app.html` (or any other HTML file) to inject styles, fonts, or titles. All UI customization must be done via CSS overrides in `openweb-ui/src/app.css` only. The HTML is reserved for structural upstream patches only.
 
+### Source-level sed patches (build-time)
+
+`scripts/build_openwebui.sh` applies sed patches to upstream `.svelte` source files **after** cloning + copying `openweb-ui/` overrides, **before** `docker build`. These patches are NOT in `openweb-ui/` — they live in the build script itself. Each patch is guarded by `grep -q` so it is silently skipped if the upstream source line changes (e.g. after a version bump). **After every OpenWebUI version bump, verify each sed patch still matches** (see the upgrade checklist in `openweb-ui/README.md`).
+
+#### Active sed patches
+
+| File | Patch | Why | Upstream issue |
+|---|---|---|---|
+| `src/lib/components/chat/Chat.svelte` | `const isSameOrigin = event.origin === window.origin;` → add `\|\| event.origin === "null"` | OWUI's own `srcdoc` tool-result iframes have opaque origin (`"null"`), so the `onMessageHandler` gate (added by GHSA-3vv5-8xxp-4f55 / PR #22908) silently drops ALL `input:prompt:submit` postMessages from Rich UI embeds (flashcards, openui, etc.). Treating `"null"` as trusted restores the bridge. | [open-webui/open-webui#26912](https://github.com/open-webui/open-webui/issues/26912) |
+
+**When to remove the patch:** close / remove the sed patch once upstream issue #26912 is resolved (either by accepting the proposed `trustedContentWindows` Set fix or another approach that restores the postMessage bridge for `srcdoc` embeds). After removing it, bump `TAG` in `scripts/build_openwebui.sh` to the fixed release and verify the bridge still works in a browser E2E test.
+
+**Behavioral note:** with this patch, `isSameOrigin` is `true` for opaque origins, so `input:prompt:submit` **auto-submits** (skips the HITL "Confirm Prompt from Embed" dialog). This is acceptable for m3llm because all Rich UI embeds are created by our own tools, not external sources. If upstream ships the `trustedContentWindows` Set approach instead, the HITL dialog will be restored — verify that the dialog works in the E2E test after the upgrade.
+
+**Deploy requirement:** `scripts/build_openwebui.sh` MUST be called by the deploy workflow before `docker compose up`. The `open-webui` service uses a pre-built image (`image: m3llm-prod-open-webui:latest`, no `build:` directive), so `docker compose up -d --build` alone will NOT rebuild the frontend. The deploy workflow calls `bash scripts/build_openwebui.sh` explicitly (see `.github/workflows/deploy.yml`).
+
 ## Context Efficiency — Avoid Repeated Token-Heavy Scans
 
 The following patterns were identified by analysing prior OpenCode sessions for this project. They burned the most input tokens and are easy to avoid by reading this section first.

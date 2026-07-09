@@ -133,7 +133,7 @@ The recommended deployment uses GitHub Actions for automatic deployment via SSH.
    - Clone the repository on your server
    - Generate `.env` from `.env.example` + secrets
    - Build patched LiteLLM image (applies streaming fixes)
-   - Build patched OpenWebUI image (`scripts/build_openwebui.sh` — clones fork, applies `openweb-ui/` overrides, builds)
+   - Build patched OpenWebUI image (`scripts/build_openwebui.sh` — clones fork, applies `openweb-ui/` overrides, applies build-time sed patches including the [opaque-origin postMessage bridge hotfix](https://github.com/open-webui/open-webui/issues/26912), builds)
    - Run `docker compose up -d`
    - Sync plugins to OpenWebUI
    - Sync budgets to LiteLLM

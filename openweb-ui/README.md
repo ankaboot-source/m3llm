@@ -135,6 +135,32 @@ The following assets live under `openweb-ui/static/static/` and are copied into 
 
 ---
 
+## 4. Build-time sed patches (`scripts/build_openwebui.sh`)
+
+In addition to the `openweb-ui/` file overrides above, `scripts/build_openwebui.sh` applies **sed patches** directly to upstream `.svelte` source files after cloning and before `docker build`. These patches are NOT in this directory — they live in the build script itself.
+
+Each patch is guarded by `grep -q` so it is silently skipped if the upstream source line changes. **After every version bump, verify each sed patch still matches the upstream source.**
+
+### Active patches
+
+#### A. `src/lib/components/chat/Chat.svelte` — opaque-origin postMessage bridge
+
+**Upstream issue:** [open-webui/open-webui#26912](https://github.com/open-webui/open-webui/issues/26912)
+
+**Patch:**
+```bash
+# Guarded by grep -q — skipped silently if upstream line changes
+sed -i 's#const isSameOrigin = event.origin === window.origin;#const isSameOrigin = event.origin === window.origin || event.origin === "null";#' "$CHAT_SVELTE"
+```
+
+**Why:** OWUI's own `srcdoc` tool-result iframes (rendered by `FullHeightIframe.svelte` for `HTMLResponse` tools) have an opaque origin (`"null"`) because the sandbox is `allow-scripts allow-popups allow-downloads` (no `allow-same-origin`). The `onMessageHandler` gate added by GHSA-3vv5-8xxp-4f55 / PR #22908 drops ALL `input:prompt:submit` postMessages from cross-origin iframes unless the user enabled `iframeSandboxAllowSameOrigin`. This breaks the Rich UI bridge for flashcards, openui, and any tool that sends results back to the chat via `postMessage`. Treating `"null"` as trusted restores the bridge.
+
+**Behavioral side effect:** with this patch, `isSameOrigin` is `true` for opaque origins, so `input:prompt:submit` **auto-submits** (skips the HITL "Confirm Prompt from Embed" dialog). This is acceptable for m3llm because all Rich UI embeds are created by our own tools, not external sources.
+
+**When to remove:** once upstream issue #26912 is resolved (proposed fix: `trustedContentWindows` Set of `contentWindow`s created by `FullHeightIframe`). After removing the sed patch, bump `TAG` to the fixed release and verify the postMessage bridge still works in a browser E2E test (start a flashcards quiz, complete it, click "Envoyer les résultats à m3llm").
+
+---
+
 ## Quick Checklist for OpenWebUI Upgrade
 
 1. [ ] Bump `TAG` in `scripts/build_openwebui.sh`.
@@ -142,5 +168,7 @@ The following assets live under `openweb-ui/static/static/` and are copied into 
 3. [ ] Verify `src/app.html` still contains the **5 patches** listed in section 1 above.
 4. [ ] Verify `src/app.css` has **no M3LLM overrides** leaked back in (diff against upstream).
 5. [ ] Verify `static/static/custom.css` is still loaded via `<link>` in `app.html`.
-6. [ ] Run smoke tests (login, chat, splash screen, dark mode).
-7. [ ] Deploy to production.
+6. [ ] Verify each **sed patch** in section 4 still matches the upstream source (grep for the original line in the cloned repo). If a patch no longer matches, check whether upstream fixed the issue (and remove the patch) or renamed the variable (and update the sed pattern).
+7. [ ] Run smoke tests (login, chat, splash screen, dark mode).
+8. [ ] **Rich UI E2E test:** start a flashcards quiz, complete all cards, click "Voir la correction", click "Envoyer les résultats à m3llm" — verify the results appear in the chat.
+9. [ ] Deploy to production.
