@@ -920,7 +920,7 @@ footer {{
 
     document.getElementById('hint-area').hidden = true;
     const hintBtn = document.getElementById('hint-btn');
-    if (hintBtn) hintBtn.disabled = false;
+    if (hintBtn) hintBtn.disabled = !c.hint;
 
     updateProgress();
     requestAnimationFrame(reportHeight);

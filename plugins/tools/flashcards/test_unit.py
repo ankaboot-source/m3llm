@@ -299,6 +299,17 @@ class TestHtmlStructure:
         body = (await self.tools.start_flashcards_session(SAMPLE_DECK)).body.decode("utf-8")
         assert 'id="hint-btn"' in body
 
+    async def test_hint_btn_disabled_when_card_has_no_hint(self):
+        """The hint button must be disabled on cards that have no hint field,
+        so the user doesn't click a button that does nothing."""
+        deck_no_hint = [
+            {"id": "x1", "front": "Q?", "options": ["A", "B"], "correct_index": 0},
+        ]
+        self.tools.valves.show_hints = True
+        body = (await self.tools.start_flashcards_session(deck_no_hint)).body.decode("utf-8")
+        # The JS showCard() sets hintBtn.disabled = !c.hint — verify the logic is present
+        assert "!c.hint" in body
+
     async def test_contains_correct_index_in_deck(self):
         # The correct_index value should be embedded in the rendered HTML
         body = (await self.tools.start_flashcards_session(SAMPLE_DECK)).body.decode("utf-8")
