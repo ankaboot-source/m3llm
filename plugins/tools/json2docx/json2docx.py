@@ -951,6 +951,45 @@ class Tools:
                 if isinstance(block, dict):
                     self._render_resume_block(doc, block, rtl=is_rtl)
 
+    # Known block type names. Used by ``_normalize_block`` to detect the
+    # nested form (``{"entry": {...}}``) the model sometimes emits instead
+    # of the flat form (``{"type": "entry", ...}``).
+    _KNOWN_BLOCK_TYPES = frozenset({
+        "paragraph", "entry", "bullets", "skills_columns", "table",
+        "image", "divider", "page_break", "writing_space",
+    })
+
+    @classmethod
+    def _normalize_block(cls, block: Dict[str, Any]) -> Dict[str, Any]:
+        """Flatten a nested-form block into the flat form the renderer expects.
+
+        The model frequently sends blocks as ``{"<type>": {<fields>}}``
+        (e.g. ``{"entry": {"title": ..., "bullets": [...]}}``) instead of
+        the flat form ``{"type": "<type>", <fields>}``. Without this
+        normalization the type-inference fallback below sees only the
+        outer key (``"entry"``) and falls through to ``paragraph`` with
+        an empty ``text`` — producing an empty DOCX.
+
+        This method detects the nested form (a single key matching a
+        known block type whose value is a dict) and merges the inner dict
+        into the block with ``type`` set explicitly. Blocks already in
+        flat form are returned unchanged.
+        """
+        if "type" in block:
+            return block  # already flat
+        # Look for a single key matching a known block type with a dict value.
+        for key in list(block.keys()):
+            if key in cls._KNOWN_BLOCK_TYPES and isinstance(block[key], dict):
+                inner = block[key]
+                merged = {**inner, "type": key}
+                # Preserve any sibling keys the model may have added
+                # alongside the nested block (rare, but defensive).
+                for k, v in block.items():
+                    if k != key and k not in merged:
+                        merged[k] = v
+                return merged
+        return block
+
     def _render_resume_block(self, doc: Document, block: Dict[str, Any], rtl: bool = False) -> None:
         """Render a single resume content block.
 
@@ -958,6 +997,7 @@ class Tools:
         Arabic / Hebrew resumes. Defaults to ``False`` so existing call
         sites that pre-date this argument keep their left-to-left layout.
         """
+        block = self._normalize_block(block)
         btype = block.get("type")
         if not btype:
             # Infer type from keys when the model omits "type".
@@ -1550,14 +1590,19 @@ class Tools:
         clickable hyperlinks (blue + underline). This keeps fiche content
         readable instead of showing raw ``[Tekiano](https://...)`` text.
         """
+        block = self._normalize_block(block)
         btype = block.get("type")
         if not btype:
             # Infer type from keys when the model omits "type".
             # Same defensive inference as _render_resume_block — prevents
             # the model's {"items": [...]} (no type) from rendering as an
             # empty paragraph.
-            if "items" in block:
+            if "bullets" in block and "title" in block:
+                btype = "entry"
+            elif "items" in block:
                 btype = "bullets"
+            elif "columns" in block:
+                btype = "skills_columns"
             elif "rows" in block:
                 btype = "table"
             else:

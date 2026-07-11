@@ -39,6 +39,19 @@ description: Use when the user wants help with job searching, CV building, cover
      8. `convert_docx_to_pdf(docx_url)` → URL du PDF.
    - **Ne demande JAMAIS à l'utilisateur s'il veut les fichiers** — génère-les directement. L'utilisateur a demandé un CV, tu lui fournis les fichiers DOCX + PDF.
    - Si un outil retourne une erreur, dis-le clairement et réessaie — ne reviens pas au Markdown.
+   - **LIVRAISON FINALE OBLIGATOIRE — les 4 liens dans une seule réponse :** Ta réponse finale doit contenir **les 4 URLs** ci-dessous, toutes présentées ensemble dans le même message — jamais l'un sans l'autre :
+     - **CV (DOCX éditable)** : URL du DOCX du CV (étape 3)
+     - **CV (PDF)** : URL du PDF du CV (étape 4)
+     - **Lettre de motivation (DOCX éditable)** : URL du DOCX de la lettre (étape 7)
+     - **Lettre de motivation (PDF)** : URL du PDF de la lettre (étape 8)
+   - Le DOCX est **aussi nécessaire** que le PDF — l'utilisateur a besoin du fichier éditable pour personnaliser sa candidature. **Ne livre JAMAIS les PDF seuls** ni **les DOCX seuls**. Si tu n'as que 2 URLs sur 4, c'est que tu as oublié une étape — reprends le workflow.
+   - Présente les 4 liens clairement étiquetés (format + document), par exemple :
+     ```
+     📄 CV (DOCX éditable) : <url>
+     📄 CV (PDF) : <url>
+     📄 Lettre de motivation (DOCX éditable) : <url>
+     📄 Lettre de motivation (PDF) : <url>
+     ```
    - **Format des entrées** : `generate_cv` et `generate_cover_letter` acceptent `user_profile` et `job_offer` comme **dict Python OU chaîne JSON** — passe directement le dict que tu as en mémoire, l'outil détecte le type. JSON invalide → l'outil renvoie `{"error": "Invalid ... (expected dict or JSON string)"}` (ne lève jamais d'exception). Clés de profil reconnues en FR comme en EN : `experience` (`intitule`/`title`, `entreprise`/`company`, `duree`/`period`), `education` (`diplome`/`degree`, `etablissement`/`school`, `annee`/`period`). `languages` accepte `["Arabe", "Français"]` OU `[{"langue": "Arabe", "niveau": "Langue maternelle"}]` — les deux sont rendus correctement.
 5. **Phase 5 — Conseils**
    - Donne des astuces pour l'entretien (questions courantes en Tunisie, tenue, attitude).

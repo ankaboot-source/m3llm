@@ -1467,3 +1467,167 @@ class TestUploadToSupabase:
         result = tools.generate_docx("fiche", content)
 
         assert result.startswith(fake_supabase["url"])
+
+
+class TestNestedBlockForm:
+    """Regression tests for the nested block form bug.
+
+    The model frequently sends content blocks as ``{"<type>": {<fields>}}``
+    (e.g. ``{"entry": {"title": ..., "bullets": [...]}}``) instead of the
+    flat form ``{"type": "<type>", <fields>}``. Without ``_normalize_block``
+    the type-inference falls through to ``paragraph`` with empty ``text``,
+    producing an empty DOCX. These tests lock in the fix.
+    """
+
+    def test_resume_nested_entry_renders_title_and_bullets(self, tools, output_path):
+        """``{"entry": {"title":..., "bullets":[...]}}`` must render as an entry."""
+        content = {
+            "name": "Test User",
+            "sections": [
+                {
+                    "heading": "Experience",
+                    "content": [
+                        {
+                            "entry": {
+                                "title": "DevOps Engineer | Contoso",
+                                "bullets": ["Kubernetes cluster setup", "CI/CD pipeline"],
+                            }
+                        }
+                    ],
+                }
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+
+        from docx import Document
+        doc = Document(output_path)
+        texts = [p.text for p in all_paragraphs(doc)]
+        assert any("DevOps Engineer" in t for t in texts), "Entry title not rendered"
+        assert any("Kubernetes cluster setup" in t for t in texts), "Bullet 1 not rendered"
+        assert any("CI/CD pipeline" in t for t in texts), "Bullet 2 not rendered"
+
+    def test_resume_nested_skills_columns_renders_table(self, tools, output_path):
+        """``{"skills_columns": {"columns": [[...], ...]}}`` must render the skills table."""
+        content = {
+            "name": "Test User",
+            "sections": [
+                {
+                    "heading": "Skills",
+                    "content": [
+                        {
+                            "skills_columns": {
+                                "columns": [
+                                    ["Linux", "Bash"],
+                                    ["Docker", "Kubernetes"],
+                                ]
+                            }
+                        }
+                    ],
+                }
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+
+        from docx import Document
+        doc = Document(output_path)
+        texts = [p.text for p in all_paragraphs(doc)]
+        assert any("Linux" in t for t in texts), "Skill 'Linux' not rendered"
+        assert any("Docker" in t for t in texts), "Skill 'Docker' not rendered"
+
+    def test_resume_nested_bullets_renders_items(self, tools, output_path):
+        """``{"bullets": {"items": [...]}}`` must render as a bullet list."""
+        content = {
+            "name": "Test User",
+            "sections": [
+                {
+                    "heading": "Languages",
+                    "content": [
+                        {"bullets": {"items": ["Arabic", "French", "English"]}},
+                    ],
+                }
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+
+        from docx import Document
+        doc = Document(output_path)
+        texts = [p.text for p in all_paragraphs(doc)]
+        assert any("Arabic" in t for t in texts), "Bullet 'Arabic' not rendered"
+        assert any("French" in t for t in texts), "Bullet 'French' not rendered"
+        assert any("English" in t for t in texts), "Bullet 'English' not rendered"
+
+    def test_resume_nested_paragraph_renders_text(self, tools, output_path):
+        """``{"paragraph": {"text": "..."}}`` must render the paragraph text."""
+        content = {
+            "name": "Test User",
+            "sections": [
+                {
+                    "heading": "Summary",
+                    "content": [
+                        {"paragraph": {"text": "A short summary line."}},
+                    ],
+                }
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+
+        from docx import Document
+        doc = Document(output_path)
+        texts = [p.text for p in all_paragraphs(doc)]
+        assert any("A short summary line." in t for t in texts), "Paragraph text not rendered"
+
+    def test_fiche_nested_entry_renders_title_and_bullets(self, tools, output_path):
+        """Fiche template must also flatten nested blocks.
+
+        Fiche doesn't support ``entry`` blocks, so we test with ``bullets``
+        nested form which is a supported fiche block type.
+        """
+        content = {
+            "title": "Fiche Test",
+            "sections": [
+                {
+                    "heading": "Section 1",
+                    "content": [
+                        {"bullets": {"items": ["Point 1", "Point 2"]}},
+                    ],
+                }
+            ],
+        }
+        result = tools.generate_docx("fiche", content, output_path=output_path)
+        assert result == output_path
+
+        from docx import Document
+        doc = Document(output_path)
+        texts = [p.text for p in all_paragraphs(doc)]
+        assert any("Point 1" in t for t in texts), "Fiche bullet 1 not rendered"
+        assert any("Point 2" in t for t in texts), "Fiche bullet 2 not rendered"
+
+    def test_flat_form_still_works(self, tools, output_path):
+        """Flat form ``{"type": "entry", ...}`` must still render correctly."""
+        content = {
+            "name": "Test User",
+            "sections": [
+                {
+                    "heading": "Experience",
+                    "content": [
+                        {
+                            "type": "entry",
+                            "title": "Flat Form Role",
+                            "bullets": ["Flat bullet"],
+                        }
+                    ],
+                }
+            ],
+        }
+        result = tools.generate_docx("resume", content, output_path=output_path)
+        assert result == output_path
+
+        from docx import Document
+        doc = Document(output_path)
+        texts = [p.text for p in all_paragraphs(doc)]
+        assert any("Flat Form Role" in t for t in texts), "Flat entry title not rendered"
+        assert any("Flat bullet" in t for t in texts), "Flat bullet not rendered"
