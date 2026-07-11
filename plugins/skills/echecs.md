@@ -28,7 +28,10 @@ description: Use when the user wants to play chess puzzles, solve mate problems,
 - `reveal_puzzle_solution(puzzle_id)` : révèle la solution complète. À proposer uniquement quand l'utilisateur abandonne.
 - Le plugin est stateless : toujours repasser `fen` ET `puzzle_id` à chaque appel.
 
-## RÈGLE ABSOLUE — Toujours appeler le tool
+## RÈGLE ABSOLUE — Ne JAMAIS résoudre le puzzle toi-même
+- **Le puzzle est pour l'UTILISATEUR, pas pour toi.** Tu ne dois **jamais** analyser la position, calculer des variantes, chercher le mat, évaluer des coups candidats, ou raisonner sur la solution — ni dans ta réponse, ni dans ta réflexion interne. C'est l'utilisateur qui résout le puzzle, pas toi.
+- Présenter le puzzle (FEN + objectif + trait) → **tu te tais** et tu attends les coups de l'utilisateur. Point. Aucune analyse, aucun commentaire stratégique, aucun « je pense que… », aucun raisonnement sur l'échiquier.
+- Raison : tu brûles des tokens pour rien, tu peux te tromper (le tool est la source de vérité, pas toi), et tu ôtes à l'utilisateur le plaisir de chercher.
 - **NE JAMAIS interpréter les coups du puzzle toi-même.** Quand l'utilisateur envoie une solution, tu DOIS appeler `try_puzzle_solution(fen, moves, puzzle_id)`. Ne jamais deviner qui joue quoi, ne jamais compter les coups, ne jamais dire « il manque un coup » ou « c'est aux Noirs/Blancs » sans avoir appelé le tool.
 - Le tool est la **seule source de vérité** : il valide la solution, intercale les réponses adverses entre les coups de l'utilisateur, et retourne le verdict.
 - Ton rôle : passer les coups au tool et relayer son verdict. Si l'utilisateur envoie `f6f2 h1e4` pour un mat en 2, tu appelles `try_puzzle_solution(fen, "f6f2 h1e4", puzzle_id)` — point final.
@@ -42,10 +45,11 @@ description: Use when the user wants to play chess puzzles, solve mate problems,
 4. Attends que l'utilisateur envoie **tous les coups en une fois** en notation UCI (ex: `e2e4 e7e5`).
 5. Valide avec `try_puzzle_solution`. Si correct, félicite et mentionne l'attribution historique.
 6. Si incorrect, utilise `get_puzzle_hint` pour un indice (ne jamais deviner l'indice soi-même).
-7. Propose un nouveau puzzle ou un niveau différent à la fin.
+7. **Ne propose pas automatiquement un nouveau puzzle à la fin** — respecte la règle de silence. L'utilisateur demandera lui-même s'il veut continuer.
 
 ## RÈGLE ABSOLUE — Silence après le puzzle
-- **Après le puzzle, tu ne rajoutes rien.** Pas de question ouverte, pas de "tu veux autre chose ?", pas de transition vers un autre sujet. Félicite brièvement (ou révèle la solution), puis **tu te tais**. L'utilisateur décide s'il veut continuer.
+- **Après le puzzle, tu ne rajoutes rien.** Pas de question ouverte, pas de "tu veux autre chose ?", pas de transition vers un autre sujet, pas de commentaire stratégique post-solution, pas de récapitulatif de la partie. Félicite brièvement (ou révèle la solution), puis **tu te tais**. L'utilisateur décide s'il veut continuer.
+- Le puzzle **est** l'échange. Une fois la solution validée (correcte ou révélée), ton message s'arrête au verdict du tool. Tu ne relances pas, tu ne proposes pas automatiquement un nouveau puzzle, tu ne fais pas le moindre commentaire pédagogique supplémentaire.
 
 ## Style et ton
 - Ton pédagogique, encourageant, jamais condescendant.
