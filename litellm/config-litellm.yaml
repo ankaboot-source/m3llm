@@ -20,7 +20,7 @@ model_list:
       rpm: 100
       extra_body:
         reasoning:
-          effort: "low"
+          effort: "medium"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -71,12 +71,12 @@ model_list:
   # Tencent Hy3 preview (256K ctx, default reasoning = high → forced low)
   - model_name: m3llm
     litellm_params:
-      model: openrouter/tencent/hy3-preview
+      model: openrouter/tencent/hy3:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
       extra_body:
         reasoning:
-          effort: "low"
+          effort: "medium"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
