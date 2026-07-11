@@ -100,6 +100,41 @@ else
   echo "  WARNING: Chat.svelte isSameOrigin pattern not found — patch skipped!"
 fi
 
+# Patch config.py: expose faster-whisper performance knobs (beam_size, cpu_threads,
+# num_workers) as env vars. Upstream hardcodes beam_size=5 and uses faster-whisper
+# defaults for cpu_threads/num_workers, which is slow on CPU. Adding 3 env vars
+# lets us tune STT speed without forking the repo.
+CONFIG_PY="$SRC/backend/open_webui/config.py"
+if grep -q "WHISPER_LANGUAGE = os.getenv" "$CONFIG_PY" && ! grep -q "WHISPER_BEAM_SIZE" "$CONFIG_PY"; then
+  sed -i '/^WHISPER_LANGUAGE = os.getenv/a WHISPER_BEAM_SIZE = int(os.getenv('"'"'WHISPER_BEAM_SIZE'"'"', '"'"'5'"'"'))\nWHISPER_CPU_THREADS = int(os.getenv('"'"'WHISPER_CPU_THREADS'"'"', '"'"'0'"'"') or '"'"'0'"'"')\nWHISPER_NUM_WORKERS = int(os.getenv('"'"'WHISPER_NUM_WORKERS'"'"', '"'"'1'"'"') or '"'"'1'"'"')' "$CONFIG_PY"
+  echo "  Added WHISPER_BEAM_SIZE, WHISPER_CPU_THREADS, WHISPER_NUM_WORKERS to config.py"
+else
+  echo "  WARNING: config.py WHISPER_LANGUAGE pattern not found or WHISPER_BEAM_SIZE already exists — patch skipped!"
+fi
+
+# Patch audio.py: import the 3 new WHISPER_* config vars, pass cpu_threads /
+# num_workers to WhisperModel(), and replace hardcoded beam_size=5 with
+# WHISPER_BEAM_SIZE so it can be tuned via env var.
+AUDIO_PY="$SRC/backend/open_webui/routers/audio.py"
+if grep -q "^    WHISPER_VAD_FILTER,$" "$AUDIO_PY" && ! grep -q "WHISPER_BEAM_SIZE," "$AUDIO_PY"; then
+  sed -i '/^    WHISPER_VAD_FILTER,$/a\    WHISPER_BEAM_SIZE,\n    WHISPER_CPU_THREADS,\n    WHISPER_NUM_WORKERS,' "$AUDIO_PY"
+  echo "  Added WHISPER_BEAM_SIZE, WHISPER_CPU_THREADS, WHISPER_NUM_WORKERS imports to audio.py"
+else
+  echo "  WARNING: audio.py WHISPER_VAD_FILTER import pattern not found or WHISPER_BEAM_SIZE already imported — patch skipped!"
+fi
+if grep -q "'local_files_only': not auto_update," "$AUDIO_PY" && ! grep -q "'cpu_threads': WHISPER_CPU_THREADS," "$AUDIO_PY"; then
+  sed -i "/'local_files_only': not auto_update,/a\\            'cpu_threads': WHISPER_CPU_THREADS,\n            'num_workers': WHISPER_NUM_WORKERS," "$AUDIO_PY"
+  echo "  Added cpu_threads and num_workers to WhisperModel() kwargs"
+else
+  echo "  WARNING: audio.py local_files_only pattern not found or cpu_threads already present — patch skipped!"
+fi
+if grep -q "beam_size=5," "$AUDIO_PY"; then
+  sed -i 's/beam_size=5,/beam_size=WHISPER_BEAM_SIZE,/' "$AUDIO_PY"
+  echo "  Replaced hardcoded beam_size=5 with WHISPER_BEAM_SIZE env var"
+else
+  echo "  WARNING: audio.py beam_size=5 pattern not found — patch skipped!"
+fi
+
 # --no-cache-filter=build forces only the frontend build stage to rebuild,
 # avoiding a full cache bust (backend layers stay cached).
 docker build --network=host --no-cache-filter=build -t m3llm-prod-open-webui "$SRC"

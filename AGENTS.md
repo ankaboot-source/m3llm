@@ -219,6 +219,7 @@ The m3llm brand uses a warm cream/mocha palette (lightest → darkest):
 - **Engine:** local faster-whisper (CTranslate2 runtime) — `AUDIO_STT_ENGINE=` empty.
 - **Model:** `oddadmix/whisper-large-v3-turbo-arabic-dialectal` (Whisper-large-v3-turbo fine-tune for Arabic dialectal speech), converted to CT2 `int8`.
 - **Key env vars:** `WHISPER_MODEL` (container path to CT2 model dir), `WHISPER_LANGUAGE=ar`, `WHISPER_MULTILINGUAL=true`, `WHISPER_COMPUTE_TYPE=int8`, `WHISPER_VAD_FILTER=true`.
+- `WHISPER_BEAM_SIZE` (1 = greedy, 5 = default accuracy), `WHISPER_CPU_THREADS` (0 = auto), `WHISPER_NUM_WORKERS` (1 = default).
 - **Conversion:** `scripts/convert_whisper_model.sh` — parameterized (`MODEL_ID`, `OUTPUT_NAME`, `QUANTIZATION`), idempotent, runs in a throwaway `python:3.11-slim` container. Called automatically during deploy (after `build_openwebui.sh`, before `docker compose up`).
 - **Model storage:** `./models/whisper-ar-dialectal-ct2/` on host (gitignored), mounted read-only at `/app/backend/data/whisper/whisper-ar-dialectal-ct2` in the container.
 - **To change the model:** edit the 3 vars at the top of `scripts/convert_whisper_model.sh`, update `WHISPER_MODEL` + volume mount in `docker-compose.yml`, push to `main`.
@@ -322,6 +323,7 @@ The `caddy_data` volume contains all TLS certificates issued by Let's Encrypt / 
 | File | Patch | Why | Upstream issue |
 |---|---|---|---|
 | `src/lib/components/chat/Chat.svelte` | `const isSameOrigin = event.origin === window.origin;` → add `\|\| event.origin === "null"` | OWUI's own `srcdoc` tool-result iframes have opaque origin (`"null"`), so the `onMessageHandler` gate (added by GHSA-3vv5-8xxp-4f55 / PR #22908) silently drops ALL `input:prompt:submit` postMessages from Rich UI embeds (flashcards, openui, etc.). Treating `"null"` as trusted restores the bridge. | [open-webui/open-webui#26912](https://github.com/open-webui/open-webui/issues/26912) |
+| `backend/open_webui/config.py` + `backend/open_webui/routers/audio.py` | Add `WHISPER_BEAM_SIZE`, `WHISPER_CPU_THREADS`, `WHISPER_NUM_WORKERS` env vars; pass `cpu_threads`/`num_workers` to `WhisperModel()`; replace hardcoded `beam_size=5` with env var | faster-whisper on CPU is slow with beam_size=5 and default thread settings. Exposing these as env vars allows tuning STT speed without code changes. | None — upstream has no PR for this yet |
 
 **When to remove the patch:** close / remove the sed patch once upstream issue #26912 is resolved (either by accepting the proposed `trustedContentWindows` Set fix or another approach that restores the postMessage bridge for `srcdoc` embeds). After removing it, bump `TAG` in `scripts/build_openwebui.sh` to the fixed release and verify the bridge still works in a browser E2E test.
 
