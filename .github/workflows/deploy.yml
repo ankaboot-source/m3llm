@@ -18,6 +18,7 @@ on:
       - '.env.example'
       - 'scripts/generate_env.sh'
       - 'scripts/build_openwebui.sh'
+      - 'scripts/convert_whisper_model.sh'
       - 'openweb-ui/**'
   workflow_dispatch: {}
 
@@ -110,6 +111,12 @@ jobs:
             # rebuild even when the base layers are cached.
             echo "=== Building patched OpenWebUI image ==="
             bash scripts/build_openwebui.sh
+
+            # Convert the Arabic dialectal Whisper model to CTranslate2 int8
+            # (idempotent — skips if already converted). faster-whisper needs
+            # CT2 format; the HuggingFace source is Transformers/Safetensors.
+            echo "=== Converting Whisper STT model ==="
+            bash scripts/convert_whisper_model.sh
 
             # Clean up any stale containers from interrupted deployments.
             # ⚠️ CRITICAL: Never use -v here or you will destroy caddy_data volume and lose all SSL certificates.

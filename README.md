@@ -207,6 +207,23 @@ Key variables:
 - `CONTENT_EXTRACTION_ENGINE` — Document parser (docling for production)
 - `ENABLE_WEBSOCKET_SUPPORT` / `REDIS_URL` — WebSocket configuration
 
+#### Speech-to-Text (Whisper)
+
+STT uses OpenWebUI's local engine (`AUDIO_STT_ENGINE=` empty) backed by **faster-whisper** (CTranslate2 runtime). The model is `oddadmix/whisper-large-v3-turbo-arabic-dialectal` — a Whisper-large-v3-turbo fine-tune for Arabic dialectal speech, converted to CTranslate2 `int8` format.
+
+Key variables (see `.env.example` `# ---- STT` section):
+- `WHISPER_MODEL` — path inside the container to the CT2-converted model (`/app/backend/data/whisper/whisper-ar-dialectal-ct2`)
+- `WHISPER_LANGUAGE=ar` — force Arabic decoding (empty = auto-detect)
+- `WHISPER_MULTILINGUAL=true` — required for non-English models
+- `WHISPER_COMPUTE_TYPE=int8` — quantization (CPU-friendly; use `float16` on GPU)
+- `WHISPER_VAD_FILTER=true` — trim silence before transcription
+
+The converted model lives in `./models/whisper-ar-dialectal-ct2/` on the host, mounted read-only into the container. This directory is gitignored — it is generated on the prod server by `scripts/convert_whisper_model.sh` (runs automatically during deploy, idempotent).
+
+To change the STT model: edit `MODEL_ID` / `OUTPUT_NAME` / `QUANTIZATION` at the top of `scripts/convert_whisper_model.sh`, update the `WHISPER_MODEL` env var and volume mount in `docker-compose.yml`, then push to `main`.
+
+> **Note:** `AUDIO_STT_MODEL` is a dead variable for the local engine — OpenWebUI's `audio.py` never imports it when `AUDIO_STT_ENGINE` is empty. STT is driven entirely by `WHISPER_MODEL`.
+
 #### Caddy (`caddy/Caddyfile`)
 
 Reverse proxy configuration.

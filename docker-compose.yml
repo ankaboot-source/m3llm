@@ -168,6 +168,8 @@ services:
     volumes:
       - open-webui-data:/app/backend/data
       - ./openweb-ui/static/static/custom.css:/app/build/static/custom.css:ro
+      # Pre-converted CTranslate2 Whisper model (Arabic dialectal) — built by CI/CD.
+      - ./models/whisper-ar-dialectal-ct2:/app/backend/data/whisper/whisper-ar-dialectal-ct2:ro
     ports:
       - "127.0.0.1:${OPEN_WEBUI_PORT:-3000}:8080"
     environment:
@@ -190,6 +192,15 @@ services:
       DOCLING_SERVER_URL: http://docling-serve:5001
       DOCLING_API_KEY: ${DOCLING_API_KEY:-${LITELLM_MASTER_KEY}}
       STORE_MODEL_IN_DB: ${STORE_MODEL_IN_DB:-True}
+      # ---- STT (Whisper via faster-whisper / CTranslate2) ----
+      AUDIO_STT_ENGINE: ${AUDIO_STT_ENGINE:-}
+      WHISPER_MODEL: ${WHISPER_MODEL:-/app/backend/data/whisper/whisper-ar-dialectal-ct2}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-ar}
+      WHISPER_MULTILINGUAL: ${WHISPER_MULTILINGUAL:-true}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8}
+      WHISPER_VAD_FILTER: ${WHISPER_VAD_FILTER:-true}
+      WHISPER_MODEL_AUTO_UPDATE: ${WHISPER_MODEL_AUTO_UPDATE:-false}
+      WHISPER_MODEL_DIR: ${WHISPER_MODEL_DIR:-/app/backend/data/cache/whisper/models}
     env_file:
       - .env
     extra_hosts:

@@ -215,6 +215,15 @@ The m3llm brand uses a warm cream/mocha palette (lightest → darkest):
 - `LITELLM_API_KEY`, `OPENALEX_API_KEY`, `TREFLE_API_KEY`, `OPENWEATHER_API_KEY`
 - Sci-Hub mirror configurable via `scihub_mirror` valve in scisearch.
 
+## Speech-to-Text (Whisper / faster-whisper)
+- **Engine:** local faster-whisper (CTranslate2 runtime) — `AUDIO_STT_ENGINE=` empty.
+- **Model:** `oddadmix/whisper-large-v3-turbo-arabic-dialectal` (Whisper-large-v3-turbo fine-tune for Arabic dialectal speech), converted to CT2 `int8`.
+- **Key env vars:** `WHISPER_MODEL` (container path to CT2 model dir), `WHISPER_LANGUAGE=ar`, `WHISPER_MULTILINGUAL=true`, `WHISPER_COMPUTE_TYPE=int8`, `WHISPER_VAD_FILTER=true`.
+- **Conversion:** `scripts/convert_whisper_model.sh` — parameterized (`MODEL_ID`, `OUTPUT_NAME`, `QUANTIZATION`), idempotent, runs in a throwaway `python:3.11-slim` container. Called automatically during deploy (after `build_openwebui.sh`, before `docker compose up`).
+- **Model storage:** `./models/whisper-ar-dialectal-ct2/` on host (gitignored), mounted read-only at `/app/backend/data/whisper/whisper-ar-dialectal-ct2` in the container.
+- **To change the model:** edit the 3 vars at the top of `scripts/convert_whisper_model.sh`, update `WHISPER_MODEL` + volume mount in `docker-compose.yml`, push to `main`.
+- **Dead variable:** `AUDIO_STT_MODEL` is read into a `PersistentConfig` but never imported by `audio.py` for the local engine. STT is driven by `WHISPER_MODEL` only. Do not reintroduce it.
+
 ## OpenWebUI Customization
 - The project uses a **custom fork** of OpenWebUI: `https://github.com/ankaboot-source/open-webui.git#main`.
 - Source-level patches are applied at build time via `openweb-ui/` overrides and `scripts/build_openwebui.sh` (clones fork, copies overrides, builds image). Place files mirroring the fork's repo structure in `openweb-ui/` to patch anything — frontend CSS (`src/app.css`), static assets (`static/static/`), backend code (`backend/`), etc.

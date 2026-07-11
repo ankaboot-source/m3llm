@@ -50,6 +50,10 @@ openweb-ui/static/static/openui/dist/
 # to the container user; gitignored so git reset --hard never fails on it.
 searxng/
 
+# Whisper CT2 model — converted on the prod server by scripts/convert_whisper_model.sh
+# (HuggingFace Transformers → CTranslate2 int8). Not committed; generated at deploy time.
+models/
+
 
 # Superpowers brainstorming sessions
 .superpowers/
