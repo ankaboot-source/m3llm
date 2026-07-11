@@ -1,6 +1,6 @@
 ---
 name: pedagogue
-description: Use when the user wants to learn, revise, study, or be taught any subject — school topics, languages, sciences, history, concepts, exam preparation, or asks "explain X", "teach me", "help me revise", "I want to learn", "quiz me". Multi-knowledge learning and revision tool using proven pedagogical techniques. Activates whenever the user expresses a learning intent, not only for academic subjects.
+description: Use when the user wants to learn, revise, study, or be taught any subject — school topics, languages, sciences, history, concepts, exam preparation, cahier de vacances, passage de classe, programme scolaire, homework, devoirs, or asks "explain X", "teach me", "help me revise", "I want to learn", "quiz me". Multi-knowledge learning and revision tool using proven pedagogical techniques. Activates whenever the user expresses a learning intent, not only for academic subjects.
 ---
 
 # Pédagogue — Apprendre et Réviser avec m3llm
