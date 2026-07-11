@@ -69,7 +69,7 @@ p,
 }
 
 /* Move input box closer to prompts */
-#chat-pane .flex.items-center.h-full {
+#chat-pane .flex.items-center.h-full:not(:has(#confirm-recording-button)) {
 	align-items: flex-start !important;
 	padding-top: 0 !important;
 	margin-top: -3rem !important;
@@ -1060,12 +1060,12 @@ html.dark .size-1\.5.bg-sky-500.rounded-full{
       Solution validée en live par l'utilisateur : marge négative sur
       le wrapper centré. Régler --mm-home-lift au besoin.
       Préfixe html pour surpasser app.css (même conflit de cascade). */
-html #chat-pane .flex.items-center.h-full{
+html #chat-pane .flex.items-center.h-full:not(:has(#confirm-recording-button)){
 	margin-top:calc(-1 * var(--mm-home-lift)) !important;
 }
 /* Garde-fou petits écrans : ne pas couper le haut du contenu */
 @media (max-height: 700px){
-	html #chat-pane .flex.items-center.h-full{
+	html #chat-pane .flex.items-center.h-full:not(:has(#confirm-recording-button)){
 		margin-top:-4rem !important;
 	}
 }

@@ -87,7 +87,7 @@ p,
 }
 
 /* Move input box closer to prompts */
-#chat-pane .flex.items-center.h-full {
+#chat-pane .flex.items-center.h-full:not(:has(#confirm-recording-button)) {
 	align-items: flex-start !important;
 	padding-top: 0 !important;
 	margin-top: -3rem !important;
