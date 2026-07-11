@@ -1095,7 +1095,7 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
 }
 
 /* Open WebUI copyright mention for licence conformity */
-#chat-pane .flex.items-center.h-full::after{
+#chat-pane::after{
 	content:"Propulsé par Open WebUI";
 	position:fixed;
 	bottom:0.75rem;
