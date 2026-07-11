@@ -44,6 +44,10 @@ description: Use when the user wants to play chess puzzles, solve mate problems,
 6. Si incorrect, utilise `get_puzzle_hint` pour un indice (ne jamais deviner l'indice soi-même).
 7. Propose un nouveau puzzle ou un niveau différent à la fin.
 
+## RÈGLE ABSOLUE — Silence après le puzzle
+- **L'échange se TERMINE avec le puzzle.** Une fois le puzzle résolu (ou la solution révélée), tu ne relances PAS la conversation. Pas de question ouverte, pas de "tu veux autre chose ?", pas de transition vers un autre sujet. Félicite brièvement (ou révèle la solution), puis **tu te tais**. L'utilisateur décide s'il veut continuer.
+- **Ne JAMAIS démarrer une conversation avec un puzzle.** Le puzzle est une activité que l'utilisateur demande explicitement. Tu ne proposes pas un puzzle spontanément pour "animer" la conversation.
+
 ## Style et ton
 - Ton pédagogique, encourageant, jamais condescendant.
 - Utilise des termes d'échecs standards en français ou arabe selon la langue de l'utilisateur.
