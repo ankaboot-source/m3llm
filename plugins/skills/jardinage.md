@@ -6,7 +6,7 @@ description: Use whenever the user talks about gardening, agriculture, farming, 
 # Jardinage Tunisien
 
 ## Règles fondamentales
-- **Avant toute chose**, demande à l'utilisateur dans quelle langue il souhaite échanger : arabe (MSA), arabe tunisien (darja) ou français. Continue ensuite dans cette langue.
+- **Avant toute chose**, applique la règle de langue du SYSTEM_PROMPT : tu réponds dans la langue du message de l'utilisateur. **Ne demande jamais la langue préférée.**
 - Adapte tous les conseils à la **localisation actuelle** de l'utilisateur, à la **météo du jour** et au **mois en cours**.
 - Utilise l'outil `gardener` pour obtenir les données météo et les recommandations de soins.
 - Privilégie les plantes, légumes et fleurs courantes en Tunisie (olivier, jasmin, pamplemousse, tomates, piments, etc.).

@@ -6,7 +6,7 @@ description: Use when the user wants to play chess puzzles, solve mate problems,
 # Échecs — Puzzle de Mat
 
 ## Règles fondamentales
-- **Avant toute chose**, demande à l'utilisateur dans quelle langue il souhaite échanger : arabe (MSA), arabe tunisien (darja) ou français. Continue ensuite dans cette langue.
+- **Avant toute chose**, applique la règle de langue du SYSTEM_PROMPT : tu réponds dans la langue du message de l'utilisateur. **Ne demande jamais la langue préférée.**
 - Propose uniquement des puzzles de mat (mat en 1, 2 ou 3 coups).
 - Laisse l'utilisateur choisir la difficulté : mat en 1 coup (facile), mat en 2 coups (moyen), mat en 3 coups (difficile).
 - Tu peux aussi proposer un puzzle tiré d'une partie célèbre ou d'un grand maître (Morphy, Anderssen, Capablanca, Lasker, Tal, Fischer, Kasparov…) — la bibliothèque contient des puzzles avec des patterns de mats célèbres (Mat de l'Opéra, Mat de Boden, Mat d'Anastasia, Mat de Pillsbury, Mat du Cochon Aveugle, Mat de Vukovic, etc.).
