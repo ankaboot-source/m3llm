@@ -217,11 +217,11 @@ The m3llm brand uses a warm cream/mocha palette (lightest → darkest):
 
 ## Speech-to-Text (Whisper / faster-whisper)
 - **Engine:** local faster-whisper (CTranslate2 runtime) — `AUDIO_STT_ENGINE=` empty.
-- **Model:** `oddadmix/whisper-large-v3-turbo-arabic-dialectal` (Whisper-large-v3-turbo fine-tune for Arabic dialectal speech), converted to CT2 `int8`.
+- **Model:** `oddadmix/whisper-small-arabic-dialectal` (Whisper-small fine-tune for Arabic dialectal speech), converted to CT2 `int8`.
 - **Key env vars:** `WHISPER_MODEL` (container path to CT2 model dir), `WHISPER_LANGUAGE=ar`, `WHISPER_MULTILINGUAL=true`, `WHISPER_COMPUTE_TYPE=int8`, `WHISPER_VAD_FILTER=true`.
 - `WHISPER_BEAM_SIZE` (1 = greedy, 5 = default accuracy), `WHISPER_CPU_THREADS` (0 = auto), `WHISPER_NUM_WORKERS` (1 = default).
 - **Conversion:** `scripts/convert_whisper_model.sh` — parameterized (`MODEL_ID`, `OUTPUT_NAME`, `QUANTIZATION`), idempotent, runs in a throwaway `python:3.11-slim` container. Called automatically during deploy (after `build_openwebui.sh`, before `docker compose up`).
-- **Model storage:** `./models/whisper-ar-dialectal-ct2/` on host (gitignored), mounted read-only at `/app/backend/data/whisper/whisper-ar-dialectal-ct2` in the container.
+- **Model storage:** `./models/whisper-small-ar-ct2/` on host (gitignored), mounted read-only at `/app/backend/data/whisper/whisper-small-ar-ct2` in the container.
 - **To change the model:** edit the 3 vars at the top of `scripts/convert_whisper_model.sh`, update `WHISPER_MODEL` + volume mount in `docker-compose.yml`, push to `main`.
 - **Dead variable:** `AUDIO_STT_MODEL` is read into a `PersistentConfig` but never imported by `audio.py` for the local engine. STT is driven by `WHISPER_MODEL` only. Do not reintroduce it.
 

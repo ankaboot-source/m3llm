@@ -18,8 +18,8 @@
 set -eo pipefail
 
 # ── Model configuration (edit these to switch models) ──────────────────────
-MODEL_ID="oddadmix/whisper-large-v3-turbo-arabic-dialectal"
-OUTPUT_NAME="whisper-ar-dialectal-ct2"
+MODEL_ID="oddadmix/whisper-small-arabic-dialectal"
+OUTPUT_NAME="whisper-small-ar-ct2"
 QUANTIZATION="int8"
 # ────────────────────────────────────────────────────────────────────────────
 
