@@ -157,7 +157,7 @@ button#send-message-button:hover,
 	color: #3D2B20 !important; /* Dark Coffee — brown */
 }
 
-/* Voice recording: neutral gray */
+/* Voice recording: brand-colored waveform bars for visibility */
 div.rounded-full.flex.justify-between:has(#confirm-recording-button) {
 	background-color: rgba(209, 213, 219, 0.1) !important;
 }
@@ -166,7 +166,10 @@ div.rounded-full.flex.justify-between:has(#confirm-recording-button) button.bg-i
 	color: #6b7280 !important;
 }
 div.rounded-full.flex.justify-between:has(#confirm-recording-button) .bg-indigo-500 {
-	background-color: #6b7280 !important;
+	background-color: #4a3a30 !important; /* Deep Mocha — visible waveform bars */
+}
+div.rounded-full.flex.justify-between:has(#confirm-recording-button) .bg-gray-500 {
+	background-color: #4a3a30 !important; /* Deep Mocha — loading-state waveform bars */
 }
 div.rounded-full.flex.justify-between:has(#confirm-recording-button) .text-indigo-400 {
 	color: #9ca3af !important;
@@ -178,7 +181,13 @@ div.rounded-full.flex.justify-between:has(#confirm-recording-button) .text-indig
 	color: #d1d5db !important;
 }
 .dark div.rounded-full.flex.justify-between:has(#confirm-recording-button) .bg-indigo-400 {
-	background-color: #9ca3af !important;
+	background-color: #d4c4b4 !important; /* Pale Oak — visible waveform bars in dark mode */
+}
+.dark div.rounded-full.flex.justify-between:has(#confirm-recording-button) .bg-indigo-500 {
+	background-color: #d4c4b4 !important; /* Pale Oak — active waveform bars in dark mode */
+}
+.dark div.rounded-full.flex.justify-between:has(#confirm-recording-button) .bg-gray-400 {
+	background-color: #d4c4b4 !important; /* Pale Oak — loading-state waveform bars in dark mode */
 }
 div.rounded-full.flex.justify-between:has(#confirm-recording-button)
 	button#confirm-recording-button {
