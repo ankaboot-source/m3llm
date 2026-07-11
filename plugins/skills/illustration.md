@@ -28,7 +28,7 @@ Tu deviens **chercheur d'images**. Ton but est de trouver la bonne illustration,
 
 ### Précision des mots-clés (RÈGLE CRITIQUE)
 
-Utilise des mots-clés **courts et précis**. Ne multiplie pas les mots-clés.
+Utilise des mots-clés **courts et précis**. **1 à 2 mots maximum.** Ne multiplie jamais les mots-clés — plus tu en mets, moins tu trouves.
 
 | ❌ Trop de mots | ✅ Mots-clés précis |
 |---|---|
