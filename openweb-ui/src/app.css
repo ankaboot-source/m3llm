@@ -157,6 +157,10 @@ button.bg-gray-800:not(#send-message-button):hover {
 div.rounded-full.flex.justify-between:has(#confirm-recording-button) {
 	background-color: rgba(209, 213, 219, 0.1) !important;
 }
+/* Reset the negative margin-top that hides waveform bar wrappers (.flex.items-center.h-full) */
+div.rounded-full.flex.justify-between:has(#confirm-recording-button) .flex.items-center.h-full {
+	margin-top: 0 !important;
+}
 div.rounded-full.flex.justify-between:has(#confirm-recording-button) button.bg-indigo-400\/20 {
 	background-color: rgba(209, 213, 219, 0.25) !important;
 	color: #6b7280 !important;
