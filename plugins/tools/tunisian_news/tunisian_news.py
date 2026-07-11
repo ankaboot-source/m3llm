@@ -1,9 +1,9 @@
 """
 title: News
 author: Badreddine
-description: Aggregates news from Tunisian and international sources via RSS and scraping with multi-language categorization and date filtering
+description: Aggregates news from Tunisian and international sources via RSS and scraping with multi-language categorization and date filtering. Each article returned includes a "url" field — ALWAYS include the source URL when presenting articles to the user (format: [Source](url) or Source — url). Never cite a source name without its link.
 requirements: curl-cffi, feedparser, beautifulsoup4, python-dateutil
-version: 1.3.0
+version: 1.3.1
 """
 
 import json
@@ -896,6 +896,8 @@ class Tools:
 
         Ask the user for the desired category (or "all") before calling.
         Date filtering is optional and should not be the first question.
+        Each article includes a "url" field — ALWAYS include the source URL
+        when presenting results (format: [Source](url) or Source — url).
 
         Args:
             scope: "tunisie", "international", or "both".
@@ -1092,6 +1094,6 @@ class Tools:
 
     class Meta:
         name = "News"
-        description = "Récupère les actualités tunisiennes et internationales par catégorie (politique, économie, sport, culture, société, technologie, international, autres). Demande d'abord la ou les catégories souhaitées, ou 'toutes'. Le filtrage par date est optionnel."
+        description = "Récupère les actualités tunisiennes et internationales par catégorie (politique, économie, sport, culture, société, technologie, international, autres). Demande d'abord la ou les catégories souhaitées, ou 'toutes'. Le filtrage par date est optionnel. IMPORTANT : chaque article contient un champ 'url' — inclus TOUJOURS le lien source dans ta réponse (format: [Source](url) ou Source — url). JAMAIS de nom de source sans lien."
         icon_url = "https://favicon.shopeer.com/https://www.webdo.tn"
         category = "information"
