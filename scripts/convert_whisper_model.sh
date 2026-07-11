@@ -52,7 +52,7 @@ docker run --rm \
       --output_dir '"$CONTAINER_OUTPUT"' \
       --quantization '"$QUANTIZATION"' \
       --low_cpu_mem_usage \
-      --copy_files tokenizer.json preprocessor_config.json tokenizer_config.json special_tokens_map.json
+      --copy_files tokenizer.json processor_config.json tokenizer_config.json
     echo "=== Conversion complete ==="
     ls -lh '"$CONTAINER_OUTPUT"'/ || true
   '
