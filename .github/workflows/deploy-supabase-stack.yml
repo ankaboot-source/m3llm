@@ -82,6 +82,7 @@ jobs:
             
             # ---- SENSITIVE SECRETS (Injected from GitHub) ----
             deploy_user: '${M3LLM_SUPABASE_DEPLOY_USER}'
+            deploy_env: 'changeit'
             api_external_url: '${M3LLM_SUPABASE_API_EXTERNAL_URL}'
             pooler_tenant_id: '${M3LLM_SUPABASE_POOLER_TENANT_ID}'
             s3_protocol_access_key_id: '${M3LLM_SUPABASE_S3_PROTOCOL_ACCESS_KEY_ID}'
