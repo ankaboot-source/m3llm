@@ -86,16 +86,11 @@ p,
 	overflow: visible !important;
 }
 
-/* Move input box closer to prompts.
-   padding-top:2rem remonte le contenu sans couper l'avatar (margin-top:-3rem
-   le sortait au-dessus du viewport). height:auto + min-height:0 neutralisent
-   le h-full qui centre verticalement et garde l'avatar trop bas. */
+/* Move input box closer to prompts */
 #chat-pane .flex.items-center.h-full:not(:has(#confirm-recording-button)) {
 	align-items: flex-start !important;
-	height: auto !important;
-	min-height: 0 !important;
-	padding-top: 2rem !important;
-	margin-top: 0 !important;
+	padding-top: 0 !important;
+	margin-top: -3rem !important;
 }
 
 #chat-pane .flex.items-center .text-center {
@@ -107,11 +102,13 @@ p,
 }
 
 /* Remonter le contenu de la page d'accueil (avatar, input, suggestions).
-   Régression introduite par f554641 qui avait supprimé cette règle. */
+   Compense le translate-y-6 (1.5rem) + py-24 (6rem) par défaut du conteneur
+   pour que l'avatar m3llm reste en haut et que toutes les prompt suggestions
+   soient visibles. Régression introduite par f554641 qui avait supprimé cette règle. */
 #chat-pane .max-w-6xl.translate-y-6.py-24.text-center {
-	transform: translateY(0) !important;
-	padding-top: 0.5rem !important;
-	padding-bottom: 1rem !important;
+	transform: translateY(-1rem) !important;
+	padding-top: 1.5rem !important;
+	padding-bottom: 1.5rem !important;
 }
 
 /* Voice mode button: hidden */

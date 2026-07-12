@@ -68,7 +68,9 @@ p,
 	overflow: visible !important;
 }
 
-/* Move input box closer to prompts */
+/* Move input box closer to prompts.
+   Note: la position réelle de l'avatar est contrôlée par --mm-home-lift
+   et la règle html #chat-pane ... plus bas (ligne ~1075). */
 #chat-pane .flex.items-center.h-full:not(:has(#confirm-recording-button)) {
 	align-items: flex-start !important;
 	padding-top: 0 !important;
