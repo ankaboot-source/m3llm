@@ -101,6 +101,16 @@ p,
 	transform: translateY(-1rem) !important;
 }
 
+/* Remonter le contenu de la page d'accueil (avatar, input, suggestions).
+   Compense le translate-y-6 (1.5rem) + py-24 (6rem) par défaut du conteneur
+   pour que l'avatar m3llm reste en haut et que toutes les prompt suggestions
+   soient visibles. Régression introduite par f554641 qui avait supprimé cette règle. */
+#chat-pane .max-w-6xl.translate-y-6.py-24.text-center {
+	transform: translateY(-1rem) !important;
+	padding-top: 1.5rem !important;
+	padding-bottom: 1.5rem !important;
+}
+
 /* Voice mode button: hidden */
 button[aria-label="Voice mode"] {
   display: none !important;

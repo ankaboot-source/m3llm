@@ -83,8 +83,10 @@ p,
 	transform: translateY(-1rem) !important;
 }
 
-/* Remonter globalement le chat pane */
+/* Remonter globalement le chat pane.
+   position:relative pour servir de contexte au ::after "Propulsé par". */
 #chat-pane {
+	position: relative;
 	margin-top: -3rem !important;
 	transform: none !important;
 }
@@ -1099,10 +1101,13 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
 	}
 }
 
-/* Open WebUI copyright mention for licence conformity */
+/* Open WebUI copyright mention for licence conformity.
+   Centré par rapport au chat pane (pas au viewport entier) :
+   position:absolute + left:50% se cale sur #chat-pane (position:relative),
+   donc le centrage suit automatiquement le pane, sidebar ouvert ou fermé. */
 #chat-pane::after{
 	content:"Propulsé par Open WebUI";
-	position:fixed;
+	position:absolute;
 	bottom:0.75rem;
 	left:50%;
 	transform:translateX(-50%);
