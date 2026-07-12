@@ -72,7 +72,7 @@ p,
    Fix validé en live : margin-top:0 + padding-top:2rem + height:auto
    neutralisent le h-full qui centre verticalement et le margin négatif
    de la règle html --mm-home-lift plus bas, gardant l'avatar en haut. */
-#chat-pane .flex.items-center.h-full:not(:has(#confirm-recording-button)) {
+#chat-pane .flex.items-center.h-full {
 	align-items: flex-start !important;
 	height: auto !important;
 	min-height: 0 !important;
@@ -89,10 +89,12 @@ p,
 }
 
 /* Remonter globalement le chat pane.
-   position:relative pour servir de contexte au ::after "Propulsé par". */
+   position:relative pour servir de contexte au ::after "Propulsé par".
+   margin-top:0 (anciennement -3rem) car le parent home a maintenant
+   padding-top:2rem qui gère l'espacement du haut. */
 #chat-pane {
 	position: relative;
-	margin-top: -3rem !important;
+	margin-top: 0 !important;
 	transform: none !important;
 }
 
@@ -1072,7 +1074,7 @@ html.dark .size-1\.5.bg-sky-500.rounded-full{
    Fix validé en live : align-items:flex-start + height:auto + padding-top:2rem
    + margin-top:0. Neutralise le h-full qui centre verticalement et garde
    l'avatar trop bas. Préfixe html pour surpasser app.css. */
-html #chat-pane .flex.items-center.h-full:not(:has(#confirm-recording-button)){
+html #chat-pane .flex.items-center.h-full {
 	align-items: flex-start !important;
 	height: auto !important;
 	min-height: 0 !important;
@@ -1081,7 +1083,7 @@ html #chat-pane .flex.items-center.h-full:not(:has(#confirm-recording-button)){
 }
 /* Garde-fou petits écrans : ne pas couper le haut du contenu */
 @media (max-height: 700px){
-	html #chat-pane .flex.items-center.h-full:not(:has(#confirm-recording-button)){
+	html #chat-pane .flex.items-center.h-full {
 		padding-top: 1rem !important;
 	}
 }
