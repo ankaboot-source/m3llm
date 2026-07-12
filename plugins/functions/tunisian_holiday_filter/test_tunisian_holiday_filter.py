@@ -4,7 +4,7 @@ Tests unitaires pour tunisian_holiday_filter
 """
 
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch, MagicMock, AsyncMock
 from datetime import date, datetime
 from pydantic import ValidationError
 
@@ -62,15 +62,18 @@ class TestHijriDate:
 
 
 class TestMaghribPassed:
+    @pytest.mark.asyncio
     @patch("tunisian_holiday_filter.ALADHAN_AVAILABLE", False)
-    def test_is_maghrib_passed_unavailable(self):
+    async def test_is_maghrib_passed_unavailable(self):
         filter_instance = Filter()
-        result = filter_instance._is_maghrib_passed()
+        result = await filter_instance._is_maghrib_passed()
         assert result is None
 
+    @pytest.mark.asyncio
     @patch("tunisian_holiday_filter.ALADHAN_AVAILABLE", True)
-    @patch("tunisian_holiday_filter.Client")
-    def test_is_maghrib_passed_before(self, mock_client_class):
+    @patch("tunisian_holiday_filter.Client", create=True)
+    @patch("tunisian_holiday_filter.Coordinates", create=True)
+    async def test_is_maghrib_passed_before(self, mock_coords_class, mock_client_class):
         mock_prayer = MagicMock()
         mock_prayer.get_en_name.return_value = "Maghrib"
         mock_prayer.datetime_obj = datetime(2026, 4, 24, 18, 30)
@@ -84,12 +87,14 @@ class TestMaghribPassed:
             mock_datetime.now.return_value = mock_now
 
             filter_instance = Filter()
-            result = filter_instance._is_maghrib_passed()
+            result = await filter_instance._is_maghrib_passed()
             assert result is False
 
+    @pytest.mark.asyncio
     @patch("tunisian_holiday_filter.ALADHAN_AVAILABLE", True)
-    @patch("tunisian_holiday_filter.Client")
-    def test_is_maghrib_passed_after(self, mock_client_class):
+    @patch("tunisian_holiday_filter.Client", create=True)
+    @patch("tunisian_holiday_filter.Coordinates", create=True)
+    async def test_is_maghrib_passed_after(self, mock_coords_class, mock_client_class):
         mock_prayer = MagicMock()
         mock_prayer.get_en_name.return_value = "Maghrib"
         mock_prayer.datetime_obj = datetime(2026, 4, 24, 18, 30)
@@ -102,7 +107,7 @@ class TestMaghribPassed:
             mock_datetime.now.return_value = mock_now
 
             filter_instance = Filter()
-            result = filter_instance._is_maghrib_passed()
+            result = await filter_instance._is_maghrib_passed()
             assert result is True
 
 
@@ -208,7 +213,7 @@ class TestInlet:
             filter_instance.valves.wish_friday_greeting = False
             filter_instance.valves.wish_weekend_greeting = False
 
-            with patch.object(filter_instance, "_is_maghrib_passed", return_value=True):
+            with patch.object(filter_instance, "_is_maghrib_passed", new=AsyncMock(return_value=True)):
                 with patch.object(filter_instance, "_get_hijri_date", return_value=(9, 15)):
                     body = {"messages": [{"role": "user", "content": "Hello"}]}
                     result = await filter_instance.inlet(body, {"user": {"id": "test_user_8"}})
@@ -230,7 +235,7 @@ class TestInlet:
             filter_instance.valves.wish_friday_greeting = False
             filter_instance.valves.wish_weekend_greeting = False
 
-            with patch.object(filter_instance, "_is_maghrib_passed", return_value=True):
+            with patch.object(filter_instance, "_is_maghrib_passed", new=AsyncMock(return_value=True)):
                 with patch.object(filter_instance, "_get_hijri_date", return_value=(5, 15)):
                     body = {"messages": [{"role": "user", "content": "Hello"}]}
                     result = await filter_instance.inlet(body, {"user": {"id": "test_user_9"}})
@@ -403,7 +408,7 @@ class TestInlet:
 
 class TestTunisianHolidays:
     def test_holidays_count(self):
-        assert len(TUNISIAN_HOLIDAYS) == 9
+        assert len(TUNISIAN_HOLIDAYS) == 10
 
     def test_holidays_format(self):
         for holiday_date, holiday_names in TUNISIAN_HOLIDAYS.items():

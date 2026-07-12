@@ -39,9 +39,10 @@ class TestHijriDateIntegration:
 
 @pytest.mark.skipif(not ALADHAN_AVAILABLE, reason="aladhan-api not installed")
 class TestAlAdhanIntegration:
-    def test_get_maghrib_time(self):
+    @pytest.mark.asyncio
+    async def test_get_maghrib_time(self):
         filter_instance = Filter()
-        result = filter_instance._is_maghrib_passed()
+        result = await filter_instance._is_maghrib_passed()
 
         assert result is not None
         assert isinstance(result, bool)

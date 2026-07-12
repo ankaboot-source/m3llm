@@ -41,10 +41,10 @@ model_list:
       input_cost_per_token: 0.000000075
       output_cost_per_token: 0.000000625
 
-  # Cloudflare Workers AI fallbacks (when OpenRouter is slow)
+  # Cloudflare Workers AI — GLM 5.2 (Z.ai flagship, 262K ctx, tools+reasoning)
   - model_name: m3llm
     litellm_params:
-      model: openai/@cf/nvidia/nemotron-3-120b-a12b
+      model: openai/@cf/zai-org/glm-5.2
       api_base: os.environ/CLOUDFLARE_API_BASE
       api_key: os.environ/CLOUDFLARE_AUTH_TOKEN
       rpm: 100
@@ -84,6 +84,34 @@ model_list:
       input_cost_per_token: 0.000000063
       output_cost_per_token: 0.00000021
 
+  # NVIDIA Nemotron 3 Ultra 550B — free, 1M ctx, reasoning+tools
+  - model_name: m3llm
+    litellm_params:
+      model: openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 100
+    model_info:
+      supports_function_calling: true
+      supports_tool_choice: true
+      supports_parallel_function_calling: true
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+
+  # InclusionAI Ling 2.6 Flash — cheapest paid model ($0.01/M in, $0.03/M out), 262K ctx
+  - model_name: m3llm
+    litellm_params:
+      model: openrouter/inclusionai/ling-2.6-flash
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 100
+    model_info:
+      supports_function_calling: true
+      supports_tool_choice: true
+      supports_parallel_function_calling: true
+      input_cost_per_token: 0.00000001
+      output_cost_per_token: 0.00000003
+
   # DeepSeek V4 Flash — moved to m3llm-reasoning fallback group (46s avg TTFT
   # with system prompt is unacceptable for the main pool). Kept as a fallback
   # for complex reasoning tasks where the primary pool fails. Reasoning effort
@@ -101,13 +129,24 @@ model_list:
       input_cost_per_token: 0.00000009
       output_cost_per_token: 0.00000018
 
+  # OpenAI GPT-OSS 120B — open-weight reasoning model on Cloudflare, 128K ctx
+  - model_name: m3llm-reasoning
+    litellm_params:
+      model: openai/@cf/openai/gpt-oss-120b
+      api_base: os.environ/CLOUDFLARE_API_BASE
+      api_key: os.environ/CLOUDFLARE_AUTH_TOKEN
+    model_info:
+      supports_function_calling: true
+      supports_tool_choice: true
+      supports_parallel_function_calling: true
+      input_cost_per_token: 0.00000035
+      output_cost_per_token: 0.00000075
+
   # ===== VISION group (image input) — separate group so text traffic stays
   # on the cheap/free text-only deployments above. Wired via router_settings
   # .fallbacks below: when a request carrying an image_url hits the m3llm
   # (text-only) group, OpenRouter returns 404 "No endpoints found that support
   # image input"; LiteLLM then falls through to this m3llm-vision group.
-  # Free-first ordering; the paid gemini-2.5-flash-lite is the safety net
-  # when free tiers hit OpenRouter's 20 rpm / 50 req-day limit.
   #
   # Use cases: washing-machine how-to, Tunisian place recognition, CV portrait review.
   - model_name: m3llm-vision
@@ -126,12 +165,13 @@ model_list:
       max_input_tokens: 128000
       max_output_tokens: 128000
 
+  # Moonshot Kimi K2.6 — 1T param, 262K ctx, vision+tools+reasoning (Cloudflare)
   - model_name: m3llm-vision
     litellm_params:
-      model: openrouter/google/gemma-4-31b-it:free
-      api_base: os.environ/OPENROUTER_UPSTREAM_URL
-      api_key: os.environ/OPENROUTER_API_KEY
-      rpm: 20
+      model: openai/@cf/moonshotai/kimi-k2.6
+      api_base: os.environ/CLOUDFLARE_API_BASE
+      api_key: os.environ/CLOUDFLARE_AUTH_TOKEN
+      rpm: 50
     model_info:
       supports_vision: true
       supports_function_calling: true
@@ -140,12 +180,29 @@ model_list:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
       max_input_tokens: 262144
-      max_output_tokens: 8192
+      max_output_tokens: 262144
 
-  # Paid safety net — $0.10/M in, $0.40/M out, 1M ctx, strongest vision quality/$
+  # Moonshot Kimi K2.7 Code — code-specialized, 262K ctx, vision+tools (Cloudflare)
   - model_name: m3llm-vision
     litellm_params:
-      model: openrouter/google/gemini-2.5-flash-lite
+      model: openai/@cf/moonshotai/kimi-k2.7-code
+      api_base: os.environ/CLOUDFLARE_API_BASE
+      api_key: os.environ/CLOUDFLARE_AUTH_TOKEN
+      rpm: 50
+    model_info:
+      supports_vision: true
+      supports_function_calling: true
+      supports_tool_choice: true
+      supports_parallel_function_calling: true
+      input_cost_per_token: 0.00000019
+      output_cost_per_token: 0.000004
+      max_input_tokens: 262144
+      max_output_tokens: 262144
+
+  # Mistral Small 3.2 — vision+tools, 128K ctx (OpenRouter safety net)
+  - model_name: m3llm-vision
+    litellm_params:
+      model: openrouter/mistralai/mistral-small-3.2-24b-instruct
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
       rpm: 60
@@ -154,10 +211,10 @@ model_list:
       supports_function_calling: true
       supports_tool_choice: true
       supports_parallel_function_calling: true
-      input_cost_per_token: 0.0000001
-      output_cost_per_token: 0.0000004
-      max_input_tokens: 1048576
-      max_output_tokens: 65535
+      input_cost_per_token: 0.000000075
+      output_cost_per_token: 0.0000002
+      max_input_tokens: 128000
+      max_output_tokens: 128000
 
 
   - model_name: kharbech
@@ -217,7 +274,7 @@ router_settings:
   # mid-stream, the Router raises MidStreamFallbackError and looks for a
   # fallback group. Without this entry it has nowhere to route and the raw
   # error leaks to the user. Self-cycling lets the Router retry a healthy
-  # deployment in the same group (e.g. the gemini-2.5-flash-lite paid net).
+  # deployment in the same group (e.g. the mistral-small-3.2 paid net).
   fallbacks:
     - m3llm: ["m3llm-reasoning", "m3llm-vision"]
     - m3llm-vision: ["m3llm-vision"]

@@ -1,8 +1,18 @@
 # -*- coding: utf-8 -*-
 """Tests d'intégration pour memory_filter — outlet flow with mocked APIs."""
+import asyncio
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 from memory_filter import Filter
+
+
+async def _await_pending():
+    """Let fire-and-forget background tasks complete."""
+    # Yield once so create_task schedules, then loop until no pending tasks
+    await asyncio.sleep(0)
+    pending = asyncio.all_tasks() - {asyncio.current_task()}
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
 
 
 def _msg(role, content):
@@ -40,6 +50,7 @@ class TestOutletIntegration:
              patch.object(f, "_post_memory", new=AsyncMock(return_value=True)) as mock_post:
             mock_users_cls.get_user_by_id.return_value = mock_user
             result = await f.outlet(body, __user__={"id": "u1"})
+            await _await_pending()
         assert result == body
         # "User likes chess" already exists → only "User lives in Tunis" should be posted
         posted_contents = [call.kwargs.get("content") for call in mock_post.call_args_list]
@@ -65,6 +76,7 @@ class TestOutletIntegration:
              patch.object(f, "_fetch_memories", new=AsyncMock()) as mock_fetch:
             mock_users_cls.get_user_by_id.return_value = _mock_user()
             await f.outlet(body, __user__={"id": "u1"})
+            await _await_pending()
         mock_fetch.assert_not_called()
 
     @pytest.mark.asyncio
@@ -84,6 +96,7 @@ class TestOutletIntegration:
              patch.object(f, "_post_memory", new=AsyncMock(return_value=True)) as mock_post:
             mock_users_cls.get_user_by_id.return_value = _mock_user()
             await f.outlet(body, __user__={"id": "u1"})
+            await _await_pending()
         assert mock_post.call_count == 1
 
     @pytest.mark.asyncio
@@ -103,4 +116,5 @@ class TestOutletIntegration:
              patch.object(f, "_fetch_memories", new=AsyncMock(side_effect=Exception("API down"))):
             mock_users_cls.get_user_by_id.return_value = _mock_user()
             result = await f.outlet(body, __user__={"id": "u1"})
+            await _await_pending()
         assert result == body

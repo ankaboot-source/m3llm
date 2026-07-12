@@ -8,6 +8,7 @@ Version: 2.0.0
 from pydantic import BaseModel, Field
 from datetime import date, datetime
 from typing import Dict, Optional, Tuple
+import asyncio
 import os
 import json
 
@@ -128,7 +129,8 @@ class Filter:
         hijri = Gregorian(today.year, today.month, today.day).to_hijri()
         return (hijri.month, hijri.day)
 
-    def _is_maghrib_passed(self) -> Optional[bool]:
+    def _is_maghrib_passed_sync(self) -> Optional[bool]:
+        """Synchronous Aladhan call — wrapped in asyncio.to_thread by the async caller."""
         if not ALADHAN_AVAILABLE:
             return None
         try:
@@ -143,6 +145,10 @@ class Filter:
             return None
         except Exception:
             return None
+
+    async def _is_maghrib_passed(self) -> Optional[bool]:
+        """Async wrapper — offloads the blocking Aladhan HTTP call to a thread."""
+        return await asyncio.to_thread(self._is_maghrib_passed_sync)
 
     async def inlet(self, body: dict, __metadata__: dict) -> dict:
         if not self.valves.enabled:
@@ -190,7 +196,7 @@ class Filter:
 
         hijri_key = self._get_hijri_date()
         is_ramadan = hijri_key and hijri_key[0] == 9
-        is_maghrib_passed = self._is_maghrib_passed()
+        is_maghrib_passed = await self._is_maghrib_passed()
 
         if self.valves.wish_morning_greeting and is_maghrib_passed:
             if is_ramadan:

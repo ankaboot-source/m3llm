@@ -325,6 +325,11 @@ class TestOutletOrchestration:
              patch.object(f, "_post_memory", new=AsyncMock(return_value=True)) as mock_post:
             mock_users_cls.get_user_by_id.return_value = mock_user
             result = await f.outlet(body, __user__={"id": "u1"})
+            # Let fire-and-forget background task complete
+            await asyncio.sleep(0)
+            pending = asyncio.all_tasks() - {asyncio.current_task()}
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
         assert result == body
         mock_fetch.assert_called_once_with(user=mock_user)
         mock_llm.assert_called_once()

@@ -7,6 +7,7 @@ Version: 1.0.0
 
 from pydantic import BaseModel, Field
 from typing import List, Optional
+import asyncio
 import json
 import logging
 import os
@@ -316,9 +317,56 @@ class Filter:
                      __metadata__: Optional[dict] = None) -> dict:
         return event
 
+    async def _extract_and_store(self, body: dict, user) -> None:
+        """Background extraction task — runs fire-and-forget, never blocks the outlet.
+
+        Extracted from outlet() so the outlet can schedule it via
+        asyncio.create_task() and return body immediately. This guarantees
+        zero UX impact even in non-streaming mode.
+        """
+        try:
+            messages = body.get("messages", [])
+
+            # 1. Fetch existing memories
+            existing = await self._fetch_memories(user=user)
+            existing_contents = [m.get("content", "") for m in existing if isinstance(m, dict)]
+
+            # 2. Extract candidates from recent messages
+            identify_msgs = self._build_identify_messages(messages, self.valves.messages_to_consider)
+            candidates = await self._call_litellm(identify_msgs)
+
+            if not candidates:
+                return
+
+            # 3. Consolidate (dedupe against existing)
+            final_memories = await self._consolidate(existing_contents, candidates)
+
+            # 4. Determine which are truly new (not already in existing by content match)
+            existing_set = set(existing_contents)
+            new_memories = [m for m in final_memories if m not in existing_set]
+
+            # 5. Respect max_memories cap
+            slots = max(0, self.valves.max_memories - len(existing_contents))
+            new_memories = new_memories[:slots]
+
+            # 6. Store new memories via in-process router
+            for mem in new_memories:
+                await self._post_memory(user=user, content=mem)
+
+            logger.info("memory_filter: background extraction stored %d memories", len(new_memories))
+
+        except Exception as e:
+            logger.warning("memory_filter: background extraction error: %s", e)
+
     async def outlet(self, body: dict, __user__: Optional[dict] = None,
                      __metadata__: Optional[dict] = None, __event_emitter__=None) -> dict:
-        """Extract and store durable user memories at the Nth interaction."""
+        """Extract and store durable user memories at the Nth interaction.
+
+        Fire-and-forget: schedules the extraction as a background task and
+        returns body immediately. This guarantees zero UX impact even in
+        non-streaming mode — the extraction runs concurrently after the
+        response is sent.
+        """
         if not self.valves.enabled:
             return body
 
@@ -339,57 +387,7 @@ class Filter:
         if not self._should_extract(count, self.valves.trigger_threshold, self.valves.review_interval):
             return body
 
-        try:
-            # 1. Fetch existing memories
-            existing = await self._fetch_memories(user=user)
-            existing_contents = [m.get("content", "") for m in existing if isinstance(m, dict)]
-
-            # 2. Extract candidates from recent messages
-            identify_msgs = self._build_identify_messages(messages, self.valves.messages_to_consider)
-            candidates = await self._call_litellm(identify_msgs)
-
-            if not candidates:
-                return body
-
-            # 3. Consolidate (dedupe against existing)
-            final_memories = await self._consolidate(existing_contents, candidates)
-
-            # 4. Determine which are truly new (not already in existing by content match)
-            existing_set = set(existing_contents)
-            new_memories = [m for m in final_memories if m not in existing_set]
-
-            # 5. Respect max_memories cap
-            slots = max(0, self.valves.max_memories - len(existing_contents))
-            new_memories = new_memories[:slots]
-
-            # 6. Store new memories via in-process router
-            for mem in new_memories:
-                await self._post_memory(user=user, content=mem)
-
-            # 7. Emit status (optional, non-fatal)
-            if __event_emitter__ and new_memories:
-                try:
-                    await __event_emitter__({
-                        "type": "status",
-                        "data": {
-                            "description": f"Mémoire: {len(new_memories)} fait(s) retenu(s)",
-                            "done": True,
-                            "hidden": False,
-                        }
-                    })
-                except Exception:
-                    pass
-
-        except Exception as e:
-            logger.warning("outlet extraction error: %s", e)
-            # Non-fatal: never block the chat response
-            if __event_emitter__:
-                try:
-                    await __event_emitter__({
-                        "type": "status",
-                        "data": {"description": "Mémoire: extraction échouée", "done": True, "hidden": False}
-                    })
-                except Exception:
-                    pass
+        # Fire-and-forget: schedule extraction in background, return immediately
+        asyncio.create_task(self._extract_and_store(body, user))
 
         return body
