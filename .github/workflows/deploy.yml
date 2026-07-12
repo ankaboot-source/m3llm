@@ -19,12 +19,42 @@ on:
       - 'scripts/generate_env.sh'
       - 'scripts/build_openwebui.sh'
       - 'scripts/convert_whisper_model.sh'
-      - 'openweb-ui/**'
+      # Source-level overrides (app.css, app.html, backend patches) → need rebuild.
+      # Static files (custom.css) are volume-mounted, not baked in the image,
+      # so they are handled by a separate lightweight job below.
+      - 'openweb-ui/src/**'
+      - 'openweb-ui/backend/**'
+      - 'openweb-ui/static/static/**'
   workflow_dispatch: {}
+  repository_dispatch:
+    types: [ui-updated]
 
 jobs:
+  # Detect whether this push only touched volume-mounted static files.
+  # If so, we skip the expensive OpenWebUI frontend rebuild.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      static_only: ${{ steps.filter.outputs.static_only }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            static_only:
+              - 'openweb-ui/static/**'
+            rebuild:
+              - 'openweb-ui/src/**'
+              - 'openweb-ui/backend/**'
+              - 'scripts/build_openwebui.sh'
+              - 'scripts/convert_whisper_model.sh'
+              - 'docker-compose.yml'
+              - 'Dockerfile*'
+
   deploy:
     runs-on: ubuntu-latest
+    needs: changes
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -36,7 +66,7 @@ jobs:
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           command_timeout: 30m
-          envs: MISTRAL_API_KEY,SH_SUPABASE_STUDIO_BASICAUTH_USER,SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD,NIM_API_KEY,NIM_API_BASE,CLOUDFLARE_AUTH_TOKEN,CLOUDFLARE_API_BASE,ALIBABACLOUD_API_TOKEN,ALIBABACLOUD_API_BASE,LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN,ZERO_SSL_API_KEY,DOCLING_API_KEY,RAG_OPENAI_API_BASE_URL,SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,SUPABASE_PUBLIC_PROJECT_URL,SEARXNG_SECRET
+          envs: MISTRAL_API_KEY,SH_SUPABASE_STUDIO_BASICAUTH_USER,SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD,NIM_API_KEY,NIM_API_BASE,CLOUDFLARE_AUTH_TOKEN,CLOUDFLARE_API_BASE,ALIBABACLOUD_API_TOKEN,ALIBABACLOUD_API_BASE,LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD,DATABASE_URL,WEBUI_SECRET_KEY,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,SERPER_API_KEY,AUDIO_TTS_API_KEY,OPENROUTER_API_BASE,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,LITELLM_MASTER_KEY,LITELLM_SALT_KEY,LITELLM_DB_PASSWORD,INTERNAL_AUTH_TOKEN,ZERO_SSL_API_KEY,DOCLING_API_KEY,RAG_OPENAI_API_BASE_URL,SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,SUPABASE_PUBLIC_PROJECT_URL,SEARXNG_SECRET,STATIC_ONLY,STATIC_ONLY
           script: |
             set -e
 
@@ -104,6 +134,15 @@ jobs:
             exec 9>"$LOCK_FILE"
             flock -w 1800 9 || { echo "FATAL: could not acquire deploy lock after 30m" >&2; exit 1; }
 
+            # Static-only deploy (custom.css, app.css volume-mounted):
+            # skip the expensive OpenWebUI frontend rebuild + whisper conversion.
+            # Just restart the open-webui container to pick up the new bind-mount.
+            if [ "$STATIC_ONLY" = "true" ]; then
+              echo "=== Static-only deploy (no frontend rebuild) ==="
+              docker compose restart open-webui || docker compose up -d open-webui
+              exit 0
+            fi
+
             # Rebuild the patched OpenWebUI image (sed-patches Chat.svelte +
             # compiles frontend). This must run BEFORE `docker compose up` so
             # the `m3llm-prod-open-webui:latest` image tag points at the new
@@ -146,6 +185,7 @@ jobs:
           LITELLM_UI_PASSWORD: ${{ secrets.LITELLM_UI_PASSWORD }}
           INTERNAL_AUTH_TOKEN: ${{ secrets.INTERNAL_AUTH_TOKEN }}
           WEBUI_ADMIN_EMAIL: ${{ vars.WEBUI_ADMIN_EMAIL }}
+          STATIC_ONLY: ${{ needs.changes.outputs.static_only }}
           CLOUDFLARE_API_BASE: ${{ vars.CLOUDFLARE_API_BASE }}
           CLOUDFLARE_AUTH_TOKEN: ${{ secrets.CLOUDFLARE_AUTH_TOKEN }}
           ALIBABACLOUD_API_BASE: ${{ vars.ALIBABACLOUD_API_BASE }}
