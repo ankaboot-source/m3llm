@@ -112,6 +112,40 @@ model_list:
       input_cost_per_token: 0.00000001
       output_cost_per_token: 0.00000003
 
+  # Alibaba Cloud Model Studio — Qwen 3.7 Plus (1M ctx, vision+tools+reasoning, $0.40/$1.60 per M)
+  - model_name: m3llm
+    litellm_params:
+      model: openai/qwen3.7-plus
+      api_base: os.environ/ALIBABACLOUD_API_BASE
+      api_key: os.environ/ALIBABACLOUD_API_TOKEN
+      rpm: 100
+    model_info:
+      supports_function_calling: true
+      supports_tool_choice: true
+      supports_parallel_function_calling: true
+      supports_vision: true
+      input_cost_per_token: 0.0000004
+      output_cost_per_token: 0.0000016
+      max_input_tokens: 1000000
+      max_output_tokens: 64000
+
+  # Alibaba Cloud Model Studio — Qwen 3.6 35B-A3B (open-weights MoE, vision+tools+thinking, 262K ctx, $0.248/$1.485 per M)
+  - model_name: m3llm
+    litellm_params:
+      model: openai/qwen3.6-35b-a3b
+      api_base: os.environ/ALIBABACLOUD_API_BASE
+      api_key: os.environ/ALIBABACLOUD_API_TOKEN
+      rpm: 100
+    model_info:
+      supports_function_calling: true
+      supports_tool_choice: true
+      supports_parallel_function_calling: true
+      supports_vision: true
+      input_cost_per_token: 0.000000248
+      output_cost_per_token: 0.000001485
+      max_input_tokens: 262144
+      max_output_tokens: 64000
+
   # DeepSeek V4 Flash — moved to m3llm-reasoning fallback group (46s avg TTFT
   # with system prompt is unacceptable for the main pool). Kept as a fallback
   # for complex reasoning tasks where the primary pool fails. Reasoning effort
@@ -215,6 +249,40 @@ model_list:
       output_cost_per_token: 0.0000002
       max_input_tokens: 128000
       max_output_tokens: 128000
+
+  # Alibaba Cloud — Qwen 3.7 Plus (1M ctx, vision+tools+reasoning, $0.40/$1.60 per M)
+  - model_name: m3llm-vision
+    litellm_params:
+      model: openai/qwen3.7-plus
+      api_base: os.environ/ALIBABACLOUD_API_BASE
+      api_key: os.environ/ALIBABACLOUD_API_TOKEN
+      rpm: 100
+    model_info:
+      supports_vision: true
+      supports_function_calling: true
+      supports_tool_choice: true
+      supports_parallel_function_calling: true
+      input_cost_per_token: 0.0000004
+      output_cost_per_token: 0.0000016
+      max_input_tokens: 1000000
+      max_output_tokens: 64000
+
+  # Alibaba Cloud — Qwen 3.6 35B-A3B (open-weights MoE, vision+tools+thinking, 262K ctx, $0.248/$1.485 per M)
+  - model_name: m3llm-vision
+    litellm_params:
+      model: openai/qwen3.6-35b-a3b
+      api_base: os.environ/ALIBABACLOUD_API_BASE
+      api_key: os.environ/ALIBABACLOUD_API_TOKEN
+      rpm: 100
+    model_info:
+      supports_vision: true
+      supports_function_calling: true
+      supports_tool_choice: true
+      supports_parallel_function_calling: true
+      input_cost_per_token: 0.000000248
+      output_cost_per_token: 0.000001485
+      max_input_tokens: 262144
+      max_output_tokens: 64000
 
 
   - model_name: kharbech
