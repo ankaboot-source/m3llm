@@ -240,37 +240,47 @@ class TestPriceNormalization:
         assert self.tools._normalize_price("") == "-"
 
     def test_normalize_simple_dt(self):
-        """Simple 'X DT' format"""
-        assert self.tools._normalize_price("45,000 DT") == "45,000 DT"
+        """Simple 'X,000 DT' format — Tunisian dinar with 3 decimal places (millimes).
+        '45,000 DT' = 45 dinars 0 millimes = 45 DT."""
+        assert self.tools._normalize_price("45,000 DT") == "45 DT"
+
+    def test_normalize_spacenet_format(self):
+        """Spacenet format: '479,000 DT' = 479 dinars 0 millimes = 479 DT."""
+        assert self.tools._normalize_price("479,000 DT") == "479 DT"
 
     def test_normalize_space_thousands(self):
-        """Space as thousands separator"""
-        assert self.tools._normalize_price("1 219,000 DT") == "1219,000 DT"
+        """Space as thousands separator, comma as decimal (Tunisian format).
+        '1 219,000 DT' = 1219 dinars 0 millimes = 1219 DT."""
+        assert self.tools._normalize_price("1 219,000 DT") == "1219 DT"
 
     def test_normalize_period_thousands(self):
-        """Period as thousands separator"""
-        assert self.tools._normalize_price("1.219,000 DT") == "1219,000 DT"
+        """Period as thousands separator, comma as decimal (Tunisian format).
+        '1.219,000 DT' = 1219 dinars 0 millimes = 1219 DT."""
+        assert self.tools._normalize_price("1.219,000 DT") == "1219 DT"
 
     def test_normalize_no_thousands(self):
-        """No thousands separator"""
-        assert self.tools._normalize_price("45,000 DT") == "45,000 DT"
+        """No thousands separator, comma as decimal (Tunisian format).
+        '45,000 DT' = 45 dinars 0 millimes = 45 DT."""
+        assert self.tools._normalize_price("45,000 DT") == "45 DT"
 
     def test_normalize_strips_zero_decimals(self):
-        """Trailing .00 or ,00 are stripped"""
+        """Trailing .00, ,00, .000, ,000 are stripped (zero millimes/cents)"""
         assert self.tools._normalize_price("1.299,00 DT") == "1299 DT"
         assert self.tools._normalize_price("1.299.00 DT") == "1299 DT"
+        assert self.tools._normalize_price("1.299,000 DT") == "1299 DT"
 
     def test_normalize_preserves_non_zero_decimals(self):
-        """Non-zero decimals are preserved"""
+        """Non-zero decimals (millimes) are preserved"""
         assert self.tools._normalize_price("1.299,50 DT") == "1299,50 DT"
+        assert self.tools._normalize_price("1.299,500 DT") == "1299,500 DT"
 
     def test_normalize_no_currency_suffix(self):
         """Price without currency suffix is still cleaned"""
         assert self.tools._normalize_price("1 219") == "1219 DT"
 
     def test_normalize_tnd_suffix(self):
-        """TND suffix is also handled"""
-        assert self.tools._normalize_price("45,000 TND") == "45,000 DT"
+        """TND suffix is also handled — '45,000 TND' = 45 DT"""
+        assert self.tools._normalize_price("45,000 TND") == "45 DT"
 
 
 class TestEcommerceSearchMethods:
@@ -779,11 +789,11 @@ class TestPriceNormalizationAdvanced:
         self.tools = Tools()
 
     def test_dt_no_space_suffix(self):
-        """'285,000DT' (no space before DT) should normalize"""
-        assert self.tools._normalize_price("285,000DT") == "285,000 DT"
+        """'285,000DT' (no space before DT) = 285 dinars 0 millimes = 285 DT"""
+        assert self.tools._normalize_price("285,000DT") == "285 DT"
 
     def test_tnd_no_space_suffix(self):
-        """'28,743TND' (no space before TND) should normalize"""
+        """'28,743TND' (no space before TND) = 28 dinars 743 millimes = 28,743 DT"""
         assert self.tools._normalize_price("28,743TND") == "28,743 DT"
 
     def test_concatenated_prices(self):
@@ -804,20 +814,20 @@ class TestPriceNormalizationAdvanced:
         assert self.tools._normalize_price("36,2DT") == "36,2 DT"
 
     def test_existing_simple_dt_still_works(self):
-        """Regression: existing '45,000 DT' format still works"""
-        assert self.tools._normalize_price("45,000 DT") == "45,000 DT"
+        """Regression: '45,000 DT' = 45 dinars 0 millimes = 45 DT"""
+        assert self.tools._normalize_price("45,000 DT") == "45 DT"
 
     def test_existing_tnd_still_works(self):
-        """Regression: existing '45,000 TND' format still works"""
-        assert self.tools._normalize_price("45,000 TND") == "45,000 DT"
+        """Regression: '45,000 TND' = 45 dinars 0 millimes = 45 DT"""
+        assert self.tools._normalize_price("45,000 TND") == "45 DT"
 
     def test_existing_space_thousands(self):
-        """Regression: '1 219,000 DT' still works"""
-        assert self.tools._normalize_price("1 219,000 DT") == "1219,000 DT"
+        """Regression: '1 219,000 DT' = 1219 dinars 0 millimes = 1219 DT"""
+        assert self.tools._normalize_price("1 219,000 DT") == "1219 DT"
 
     def test_existing_period_thousands(self):
-        """Regression: '1.219,000 DT' still works"""
-        assert self.tools._normalize_price("1.219,000 DT") == "1219,000 DT"
+        """Regression: '1.219,000 DT' = 1219 dinars 0 millimes = 1219 DT"""
+        assert self.tools._normalize_price("1.219,000 DT") == "1219 DT"
 
     def test_no_price_found(self):
         """Text with no digits returns dash"""

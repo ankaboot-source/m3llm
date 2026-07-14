@@ -802,8 +802,10 @@ class Tools:
             # else: single period, not 3 digits = decimal point, keep as-is.
         # If only commas, leave as-is (already in Tunisian decimal format).
 
-        # Drop trailing ".00" / ",00" decimals that are just zero-padding.
-        cleaned = re.sub(r"[.,]00$", "", cleaned)
+        # Drop trailing zero-padded decimals (".00", ",00", ",000", etc.).
+        # Tunisian dinar has 3 decimal places (millimes), so ",000" is
+        # zero millimes and should be stripped just like ",00" in EUR format.
+        cleaned = re.sub(r"[.,]0+$", "", cleaned)
         if not cleaned:
             return "-"
         return f"{cleaned} DT"
