@@ -12,6 +12,10 @@ A public, unauthenticated landing page at `m3llm.cafe/welcome` that mimics the l
 
 The OpenWebUI app stays at `m3llm.cafe` (root) as today. Static pages are served by Caddy under path prefixes (starting with `/welcome`) before the reverse_proxy catch-all. The pattern is extensible — future static pages (`/about`, `/pricing`, etc.) follow the same approach.
 
+**Unauthenticated root redirect:** When a user navigates to `m3llm.cafe/` (root) without a `m3llm_welcome` cookie, Caddy redirects them to `/welcome`. The welcome page JS sets this cookie on page load, so it's a one-time gate — subsequent visits to `/` go straight to the app (where OWUI's own auth guard redirects to `/auth` if no JWT in `localStorage.token`).
+
+The cookie is just a "has seen the welcome page" flag — not an auth token. Actual auth is still OWUI's JWT in `localStorage.token`. **No Docker rebuild needed** — this is entirely Caddy + static JS.
+
 ---
 
 ## 2. Architecture
@@ -36,11 +40,21 @@ m3llm.cafe {
         # strip /welcome prefix so /welcome/assets/app.css → /assets/app.css
         uri strip_prefix /welcome
     }
+
+    # Redirect root to /welcome if the user hasn't seen the welcome page yet
+    @root_not_welcomed {
+        path /
+        not header Cookie *m3llm_welcome*
+    }
+    redir @root_not_welcomed /welcome 302
+
     handle {
         reverse_proxy open-webui:8080
     }
 }
 ```
+
+The `302` (temporary) redirect ensures browsers re-check the cookie on each visit — if the user clears the cookie, they'll see the welcome page again. The `not header Cookie *m3llm_welcome*` matcher checks for the cookie's presence; Caddy doesn't need to read its value.
 
 ### 2.2 Static assets location in the repo
 
@@ -52,17 +66,18 @@ landing/
 │   └── app.js          # i18n toggle, input/CTA redirect logic, lang detection
 ```
 
-The `landing/` directory is volume-mounted read-only into the Caddy container at `/srv/landing` (or similar). Caddy `file_server` serves `index.html` at `/` and `assets/*` at `/assets/*`.
+The `landing/` directory is volume-mounted read-only into the Caddy container at `/srv/landing`. Caddy `file_server` serves `index.html` at `/welcome` and `assets/*` at `/welcome/assets/*` (after stripping the `/welcome` prefix).
 
 ### 2.3 Deploy changes required
 
 1. **New static files** — `landing/index.html` + `landing/assets/` added to the repo.
-2. **Caddyfile** (`caddy/Caddyfile`) — restructured:
-   - Add `www.m3llm.cafe` block → `file_server` from the mounted `landing/` dir.
-   - Change the existing `m3llm.cafe` block from `reverse_proxy` to `redir https://www.m3llm.cafe{uri}` (apex → www).
-   - Add `app.m3llm.cafe` block → `reverse_proxy open-webui:8080` (the current OWUI config, moved to the app subdomain).
+2. **Caddyfile** (`caddy/Caddyfile`) — add two matchers before the existing `reverse_proxy` catch-all in the `m3llm.cafe` block:
+   - `@static path /welcome /welcome/*` → `handle @static` with `file_server` + `uri strip_prefix /welcome`
+   - `@root_not_welcomed` → `redir /welcome 302` (redirects `/` to `/welcome` when no `m3llm_welcome` cookie)
+   - The existing reverse_proxy stays as the final `handle` block.
 3. **docker-compose.yml** — add a volume mount for `./landing:/srv/landing:ro` to the `caddy` service.
-4. **.env** — change `WEBUI_URL` from `https://m3llm.cafe` to `https://app.m3llm.cafe` (affects OAuth callbacks, share-link base URL, CORS origins).
+4. **No `.env` change** — `WEBUI_URL` stays `https://m3llm.cafe` (unchanged). OAuth callbacks, share-link base, CORS origins all stay the same.
+5. **No Docker rebuild** — the redirect is handled by Caddy at the edge, not by `app.html` JS. The welcome page JS sets the `m3llm_welcome` cookie on load.
 
 ---
 
@@ -326,8 +341,9 @@ Single HTML file. All text nodes have both FR and AR variants in `data-fr` / `da
 Responsibilities:
 1. **i18n** — load language from `localStorage['m3llm_lang']` or `navigator.language`; apply to all `[data-fr]`/`[data-ar]` elements; toggle `dir` + `lang` on `<html>`; persist choice.
 2. **Redirect logic** — every interactive element (input, CTAs, capability cards, persona cards, suggestion cards) has a `data-redirect` attribute pointing to the target URL. A single delegated click handler + an Enter-key handler on the input → `window.location.href = target`. No actual message sending.
-3. **Cookie banner** — show on first visit (no `localStorage['m3llm_cookie_ok']`), hide on accept, persist.
-4. **Theme** (optional v1) — read `prefers-color-scheme`, apply `data-theme="dark"` on `<html>`.
+3. **Welcome cookie** — on page load, set `document.cookie = "m3llm_welcome=1; max-age=31536000; path=/"` (1-year expiry). This tells Caddy the user has seen the welcome page, so subsequent visits to `/` go straight to the app instead of redirecting to `/welcome` again.
+4. **Cookie banner** — show on first visit (no `localStorage['m3llm_cookie_ok']`), hide on accept, persist.
+5. **Theme** (optional v1) — read `prefers-color-scheme`, apply `data-theme="dark"` on `<html>`.
 
 ### 6.3 `landing/assets/app.css`
 
@@ -371,9 +387,11 @@ These are copied into `landing/assets/` at repo creation time (plain `cp`, commi
 10. Cookie banner appears on first visit, disappears after "Accepter".
 11. Mobile viewport (375px) — all sections stack, grids collapse to 2-col or 1-col, no horizontal scroll.
 12. Dark mode (toggle system preference) — colors invert correctly, primary button is Pale Oak (not Deep Mocha).
-13. `https://m3llm.cafe` (root) → OpenWebUI loads normally (auth page for unauthenticated, as today).
-14. `https://m3llm.cafe/welcome/assets/app.css` → serves the CSS file (200, correct content-type).
-15. `https://m3llm.cafe/api/v1/*` → still proxies to OpenWebUI (not intercepted by the static handler).
+13. **Root redirect (first visit):** clear all cookies for `m3llm.cafe`, navigate to `https://m3llm.cafe/` → 302 redirects to `https://m3llm.cafe/welcome`.
+14. **Root redirect (after welcome):** after visiting `/welcome` (cookie set), navigate to `https://m3llm.cafe/` → no redirect, OWUI loads (auth page for unauthenticated, as today).
+15. **Root redirect (cookie cleared):** clear the `m3llm_welcome` cookie, navigate to `/` → 302 redirects to `/welcome` again.
+16. `https://m3llm.cafe/welcome/assets/app.css` → serves the CSS file (200, correct content-type).
+17. `https://m3llm.cafe/api/v1/*` → still proxies to OpenWebUI (not intercepted by the static handler).
 
 ### 8.2 Automated checks
 
@@ -390,7 +408,9 @@ These are copied into `landing/assets/` at repo creation time (plain `cp`, commi
 |---|---|
 | Caddy static handler intercepts OWUI routes | The `@static` matcher is scoped to `/welcome /welcome/*` only. All other paths (including `/api/*`, `/auth`, `/s/*`) fall through to the reverse_proxy. Test that `m3llm.cafe/api/v1/*` still proxies correctly after deploy. |
 | OWUI's SvelteKit router catches `/welcome` client-side | OWUI is a SPA — if a user navigates to `/welcome` from within the app (e.g. via a link), the SvelteKit router might try to handle it. But since Caddy serves the static file before the proxy, the browser never reaches OWUI for `/welcome`. A hard navigation or refresh always hits Caddy first. No issue. |
-| SEO — `/welcome` is not the root | The landing page is a marketing surface, not the primary index. Root (`m3llm.cafe`) stays the OWUI app. If we later want `/welcome` to be the default unauthenticated page, we can add a Caddy `redir` from `/` to `/welcome` for unauthenticated requests (requires a `header` matcher on `Cookie` — more complex, deferred to v2). |
+| Root redirect loops | The `@root_not_welcomed` matcher checks for the `m3llm_welcome` cookie. The welcome page sets it on load, so the redirect fires only once per browser (until cookie expiry or manual clear). No loop. |
+| Cookie blocked by browser privacy settings | If the user blocks all cookies, the `m3llm_welcome` cookie can't be set, and every visit to `/` redirects to `/welcome`. This is acceptable — the user can still click a CTA to reach `/auth`. The cookie is a convenience, not a requirement. |
+| SEO — `/welcome` is not the root | The landing page is at `/welcome`, not `/`. Root (`m3llm.cafe`) serves the OWUI app (which redirects to `/auth` for unauthenticated users). For SEO, we can add a `<meta name="robots" content="index, follow">` on the welcome page and submit `/welcome` to search consoles. The root redirect is a `302` (temporary), so search engines index `/welcome` directly. |
 | Cookie banner blocks view on mobile | Slim banner (max 3rem height), bottom-fixed, dismissable. Does not block scroll. |
 
 ---
@@ -407,14 +427,14 @@ These are copied into `landing/assets/` at repo creation time (plain `cp`, commi
 - `landing/assets/m3llm-coffee.svg` (copied)
 
 ### Modified files
-- `caddy/Caddyfile` — add `@static path /welcome /welcome/*` matcher + `handle @static` block (file_server with `uri strip_prefix /welcome`) before the existing reverse_proxy in the `m3llm.cafe` block
+- `caddy/Caddyfile` — add `@static path /welcome /welcome/*` matcher + `handle @static` block (file_server with `uri strip_prefix /welcome`) AND `@root_not_welcomed` cookie-based redirect (`redir /welcome 302`) before the existing reverse_proxy in the `m3llm.cafe` block
 - `docker-compose.yml` — add `./landing:/srv/landing:ro` volume mount to `caddy` service
 
 ### Untouched
 - `.env` — `WEBUI_URL` stays `https://m3llm.cafe` (no change)
 - `.env.example` — no change
 - `.github/workflows/deploy.yml` — no change (no new secrets needed)
-- `openweb-ui/` — no changes to the OpenWebUI fork or overrides
+- `openweb-ui/` — no changes to the OpenWebUI fork or overrides (no Docker rebuild needed)
 - `scripts/build_openwebui.sh` — no rebuild needed
 - `scripts/sync_plugins.py` — no changes
 - `plugins/` — no changes
