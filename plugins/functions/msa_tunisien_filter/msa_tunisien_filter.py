@@ -677,7 +677,24 @@ class Filter:
     def __init__(self):
         self.valves = self.Valves()
         self.toggle = True
-        self._stream_buf = ""        # raw delta accumulator for batched streaming
+        # Per-chat streaming buffer. OpenWebUI caches Filter instances as
+        # singletons (app.state.FUNCTIONS[function_id]), so a single string
+        # buffer here would be shared across concurrent chats for the same
+        # user, causing cross-chat stream contamination (one chat's tail
+        # fragment prepended to another chat's output). Keying by chat_id
+        # isolates each concurrent stream's accumulator. See AGENTS.md
+        # "Cross-chat stream contamination" section for the full root-cause
+        # analysis.
+        self._stream_bufs: dict[str, str] = {}
+
+    def _buf_key(self, __metadata__: Optional[dict]) -> str:
+        """Resolve the per-stream buffer key from metadata. Falls back to
+        a constant when chat_id is unavailable (e.g. legacy callers or
+        tests that pass no metadata) so the filter still works in
+        isolation."""
+        if __metadata__ and __metadata__.get("chat_id"):
+            return str(__metadata__["chat_id"])
+        return "__default__"
 
     def _extract_content(self, message: dict) -> str:
         content = message.get("content", "")
@@ -751,6 +768,9 @@ class Filter:
         if not self.valves.enabled:
             return event
 
+        key = self._buf_key(__metadata__)
+        buf = self._stream_bufs.get(key, "")
+
         content = event.get("content") or ""
         if content:
             # Batch the delta tokens: append to the raw buffer, then flush
@@ -758,12 +778,13 @@ class Filter:
             # regex / dictionary pass whenever it crosses the char
             # threshold. Otherwise defer the emit to the next call so the
             # next batch can join.
-            self._stream_buf += content
-            if len(self._stream_buf) >= _STREAM_BATCH_CHARS:
-                event["content"] = replace_exact_words(self._stream_buf)
-                self._stream_buf = ""
+            buf += content
+            if len(buf) >= _STREAM_BATCH_CHARS:
+                event["content"] = replace_exact_words(buf)
+                buf = ""
             else:
                 event["content"] = ""
+            self._stream_bufs[key] = buf
             return event
 
         choices = event.get("choices", [])
@@ -771,21 +792,25 @@ class Filter:
             delta = choice.get("delta") or choice.get("message") or {}
             c = delta.get("content") or ""
             if c:
-                self._stream_buf += c
-                if len(self._stream_buf) >= _STREAM_BATCH_CHARS:
-                    delta["content"] = replace_exact_words(self._stream_buf)
-                    self._stream_buf = ""
+                buf += c
+                if len(buf) >= _STREAM_BATCH_CHARS:
+                    delta["content"] = replace_exact_words(buf)
+                    buf = ""
                 else:
                     delta["content"] = ""
+                self._stream_bufs[key] = buf
         return event
 
     async def outlet(self, body: dict, __user__: Optional[dict] = None,
                      __metadata__: Optional[dict] = None) -> dict:
-        # Reset streaming state for the next response. The body itself
+        # Reset streaming state for THIS chat only. The body itself
         # carries the full message text, so any leftover buffered deltas
         # from the per-event stream hook are discarded here — the body's
         # content is re-transformed below from the authoritative source.
-        self._stream_buf = ""
+        # NOTE: only drop this chat's buffer; other concurrent chats for
+        # the same user may still be streaming and must not be touched.
+        key = self._buf_key(__metadata__)
+        self._stream_bufs.pop(key, None)
         if not self.valves.enabled:
             return body
 

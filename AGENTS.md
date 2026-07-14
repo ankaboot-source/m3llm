@@ -192,6 +192,48 @@ Test **at least 2 distinct use cases** per feature — one happy path (query tha
 - **HTTP client policy — never use `requests`.** Use `curl_cffi` (preferred) or `camoufox` for all outbound HTTP calls. `curl_cffi` impersonates a real browser TLS fingerprint + headers, bypassing Cloudflare / anti-bot blocks that silently break image embedding, scraping, and API calls. Share sessions via `curl_cffi.requests.Session(impersonate="chrome120")`. Prefer `async` HTTP calls (`curl_cffi.AsyncSession` or `camoufox.AsyncCamoufox`) where the calling context is already async; set an explicit `timeout` on every call for a predictable user experience. Never import the `requests` library in new or modified plugin code.
 - All user-facing errors must route through `plugins/functions/error_handler/error_handler.py`.
 - No new files unless explicitly requested; modify existing plugin files.
+- **Filter state isolation — no instance-level mutable state in `stream()`.** OpenWebUI caches `Filter` instances as singletons in `app.state.FUNCTIONS[function_id]` (per-app-process, NOT per-request). Two concurrent chats for the same user share the same Filter instance. Any `self._buf` / `self._cache` / `self._state` mutated in `stream()` will cross-contaminate between concurrent chats. Key any per-stream accumulator by `__metadata__["chat_id"]` (fallback to a constant when metadata is absent). See `plugins/functions/msa_tunisien_filter/msa_tunisien_filter.py` (`_stream_bufs: dict[str, str]` keyed by chat_id) for the canonical pattern. The `outlet()` must `pop(key, None)` only its own chat's buffer, never reset all buffers.
+
+## Debugging m3llm.cafe via the ops account
+
+This section documents how to debug issues on m3llm.cafe using the `ops@ankaboot.io` admin account. It is written to be reusable for any incident, excluding all credentials.
+
+### Authentication via the OpenWebUI REST API
+
+Browser rendering of share URLs is JS-only — `webfetch` returns only the static shell (`![](/static/m3llm-coffee-animated.gif)`). Authenticate via the REST API instead:
+
+1. **Get a token**: `POST https://m3llm.cafe/api/v1/auths/signin` with JSON `{email, password}` → returns `{token}`. Credentials: `ops@ankaboot.io` + the `OPS_PASSWORD` key from `.env` (read via envsitter or python file parse — `.env` cannot be `source`d because line 16 has an unquoted `}` parse error).
+2. **Fetch a shared chat**: `GET https://m3llm.cafe/api/v1/chats/share/{share_id}` with header `Authorization: Bearer {token}`. Save raw JSON to `/tmp/chat_{share_id_prefix}.json`.
+3. **Other useful endpoints** (all require `Authorization: Bearer {token}`):
+   - `GET /api/v1/chats/` — list all chats for the authenticated user (paginated).
+   - `GET /api/v1/chats/{chat_id}` — fetch a specific chat by ID (not share ID).
+   - `GET /api/v1/models/` — list available models.
+   - `GET /api/v1/functions/` — list registered plugins (tools + filters).
+
+### Chat history structure
+
+The share endpoint returns a trimmed view: top-level `chat.messages` is a list of 1 (just the first user message). The **real data** is in `chat.history.messages` — a **dict keyed by full message UUID**. Each message has:
+- `role`, `timestamp`, `content` (top-level, empty `""` for assistants)
+- `output` (array of Responses-API blocks: `reasoning`, `message`, `function_call`, `function_call_output`)
+- `done`, `parentId`, `childrenIds`
+
+The tree root is the message with `parentId=None`; `history.currentId` points to the leaf. Walk the tree via `parentId` (up) and `childrenIds` (down) to reconstruct the conversation flow.
+
+### General debugging steps
+
+1. **Reproduce**: identify the affected chat(s) via share URLs or user reports. Note the `share_id` (the UUID in the URL path after `/s/`).
+2. **Fetch**: authenticate + fetch the raw chat JSON via the REST API (see above).
+3. **Parse**: walk `chat.history.messages` (dict by UUID), follow `parentId`/`childrenIds` to reconstruct the conversation tree.
+4. **Inspect**: for each assistant message, enumerate the `output` array. Each block has a `type` — `reasoning`, `message`, `function_call`, `function_call_output`. The visible text is in `message` blocks' `content` field. Tool calls are in `function_call` blocks (with `name` + `arguments`); tool results are in `function_call_output` blocks.
+5. **Isolate**: compare the observed behavior against the expected behavior. Look for anomalies — extra blocks, missing blocks, interleaved content, wrong tool calls, unexpected errors.
+6. **Trace**: follow the data flow from the user message → LiteLLM → model → streaming → OpenWebUI filters → frontend. Check each layer for the anomaly.
+7. **Rule out layers** (fastest first):
+   - **LiteLLM patches**: read `litellm/fixes/streaming_handler.py` and `litellm/fixes/transformation.py`. If `streaming_handler.py` is a verbatim copy of upstream (check `git log` for the adding commit — a full-file insert with no m3llm marker means no-op), and `transformation.py` is image-gen only, the LiteLLM patches are NOT the cause.
+   - **OpenWebUI overrides**: check `openweb-ui/` for local patches. The local tree only has frontend CSS/HTML/static assets — no backend Python overrides. Sed patches in `scripts/build_openwebui.sh` are the only source-level backend changes.
+   - **Custom filters**: grep `plugins/functions/*/*.py` for `self._` in `stream()` methods. Any instance-level mutable state mutated in `stream()` is a contamination candidate (see Filter state isolation rule above).
+   - **Custom tools**: check `plugins/tools/*/*.py` for the tool involved in the anomaly. Look at the tool's error path — all user-facing errors must route through `plugins/functions/error_handler/error_handler.py`.
+8. **Confirm**: form a single hypothesis, test minimally, fix the root cause (not the symptom). Add a regression test before the fix.
+
 
 ## Brand Identity
 The m3llm brand uses a warm cream/mocha palette (lightest → darkest):

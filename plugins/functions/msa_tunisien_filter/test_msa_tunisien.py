@@ -446,6 +446,114 @@ class TestStream:
         assert "الأخيرتين" in result["messages"][-1]["content"]
 
 
+class TestStreamConcurrentIsolation:
+    """Regression tests for cross-chat stream contamination.
+
+    OpenWebUI caches Filter instances as singletons, so two concurrent
+    chats for the same user share one Filter instance. A single
+    instance-level streaming buffer (self._stream_buf) would mix deltas
+    from both chats. The fix keys the buffer by chat_id via __metadata__.
+    These tests reproduce the contamination scenario and verify isolation.
+    """
+
+    def setup_method(self):
+        from msa_tunisien_filter import Filter
+        self.f = Filter()
+
+    @pytest.mark.asyncio
+    async def test_concurrent_streams_do_not_cross_contaminate(self):
+        """Two concurrent chats streaming through the same Filter singleton
+        must not leak text into each other's output. This is the exact
+        regression for the m3llm.cafe cross-chat contamination bug."""
+        # Chat A: chess-themed Arabic text, Chat B: news-themed Arabic text.
+        # Both exceed the 50-char batch threshold so each flushes
+        # independently. We interleave the deltas to simulate concurrent
+        # streaming through the shared singleton.
+        chat_a_deltas = ["الشطرنج", " ", "لعبة", " ", "مليحة", " ", "و", " ",
+                         "نقدر", " ", "نلعبوها", " ", "كل", " ", "يوم", " ",
+                         "في", " ", "الخدمة", " ", "و", " ", "في", " ", "الدار"]
+        chat_b_deltas = ["الأخبار", " ", "اليوم", " ", "مليحة", " ", "و", " ",
+                         "نقدر", " ", "نقراها", " ", "كل", " ", "صباح", " ",
+                         "في", " ", "الخدمة", " ", "و", " ", "في", " ", "الدار"]
+        meta_a = {"chat_id": "chess-chat-uuid"}
+        meta_b = {"chat_id": "news-chat-uuid"}
+
+        emissions_a: list[str] = []
+        emissions_b: list[str] = []
+        # Interleave: feed one delta from A, then one from B, simulating
+        # concurrent streams arriving at the shared singleton.
+        for i in range(max(len(chat_a_deltas), len(chat_b_deltas))):
+            if i < len(chat_a_deltas):
+                r = await self.f.stream({"content": chat_a_deltas[i]},
+                                        __metadata__=meta_a)
+                emissions_a.append(r.get("content", ""))
+            if i < len(chat_b_deltas):
+                r = await self.f.stream({"content": chat_b_deltas[i]},
+                                        __metadata__=meta_b)
+                emissions_b.append(r.get("content", ""))
+
+        joined_a = "".join(emissions_a)
+        joined_b = "".join(emissions_b)
+        # Sub-threshold tails stay in the per-chat buffer; include them
+        # to reconstruct the full transformed output for each chat.
+        remainder_a = self.f._stream_bufs.get("chess-chat-uuid", "")
+        remainder_b = self.f._stream_bufs.get("news-chat-uuid", "")
+        full_a = "".join(chat_a_deltas)
+        full_b = "".join(chat_b_deltas)
+
+        # Each chat's emitted + buffered text must equal the transformation
+        # of its OWN full input — not a mix of both. This is the core
+        # isolation assertion: no cross-chat contamination.
+        assert joined_a + remainder_a == replace_exact_words(full_a), (
+            f"Chat A contaminated: got {(joined_a + remainder_a)!r}, "
+            f"expected {replace_exact_words(full_a)!r}"
+        )
+        assert joined_b + remainder_b == replace_exact_words(full_b), (
+            f"Chat B contaminated: got {(joined_b + remainder_b)!r}, "
+            f"expected {replace_exact_words(full_b)!r}"
+        )
+        # The two inputs differ, so the outputs must differ.
+        assert joined_a + remainder_a != joined_b + remainder_b
+        # Critical: no chat B text appears in chat A's stream output.
+        # "الأخبار" (news) is unique to chat B and must never appear
+        # in chat A's emitted or buffered text.
+        assert "الأخبار" not in (joined_a + remainder_a)
+        assert "الشطرنج" not in (joined_b + remainder_b)
+
+    @pytest.mark.asyncio
+    async def test_outlet_resets_only_own_chat_buffer(self):
+        """outlet(chat_id=X) must not reset chat Y's buffer — Y may still
+        be streaming concurrently."""
+        # Feed both chats below threshold so buffers are non-empty.
+        await self.f.stream({"content": "جيد جدا"},
+                            __metadata__={"chat_id": "chat-x"})
+        await self.f.stream({"content": "كثير جدا"},
+                            __metadata__={"chat_id": "chat-y"})
+        # Both buffers should be populated.
+        assert self.f._stream_bufs.get("chat-x")
+        assert self.f._stream_bufs.get("chat-y")
+        # outlet for chat-x must drop only chat-x's buffer.
+        await self.f.outlet({"messages": []},
+                            __metadata__={"chat_id": "chat-x"})
+        assert "chat-x" not in self.f._stream_bufs
+        assert "chat-y" in self.f._stream_bufs
+
+    @pytest.mark.asyncio
+    async def test_stream_without_metadata_falls_back_to_default(self):
+        """When __metadata__ is None (legacy callers, some tests), the
+        filter must still function using a shared default buffer."""
+        deltas = ["جيد", " ", "في", " ", "العمل", " ", "كل", " ", "يوم", " ",
+                  "صباحا", " ", "بكرها", " ", "في", " ", "الخدمة", " ",
+                  "كل", " يوم", " إضافي"]
+        emissions = []
+        for chunk in deltas:
+            r = await self.f.stream({"content": chunk})
+            emissions.append(r.get("content", ""))
+        joined = "".join(emissions)
+        assert joined == replace_exact_words("".join(deltas))
+        assert "مليح" in joined
+
+
 class TestGardenerPlants:
     """Test that gardener plant names are correctly tunisified"""
 
