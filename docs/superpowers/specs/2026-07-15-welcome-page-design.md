@@ -288,7 +288,7 @@ A 4-column footer (stacks to 1 column on mobile):
 
 - **FR / Latin text:** system font stack (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`) — fast, no web font load.
 - **Arabic text:** Harmattan font (already used in OWUI via `@font-face` in `app.css`). For the landing page, load Harmattan from Google Fonts CDN (`https://fonts.googleapis.com/css2?family=Harmattan:wght@400;700&display=swap`) to avoid bundling font files. Fallback: `system-ui, sans-serif`.
-- **Motto headline:** system serif stack (`Georgia, 'Times New Roman', serif`) at **regular weight** (not bold), tight letter-spacing (`-0.02em`), large (`clamp(1.75rem, 5vw, 3rem)`). Inspired by claude.com's two-line parallel serif headline at regular weight — a "considered" not "shouting" look. The serif distinguishes the motto from the sans-serif body, giving it editorial weight without a web font load.
+- **Motto headline:** Harmattan (same font as Arabic text) at **regular weight** (not bold), tight letter-spacing (`-0.02em`), large (`clamp(1.75rem, 5vw, 3rem)`). Harmattan is a humanist sans with editorial weight — works for both FR and AR, gives the motto a distinctive "considered" not "shouting" look (inspired by claude.com's regular-weight headline approach), and avoids loading a second font family. Loaded once via the Google Fonts CDN link above.
 - **Headlines (section headings):** system sans, bold, `clamp(1.25rem, 3vw, 1.75rem)`.
 - **Body:** `1rem` base, `1.5` line-height.
 - **`text-wrap: balance`** on all headlines (motto + section headings) — premium even line breaks, trivial CSS addition (from thaura.ai).
