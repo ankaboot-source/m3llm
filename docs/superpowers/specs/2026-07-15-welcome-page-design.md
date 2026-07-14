@@ -96,15 +96,17 @@ Centered, top of page. Contains:
   - **Primary** "إشترك الآن" / "Créer un compte" → `https://m3llm.cafe/auth?tab=signup` (Deep Mocha bg, Floral White text in light mode; Pale Oak bg, Dark Coffee text in dark mode).
   - **Secondary** "تسجيل الدخول" / "Se connecter" → `https://m3llm.cafe/auth?tab=login` (outline/ghost button, neutral gray border).
 
-### Section 2 — Value proposition strip
+### Section 2 — Value proposition strip (dark inversion block)
 
-3 pills side-by-side (stack vertically on mobile). Each pill: inline SVG icon + title + 1-line description.
+A full-width Deep Mocha `#4a3a30` background block with Floral White text — the one dark inversion on an otherwise cream page (thaura.ai pattern). Contains 3 pills side-by-side (stack vertically on mobile). Each pill: inline SVG icon (Floral White stroke) + title + 1-line description.
 
 | Pillar | Icon (inline SVG) | Title | Description |
 |---|---|---|---|
 | 1 | shield / globe | "Pas d'OpenAI / GAMAM" / "ما عندناش OpenAI / GAMAM" | "Non aligné à la politique étrangère américaine" / "ما متأثرينش بالسياسة الأمريكية" |
 | 2 | server / map-pin | "Hébergé en Tunisie" / "مخدّم في تونس" | "Conçu par des Tunisiens" / "يصنعو تونسيين" |
 | 3 | wrench / book | "Outils & Savoir" / "أدوات و معرفة" | "De vrais outils pour vos vrais besoins" / "أدوات حقيقية لحاجاتك الحقيقية" |
+
+**Dark mode:** the inversion block flips to Floral White `#fff8ed` bg + Dark Coffee `#3d2b20` text (inverted again), so it stays visually distinct from the dark page background.
 
 ### Section 3 — Capabilities icon grid (NEW, from Taki #3 + Artify enrichments)
 
@@ -278,12 +280,18 @@ A 4-column footer (stacks to 1 column on mobile):
 
 **Dark mode detection:** `prefers-color-scheme: dark` media query. v1 uses system preference only — no manual toggle, no `localStorage` for theme. (A manual toggle is v2.)
 
+**Design references (validated):**
+- **claude.com** uses the same philosophy: cream `#FAF8F5` + one clay/coral accent, zero gradients, zero purple. Our Floral White + Deep Mocha is the same monochromatic-warm-neutral + one-brand-accent approach.
+- **thaura.ai** uses cream `#fefcf8` + near-black `#262624` with dark `bg-primary` inversion blocks to create visual rhythm instead of gradients/shadows. **Adopted for v1:** the value-proposition strip (Section 2) uses a Deep Mocha `#4a3a30` background block with Floral White text — one dark inversion in an otherwise cream page, creating the same rhythm thaura.ai achieves.
+
 ### 5.2 Typography
 
 - **FR / Latin text:** system font stack (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`) — fast, no web font load.
 - **Arabic text:** Harmattan font (already used in OWUI via `@font-face` in `app.css`). For the landing page, load Harmattan from Google Fonts CDN (`https://fonts.googleapis.com/css2?family=Harmattan:wght@400;700&display=swap`) to avoid bundling font files. Fallback: `system-ui, sans-serif`.
-- **Headlines:** bold, large (`clamp(1.5rem, 5vw, 2.5rem)` for the motto).
+- **Motto headline:** system serif stack (`Georgia, 'Times New Roman', serif`) at **regular weight** (not bold), tight letter-spacing (`-0.02em`), large (`clamp(1.75rem, 5vw, 3rem)`). Inspired by claude.com's two-line parallel serif headline at regular weight — a "considered" not "shouting" look. The serif distinguishes the motto from the sans-serif body, giving it editorial weight without a web font load.
+- **Headlines (section headings):** system sans, bold, `clamp(1.25rem, 3vw, 1.75rem)`.
 - **Body:** `1rem` base, `1.5` line-height.
+- **`text-wrap: balance`** on all headlines (motto + section headings) — premium even line breaks, trivial CSS addition (from thaura.ai).
 
 ### 5.3 Spacing & layout
 
@@ -296,7 +304,8 @@ A 4-column footer (stacks to 1 column on mobile):
 
 - **Hover lift** on capability + persona cards: `transform: translateY(-2px)`, `box-shadow` increase, `transition: 0.15s ease`.
 - **Input focus**: border color shifts to Deep Mocha (light) / Pale Oak (dark).
-- **No autoplay video, no scroll animations** for v1 — keep it fast and static. (Artify's looping demo video is a v2 idea.)
+- **Soft fade-and-rise entrance** (from claude.com): sections fade in + translate up `8px` as they enter the viewport (`opacity: 0 → 1`, `translateY(8px) → 0`), `transition: 0.7s ease`, staggered by `0.1s` per section. Uses `IntersectionObserver` (once-only, no re-trigger on scroll-up). Restrained and premium — no Lottie, no 3D, no WebGL.
+- **No autoplay video, no scroll-triggered animations beyond the fade-and-rise** for v1 — keep it fast and static. (Artify's looping demo video, Taki's animated stats counter are v2 ideas.)
 
 ---
 
