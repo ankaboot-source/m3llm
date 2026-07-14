@@ -352,7 +352,7 @@ router_settings:
 litellm_settings:
   drop_params: true
   max_end_user_budget_id: free
-  max_tokens: 2048
+  max_tokens: 4096
   callbacks: ["custom_callbacks.m3llm_handler"]
 
 policies:
