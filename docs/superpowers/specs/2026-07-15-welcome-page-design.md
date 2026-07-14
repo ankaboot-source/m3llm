@@ -10,7 +10,7 @@
 
 A public, unauthenticated landing page at `www.m3llm.cafe` that mimics the look and feel of the m3llm chat app — avatar, greeting, chat input, prompt suggestion cards — but redirects every interactive attempt (clicking a suggestion, typing in the input, pressing a CTA) to the signup or login page on `app.m3llm.cafe`. The page is a marketing surface that showcases m3llm's value proposition and tool catalog without requiring an account.
 
-The existing OpenWebUI app moves to `app.m3llm.cafe`; the apex `m3llm.cafe` redirects to `www.m3llm.cafe`; existing share links (`m3llm.cafe/s/*`) redirect to `app.m3llm.cafe/s/*`.
+The existing OpenWebUI app moves to `app.m3llm.cafe`; the apex `m3llm.cafe` redirects to `www.m3llm.cafe`.
 
 ---
 
@@ -23,7 +23,6 @@ The existing OpenWebUI app moves to `app.m3llm.cafe`; the apex `m3llm.cafe` redi
 | `www.m3llm.cafe` | Static landing page (HTML + CSS + JS, no backend) | Caddy `file_server` from a volume-mounted directory |
 | `app.m3llm.cafe` | OpenWebUI app (as today) | Caddy `reverse_proxy open-webui:8080` |
 | `m3llm.cafe` (apex) | 301 redirect to `https://www.m3llm.cafe` | Caddy `redir` |
-| `m3llm.cafe/s/*` (share links) | 301 redirect to `https://app.m3llm.cafe/s/*` | Caddy `redir` (preserves existing shared chats) |
 
 **Why this approach:** No Docker rebuild, no OpenWebUI fork patches, no cookie-domain tricks, no redirect loops. Caddy auto-provisions TLS for both new subdomains (`www`, `app`) via ZeroSSL. The landing page is pure static files — fastest to deploy, easiest to iterate, zero backend dependency.
 
@@ -46,7 +45,6 @@ The `landing/` directory is volume-mounted read-only into the Caddy container at
    - Add `www.m3llm.cafe` block → `file_server` from the mounted `landing/` dir.
    - Change the existing `m3llm.cafe` block from `reverse_proxy` to `redir https://www.m3llm.cafe{uri}` (apex → www).
    - Add `app.m3llm.cafe` block → `reverse_proxy open-webui:8080` (the current OWUI config, moved to the app subdomain).
-   - Add a `m3llm.cafe/s/*` redirect rule → `redir https://app.m3llm.cafe{s/uri}` (preserve share links).
 3. **docker-compose.yml** — add a volume mount for `./landing:/srv/landing:ro` to the `caddy` service.
 4. **.env** — change `WEBUI_URL` from `https://m3llm.cafe` to `https://app.m3llm.cafe` (affects OAuth callbacks, share-link base URL, CORS origins).
 
@@ -356,8 +354,7 @@ These are copied into `landing/assets/` at repo creation time (plain `cp`, commi
 11. Mobile viewport (375px) — all sections stack, grids collapse to 2-col or 1-col, no horizontal scroll.
 12. Dark mode (toggle system preference) — colors invert correctly, primary button is Pale Oak (not Deep Mocha).
 13. `https://m3llm.cafe` → 301 redirects to `https://www.m3llm.cafe`.
-14. `https://m3llm.cafe/s/<existing-share-id>` → 301 redirects to `https://app.m3llm.cafe/s/<existing-share-id>`.
-15. `https://app.m3llm.cafe` → OpenWebUI loads normally (auth page for unauthenticated).
+14. `https://app.m3llm.cafe` → OpenWebUI loads normally (auth page for unauthenticated).
 
 ### 8.2 Automated checks
 
@@ -373,7 +370,7 @@ These are copied into `landing/assets/` at repo creation time (plain `cp`, commi
 | Risk | Mitigation |
 |---|---|
 | OAuth callback breaks after `WEBUI_URL` change | Update `WEBUI_URL=https://app.m3llm.cafe` in `.env` AND GitHub Secrets (deploy workflow injects it). Test Google OAuth login end-to-end after deploy. |
-| Existing share links break | The `m3llm.cafe/s/*` → `app.m3llm.cafe/s/*` redirect preserves the path. Test with a known share ID. |
+| Existing share links break | Not applicable — old share links are not preserved (per user decision). New shares will use `app.m3llm.cafe/s/*` going forward. |
 | Caddy TLS rate limit (new subdomains) | `www` and `app` are 2 new certs. ZeroSSL has generous limits; Caddy retries automatically. Monitor Caddy logs post-deploy. |
 | SEO — apex `m3llm.cafe` no longer serves content | The 301 to `www` is SEO-correct. Submit updated sitemap if one exists (none currently). |
 | Cookie banner blocks view on mobile | Slim banner (max 3rem height), bottom-fixed, dismissable. Does not block scroll. |
