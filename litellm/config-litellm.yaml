@@ -81,8 +81,8 @@ model_list:
       supports_function_calling: true
       supports_tool_choice: true
       supports_parallel_function_calling: true
-      input_cost_per_token: 0.000000063
-      output_cost_per_token: 0.00000021
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
 
   # NVIDIA Nemotron 3 Ultra 550B — free, 1M ctx, reasoning+tools
   - model_name: m3llm
@@ -312,7 +312,7 @@ model_list:
 
 budget_list:
   - budget_id: "free"
-    max_budget: 1
+    max_budget: 2
     budget_duration: "1d"
     tpm_limit: 500000
 
