@@ -54,6 +54,10 @@ searxng/
 # (HuggingFace Transformers → CTranslate2 int8). Not committed; generated at deploy time.
 models/
 
+# Holiday filter runtime cache — written by _save_greetings() on every greeting
+# (user_id -> last-greeting-date). Runtime artifact, not source.
+plugins/functions/tunisian_holiday_filter/greetings_cache.json
+
 
 # Superpowers brainstorming sessions
 .superpowers/
