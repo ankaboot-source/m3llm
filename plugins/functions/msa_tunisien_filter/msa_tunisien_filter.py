@@ -560,8 +560,88 @@ MSA_TO_TUNISIAN: Dict[str, str] = {
     "الذي":"الي",
     "تايارة":"طيارة",
     "ميدياطونس":"مايتاك",
-    "ملاعق":"مغارف"
-    
+    "ملاعق":"مغارف",
+    # --- Enriched from tunis-ai/tunisian-msa-parallel-corpus (freq>=2, curated 2026-07) ---
+    "المنزل":"الدار",
+    "ابنتي":"بنتي",
+    "الله":"ربي",
+    "كيف":"كيفاش",
+    "أفضل":"خير",
+    "بسرعة":"فيسع",
+    "أمام":"قدام",
+    "قليلاً":"شوية",
+    "نفسك":"روحك",
+    "هكذا":"هكاكة",
+    "يجدوا":"لقاوش",
+    "أجل":"إيه",
+    "الدراسة":"القراية",
+    "الكثير":"برشا",
+    "صديقي":"صاحبي",
+    "لديّ":"عندي",
+    "نفسي":"روحي",
+    "ولا":"وما",
+    "يرغب":"يحب",
+    "أرجوك":"بربي",
+    "أشخاص":"عباد",
+    "أعود":"راجع",
+    "أليس":"إيه",
+    "إله":"إلاه",
+    "ابتعدوا":"ابعدونا",
+    "الأشخاص":"الناس",
+    "الإعجابات":"الجامات",
+    "التونسيين":"التوانسة",
+    "الجميع":"الكل",
+    "الجميلة":"الباهية",
+    "الحي":"الحومة",
+    "القادمة":"الجاية",
+    "المتعلقة":"متاع",
+    "الموسيقى":"الموزيفه",
+    "بسبب":"بحكم",
+    "بلده":"بلادو",
+    "تلك":"هاذيك",
+    "توقف":"يزي",
+    "جميع":"الكل",
+    "جميعاً":"الكل",
+    "حنين":"حنة",
+    "حياته":"حياتو",
+    "ذهبت":"مشيت",
+    "سنوات":"سنين",
+    "سيدي":"سيد",
+    "فرنسا":"فرانسا",
+    "فيه":"فيها",
+    "كان":"ولا",
+    "لدينا":"عندنا",
+    "متعلق":"متاع",
+    "معاي":"معايا",
+    "نامت":"رقدت",
+    "وجدت":"لقيت",
+    "يتحدث":"يحكي",
+    "يجب":"يلزم",
+    "يذهبون":"يمشيوا",
+    "يسرق":"يخطف",
+    "يعمل":"يخدم",
+    "يعيشون":"عايشين",
+    "يمكنك":"تنجم",
+    "ليست":"موش",
+    # Borderline (semantic shifts, acceptable)
+    "آخر":"أخرى",
+    "هدئ":"خفف",
+    "حذاري":"وصي",
+    "تبديل":"صرفان",
+    "تسهيل":"يسهلله",
+    "غالية":"غإلية",
+    "متوفر":"عندي",
+    "مثلك":"كيفك",
+    "يمكن":"الواحد",
+    # --- Phase 2: from tunis-ai/tunisian-msa-parallel-corpus-evaluated (positional alignment, freq>=2, curated 2026-07) ---
+    "معي":"معايا",
+    "اللي":"إلي",
+    "يعني":"معناتها",
+    "القادم":"الجاي",
+    "جواز":"باسبوري",
+    "قصة":"حكاية",
+    "ومازال":"مزال",
+    "لنذهب":"نمشي"
 }
 
 
@@ -770,6 +850,7 @@ class Filter:
 
         key = self._buf_key(__metadata__)
         buf = self._stream_bufs.get(key, "")
+        has_content = False
 
         content = event.get("content") or ""
         if content:
@@ -778,6 +859,7 @@ class Filter:
             # regex / dictionary pass whenever it crosses the char
             # threshold. Otherwise defer the emit to the next call so the
             # next batch can join.
+            has_content = True
             buf += content
             if len(buf) >= _STREAM_BATCH_CHARS:
                 event["content"] = replace_exact_words(buf)
@@ -792,6 +874,7 @@ class Filter:
             delta = choice.get("delta") or choice.get("message") or {}
             c = delta.get("content") or ""
             if c:
+                has_content = True
                 buf += c
                 if len(buf) >= _STREAM_BATCH_CHARS:
                     delta["content"] = replace_exact_words(buf)
@@ -799,6 +882,17 @@ class Filter:
                 else:
                     delta["content"] = ""
                 self._stream_bufs[key] = buf
+
+        # Block boundary: this event carried no text content (function
+        # call, reasoning transition, tool output, etc.). Drop any
+        # sub-threshold tail so it does not leak into the next message
+        # output block within the same chat turn. The outlet() hook
+        # re-transforms the full body from the authoritative source, so
+        # no text is lost in storage — only the streaming display is
+        # slightly truncated at block boundaries.
+        if not has_content:
+            self._stream_bufs[key] = ""
+
         return event
 
     async def outlet(self, body: dict, __user__: Optional[dict] = None,

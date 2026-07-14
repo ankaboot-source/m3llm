@@ -70,6 +70,251 @@ class testNewEntries:
         assert replace_exact_words("الجيدة") == "المليحة"
 
 
+class TestEnrichedEntries:
+    """Tests for pairs enriched from tunis-ai/tunisian-msa-parallel-corpus
+    (freq>=2, curated 2026-07). Covers clean signal + borderline pairs."""
+
+    def test_al_manzil(self):
+        assert replace_exact_words("المنزل") == "الدار"
+
+    def test_ibnati(self):
+        assert replace_exact_words("ابنتي") == "بنتي"
+
+    def test_allah(self):
+        assert replace_exact_words("الله") == "ربي"
+
+    def test_kaifa(self):
+        assert replace_exact_words("كيف") == "كيفاش"
+
+    def test_afdal(self):
+        assert replace_exact_words("أفضل") == "خير"
+
+    def test_bsura(self):
+        assert replace_exact_words("بسرعة") == "فيسع"
+
+    def test_amama(self):
+        assert replace_exact_words("أمام") == "قدام"
+
+    def test_qalilan(self):
+        assert replace_exact_words("قليلاً") == "شوية"
+
+    def test_nafsak(self):
+        assert replace_exact_words("نفسك") == "روحك"
+
+    def test_hakaza(self):
+        assert replace_exact_words("هكذا") == "هكاكة"
+
+    def test_yajidu(self):
+        assert replace_exact_words("يجدوا") == "لقاوش"
+
+    def test_ajal(self):
+        assert replace_exact_words("أجل") == "إيه"
+
+    def test_dirasa(self):
+        assert replace_exact_words("الدراسة") == "القراية"
+
+    def test_kathir(self):
+        assert replace_exact_words("الكثير") == "برشا"
+
+    def test_sadiqi(self):
+        assert replace_exact_words("صديقي") == "صاحبي"
+
+    def test_ladayya(self):
+        assert replace_exact_words("لديّ") == "عندي"
+
+    def test_nafsi(self):
+        assert replace_exact_words("نفسي") == "روحي"
+
+    def test_wala(self):
+        assert replace_exact_words("ولا") == "وما"
+
+    def test_yarghab(self):
+        assert replace_exact_words("يرغب") == "يحب"
+
+    def test_arguka(self):
+        assert replace_exact_words("أرجوك") == "بربي"
+
+    def test_ashkhas(self):
+        assert replace_exact_words("أشخاص") == "عباد"
+
+    def test_aud(self):
+        assert replace_exact_words("أعود") == "راجع"
+
+    def test_alaysa(self):
+        assert replace_exact_words("أليس") == "إيه"
+
+    def test_ilah(self):
+        assert replace_exact_words("إله") == "إلاه"
+
+    def test_ibtaduu(self):
+        assert replace_exact_words("ابتعدوا") == "ابعدونا"
+
+    def test_al_ashkhas(self):
+        assert replace_exact_words("الأشخاص") == "الناس"
+
+    def test_i3jabat(self):
+        assert replace_exact_words("الإعجابات") == "الجامات"
+
+    def test_tunisiyyin(self):
+        assert replace_exact_words("التونسيين") == "التوانسة"
+
+    def test_jami3(self):
+        assert replace_exact_words("الجميع") == "الكل"
+
+    def test_jamila(self):
+        assert replace_exact_words("الجميلة") == "الباهية"
+
+    def test_hayy(self):
+        assert replace_exact_words("الحي") == "الحومة"
+
+    def test_qadima(self):
+        assert replace_exact_words("القادمة") == "الجاية"
+
+    def test_mutalluqa(self):
+        assert replace_exact_words("المتعلقة") == "متاع"
+
+    def test_musiqa(self):
+        assert replace_exact_words("الموسيقى") == "الموزيفه"
+
+    def test_sabab(self):
+        assert replace_exact_words("بسبب") == "بحكم"
+
+    def test_baladuhu(self):
+        assert replace_exact_words("بلده") == "بلادو"
+
+    def test_tilka(self):
+        assert replace_exact_words("تلك") == "هاذيك"
+
+    def test_tawwqf(self):
+        assert replace_exact_words("توقف") == "يزي"
+
+    def test_jami3_mutlaq(self):
+        assert replace_exact_words("جميع") == "الكل"
+
+    def test_jami3an(self):
+        assert replace_exact_words("جميعاً") == "الكل"
+
+    def test_hanin(self):
+        assert replace_exact_words("حنين") == "حنة"
+
+    def test_hayatuhu(self):
+        assert replace_exact_words("حياته") == "حياتو"
+
+    def test_zahabat(self):
+        assert replace_exact_words("ذهبت") == "مشيت"
+
+    def test_sanawat(self):
+        assert replace_exact_words("سنوات") == "سنين"
+
+    def test_sayyidi(self):
+        assert replace_exact_words("سيدي") == "سيد"
+
+    def test_faransa(self):
+        assert replace_exact_words("فرنسا") == "فرانسا"
+
+    def test_fihi(self):
+        assert replace_exact_words("فيه") == "فيها"
+
+    def test_kana(self):
+        assert replace_exact_words("كان") == "ولا"
+
+    def test_ladayna(self):
+        assert replace_exact_words("لدينا") == "عندنا"
+
+    def test_muta3alliq(self):
+        assert replace_exact_words("متعلق") == "متاع"
+
+    def test_ma3ay(self):
+        assert replace_exact_words("معاي") == "معايا"
+
+    def test_namat(self):
+        assert replace_exact_words("نامت") == "رقدت"
+
+    def test_wajadtu(self):
+        assert replace_exact_words("وجدت") == "لقيت"
+
+    def test_yatahaddath(self):
+        assert replace_exact_words("يتحدث") == "يحكي"
+
+    def test_yajib(self):
+        assert replace_exact_words("يجب") == "يلزم"
+
+    def test_yazhabun(self):
+        assert replace_exact_words("يذهبون") == "يمشيوا"
+
+    def test_yasriq(self):
+        assert replace_exact_words("يسرق") == "يخطف"
+
+    def test_ya3mal(self):
+        assert replace_exact_words("يعمل") == "يخدم"
+
+    def test_ya3ishun(self):
+        assert replace_exact_words("يعيشون") == "عايشين"
+
+    def test_yumkinuka(self):
+        assert replace_exact_words("يمكنك") == "تنجم"
+
+    def test_laysat(self):
+        assert replace_exact_words("ليست") == "موش"
+
+    # Borderline (semantic shifts)
+    def test_ahar(self):
+        assert replace_exact_words("آخر") == "أخرى"
+
+    def test_hadi(self):
+        assert replace_exact_words("هدئ") == "خفف"
+
+    def test_hadari(self):
+        assert replace_exact_words("حذاري") == "وصي"
+
+    def test_tabdil(self):
+        assert replace_exact_words("تبديل") == "صرفان"
+
+    def test_tashil(self):
+        assert replace_exact_words("تسهيل") == "يسهلله"
+
+    def test_ghaliya(self):
+        assert replace_exact_words("غالية") == "غإلية"
+
+    def test_matawwafir(self):
+        assert replace_exact_words("متوفر") == "عندي"
+
+    def test_mithluka(self):
+        assert replace_exact_words("مثلك") == "كيفك"
+
+    def test_yumkin(self):
+        assert replace_exact_words("يمكن") == "الواحد"
+
+
+class TestEnrichedEntriesPhase2:
+    """Tests for pairs enriched from tunis-ai/tunisian-msa-parallel-corpus-evaluated
+    (positional alignment, freq>=2, curated 2026-07)."""
+
+    def test_ma3i(self):
+        assert replace_exact_words("معي") == "معايا"
+
+    def test_alli(self):
+        assert replace_exact_words("اللي") == "إلي"
+
+    def test_ya3ni(self):
+        assert replace_exact_words("يعني") == "معناتها"
+
+    def test_al_qadim(self):
+        assert replace_exact_words("القادم") == "الجاي"
+
+    def test_jawaz(self):
+        assert replace_exact_words("جواز") == "باسبوري"
+
+    def test_qissa(self):
+        assert replace_exact_words("قصة") == "حكاية"
+
+    def test_wamazal(self):
+        assert replace_exact_words("ومازال") == "مزال"
+
+    def test_lenzhab(self):
+        assert replace_exact_words("لنذهب") == "نمشي"
+
+
 class TestExistingEntriesStillWork:
     def test_taqdir(self):
         assert replace_exact_words("تقدر") == "تنجم"
@@ -552,6 +797,97 @@ class TestStreamConcurrentIsolation:
         joined = "".join(emissions)
         assert joined == replace_exact_words("".join(deltas))
         assert "مليح" in joined
+
+
+class TestStreamIntraChatBlockIsolation:
+    """Regression tests for intra-chat stream contamination.
+
+    Within a single chat turn, the model emits multiple `message` output
+    blocks (pre-function-call + post-function-call) separated by non-content
+    events (function_call, function_call_output, reasoning). These blocks
+    share the same chat_id, so they share the same per-chat buffer. A
+    sub-threshold tail from block N (held in the buffer because it's <50
+    chars) would leak into block N+1 when the next block's deltas push the
+    buffer over the threshold. The fix resets the buffer at block
+    boundaries (non-content events). See AGENTS.md "Filter state isolation".
+    """
+
+    def setup_method(self):
+        from msa_tunisien_filter import Filter
+        self.f = Filter()
+
+    @pytest.mark.asyncio
+    async def test_non_content_event_resets_buffer(self):
+        """A non-content event (function call, reasoning transition) must
+        drop any sub-threshold tail so it does not prepend to the next
+        message block. This is the exact regression for the m3llm.cafe
+        intra-chat contamination bug (chat ff54e86e)."""
+        meta = {"chat_id": "intra-chat-uuid"}
+        # Block 1: stream a short tail that stays under the 50-char
+        # threshold (so it remains in the buffer).
+        tail = "si j'ai déjà des inf"
+        r = await self.f.stream({"content": tail}, __metadata__=meta)
+        assert r["content"] == ""  # deferred (under threshold)
+        assert self.f._stream_bufs.get("intra-chat-uuid") == tail
+        # Non-content event: a function_call block boundary. This must
+        # reset the buffer so the tail does not leak into block 2.
+        await self.f.stream({"choices": [{"delta": {}}]}, __metadata__=meta)
+        assert self.f._stream_bufs.get("intra-chat-uuid", "") == "", (
+            "Block boundary did not reset the buffer — tail would leak"
+        )
+        # Block 2: stream content that starts with what would complete
+        # the tail ("os sur toi" → "infos sur toi"). The buffer must be
+        # empty, so the emitted text must NOT contain the leaked tail.
+        block2 = "os sur toi... Asslema ! Voici les actualités."
+        r = await self.f.stream({"content": block2}, __metadata__=meta)
+        emitted = r.get("content", "")
+        # The leaked tail "inf" must NOT be prepended to block 2.
+        assert not emitted.startswith("inf"), (
+            f"Tail leaked into block 2: {emitted!r}"
+        )
+        assert "si j'ai déjà des inf" not in emitted, (
+            f"Block 1 tail contaminated block 2: {emitted!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_consecutive_content_events_accumulate_normally(self):
+        """Consecutive content events (no block boundary between them)
+        must still accumulate into the same buffer and flush together
+        when crossing the threshold. This verifies the fix does not
+        break normal batching."""
+        meta = {"chat_id": "normal-batch-uuid"}
+        deltas = ["الشطرنج", " ", "لعبة", " ", "مليحة", " ", "و", " ",
+                  "نقدر", " ", "نلعبوها", " ", "كل", " ", "يوم", " ",
+                  "في", " ", "الخدمة"]
+        emissions = []
+        for chunk in deltas:
+            r = await self.f.stream({"content": chunk}, __metadata__=meta)
+            emissions.append(r.get("content", ""))
+        joined = "".join(emissions)
+        remainder = self.f._stream_bufs.get("normal-batch-uuid", "")
+        full = "".join(deltas)
+        # The full transformed text must be reconstructable from emitted
+        # + buffered, with no loss.
+        assert joined + remainder == replace_exact_words(full), (
+            f"Normal batching broken: got {(joined + remainder)!r}, "
+            f"expected {replace_exact_words(full)!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_reasoning_event_resets_buffer(self):
+        """A reasoning event (no content, no choices with delta.content)
+        must also reset the buffer — reasoning blocks are boundaries
+        between message blocks in the Responses API output array."""
+        meta = {"chat_id": "reasoning-boundary-uuid"}
+        # Stream a sub-threshold tail.
+        await self.f.stream({"content": "canicule qui nous tombe"},
+                             __metadata__=meta)
+        assert self.f._stream_bufs.get("reasoning-boundary-uuid")
+        # Reasoning event: no content, no choices.
+        await self.f.stream({}, __metadata__=meta)
+        assert self.f._stream_bufs.get("reasoning-boundary-uuid", "") == "", (
+            "Reasoning boundary did not reset the buffer"
+        )
 
 
 class TestGardenerPlants:
