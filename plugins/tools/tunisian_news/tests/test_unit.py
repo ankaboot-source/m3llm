@@ -126,3 +126,33 @@ class TestSourceAttribution:
         import asyncio
         result = asyncio.run(self.tools.search_news("Tunisie"))
         self._assert_articles_have_attribution(result)
+
+
+class TestPresentationInstruction:
+    """The link-formatting instruction must travel with every article payload
+    so the model surfaces clickable source links instead of paraphrasing them away."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def _assert_instruction_present(self, result_json: str):
+        import json
+        data = json.loads(result_json)
+        assert "_instruction" in data, f"Missing '_instruction' in payload keys: {list(data.keys())}"
+        assert "url" in data["_instruction"].lower()
+        assert "source" in data["_instruction"].lower()
+
+    def test_get_news_carries_instruction(self):
+        import asyncio
+        result = asyncio.run(self.tools.get_news(scope="tunisie", max_articles=2))
+        self._assert_instruction_present(result)
+
+    def test_get_news_by_source_carries_instruction(self):
+        import asyncio
+        result = asyncio.run(self.tools.get_news_by_source("tekiano"))
+        self._assert_instruction_present(result)
+
+    def test_search_news_carries_instruction(self):
+        import asyncio
+        result = asyncio.run(self.tools.search_news("tunisie"))
+        self._assert_instruction_present(result)

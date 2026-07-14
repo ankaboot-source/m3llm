@@ -32,6 +32,16 @@ logger = logging.getLogger(__name__)
 _news_cache: dict = {}
 
 
+# Instruction returned alongside the article JSON so the link-formatting rule
+# travels with the data (the model often paraphrases and drops links otherwise).
+PRESENTATION_INSTRUCTION = (
+    "Chaque article contient un champ 'url' (lien vers l'article) et 'source' (nom du média). "
+    "Présente TOUJOURS chaque article avec son lien source cliquable au format Markdown : "
+    "`[Titre — Source](url)`. JAMAIS de nom de source sans lien, JAMAIS de titre sans URL. "
+    "Regroupe par catégorie ou source si pertinent, mais chaque entrée doit rester cliquable."
+)
+
+
 def _news_cache_get(key):
     """Sync cache lookup — safe to call from async code."""
     return _news_cache.get(key)
@@ -957,7 +967,8 @@ class Tools:
                 "date_context": age_context
             },
             "articles": results[:max_per * 10],
-            "fetched_at": datetime.now().isoformat()
+            "fetched_at": datetime.now().isoformat(),
+            "_instruction": PRESENTATION_INSTRUCTION
         }, indent=2, ensure_ascii=False)
 
     async def get_tunisia_news(
@@ -1044,7 +1055,8 @@ class Tools:
         return json.dumps({
             "source": source_name,
             "count": len(articles),
-            "articles": articles
+            "articles": articles,
+            "_instruction": PRESENTATION_INSTRUCTION
         }, indent=2, ensure_ascii=False)
 
     async def search_news(
@@ -1086,7 +1098,8 @@ class Tools:
             return json.dumps({
                 "query": query,
                 "count": len(filtered),
-                "articles": filtered[:20]
+                "articles": filtered[:20],
+                "_instruction": PRESENTATION_INSTRUCTION
             }, indent=2, ensure_ascii=False)
         except Exception:
             logger.warning("search_news filter failed for query: %s", query)
