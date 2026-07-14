@@ -8,23 +8,39 @@
 
 ## 1. Goal
 
-A public, unauthenticated landing page at `www.m3llm.cafe` that mimics the look and feel of the m3llm chat app — avatar, greeting, chat input, prompt suggestion cards — but redirects every interactive attempt (clicking a suggestion, typing in the input, pressing a CTA) to the signup or login page on `app.m3llm.cafe`. The page is a marketing surface that showcases m3llm's value proposition and tool catalog without requiring an account.
+A public, unauthenticated landing page at `m3llm.cafe/welcome` that mimics the look and feel of the m3llm chat app — avatar, greeting, chat input, prompt suggestion cards — but redirects every interactive attempt (clicking a suggestion, typing in the input, pressing a CTA) to the signup or login page on `m3llm.cafe/auth`. The page is a marketing surface that showcases m3llm's value proposition and tool catalog without requiring an account.
 
-The existing OpenWebUI app moves to `app.m3llm.cafe`; the apex `m3llm.cafe` redirects to `www.m3llm.cafe`.
+The OpenWebUI app stays at `m3llm.cafe` (root) as today. Static pages are served by Caddy under path prefixes (starting with `/welcome`) before the reverse_proxy catch-all. The pattern is extensible — future static pages (`/about`, `/pricing`, etc.) follow the same approach.
 
 ---
 
 ## 2. Architecture
 
-### 2.1 Subdomain routing
+### 2.1 Path-based routing (single domain)
 
-| Subdomain | Serves | How |
+| URL path | Serves | How |
 |---|---|---|
-| `www.m3llm.cafe` | Static landing page (HTML + CSS + JS, no backend) | Caddy `file_server` from a volume-mounted directory |
-| `app.m3llm.cafe` | OpenWebUI app (as today) | Caddy `reverse_proxy open-webui:8080` |
-| `m3llm.cafe` (apex) | 301 redirect to `https://www.m3llm.cafe` | Caddy `redir` |
+| `m3llm.cafe/welcome` | Static landing page (HTML + CSS + JS, no backend) | Caddy `file_server` from a volume-mounted directory, matched before the reverse_proxy |
+| `m3llm.cafe/welcome/assets/*` | Landing page static assets (CSS, JS, images) | Caddy `file_server` from the same directory |
+| `m3llm.cafe/*` (everything else) | OpenWebUI app (as today) | Caddy `reverse_proxy open-webui:8080` (unchanged) |
 
-**Why this approach:** No Docker rebuild, no OpenWebUI fork patches, no cookie-domain tricks, no redirect loops. Caddy auto-provisions TLS for both new subdomains (`www`, `app`) via ZeroSSL. The landing page is pure static files — fastest to deploy, easiest to iterate, zero backend dependency.
+**Why this approach:** No new subdomains, no new TLS certs, no `WEBUI_URL` change, no OAuth callback update, no DNS changes. Caddy matches `/welcome*` first and serves static files; everything else falls through to the existing reverse_proxy. The pattern is extensible — adding `/about` or `/pricing` later is a one-line Caddyfile addition. The landing page is pure static files — fastest to deploy, easiest to iterate, zero backend dependency.
+
+**Routing order in Caddyfile** (order matters — static paths must be matched before the catch-all reverse_proxy):
+```
+m3llm.cafe {
+    @static path /welcome /welcome/*
+    handle @static {
+        root * /srv/landing
+        file_server
+        # strip /welcome prefix so /welcome/assets/app.css → /assets/app.css
+        uri strip_prefix /welcome
+    }
+    handle {
+        reverse_proxy open-webui:8080
+    }
+}
+```
 
 ### 2.2 Static assets location in the repo
 
@@ -60,10 +76,10 @@ Centered, top of page. Contains:
 
 - **m3llm avatar** — the `m3llm-coffee.svg` (or `m3llm-coffee-animated.gif` for a lively feel), ~96px, circular.
 - **Motto headline** — large, bold, the brand motto (see §4 Copy).
-- **Fake chat input** — a styled `contenteditable`-look div (or real `<input>`) with the placeholder text. **Non-functional for sending** — typing + Enter (or clicking) redirects to `https://app.m3llm.cafe/auth?tab=signup`. Visually mimics the real `#chat-input`: cream surface, rounded corners, Deep Mocha send button icon on the right.
+- **Fake chat input** — a styled `contenteditable`-look div (or real `<input>`) with the placeholder text. **Non-functional for sending** — typing + Enter (or clicking) redirects to `https://m3llm.cafe/auth?tab=signup`. Visually mimics the real `#chat-input`: cream surface, rounded corners, Deep Mocha send button icon on the right.
 - **2 CTAs** below the input:
-  - **Primary** "إشترك الآن" / "Créer un compte" → `https://app.m3llm.cafe/auth?tab=signup` (Deep Mocha bg, Floral White text in light mode; Pale Oak bg, Dark Coffee text in dark mode).
-  - **Secondary** "تسجيل الدخول" / "Se connecter" → `https://app.m3llm.cafe/auth?tab=login` (outline/ghost button, neutral gray border).
+  - **Primary** "إشترك الآن" / "Créer un compte" → `https://m3llm.cafe/auth?tab=signup` (Deep Mocha bg, Floral White text in light mode; Pale Oak bg, Dark Coffee text in dark mode).
+  - **Secondary** "تسجيل الدخول" / "Se connecter" → `https://m3llm.cafe/auth?tab=login` (outline/ghost button, neutral gray border).
 
 ### Section 2 — Value proposition strip
 
@@ -124,7 +140,7 @@ All 14 prompt suggestions from `config/prompt-suggestions.json`, rendered in the
 - **FR content teaser** — first ~80 chars of the `content` field, truncated with `…`
 - **Card hint** — "Inscrivez-vous pour essayer" / "إشترك باش تجرب" (small, gray, always visible on mobile, hover-visible on desktop)
 
-**Non-interactive** — clicking any card → `https://app.m3llm.cafe/auth?tab=signup`. The cards are visually identical to the real OWUI suggestion cards (same border, same hover, same 2-col grid) to maximize the "mimics the chat app" feel.
+**Non-interactive** — clicking any card → `https://m3llm.cafe/auth?tab=signup`. The cards are visually identical to the real OWUI suggestion cards (same border, same hover, same 2-col grid) to maximize the "mimics the chat app" feel.
 
 **The 14 cards** (title + teaser, FR):
 
@@ -284,10 +300,10 @@ Single HTML file. All text nodes have both FR and AR variants in `data-fr` / `da
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>m3llm — votre assistant tunisien</title>
   <meta name="description" content="...">
-  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/welcome/assets/app.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Harmattan:wght@400;700&display=swap" rel="stylesheet">
-  <link rel="icon" href="/assets/favicon.ico">  <!-- copied from openweb-ui/static/static/ -->
+  <link rel="icon" href="/welcome/assets/favicon.ico">  <!-- copied from openweb-ui/static/static/ -->
 </head>
 <body>
   <!-- top-right lang toggle button -->
@@ -298,10 +314,12 @@ Single HTML file. All text nodes have both FR and AR variants in `data-fr` / `da
   <!-- Section 5: prompt suggestion grid -->
   <!-- Section 6: footer -->
   <!-- cookie banner -->
-  <script src="/assets/app.js" defer></script>
+  <script src="/welcome/assets/app.js" defer></script>
 </body>
 </html>
 ```
+
+**Note on asset paths:** All asset URLs use the `/welcome/assets/` prefix (absolute paths from the domain root). Caddy strips the `/welcome` prefix before serving from `/srv/landing`, so `/welcome/assets/app.css` → `/srv/landing/assets/app.css` on disk. This keeps paths stable even if the page is later moved to a different path or subdomain.
 
 ### 6.2 `landing/assets/app.js`
 
@@ -341,9 +359,9 @@ These are copied into `landing/assets/` at repo creation time (plain `cp`, commi
 
 ### 8.1 Manual browser test (post-deploy)
 
-1. Navigate to `https://www.m3llm.cafe` — page loads, hero visible, no console errors.
+1. Navigate to `https://m3llm.cafe/welcome` — page loads, hero visible, no console errors.
 2. Click the language toggle — all text swaps FR ↔ AR, `dir` flips, Harmattan font loads for AR.
-3. Type in the hero input + press Enter → redirects to `https://app.m3llm.cafe/auth?tab=signup`.
+3. Type in the hero input + press Enter → redirects to `https://m3llm.cafe/auth?tab=signup`.
 4. Click "Créer un compte" / "إشترك الآن" → redirects to signup.
 5. Click "Se connecter" / "تسجيل الدخول" → redirects to login.
 6. Click any capability card → redirects to signup.
@@ -353,8 +371,9 @@ These are copied into `landing/assets/` at repo creation time (plain `cp`, commi
 10. Cookie banner appears on first visit, disappears after "Accepter".
 11. Mobile viewport (375px) — all sections stack, grids collapse to 2-col or 1-col, no horizontal scroll.
 12. Dark mode (toggle system preference) — colors invert correctly, primary button is Pale Oak (not Deep Mocha).
-13. `https://m3llm.cafe` → 301 redirects to `https://www.m3llm.cafe`.
-14. `https://app.m3llm.cafe` → OpenWebUI loads normally (auth page for unauthenticated).
+13. `https://m3llm.cafe` (root) → OpenWebUI loads normally (auth page for unauthenticated, as today).
+14. `https://m3llm.cafe/welcome/assets/app.css` → serves the CSS file (200, correct content-type).
+15. `https://m3llm.cafe/api/v1/*` → still proxies to OpenWebUI (not intercepted by the static handler).
 
 ### 8.2 Automated checks
 
@@ -369,10 +388,9 @@ These are copied into `landing/assets/` at repo creation time (plain `cp`, commi
 
 | Risk | Mitigation |
 |---|---|
-| OAuth callback breaks after `WEBUI_URL` change | Update `WEBUI_URL=https://app.m3llm.cafe` in `.env` AND GitHub Secrets (deploy workflow injects it). Test Google OAuth login end-to-end after deploy. |
-| Existing share links break | Not applicable — old share links are not preserved (per user decision). New shares will use `app.m3llm.cafe/s/*` going forward. |
-| Caddy TLS rate limit (new subdomains) | `www` and `app` are 2 new certs. ZeroSSL has generous limits; Caddy retries automatically. Monitor Caddy logs post-deploy. |
-| SEO — apex `m3llm.cafe` no longer serves content | The 301 to `www` is SEO-correct. Submit updated sitemap if one exists (none currently). |
+| Caddy static handler intercepts OWUI routes | The `@static` matcher is scoped to `/welcome /welcome/*` only. All other paths (including `/api/*`, `/auth`, `/s/*`) fall through to the reverse_proxy. Test that `m3llm.cafe/api/v1/*` still proxies correctly after deploy. |
+| OWUI's SvelteKit router catches `/welcome` client-side | OWUI is a SPA — if a user navigates to `/welcome` from within the app (e.g. via a link), the SvelteKit router might try to handle it. But since Caddy serves the static file before the proxy, the browser never reaches OWUI for `/welcome`. A hard navigation or refresh always hits Caddy first. No issue. |
+| SEO — `/welcome` is not the root | The landing page is a marketing surface, not the primary index. Root (`m3llm.cafe`) stays the OWUI app. If we later want `/welcome` to be the default unauthenticated page, we can add a Caddy `redir` from `/` to `/welcome` for unauthenticated requests (requires a `header` matcher on `Cookie` — more complex, deferred to v2). |
 | Cookie banner blocks view on mobile | Slim banner (max 3rem height), bottom-fixed, dismissable. Does not block scroll. |
 
 ---
@@ -389,13 +407,13 @@ These are copied into `landing/assets/` at repo creation time (plain `cp`, commi
 - `landing/assets/m3llm-coffee.svg` (copied)
 
 ### Modified files
-- `caddy/Caddyfile` — restructure subdomain blocks (apex redirect, www file_server, app reverse_proxy, /s/* redirect)
+- `caddy/Caddyfile` — add `@static path /welcome /welcome/*` matcher + `handle @static` block (file_server with `uri strip_prefix /welcome`) before the existing reverse_proxy in the `m3llm.cafe` block
 - `docker-compose.yml` — add `./landing:/srv/landing:ro` volume mount to `caddy` service
-- `.env` — change `WEBUI_URL` to `https://app.m3llm.cafe`
-- `.env.example` — same change for documentation
-- `.github/workflows/deploy.yml` — ensure `.env` generation uses the new `WEBUI_URL` (if hardcoded in secrets)
 
 ### Untouched
+- `.env` — `WEBUI_URL` stays `https://m3llm.cafe` (no change)
+- `.env.example` — no change
+- `.github/workflows/deploy.yml` — no change (no new secrets needed)
 - `openweb-ui/` — no changes to the OpenWebUI fork or overrides
 - `scripts/build_openwebui.sh` — no rebuild needed
 - `scripts/sync_plugins.py` — no changes
