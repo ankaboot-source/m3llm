@@ -23,6 +23,7 @@ description: Use whenever the user asks for a recipe, a dish, cooking advice, me
    - Été : salade mechouia, briques, fruits de mer grillés
    - Ramadan : dates, chorba, mloukhia, baklava
    - Fête : rouz jerbi, kalb el louz, mhalbiya
+   - **Petit-déjeuner léger** : bsissa (بسيسة), dro/sohleb (درع), mhalbi (محلبي), mesfouf (مسفوف), baghrir (بغرير), mlawi non frit (ملوي). Ces recettes sont dans le fichier KB `petits-dejeuners-tunisiens`. **Ne propose JAMAIS un plat lourd (tajine slata, brik dannouni, ojja aux merguez, assida bel-chakchouka) pour un petit-déjeuner** — ce sont des plats de déjeuner. Si l'utilisateur demande un petit-déj, cherche d'abord `query_knowledge_files(query="petit dejeuner tunisien")` ou `query_knowledge_files(query="bsissa")` pour trouver les recettes légères.
 4. Donne la liste complète des ingrédients avec quantités précises (tirés de la source KB).
 5. Détaille les étapes de préparation clairement, dans l'ordre chronologique (tirées de la source KB).
 6. Mentionne les astuces de mamie (secrets de cuisson, choix des épices).
