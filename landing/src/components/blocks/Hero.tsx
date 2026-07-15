@@ -10,21 +10,26 @@ export default function Hero({ lang }: { lang: Lang }) {
 
   return (
     <section className="flex flex-col items-center text-center py-16 px-4">
-      <img src="/m3llm-coffee.svg" alt="m3llm" width={96} height={96} className="rounded-full mb-6" />
+      <img src="/m3llm-avatar.png" alt="m3llm" width={128} height={128} className="rounded-full mb-6 not-dark:hidden" />
+      <img src="/m3llm-avatar-dark.png" alt="m3llm" width={128} height={128} className="rounded-full mb-6 hidden dark:block" />
       <h1 className="motto mb-8 max-w-2xl">{t('motto')}</h1>
       <div
-        className="flex items-center gap-2 w-full max-w-xl rounded-2xl border border-border bg-card px-4 py-3 mb-6 cursor-text"
+        className="flex items-center gap-3 w-full max-w-2xl rounded-2xl border border-border bg-card px-5 py-4 mb-6 cursor-text"
         onClick={handleInputRedirect}
       >
         <input
           type="text"
           placeholder={t('inputPlaceholder')}
-          className="flex-1 bg-transparent outline-none text-foreground placeholder:text-muted-foreground"
+          className="flex-1 bg-transparent outline-none text-foreground placeholder:text-muted-foreground text-lg"
           onKeyDown={(e) => { if (e.key === 'Enter') handleInputRedirect(); }}
         />
-        <button onClick={handleInputRedirect} className="text-primary" aria-label="Send">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
+        <button onClick={handleInputRedirect} className="text-primary shrink-0" aria-label="Send">
+          {/* Jasmine flower icon */}
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2c-.3 2.5-1.5 4.5-3.5 6 2 1.5 3.2 3.5 3.5 6 .3-2.5 1.5-4.5 3.5-6-2-1.5-3.2-3.5-3.5-6z"/>
+            <path d="M12 10c-.3 2.5-1.5 4.5-3.5 6 2 1.5 3.2 3.5 3.5 6 .3-2.5 1.5-4.5 3.5-6-2-1.5-3.2-3.5-3.5-6z"/>
+            <path d="M4 8c-.2 1.8-1 3.2-2.5 4.3C3 13.4 3.8 14.8 4 16.6c.2-1.8 1-3.2 2.5-4.3C5 11.2 4.2 9.8 4 8z"/>
+            <path d="M20 8c-.2 1.8-1 3.2-2.5 4.3C19 13.4 19.8 14.8 20 16.6c.2-1.8 1-3.2 2.5-4.3C21 11.2 20.2 9.8 20 8z"/>
           </svg>
         </button>
       </div>
