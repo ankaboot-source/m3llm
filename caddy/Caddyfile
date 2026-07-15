@@ -24,11 +24,27 @@ https://m3llm.cafe {
         respond "Forbidden" 403
     }
 
-    reverse_proxy open-webui:8080 {
-        transport http {
-            response_header_timeout 5m
+    # Static landing page (Astro build output)
+    @static path /welcome /welcome/* /ar/welcome /ar/welcome/* /_astro /_astro/*
+    handle @static {
+        root * /srv/landing
+        file_server
+    }
+
+    # Redirect root to /welcome if the user hasn't seen the welcome page yet
+    @root_not_welcomed {
+        path /
+        not header Cookie *m3llm_welcome*
+    }
+    redir @root_not_welcomed /welcome 302
+
+    handle {
+        reverse_proxy open-webui:8080 {
+            transport http {
+                response_header_timeout 5m
+            }
+            header_down X-Accel-Buffering no
         }
-        header_down X-Accel-Buffering no
     }
 }
 
