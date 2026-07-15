@@ -1126,10 +1126,15 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
 }
 
 /* Open WebUI copyright mention for licence conformity.
+   Affiché UNIQUEMENT sur la page d'accueil (home view), sous les prompt
+   suggestions. La home view se distingue par la présence de
+   .flex.items-center.h-full (wrapper avatar + input + suggestions) ;
+   les chats ont #messages-container à la place. :has() évite de coller
+   le mention sous le chat input de chaque conversation.
    Centré par rapport au chat pane (pas au viewport entier) :
    position:absolute + left:50% se cale sur #chat-pane (position:relative),
    donc le centrage suit automatiquement le pane, sidebar ouvert ou fermé. */
-#chat-pane::after{
+#chat-pane:has(> .flex.items-center.h-full)::after{
 	content:"Propulsé par Open WebUI";
 	position:absolute;
 	bottom:0.75rem;
@@ -1147,7 +1152,7 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
    position:fixed reste collé au bas du viewport même si le contenu déborde
    (sinon position:absolute place le ::after au-dessus des prompt cards). */
 @media (max-width: 767px){
-	#chat-pane::after{
+	#chat-pane:has(> .flex.items-center.h-full)::after{
 		position:fixed;
 		bottom:0.75rem;
 		left:50%;
