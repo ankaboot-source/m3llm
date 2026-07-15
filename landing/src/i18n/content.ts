@@ -36,6 +36,34 @@ export const content: Record<Lang, Record<string, string>> = {
     footerTerms: 'Conditions',
     footerPrivacy: 'Confidentialité',
     footerCopyright: '© 2026 m3llm — un produit ankaboot.io',
+    // Legal modal bodies
+    termsBody: `m3llm est édité par ankaboot.io.
+
+En utilisant m3llm, vous acceptez les présentes conditions.
+
+m3llm est un assistant tunisien, conçu et opéré depuis la Tunisie. Les services sont destinés à un usage personnel et légal. Vous vous engagez à ne pas utiliser m3llm à des fins illégales ou nuisibles.
+
+Pendant une période transitoire, m3llm peut recourir à des fournisseurs de modèles d'intelligence artificielle tiers, sélectionnés à la main parmi les options les plus sûres, dans le respect d'une politique stricte de non-utilisation des GAFAM (Google, Apple, Facebook/Meta, Amazon, Microsoft).
+
+m3llm est fourni « tel quel », sans garantie d'exactitude absolue. ankaboot.io ne saurait être tenu responsable des conséquences liées à l'utilisation des réponses fournies.
+
+Pour toute question : aslema@m3llm.cafe`,
+    privacyBody: `m3llm est édité par ankaboot.io.
+
+Vos données sont traitées conformément à la Loi organique n° 2004-63 du 27 juillet 2004 relative à la protection des données à caractère personnel, sous le contrôle de l'Instance Nationale de Protection des Données à Caractère Personnel (INPDP).
+
+Ce que nous collectons : uniquement ce qui est nécessaire pour personnaliser votre expérience — votre nom, vos préférences, votre langue. Rien de plus.
+
+Ce que nous ne faisons pas :
+- Nous ne vendons pas vos données.
+- Nous ne les partageons pas avec des tiers.
+- Vos données sont hébergées en Tunisie et ne quittent pas le pays.
+
+Pendant une période transitoire, les requêtes peuvent être traitées par des fournisseurs de modèles tiers, sélectionnés à la main parmi les options les plus sûres, dans le respect d'une politique stricte de non-utilisation des GAFAM (Google, Apple, Facebook/Meta, Amazon, Microsoft).
+
+Vos droits : accès, rectification, suppression, opposition. Pour exercer ces droits : aslema@m3llm.cafe
+
+En cas de litige, vous pouvez saisir l'INPDP (https://www.inpdp.tn).`,
     // Language picker
     langSwitchTo: '3arbi tounsi',
     langCurrent: 'français',
@@ -75,6 +103,34 @@ export const content: Record<Lang, Record<string, string>> = {
     footerTerms: 'شروط الاستعمال',
     footerPrivacy: 'سياسة الخصوصية',
     footerCopyright: '© 2026 m3llm — منتج ankaboot.io',
+    // Legal modal bodies
+    termsBody: `m3llm منتج ankaboot.io.
+
+وقت تستعمل m3llm، توافق على الشروط هاذي.
+
+m3llm هو مساعد تونسي، مصنوع و مخدّم في تونس. الخدمات مخصّصة لاستعمال شخصي و قانوني. تلتزم ما تستعملش m3llm لغايات غير قانونية أو ضارّة.
+
+في فترة انتقالية، m3llm ينجم يستعمل مزوّدين خارجيين لنماذج الذكاء الاصطناعي، مختارين يدويّا من بين أنجح الخيارات، مع سياسة صارمة بعدم استعمال GAFAM (Google، Apple، Facebook/Meta، Amazon، Microsoft).
+
+m3llm يتعطى «كيما هو»، بلا ضمان دقّة مطلقة. ankaboot.io ما يتسمّش مسؤول على النتائج المتعلّقة باستعمال الجوايب.
+
+أي سؤال: aslema@m3llm.cafe`,
+    privacyBody: `m3llm منتج ankaboot.io.
+
+معلوماتك تتعامل وفق القانون العضوي رقم 2004-63 المؤرخ في 27 جويلية 2004 المتعلق بحماية المعطيات ذات الطابع الشخصي، تحت إشراف الهيئة الوطنية لحماية المعطيات ذات الطابع الشخصي (INPDP).
+
+وش نجمّعو: برك اللي لازم باش نكيّفو تجربتك — إسمك، تفضيلاتك، لغتك. ما نزيدوش.
+
+وش ما نعملوش:
+- ما نبيعوش معلوماتك.
+- ما نقاسموهاش مع أحد.
+- معلوماتك مخدّمة في تونس و ما تخرجش من البلاد.
+
+في فترة انتقالية، الطلبات ينجم يتكلّف بيها مزوّدين خارجيين لنماذج الذكاء الاصطناعي، مختارين يدويّا من بين أنجح الخيارات، مع سياسة صارمة بعدم استعمال GAFAM (Google، Apple، Facebook/Meta، Amazon، Microsoft).
+
+حقوقك: الوصول، التصحيح، الحذف، المعارضة. باش تمارسهم: aslema@m3llm.cafe
+
+في حالة نزاع، تنجم تتّصل بـ INPDP (https://www.inpdp.tn).`,
     // Language picker
     langSwitchTo: 'français',
     langCurrent: '3arbi tounsi',

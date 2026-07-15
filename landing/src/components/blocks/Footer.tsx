@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { capabilities } from '../../i18n/content';
 import type { Lang } from '../../i18n/ui';
 import { useTranslations } from '../../i18n/utils';
@@ -9,6 +11,9 @@ export default function Footer({ lang }: { lang: Lang }) {
 
   const tools = capabilities.map((cap) => (lang === 'ar' ? cap.titleAr : cap.titleFr));
   const aboutUrl = 'https://ankaboot.io';
+
+  const [openModal, setOpenModal] = useState<'terms' | 'privacy' | null>(null);
+  const isRtl = lang === 'ar';
 
   return (
     <footer className="border-t border-border py-12 px-4 animate-fade-rise">
@@ -52,14 +57,22 @@ export default function Footer({ lang }: { lang: Lang }) {
               <ObfuscatedEmail className="text-sm text-muted-foreground hover:text-foreground transition" />
             </li>
             <li>
-              <a href={signupUrl} className="text-sm text-muted-foreground hover:text-foreground transition">
+              <button
+                type="button"
+                onClick={() => setOpenModal('terms')}
+                className="text-sm text-muted-foreground hover:text-foreground transition text-left"
+              >
                 {t('footerTerms')}
-              </a>
+              </button>
             </li>
             <li>
-              <a href={signupUrl} className="text-sm text-muted-foreground hover:text-foreground transition">
+              <button
+                type="button"
+                onClick={() => setOpenModal('privacy')}
+                className="text-sm text-muted-foreground hover:text-foreground transition text-left"
+              >
                 {t('footerPrivacy')}
-              </a>
+              </button>
             </li>
           </ul>
         </div>
@@ -82,6 +95,45 @@ export default function Footer({ lang }: { lang: Lang }) {
           </div>
         </div>
       </div>
+
+      {/* Legal modal */}
+      {openModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setOpenModal(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="legal-modal-title"
+        >
+          <div
+            className="bg-background w-full max-w-lg max-h-[85vh] rounded-lg border border-border shadow-lg flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+            dir={isRtl ? 'rtl' : 'ltr'}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border">
+              <h2 id="legal-modal-title" className="text-lg font-semibold">
+                {openModal === 'terms' ? t('footerTerms') : t('footerPrivacy')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setOpenModal(null)}
+                className="text-muted-foreground hover:text-foreground transition p-1 rounded"
+                aria-label="Close"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
+            <div className="px-6 py-4 overflow-y-auto">
+              <pre className="whitespace-pre-wrap text-sm text-muted-foreground leading-relaxed font-sans">
+                {openModal === 'terms' ? t('termsBody') : t('privacyBody')}
+              </pre>
+            </div>
+          </div>
+        </div>
+      )}
     </footer>
   );
 }
