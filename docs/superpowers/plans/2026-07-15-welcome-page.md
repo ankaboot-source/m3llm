@@ -1,12 +1,12 @@
-# m3llm Welcome Page Implementation Plan
+# m3llm Welcome Page Implementation Plan (Astro + React + shadcn/ui)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a static bilingual (FR / Tunisian Arabic) landing page at `m3llm.cafe/welcome` that mimics the m3llm chat app and redirects all interactions to signup/login, with a Caddy cookie-based root redirect for first-time visitors.
 
-**Architecture:** Pure static HTML + CSS + JS served by Caddy `file_server` under `/welcome` (path-based, no new subdomains). Caddy redirects unauthenticated root visits (`/`) to `/welcome` unless a `m3llm_welcome` cookie is present. No Docker rebuild, no `.env` change, no OpenWebUI fork patches.
+**Architecture:** Astro 5 + React 19 + Tailwind CSS 4 + shadcn/ui project based on the [mainline-astro-template](https://github.com/shadcnblocks/mainline-astro-template). Built static files served by Caddy `file_server` under `/welcome` (FR) and `/ar/welcome` (AR). Caddy redirects root `/` to `/welcome` unless a `m3llm_welcome` cookie is present. No Docker rebuild, no `.env` change, no OpenWebUI fork patches.
 
-**Tech Stack:** Vanilla HTML5, CSS3 (custom properties, flexbox/grid, `prefers-color-scheme`), vanilla JS (IntersectionObserver, localStorage, cookie). No build step, no framework, no dependencies. Harmattan font via Google Fonts CDN.
+**Tech Stack:** Astro 5.14, React 19, Tailwind CSS 4, shadcn/ui, TypeScript. Harmattan font self-hosted via Astro Fonts API. Build: `npm run build` → `dist/` served by Caddy.
 
 **Spec:** `docs/superpowers/specs/2026-07-15-welcome-page-design.md`
 
@@ -16,666 +16,509 @@
 
 | File | Responsibility |
 |---|---|
-| `landing/index.html` | Single page, 6 sections. All text nodes carry `data-fr` + `data-ar` attributes for i18n. Asset paths use `/welcome/assets/` prefix. |
-| `landing/assets/app.css` | Brand palette (CSS custom properties), layout, responsive (768px + 480px breakpoints), dark mode (`prefers-color-scheme`), dark inversion block, fade-and-rise animation, Harmattan font loading. |
-| `landing/assets/app.js` | i18n toggle (FR ↔ AR, RTL flip, localStorage), delegated redirect handler (all `data-redirect` elements), welcome cookie setter, cookie consent banner, IntersectionObserver for fade-and-rise. |
-| `landing/assets/favicon.ico` | Copied from `openweb-ui/static/static/favicon.ico`. |
-| `landing/assets/favicon.png` | Copied from `openweb-ui/static/static/favicon.png`. |
-| `landing/assets/favicon.svg` | Copied from `openweb-ui/static/static/favicon.svg`. |
-| `landing/assets/m3llm-coffee.svg` | Copied from `openweb-ui/static/static/m3llm-coffee.svg` (hero avatar). |
-| `caddy/Caddyfile` | Add `@static` + `@root_not_welcomed` matchers before the existing `reverse_proxy` in the `m3llm.cafe` block. |
-| `docker-compose.yml` | Add `./landing:/srv/landing:ro` volume mount to the `caddy` service. |
+| `landing/astro.config.mjs` | Astro config: i18n (fr default + ar), React + Tailwind integrations, Harmattan font |
+| `landing/package.json` | Dependencies from mainline-astro-template |
+| `landing/tsconfig.json` | TypeScript config from template |
+| `landing/components.json` | shadcn/ui config from template |
+| `landing/.gitignore` | Ignores `node_modules/`, `dist/`, `.astro/` |
+| `landing/src/i18n/ui.ts` | Language config: `languages`, `defaultLang`, `rtlLocales`, `isRtl()` |
+| `landing/src/i18n/utils.ts` | URL helpers: `getLangFromUrl()`, `useTranslations()`, `translatePath()` |
+| `landing/src/i18n/content.ts` | All bilingual content (FR + AR strings for every section) |
+| `landing/src/layouts/Base.astro` | `<html lang dir>` + head + welcome cookie inline script |
+| `landing/src/styles/global.css` | Tailwind 4 + brand palette OKLCH overrides (mocha/cream) |
+| `landing/src/components/blocks/Hero.tsx` | m3llm hero: avatar + motto + fake input + 2 CTAs |
+| `landing/src/components/blocks/ValueProps.tsx` | Dark inversion 3-pillar strip |
+| `landing/src/components/blocks/Capabilities.tsx` | 8-tool icon grid with metadata spans |
+| `landing/src/components/blocks/Personas.tsx` | 4 persona cards with concrete examples |
+| `landing/src/components/blocks/PromptGrid.tsx` | 14 prompt suggestion cards in 2-col grid |
+| `landing/src/components/blocks/Footer.tsx` | 4-column footer directory |
+| `landing/src/components/CookieBanner.tsx` | Cookie consent banner (localStorage) |
+| `landing/src/components/LanguagePicker.astro` | FR/ع switcher (links between /welcome and /ar/welcome) |
+| `landing/src/pages/index.astro` | `<meta http-equiv refresh>` → /welcome |
+| `landing/src/pages/welcome.astro` | FR landing page (all 6 sections) |
+| `landing/src/pages/ar/welcome.astro` | AR landing page (all 6 sections, RTL) |
+| `landing/public/favicon.ico/png/svg` | Copied from `openweb-ui/static/static/` |
+| `landing/public/m3llm-coffee.svg` | Copied from `openweb-ui/static/static/` (hero avatar) |
+| `caddy/Caddyfile` | Add `@static` + `@root_not_welcomed` matchers before reverse_proxy |
+| `docker-compose.yml` | Add `./landing/dist:/srv/landing:ro` volume mount to caddy service |
+| `.github/workflows/deploy.yml` | Add `cd landing && npm install && npm run build` step before `docker compose up` |
 
 ---
 
-## Task 1: Copy static assets
+## Task 1: Scaffold the Astro project from the template
 
 **Files:**
-- Create: `landing/assets/favicon.ico` (copy from `openweb-ui/static/static/favicon.ico`)
-- Create: `landing/assets/favicon.png` (copy from `openweb-ui/static/static/favicon.png`)
-- Create: `landing/assets/favicon.svg` (copy from `openweb-ui/static/static/favicon.svg`)
-- Create: `landing/assets/m3llm-coffee.svg` (copy from `openweb-ui/static/static/m3llm-coffee.svg`)
+- Create: `landing/` (full Astro project cloned from template)
+- Create: `landing/.gitignore`
 
-- [ ] **Step 1: Create the landing/assets/ directory**
+- [ ] **Step 1: Clone the template into `landing/`**
 
 ```bash
-mkdir -p landing/assets
+cd /home/badreddine/Projects/ankaboot-source/m3llm
+git clone --depth 1 https://github.com/shadcnblocks/mainline-astro-template.git /tmp/mainline-astro-template
 ```
 
-- [ ] **Step 2: Copy the favicon files and hero avatar**
+- [ ] **Step 2: Copy template files into `landing/` (excluding `.git`)**
 
 ```bash
-cp openweb-ui/static/static/favicon.ico landing/assets/favicon.ico
-cp openweb-ui/static/static/favicon.png landing/assets/favicon.png
-cp openweb-ui/static/static/favicon.svg landing/assets/favicon.svg
-cp openweb-ui/static/static/m3llm-coffee.svg landing/assets/m3llm-coffee.svg
+# landing/ already exists (empty after vanilla files were git rm'd)
+cp -r /tmp/mainline-astro-template/* /tmp/mainline-astro-template/.* /home/badreddine/Projects/ankaboot-source/m3llm/landing/ 2>/dev/null || true
+rm -rf /home/badreddine/Projects/ankaboot-source/m3llm/landing/.git
 ```
 
-- [ ] **Step 3: Verify the files exist**
+- [ ] **Step 3: Copy brand assets into `landing/public/`**
 
 ```bash
-ls -la landing/assets/
+cp openweb-ui/static/static/favicon.ico landing/public/
+cp openweb-ui/static/static/favicon.png landing/public/
+cp openweb-ui/static/static/favicon.svg landing/public/
+cp openweb-ui/static/static/m3llm-coffee.svg landing/public/
 ```
 
-Expected: 4 files listed (`favicon.ico`, `favicon.png`, `favicon.svg`, `m3llm-coffee.svg`).
+- [ ] **Step 4: Create `landing/.gitignore`**
 
-- [ ] **Step 4: Commit**
+```gitignore
+# build output
+dist/
+# dependencies
+node_modules/
+# astro
+.astro/
+# environment
+.env
+.env.production
+# logs
+npm-debug.log*
+# OS
+.DS_Store
+```
+
+- [ ] **Step 5: Install dependencies and verify build works**
 
 ```bash
-git add landing/assets/favicon.ico landing/assets/favicon.png landing/assets/favicon.svg landing/assets/m3llm-coffee.svg
-git commit -m "feat(welcome): copy static assets (favicon, avatar) into landing/"
+cd landing
+npm install
+npm run build
+```
+
+Expected: `dist/` directory created with `index.html`, `_astro/` folder. No errors.
+
+- [ ] **Step 6: Clean up template pages we don't need**
+
+Remove template pages that are not part of our spec (we'll create our own):
+```bash
+rm -f landing/src/pages/about.astro
+rm -f landing/src/pages/pricing.astro
+rm -f landing/src/pages/faq.astro
+rm -f landing/src/pages/contact.astro
+rm -f landing/src/pages/login.astro
+rm -f landing/src/pages/signup.astro
+rm -f landing/src/pages/privacy.mdx
+rm -f landing/src/pages/rss.xml.js
+rm -rf landing/src/pages/blog
+rm -f landing/src/pages/404.astro
+```
+
+Remove template blocks we don't need:
+```bash
+rm -f landing/src/components/blocks/navbar.tsx
+rm -f landing/src/components/blocks/pricing.tsx
+rm -f landing/src/components/blocks/pricing-table.tsx
+rm -f landing/src/components/blocks/faq.tsx
+rm -f landing/src/components/blocks/logos.tsx
+rm -f landing/src/components/blocks/contact.tsx
+rm -f landing/src/components/blocks/about-hero.tsx
+rm -f landing/src/components/blocks/about-section.tsx
+rm -f landing/src/components/blocks/blog-post.tsx
+rm -f landing/src/components/blocks/blog-posts.tsx
+rm -f landing/src/components/blocks/investors.tsx
+rm -f landing/src/components/blocks/login-section.tsx
+rm -f landing/src/components/blocks/signup-section.tsx
+rm -f landing/src/components/blocks/resource-allocation.tsx
+```
+
+Keep: `hero.tsx`, `features.tsx`, `footer.tsx`, `testimonials.tsx` (we'll adapt these).
+
+- [ ] **Step 7: Commit**
+
+```bash
+cd /home/badreddine/Projects/ankaboot-source/m3llm
+git add landing/
+git commit -m "feat(welcome): scaffold Astro project from mainline-astro-template
+
+Cloned shadcnblocks/mainline-astro-template (Astro 5 + React 19 + Tailwind 4 + shadcn/ui).
+Copied brand assets (favicon, m3llm-coffee.svg) into public/.
+Removed unused template pages and blocks.
+Build verified: npm run build succeeds."
 ```
 
 ---
 
-## Task 2: Create `landing/index.html`
+## Task 2: Configure i18n and create the content dictionary
 
 **Files:**
-- Create: `landing/index.html`
+- Create: `landing/src/i18n/ui.ts`
+- Create: `landing/src/i18n/utils.ts`
+- Create: `landing/src/i18n/content.ts`
+- Modify: `landing/astro.config.mjs`
 
-This is the full page structure with all 6 sections. Every text node carries `data-fr` and `data-ar` attributes. All interactive elements carry `data-redirect` attributes pointing to the auth page. Asset paths use `/welcome/assets/` prefix.
+- [ ] **Step 1: Update `astro.config.mjs` with i18n config**
 
-- [ ] **Step 1: Write the complete `landing/index.html`**
+Read the current `landing/astro.config.mjs` (from the template). Replace its content with:
 
-```html
+```js
+import { defineConfig } from 'astro/config';
+import react from '@astrojs/react';
+import tailwindcss from '@tailwindcss/vite';
+import mdx from '@astrojs/mdx';
+
+export default defineConfig({
+  site: 'https://m3llm.cafe',
+  output: 'static',
+  i18n: {
+    locales: ['fr', 'ar'],
+    defaultLocale: 'fr',
+    routing: {
+      prefixDefaultLocale: false,
+      redirectToDefaultLocale: false,
+      fallbackType: 'rewrite',
+    },
+  },
+  integrations: [react(), mdx()],
+  vite: { plugins: [tailwindcss()] },
+});
+```
+
+Note: Remove the `sitemap()` integration if present — we don't need it for a single landing page. Keep `mdx()` only if the template's `global.css` or other files depend on it; otherwise remove it too.
+
+- [ ] **Step 2: Create `landing/src/i18n/ui.ts`**
+
+```ts
+export const languages = { fr: 'Français', ar: 'العربية' } as const;
+export type Lang = keyof typeof languages;
+export const defaultLang: Lang = 'fr';
+export const rtlLocales: Lang[] = ['ar'];
+export const isRtl = (lang: string): boolean => rtlLocales.includes(lang as Lang);
+```
+
+- [ ] **Step 3: Create `landing/src/i18n/utils.ts`**
+
+```ts
+import { languages, defaultLang, type Lang } from './ui';
+import { content } from './content';
+
+export function getLangFromUrl(url: URL): Lang {
+  const [, lang] = url.pathname.split('/');
+  if (lang in languages) return lang as Lang;
+  return defaultLang;
+}
+
+export function useTranslations(lang: Lang) {
+  return function t(key: string): string {
+    return content[lang]?.[key] ?? content[defaultLang][key] ?? key;
+  };
+}
+
+export function translatePath(path: string, lang: Lang): string {
+  return lang === defaultLang ? path : `/${lang}${path}`;
+}
+```
+
+- [ ] **Step 4: Create `landing/src/i18n/content.ts`**
+
+This is the single source of truth for all bilingual copy. Every string from the spec §4.2 copy table goes here.
+
+```ts
+import type { Lang } from './ui';
+
+export const content: Record<Lang, Record<string, string>> = {
+  fr: {
+    // Meta
+    title: 'm3llm — votre assistant tunisien',
+    // Hero
+    motto: 'Au service de l\u2019utilisateur, uniquement',
+    inputPlaceholder: 'Vas-y, je peux t\u2019aider ?',
+    ctaPrimary: 'Créer un compte',
+    ctaSecondary: 'Se connecter',
+    // Value props
+    pillar1Title: "Pas d'OpenAI / GAMAM",
+    pillar1Desc: 'Non aligné à la politique étrangère américaine',
+    pillar2Title: 'Hébergé en Tunisie',
+    pillar2Desc: 'Conçu par des Tunisiens',
+    pillar3Title: 'Outils & Savoir',
+    pillar3Desc: 'De vrais outils pour vos vrais besoins',
+    // Capabilities
+    capabilitiesHeading: 'Capacités',
+    metaFree: 'Gratuit',
+    metaDialect: 'En arabe tunisien',
+    capScience: 'Sciences',
+    capScienceTag: 'Recherche d\u2019articles + PDF',
+    capGarden: 'Jardinage',
+    capGardenTag: 'Conseils adaptés à la Tunisie',
+    capJob: 'Emploi',
+    capJobTag: 'CV + lettre de motivation en PDF',
+    capNews: 'Actualités',
+    capNewsTag: 'Tunisie puis international',
+    capFlash: 'Flashcards',
+    capFlashTag: 'Révisions interactives',
+    capVisuals: 'Visuels',
+    capVisualsTag: 'Tableaux, graphiques, schémas',
+    capIslam: 'Islam',
+    capIslamTag: 'Horaires, Coran, Hadith',
+    capWeather: 'Météo',
+    capWeatherTag: 'Prévisions + conditions de baignade',
+    // Personas
+    personasHeading: 'À qui ça sert ?',
+    personaStudent: "L'élève",
+    personaStudentEx: 'Prépare ton Bac avec devoirs, fiches et flashcards tunisiens.',
+    personaTeacher: 'L\u2019enseignant',
+    personaTeacherEx: 'Génère devoirs et fiches de révision alignés au programme officiel.',
+    personaPro: 'Le professionnel',
+    personaProEx: 'CV et lettre de motivation en PDF, recherche d\u2019offres sur les sites tunisiens.',
+    personaParent: 'Le parent',
+    personaParentEx: 'Aide tes enfants dans leurs devoirs et suis leur progression.',
+    // Prompt grid
+    promptHeading: 'Essayez maintenant',
+    cardHint: 'Inscrivez-vous pour essayer',
+    // Footer
+    footerTools: 'Outils',
+    footerCompany: 'Société',
+    footerFollow: 'Suivez-nous',
+    footerAbout: 'À propos',
+    footerFaq: 'FAQ',
+    footerContact: 'Contact',
+    footerTerms: 'Conditions',
+    footerPrivacy: 'Confidentialité',
+    footerCopyright: '© 2026 m3llm',
+    // Cookie banner
+    cookieText: 'Nous utilisons des cookies pour améliorer votre expérience. Acceptez-vous ?',
+    cookieAccept: 'Accepter',
+    // Language picker
+    langSwitchTo: 'ع',
+  },
+  ar: {
+    // Meta
+    title: 'm3llm — مساعدك التونسي',
+    // Hero
+    motto: 'في خدمة المستخدم، فقط',
+    inputPlaceholder: 'تفضّل، نجم نعاونك؟',
+    ctaPrimary: 'إشترك الآن',
+    ctaSecondary: 'تسجيل الدخول',
+    // Value props
+    pillar1Title: 'ما عندناش OpenAI / GAMAM',
+    pillar1Desc: 'ما متأثرينش بالسياسة الأمريكية',
+    pillar2Title: 'مخدّم في تونس',
+    pillar2Desc: 'يصنعو تونسيين',
+    pillar3Title: 'أدوات و معرفة',
+    pillar3Desc: 'أدوات حقيقية لحاجاتك الحقيقية',
+    // Capabilities
+    capabilitiesHeading: 'قدرات m3llm',
+    metaFree: 'مجاني',
+    metaDialect: 'بالعربية التونسية',
+    capScience: 'بحث علمي',
+    capScienceTag: 'بحث عن مقالات + PDF',
+    capGarden: 'بستنة',
+    capGardenTag: 'نصائح مبنية على تونس',
+    capJob: 'سيرة ذاتية',
+    capJobTag: 'CV + خطاب الترشّح في PDF',
+    capNews: 'أخبار',
+    capNewsTag: 'تونس ثم دولي',
+    capFlash: 'بطاقات تعليمية',
+    capFlashTag: 'مراجعات تفاعلية',
+    capVisuals: 'رسوم بيانية',
+    capVisualsTag: 'جداول، رسوم، مخططات',
+    capIslam: 'أوقات الصلاة',
+    capIslamTag: 'أوقات، قرآن، حديث',
+    capWeather: 'الطقس',
+    capWeatherTag: 'توقعات + حالات السباحة',
+    // Personas
+    personasHeading: 'من يمكنه الاستفادة؟',
+    personaStudent: 'الطالب',
+    personaStudentEx: 'جهّز الباكالوريا بفروض و بطاقات تعليمية تونسية.',
+    personaTeacher: 'الأستاذ',
+    personaTeacherEx: 'أنتج فروض و بطاقات مراجعة على قدر البرنامج الرسمي.',
+    personaPro: 'المهني',
+    personaProEx: 'CV و خطاب الترشّح في PDF، و قلة على عروض الشغل التونسية.',
+    personaParent: 'الولي',
+    personaParentEx: 'اعاون ولدك في الفروض و تابع تطوّرو.',
+    // Prompt grid
+    promptHeading: 'جرّب الآن',
+    cardHint: 'إشترك باش تجرب',
+    // Footer
+    footerTools: 'أدوات',
+    footerCompany: 'الشركة',
+    footerFollow: 'تابعونا',
+    footerAbout: 'معلومات عنا',
+    footerFaq: 'الأسئلة الشائعة',
+    footerContact: 'إتصل بنا',
+    footerTerms: 'شروط الاستعمال',
+    footerPrivacy: 'سياسة الخصوصية',
+    footerCopyright: '© 2026 m3llm',
+    // Cookie banner
+    cookieText: 'نستعمل ملفات تعريف الارتباط لتحسين تجربتك. هل توافق؟',
+    cookieAccept: 'موافق',
+    // Language picker
+    langSwitchTo: 'FR',
+  },
+};
+```
+
+Also add the 14 prompt suggestion cards as a structured array (shared across locales, only the title differs by language):
+
+```ts
+export const promptCards: { emoji: string; titleFr: string; titleAr: string; teaserFr: string; teaserAr: string }[] = [
+  { emoji: '♟️', titleFr: 'Echecs', titleAr: 'مدرب الشطرنج', teaserFr: 'Propose-moi un puzzle d\u2019échecs. Au choix : (1) un puzzle aléatoire...', teaserAr: 'اقترح عليّ لغز شطرنج. بالاختيار: (1) لغز عشوائي...' },
+  { emoji: '🌱', titleFr: 'Jardinage', titleAr: 'طبيعة وفلاحة', teaserFr: 'Donne-moi des conseils de jardinage précis pour [type de culture]...', teaserAr: 'اعطيني نصائح فلاحة دقيقة لـ [نوع الزراعة]...' },
+  { emoji: '🎓', titleFr: 'Sciences', titleAr: 'بحث علمي', teaserFr: 'Recherche les articles scientifiques les plus récents sur [sujet]...', teaserAr: 'بحث على أحدث المقالات العلمية في [الموضوع]...' },
+  { emoji: '📿', titleFr: 'Islam', titleAr: 'أوقات الصلاة، قران وسنة', teaserFr: 'Donne-moi les horaires de prières exacts pour aujourd\u2019hui...', teaserAr: 'اعطيني أوقات الصلاة اليوم...' },
+  { emoji: '⚽', titleFr: 'Football', titleAr: 'المعلق الرياضي', teaserFr: 'Donne-moi les dernières nouvelles du football tunisien...', teaserAr: 'اعطيني آخر أخبار الكرة التونسية...' },
+  { emoji: '📰', titleFr: 'Actualités', titleAr: 'أخبار تونس ودولي', teaserFr: 'Donne-moi les actualités principales par catégorie...', teaserAr: 'اعطيني الأخبار الرئيسية حسب التصنيف...' },
+  { emoji: '🫀', titleFr: 'Santé', titleAr: 'طب طبيعي', teaserFr: 'Propose-moi un conseil ou un remède préventif simple et naturel...', teaserAr: 'اقترح عليّ نصيحة أو علاج وقائي بسيط وطبيعي...' },
+  { emoji: '🌚', titleFr: 'Raconte-moi une histoire', titleAr: 'قصة الليل', teaserFr: 'Raconte-moi une histoire pour enfant tunisien.', teaserAr: 'احكيلي قصة لتونسي صغير.' },
+  { emoji: '🍽️', titleFr: 'Cuisine', titleAr: 'طبخ تونسي', teaserFr: 'Je veux cuisiner tunisien. Pose-moi les bonnes questions...', teaserAr: 'نبغ نطبخ تونسي. اسقسمني الأسئلة...' },
+  { emoji: '🛍️', titleFr: 'Bonnes Affaires', titleAr: 'بيع واشري', teaserFr: 'Trouve-moi une bonne affaire de [catégorie] près de ma localisation...', teaserAr: 'لقّيلي صفقة [تصنيف] قريبة مني...' },
+  { emoji: '💻', titleFr: 'Code', titleAr: 'برمج لي بالوشي', teaserFr: 'Aide-moi à développer une application web ou mobile...', teaserAr: 'اعاونني نبرمج تطبيق ويب أو موبايل...' },
+  { emoji: '👔', titleFr: 'Emploi', titleAr: 'دبرلي خدمة', teaserFr: 'Je cherche un emploi : dis-moi quel poste, quelle ville...', teaserAr: 'نبغي خدمة: قلّي أي منصب، أي مدينة...' },
+  { emoji: '📚', titleFr: 'Études', titleAr: 'الموسوعة المدرسية وتقوية', teaserFr: 'Aide-moi à organiser mes études tunisiennes. Je suis en [classe]...', teaserAr: 'اعاونني نبرمج دراستي. نانا في [قسم]...' },
+  { emoji: '🏤', titleFr: 'Administration', titleAr: 'إجراءات إدارية بلا عرق', teaserFr: 'Je veux réussir une démarche administrative tunisienne...', teaserAr: 'نبغ ننجح في إجراء إداري تونسي...' },
+];
+```
+
+- [ ] **Step 5: Verify build still works**
+
+```bash
+cd landing && npm run build
+```
+
+Expected: Build succeeds (the new i18n files are not yet imported by any page, but they must compile without TypeScript errors).
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add landing/src/i18n/ landing/astro.config.mjs
+git commit -m "feat(welcome): add i18n infrastructure and bilingual content dictionary
+
+- astro.config.mjs: i18n config (fr default + ar, prefixDefaultLocale: false)
+- src/i18n/ui.ts: language config, RTL locales
+- src/i18n/utils.ts: getLangFromUrl, useTranslations, translatePath
+- src/i18n/content.ts: all FR+AR strings + 14 prompt card definitions"
+```
+
+---
+
+## Task 3: Create the Base layout and theme overrides
+
+**Files:**
+- Create: `landing/src/layouts/Base.astro`
+- Modify: `landing/src/styles/global.css`
+- Create: `landing/src/components/LanguagePicker.astro`
+
+- [ ] **Step 1: Create `landing/src/layouts/Base.astro`**
+
+```astro
+---
+import { getLangFromUrl } from '../i18n/utils';
+import { isRtl } from '../i18n/ui';
+import { useTranslations } from '../i18n/utils';
+import '../styles/global.css';
+
+const lang = getLangFromUrl(Astro.url);
+const dir = isRtl(lang) ? 'rtl' : 'ltr';
+const t = useTranslations(lang);
+const title = t('title');
+---
+
 <!DOCTYPE html>
-<html lang="fr" dir="ltr">
+<html lang={lang} dir={dir}>
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="m3llm — مساعدك الذكي بالعامية التونسية. في خدمة المستخدم، فقط.">
-  <meta name="robots" content="index, follow">
-  <title data-fr="m3llm — votre assistant tunisien" data-ar="m3llm — مساعدك التونسي">m3llm — votre assistant tunisien</title>
-  <link rel="stylesheet" href="/welcome/assets/app.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Harmattan:wght@400;700&display=swap" rel="stylesheet">
-  <link rel="icon" href="/welcome/assets/favicon.ico">
-  <link rel="icon" type="image/svg+xml" href="/welcome/assets/favicon.svg">
-  <link rel="apple-touch-icon" href="/welcome/assets/favicon.png">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <meta name="description" content={lang === 'ar' ? 'm3llm — مساعدك الذكي بالعامية التونسية' : 'm3llm — votre assistant tunisien'} />
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/favicon.png" />
+  <!-- Harmattan font for Arabic pages -->
+  {dir === 'rtl' && (
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Harmattan:wght@400;700&display=swap" rel="stylesheet" />
+  )}
 </head>
 <body>
-  <!-- Language toggle (top-right fixed) -->
-  <button id="lang-toggle" class="lang-toggle" aria-label="Switch language" data-fr="ع" data-ar="FR">ع</button>
-
-  <!-- Section 1: Hero -->
-  <section class="section hero reveal" id="hero">
-    <div class="container hero-content">
-      <img src="/welcome/assets/m3llm-coffee.svg" alt="m3llm" class="hero-avatar" width="96" height="96">
-      <h1 class="motto" data-fr="Au service de l'utilisateur, uniquement" data-ar="في خدمة المستخدم، فقط">Au service de l'utilisateur, uniquement</h1>
-      <div class="hero-input-wrapper">
-        <input type="text" id="hero-input" class="hero-input"
-               data-fr="Vas-y, je peux t'aider ?" data-ar="تفضّل، نجم نعاونك؟"
-               data-redirect="https://m3llm.cafe/auth?tab=signup"
-               placeholder="Vas-y, je peux t'aider ?"
-               autocomplete="off" aria-label="Chat input">
-        <button class="hero-send" data-redirect="https://m3llm.cafe/auth?tab=signup" aria-label="Send">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
-        </button>
-      </div>
-      <div class="hero-ctas">
-        <a class="btn btn-primary" data-redirect="https://m3llm.cafe/auth?tab=signup"
-           data-fr="Créer un compte" data-ar="إشترك الآن">Créer un compte</a>
-        <a class="btn btn-secondary" data-redirect="https://m3llm.cafe/auth?tab=login"
-           data-fr="Se connecter" data-ar="تسجيل الدخول">Se connecter</a>
-      </div>
-    </div>
-  </section>
-
-  <!-- Section 2: Value proposition strip (dark inversion block) -->
-  <section class="section value-props reveal" id="value-props">
-    <div class="container value-props-grid">
-      <div class="value-prop">
-        <svg class="value-prop-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-        <h3 data-fr="Pas d'OpenAI / GAMAM" data-ar="ما عندناش OpenAI / GAMAM">Pas d'OpenAI / GAMAM</h3>
-        <p data-fr="Non aligné à la politique étrangère américaine" data-ar="ما متأثرينش بالسياسة الأمريكية">Non aligné à la politique étrangère américaine</p>
-      </div>
-      <div class="value-prop">
-        <svg class="value-prop-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
-        <h3 data-fr="Hébergé en Tunisie" data-ar="مخدّم في تونس">Hébergé en Tunisie</h3>
-        <p data-fr="Conçu par des Tunisiens" data-ar="يصنعو تونسيين">Conçu par des Tunisiens</p>
-      </div>
-      <div class="value-prop">
-        <svg class="value-prop-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>
-        <h3 data-fr="Outils & Savoir" data-ar="أدوات و معرفة">Outils & Savoir</h3>
-        <p data-fr="De vrais outils pour vos vrais besoins" data-ar="أدوات حقيقية لحاجاتك الحقيقية">De vrais outils pour vos vrais besoins</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- Section 3: Capabilities icon grid -->
-  <section class="section capabilities reveal" id="capabilities">
-    <div class="container">
-      <h2 class="section-heading" data-fr="Capacités" data-ar="قدرات m3llm">Capacités</h2>
-      <div class="capabilities-grid">
-        <a class="cap-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="cap-emoji">🔬</span>
-          <span class="cap-meta"><span data-fr="Gratuit" data-ar="مجاني">Gratuit</span> , <span data-fr="En arabe tunisien" data-ar="بالعربية التونسية">En arabe tunisien</span></span>
-          <span class="cap-title" data-fr="Sciences" data-ar="بحث علمي">Sciences</span>
-          <span class="cap-tagline">Recherche d'articles + PDF</span>
-        </a>
-        <a class="cap-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="cap-emoji">🌱</span>
-          <span class="cap-meta"><span data-fr="Gratuit" data-ar="مجاني">Gratuit</span> , <span data-fr="En arabe tunisien" data-ar="بالعربية التونسية">En arabe tunisien</span></span>
-          <span class="cap-title" data-fr="Jardinage" data-ar="بستنة">Jardinage</span>
-          <span class="cap-tagline">Conseils adaptés à la Tunisie</span>
-        </a>
-        <a class="cap-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="cap-emoji">📝</span>
-          <span class="cap-meta"><span data-fr="Gratuit" data-ar="مجاني">Gratuit</span> , <span data-fr="En arabe tunisien" data-ar="بالعربية التونسية">En arabe tunisien</span></span>
-          <span class="cap-title" data-fr="Emploi" data-ar="سيرة ذاتية">Emploi</span>
-          <span class="cap-tagline">CV + lettre de motivation en PDF</span>
-        </a>
-        <a class="cap-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="cap-emoji">📰</span>
-          <span class="cap-meta"><span data-fr="Gratuit" data-ar="مجاني">Gratuit</span> , <span data-fr="En arabe tunisien" data-ar="بالعربية التونسية">En arabe tunisien</span></span>
-          <span class="cap-title" data-fr="Actualités" data-ar="أخبار">Actualités</span>
-          <span class="cap-tagline">Tunisie puis international</span>
-        </a>
-        <a class="cap-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="cap-emoji">🃏</span>
-          <span class="cap-meta"><span data-fr="Gratuit" data-ar="مجاني">Gratuit</span> , <span data-fr="En arabe tunisien" data-ar="بالعربية التونسية">En arabe tunisien</span></span>
-          <span class="cap-title" data-fr="Flashcards" data-ar="بطاقات تعليمية">Flashcards</span>
-          <span class="cap-tagline">Révisions interactives</span>
-        </a>
-        <a class="cap-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="cap-emoji">📊</span>
-          <span class="cap-meta"><span data-fr="Gratuit" data-ar="مجاني">Gratuit</span> , <span data-fr="En arabe tunisien" data-ar="بالعربية التونسية">En arabe tunisien</span></span>
-          <span class="cap-title" data-fr="Visuels" data-ar="رسوم بيانية">Visuels</span>
-          <span class="cap-tagline">Tableaux, graphiques, schémas</span>
-        </a>
-        <a class="cap-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="cap-emoji">🕌</span>
-          <span class="cap-meta"><span data-fr="Gratuit" data-ar="مجاني">Gratuit</span> , <span data-fr="En arabe tunisien" data-ar="بالعربية التونسية">En arabe tunisien</span></span>
-          <span class="cap-title" data-fr="Islam" data-ar="أوقات الصلاة">Islam</span>
-          <span class="cap-tagline">Horaires, Coran, Hadith</span>
-        </a>
-        <a class="cap-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="cap-emoji">🌦️</span>
-          <span class="cap-meta"><span data-fr="Gratuit" data-ar="مجاني">Gratuit</span> , <span data-fr="En arabe tunisien" data-ar="بالعربية التونسية">En arabe tunisien</span></span>
-          <span class="cap-title" data-fr="Météo" data-ar="الطقس">Météo</span>
-          <span class="cap-tagline">Prévisions + conditions de baignade</span>
-        </a>
-      </div>
-    </div>
-  </section>
-
-  <!-- Section 4: Persona cards -->
-  <section class="section personas reveal" id="personas">
-    <div class="container">
-      <h2 class="section-heading" data-fr="À qui ça sert ?" data-ar="من يمكنه الاستفادة؟">À qui ça sert ?</h2>
-      <div class="personas-grid">
-        <a class="persona-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="persona-emoji">🎒</span>
-          <h3 data-fr="L'élève" data-ar="الطالب">L'élève</h3>
-          <p data-fr="Prépare ton Bac avec devoirs, fiches et flashcards tunisiens." data-ar="جهّز الباكالوريا بفروض و بطاقات تعليمية تونسية.">Prépare ton Bac avec devoirs, fiches et flashcards tunisiens.</p>
-        </a>
-        <a class="persona-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="persona-emoji">👩‍🏫</span>
-          <h3 data-fr="L'enseignant" data-ar="الأستاذ">L'enseignant</h3>
-          <p data-fr="Génère devoirs et fiches de révision alignés au programme officiel." data-ar="أنتج فروض و بطاقات مراجعة على قدر البرنامج الرسمي.">Génère devoirs et fiches de révision alignés au programme officiel.</p>
-        </a>
-        <a class="persona-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="persona-emoji">💼</span>
-          <h3 data-fr="Le professionnel" data-ar="المهني">Le professionnel</h3>
-          <p data-fr="CV et lettre de motivation en PDF, recherche d'offres sur les sites tunisiens." data-ar="CV و خطاب الترشّح في PDF، و قلة على عروض الشغل التونسية.">CV et lettre de motivation en PDF, recherche d'offres sur les sites tunisiens.</p>
-        </a>
-        <a class="persona-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="persona-emoji">🧑‍👧</span>
-          <h3 data-fr="Le parent" data-ar="الولي">Le parent</h3>
-          <p data-fr="Aide tes enfants dans leurs devoirs et suis leur progression." data-ar="اعاون ولدك في الفروض و تابع تطوّرو.">Aide tes enfants dans leurs devoirs et suis leur progression.</p>
-        </a>
-      </div>
-    </div>
-  </section>
-
-  <!-- Section 5: Prompt suggestion grid (14 cards) -->
-  <section class="section prompts reveal" id="prompts">
-    <div class="container">
-      <h2 class="section-heading" data-fr="Essayez maintenant" data-ar="جرّب الآن">Essayez maintenant</h2>
-      <div class="prompts-grid">
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">♟️ Echecs</span>
-          <span class="prompt-teaser">Propose-moi un puzzle d'échecs. Au choix : (1) un puzzle aléatoire...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">🌱 Jardinage</span>
-          <span class="prompt-teaser">Donne-moi des conseils de jardinage précis pour [type de culture]...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">🎓 Sciences</span>
-          <span class="prompt-teaser">Recherche les articles scientifiques les plus récents sur [sujet]...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">📿 Islam</span>
-          <span class="prompt-teaser">Donne-moi les horaires de prières exacts pour aujourd'hui...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">⚽ Football</span>
-          <span class="prompt-teaser">Donne-moi les dernières nouvelles du football tunisien...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">📰 Actualités</span>
-          <span class="prompt-teaser">Donne-moi les actualités principales par catégorie...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">🫀 Santé</span>
-          <span class="prompt-teaser">Propose-moi un conseil ou un remède préventif simple et naturel...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">🌚 Raconte-moi une histoire</span>
-          <span class="prompt-teaser">Raconte-moi une histoire pour enfant tunisien.</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">🍽️ Cuisine</span>
-          <span class="prompt-teaser">Je veux cuisiner tunisien. Pose-moi les bonnes questions...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">🛍️ Bonnes Affaires</span>
-          <span class="prompt-teaser">Trouve-moi une bonne affaire de [catégorie] près de ma localisation...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">💻 Code</span>
-          <span class="prompt-teaser">Aide-moi à développer une application web ou mobile...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">👔 Emploi</span>
-          <span class="prompt-teaser">Je cherche un emploi : dis-moi quel poste, quelle ville...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">📚 Études</span>
-          <span class="prompt-teaser">Aide-moi à organiser mes études tunisiennes. Je suis en [classe]...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-        <a class="prompt-card" data-redirect="https://m3llm.cafe/auth?tab=signup">
-          <span class="prompt-title">🏤 Administration</span>
-          <span class="prompt-teaser">Je veux réussir une démarche administrative tunisienne...</span>
-          <span class="prompt-hint" data-fr="Inscrivez-vous pour essayer" data-ar="إشترك باش تجرب">Inscrivez-vous pour essayer</span>
-        </a>
-      </div>
-    </div>
-  </section>
-
-  <!-- Section 6: Footer -->
-  <footer class="footer reveal" id="footer">
-    <div class="container footer-grid">
-      <div class="footer-col footer-brand">
-        <span class="footer-logo">m3llm</span>
-        <p class="footer-tagline" data-fr="Au service de l'utilisateur, uniquement" data-ar="في خدمة المستخدم، فقط">Au service de l'utilisateur, uniquement</p>
-        <p class="footer-copyright">© 2026 m3llm</p>
-      </div>
-      <div class="footer-col">
-        <h4 data-fr="Outils" data-ar="أدوات">Outils</h4>
-        <a href="#capabilities" data-fr="Sciences" data-ar="بحث علمي">Sciences</a>
-        <a href="#capabilities" data-fr="Jardinage" data-ar="بستنة">Jardinage</a>
-        <a href="#capabilities" data-fr="Emploi" data-ar="سيرة ذاتية">Emploi</a>
-        <a href="#capabilities" data-fr="Actualités" data-ar="أخبار">Actualités</a>
-        <a href="#capabilities" data-fr="Flashcards" data-ar="بطاقات تعليمية">Flashcards</a>
-        <a href="#capabilities" data-fr="Visuels" data-ar="رسوم بيانية">Visuels</a>
-        <a href="#capabilities" data-fr="Islam" data-ar="أوقات الصلاة">Islam</a>
-        <a href="#capabilities" data-fr="Météo" data-ar="الطقس">Météo</a>
-      </div>
-      <div class="footer-col">
-        <h4 data-fr="Société" data-ar="الشركة">Société</h4>
-        <a href="#" data-fr="À propos" data-ar="معلومات عنا">À propos</a>
-        <a href="#" data-fr="FAQ" data-ar="الأسئلة الشائعة">FAQ</a>
-        <a href="#" data-fr="Contact" data-ar="إتصل بنا">Contact</a>
-        <a href="#" data-fr="Conditions" data-ar="شروط الاستعمال">Conditions</a>
-        <a href="#" data-fr="Confidentialité" data-ar="سياسة الخصوصية">Confidentialité</a>
-      </div>
-      <div class="footer-col footer-social">
-        <h4 data-fr="Suivez-nous" data-ar="تابعونا">Suivez-nous</h4>
-        <div class="social-icons">
-          <a href="#" aria-label="Facebook"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path></svg></a>
-          <a href="#" aria-label="X"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"></path></svg></a>
-          <a href="#" aria-label="Instagram"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg></a>
-        </div>
-        <button class="footer-lang-btn" id="footer-lang-toggle" data-fr="ع" data-ar="FR">ع</button>
-      </div>
-    </div>
-  </footer>
-
-  <!-- Cookie consent banner -->
-  <div id="cookie-banner" class="cookie-banner" hidden>
-    <p data-fr="Nous utilisons des cookies pour améliorer votre expérience. Acceptez-vous ?" data-ar="نستعمل ملفات تعريف الارتباط لتحسين تجربتك. هل توافق؟">Nous utilisons des cookies pour améliorer votre expérience. Acceptez-vous ?</p>
-    <button id="cookie-accept" class="btn btn-primary" data-fr="Accepter" data-ar="موافق">Accepter</button>
-  </div>
-
-  <script src="/welcome/assets/app.js" defer></script>
+  <slot />
+  <!-- Welcome cookie: set on page load so Caddy doesn't redirect to /welcome again -->
+  <script is:inline>
+    document.cookie = 'm3llm_welcome=1; max-age=31536000; path=/; SameSite=Lax';
+  </script>
 </body>
 </html>
 ```
 
-- [ ] **Step 2: Verify the file was created**
+Note: We use Google Fonts CDN for Harmattan in v1 for simplicity. The spec mentions self-hosting via Astro Fonts API — that can be a v2 optimization. The CDN link only loads on Arabic pages (`dir === 'rtl'`).
 
-```bash
-wc -l landing/index.html
-```
+- [ ] **Step 2: Override theme in `landing/src/styles/global.css`**
 
-Expected: ~200 lines.
+Read the current `global.css` from the template. It uses Tailwind 4 `@import "tailwindcss"` and OKLCH CSS custom properties. Add the m3llm brand palette overrides at the END of the file (after the template's existing content). Do NOT remove the template's existing styles — just override the color variables.
 
-- [ ] **Step 3: Commit**
-
-```bash
-git add landing/index.html
-git commit -m "feat(welcome): create landing page HTML with 6 sections + bilingual data attributes"
-```
-
----
-
-## Task 3: Create `landing/assets/app.css`
-
-**Files:**
-- Create: `landing/assets/app.css`
-
-Complete CSS with brand palette, layout, responsive breakpoints, dark mode, dark inversion block, fade-and-rise animation, Harmattan font.
-
-- [ ] **Step 1: Write the complete `landing/assets/app.css`**
+Append to `landing/src/styles/global.css`:
 
 ```css
-/* ===== m3llm Welcome Page — app.css ===== */
-
-/* --- Brand palette (CSS custom properties) --- */
+/* === m3llm brand palette overrides === */
 :root {
-  --floral-white: #fff8ed;
-  --linen: #f5efe6;
-  --soft-linen: #ebe4da;
-  --pale-oak: #d4c4b4;
-  --deep-mocha: #4a3a30;
-  --dark-coffee: #3d2b20;
-
-  /* Semantic tokens (light mode) */
-  --bg: var(--floral-white);
-  --surface: var(--linen);
-  --surface-alt: var(--soft-linen);
-  --text: var(--dark-coffee);
-  --text-muted: #6b5b50;
-  --primary-btn-bg: var(--deep-mocha);
-  --primary-btn-text: var(--floral-white);
-  --secondary-btn-border: #b0a090;
-  --secondary-btn-text: var(--dark-coffee);
-  --border: #d4c4b4;
-  --inversion-bg: var(--deep-mocha);
-  --inversion-text: var(--floral-white);
-  --inversion-icon: var(--floral-white);
+  --background: oklch(0.97 0.01 80);       /* Floral White #fff8ed */
+  --foreground: oklch(0.25 0.02 50);       /* Dark Coffee #3d2b20 */
+  --primary: oklch(0.35 0.03 50);          /* Deep Mocha #4a3a30 */
+  --primary-foreground: oklch(0.97 0.01 80); /* Floral White */
+  --card: oklch(0.95 0.01 80);             /* Linen #f5efe6 */
+  --muted: oklch(0.92 0.01 80);            /* Soft Linen #ebe4da */
+  --border: oklch(0.85 0.02 70);           /* Pale Oak #d4c4b4 */
+  --radius: 0.75rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #171717;
-    --surface: #262626;
-    --surface-alt: #333333;
-    --text: var(--floral-white);
-    --text-muted: #a09080;
-    --primary-btn-bg: var(--pale-oak);
-    --primary-btn-text: var(--dark-coffee);
-    --secondary-btn-border: #555555;
-    --secondary-btn-text: var(--floral-white);
-    --border: #404040;
-    /* Dark inversion block flips to light-on-dark → dark-on-light in dark mode */
-    --inversion-bg: var(--floral-white);
-    --inversion-text: var(--dark-coffee);
-    --inversion-icon: var(--dark-coffee);
-  }
+.dark {
+  --background: oklch(0.15 0.01 50);       /* #171717 */
+  --foreground: oklch(0.97 0.01 80);       /* Floral White */
+  --primary: oklch(0.75 0.03 70);          /* Pale Oak #d4c4b4 */
+  --primary-foreground: oklch(0.25 0.02 50); /* Dark Coffee */
+  --card: oklch(0.22 0.01 50);             /* #262626 */
+  --muted: oklch(0.25 0.01 50);
+  --border: oklch(0.30 0.01 50);
 }
 
-/* --- Reset --- */
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; }
-body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-}
-/* Arabic mode uses Harmattan for all text */
-html[lang="ar"] body { font-family: 'Harmattan', system-ui, sans-serif; }
-a { color: inherit; text-decoration: none; }
-
-/* --- Layout --- */
-.container { max-width: 960px; margin: 0 auto; padding: 0 1rem; }
-.section { padding: 3rem 0; }
-@media (max-width: 768px) { .section { padding: 2rem 0; } }
-
-/* --- Typography --- */
+/* m3llm motto: Harmattan font, regular weight, tight tracking */
 .motto {
   font-family: 'Harmattan', system-ui, sans-serif;
   font-weight: 400;
-  font-size: clamp(1.75rem, 5vw, 3rem);
   letter-spacing: -0.02em;
+  font-size: clamp(1.75rem, 5vw, 3rem);
   text-wrap: balance;
-  text-align: center;
-  margin: 1rem 0 2rem;
-  color: var(--text);
+  line-height: 1.2;
 }
+
+/* Section headings */
 .section-heading {
+  font-weight: 700;
   font-size: clamp(1.25rem, 3vw, 1.75rem);
-  font-weight: 700;
   text-wrap: balance;
-  text-align: center;
-  margin-bottom: 2rem;
-  color: var(--text);
 }
 
-/* --- Language toggle (top-right fixed) --- */
-.lang-toggle {
-  position: fixed;
-  top: 1rem;
-  right: 1rem;
-  z-index: 100;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  padding: 0.4rem 0.8rem;
-  font-size: 1rem;
-  font-weight: 700;
-  cursor: pointer;
-  color: var(--text);
-  transition: background 0.15s ease;
+/* Dark inversion block (value props) */
+.inversion-block {
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
-.lang-toggle:hover { background: var(--surface-alt); }
-
-/* --- Section 1: Hero --- */
-.hero { display: flex; align-items: center; justify-content: center; min-height: 70vh; }
-.hero-content { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.hero-avatar { width: 96px; height: 96px; border-radius: 50%; }
-.hero-input-wrapper {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  max-width: 560px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 1.5rem;
-  padding: 0.5rem 0.5rem 0.5rem 1.25rem;
-  margin: 0 auto 1.5rem;
-  transition: border-color 0.15s ease;
-}
-.hero-input-wrapper:focus-within { border-color: var(--deep-mocha); }
-@media (prefers-color-scheme: dark) { .hero-input-wrapper:focus-within { border-color: var(--pale-oak); } }
-.hero-input {
-  flex: 1;
-  border: none;
-  background: transparent;
-  font-size: 1rem;
-  color: var(--text);
-  outline: none;
-}
-.hero-input::placeholder { color: var(--text-muted); }
-.hero-send {
-  background: var(--primary-btn-bg);
-  border: none;
-  border-radius: 50%;
-  width: 36px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  color: var(--primary-btn-text);
-  flex-shrink: 0;
-}
-.hero-ctas { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
-
-/* --- Buttons --- */
-.btn {
-  display: inline-block;
-  padding: 0.75rem 1.5rem;
-  border-radius: 0.5rem;
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: opacity 0.15s ease, background 0.15s ease;
-  text-align: center;
-}
-.btn-primary { background: var(--primary-btn-bg); color: var(--primary-btn-text); border: none; }
-.btn-primary:hover { opacity: 0.9; }
-.btn-secondary { background: transparent; color: var(--secondary-btn-text); border: 1px solid var(--secondary-btn-border); }
-.btn-secondary:hover { background: var(--surface); }
-
-/* --- Section 2: Value props (dark inversion block) --- */
-.value-props { background: var(--inversion-bg); color: var(--inversion-text); }
-.value-props-grid { display: flex; gap: 2rem; justify-content: center; flex-wrap: wrap; }
-.value-prop { flex: 1; min-width: 200px; max-width: 280px; text-align: center; }
-.value-prop-icon { color: var(--inversion-icon); margin-bottom: 0.5rem; }
-.value-prop h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 0.25rem; }
-.value-prop p { font-size: 0.9rem; opacity: 0.85; }
-@media (max-width: 768px) { .value-props-grid { flex-direction: column; align-items: center; } }
-
-/* --- Section 3: Capabilities grid --- */
-.capabilities-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1rem;
-}
-@media (max-width: 768px) { .capabilities-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 480px) { .capabilities-grid { grid-template-columns: repeat(2, 1fr); gap: 0.75rem; } }
-.cap-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  padding: 1.25rem 0.75rem;
-  cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.cap-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
-.cap-emoji { font-size: 2rem; margin-bottom: 0.5rem; }
-.cap-meta { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.25rem; }
-.cap-title { font-size: 1rem; font-weight: 700; margin-bottom: 0.25rem; }
-.cap-tagline { font-size: 0.8rem; color: var(--text-muted); }
-
-/* --- Section 4: Persona cards --- */
-.personas-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1rem;
-}
-@media (max-width: 768px) { .personas-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 480px) { .personas-grid { grid-template-columns: repeat(2, 1fr); gap: 0.75rem; } }
-.persona-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  padding: 1.5rem 1rem;
-  cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.persona-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
-.persona-emoji { font-size: 2.5rem; margin-bottom: 0.5rem; }
-.persona-card h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 0.5rem; }
-.persona-card p { font-size: 0.85rem; color: var(--text-muted); }
-
-/* --- Section 5: Prompt suggestion grid --- */
-.prompts-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1rem;
-}
-@media (max-width: 480px) { .prompts-grid { gap: 0.75rem; } }
-.prompt-card {
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  padding: 1rem 1.25rem;
-  cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.prompt-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
-.prompt-title { font-size: 1rem; font-weight: 700; margin-bottom: 0.25rem; }
-.prompt-teaser { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem; }
-.prompt-hint { font-size: 0.75rem; color: var(--text-muted); opacity: 0.7; }
-@media (hover: hover) { .prompt-hint { opacity: 0; transition: opacity 0.15s ease; } .prompt-card:hover .prompt-hint { opacity: 0.7; } }
-
-/* --- Section 6: Footer --- */
-.footer { background: var(--surface); border-top: 1px solid var(--border); padding: 3rem 0 2rem; }
-.footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 2rem; }
-@media (max-width: 768px) { .footer-grid { grid-template-columns: 1fr; gap: 1.5rem; } }
-.footer-brand .footer-logo { font-size: 1.5rem; font-weight: 700; color: var(--text); }
-.footer-brand .footer-tagline { font-size: 0.85rem; color: var(--text-muted); margin: 0.5rem 0; }
-.footer-brand .footer-copyright { font-size: 0.8rem; color: var(--text-muted); margin-top: 1rem; }
-.footer-col h4 { font-size: 0.9rem; font-weight: 700; margin-bottom: 0.75rem; color: var(--text); }
-.footer-col a { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.4rem; transition: color 0.15s ease; }
-.footer-col a:hover { color: var(--text); }
-.footer-social .social-icons { display: flex; gap: 0.75rem; margin-bottom: 1rem; }
-.footer-social .social-icons a { color: var(--text-muted); transition: color 0.15s ease; }
-.footer-social .social-icons a:hover { color: var(--text); }
-.footer-lang-btn {
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  padding: 0.3rem 0.6rem;
-  font-size: 0.85rem;
-  font-weight: 700;
-  cursor: pointer;
-  color: var(--text);
+.dark .inversion-block {
+  background: oklch(0.97 0.01 80);   /* Floral White */
+  color: oklch(0.25 0.02 50);        /* Dark Coffee */
 }
 
-/* --- Cookie banner --- */
-.cookie-banner {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 200;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
-  max-height: 3rem;
-}
-.cookie-banner p { font-size: 0.85rem; color: var(--text); margin: 0; }
-.cookie-banner .btn { padding: 0.4rem 1rem; font-size: 0.85rem; }
-@media (max-width: 480px) {
-  .cookie-banner { flex-direction: column; max-height: none; padding: 1rem; text-align: center; }
+/* RTL: use Harmattan for all text on Arabic pages */
+[dir="rtl"] body {
+  font-family: 'Harmattan', system-ui, sans-serif;
 }
 
-/* --- Fade-and-rise entrance animation --- */
+/* Fade-and-rise entrance animation */
 .reveal {
   opacity: 0;
   transform: translateY(8px);
@@ -685,233 +528,589 @@ a { color: inherit; text-decoration: none; }
   opacity: 1;
   transform: translateY(0);
 }
-
-/* --- RTL adjustments --- */
-html[dir="rtl"] .lang-toggle { right: auto; left: 1rem; }
-html[dir="rtl"] .hero-input-wrapper { padding: 0.5rem 1.25rem 0.5rem 0.5rem; }
-html[dir="rtl"] .hero-send { order: -1; }
 ```
 
-- [ ] **Step 2: Verify the file was created**
+- [ ] **Step 3: Create `landing/src/components/LanguagePicker.astro`**
 
-```bash
-wc -l landing/assets/app.css
+```astro
+---
+import { getLangFromUrl, translatePath } from '../i18n/utils';
+import { languages, defaultLang } from '../i18n/ui';
+
+const currentLang = getLangFromUrl(Astro.url);
+// Strip locale prefix from current path to get the base path
+let basePath = Astro.url.pathname;
+if (currentLang !== defaultLang) {
+  basePath = basePath.replace(`/${currentLang}`, '') || '/';
+}
+---
+
+<div class="lang-picker">
+  {Object.entries(languages).map(([code, label]) => (
+    <a
+      href={translatePath(basePath, code as keyof typeof languages)}
+      class:list={["lang-link", { active: currentLang === code }]}
+      aria-current={currentLang === code ? 'true' : undefined}
+    >
+      {code === 'fr' ? 'FR' : 'ع'}
+    </a>
+  ))}
+</div>
+
+<style>
+.lang-picker { display: flex; gap: 0.5rem; align-items: center; }
+.lang-link { font-size: 0.875rem; font-weight: 600; padding: 0.25rem 0.5rem; border-radius: 0.375rem; text-decoration: none; color: var(--muted-foreground); }
+.lang-link.active { color: var(--foreground); background: var(--muted); }
+.lang-link:hover { color: var(--foreground); }
+</style>
 ```
 
-Expected: ~230 lines.
-
-- [ ] **Step 3: Commit**
+- [ ] **Step 4: Verify build**
 
 ```bash
-git add landing/assets/app.css
-git commit -m "feat(welcome): create app.css with brand palette, dark mode, responsive layout"
+cd landing && npm run build
+```
+
+Expected: Build succeeds. No TypeScript errors.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add landing/src/layouts/Base.astro landing/src/styles/global.css landing/src/components/LanguagePicker.astro
+git commit -m "feat(welcome): add Base layout, brand theme overrides, language picker
+
+- Base.astro: per-locale html lang+dir, Harmattan font on AR pages, welcome cookie
+- global.css: m3llm mocha/cream OKLCH palette overrides, motto class, inversion block, RTL, reveal animation
+- LanguagePicker.astro: FR/ع switcher linking /welcome ↔ /ar/welcome"
 ```
 
 ---
 
-## Task 4: Create `landing/assets/app.js`
+## Task 4: Create the 6 React block components
 
 **Files:**
-- Create: `landing/assets/app.js`
+- Create: `landing/src/components/blocks/Hero.tsx`
+- Create: `landing/src/components/blocks/ValueProps.tsx`
+- Create: `landing/src/components/blocks/Capabilities.tsx`
+- Create: `landing/src/components/blocks/Personas.tsx`
+- Create: `landing/src/components/blocks/PromptGrid.tsx`
+- Create: `landing/src/components/blocks/Footer.tsx`
+- Create: `landing/src/components/CookieBanner.tsx`
 
-Handles: i18n (FR ↔ AR toggle, RTL flip, localStorage), delegated redirect handler, welcome cookie setter, cookie consent banner, IntersectionObserver for fade-and-rise.
+All blocks receive `lang: Lang` as a prop and use `useTranslations(lang)` to get content. All interactive elements (input, CTAs, cards) redirect to `https://m3llm.cafe/auth?tab=signup` or `?tab=login`.
 
-- [ ] **Step 1: Write the complete `landing/assets/app.js`**
+- [ ] **Step 1: Create `landing/src/components/blocks/Hero.tsx`**
 
-```javascript
-/* ===== m3llm Welcome Page — app.js ===== */
+```tsx
+import { useTranslations } from '../../i18n/utils';
+import type { Lang } from '../../i18n/ui';
 
-(function () {
-  'use strict';
+export default function Hero({ lang }: { lang: Lang }) {
+  const t = useTranslations(lang);
+  const signupUrl = 'https://m3llm.cafe/auth?tab=signup';
+  const loginUrl = 'https://m3llm.cafe/auth?tab=login';
 
-  /* --- 1. i18n: language toggle --- */
-  var LANG_KEY = 'm3llm_lang';
+  const handleInputRedirect = () => { window.location.href = signupUrl; };
 
-  function getLang() {
-    var stored = localStorage.getItem(LANG_KEY);
-    if (stored) return stored;
-    return (navigator.language || '').startsWith('ar') ? 'ar' : 'fr';
-  }
+  return (
+    <section className="flex flex-col items-center text-center py-16 px-4">
+      <img src="/m3llm-coffee.svg" alt="m3llm" width={96} height={96} className="rounded-full mb-6" />
+      <h1 className="motto mb-8 max-w-2xl">{t('motto')}</h1>
+      <div
+        className="flex items-center gap-2 w-full max-w-xl rounded-2xl border border-border bg-card px-4 py-3 mb-6 cursor-text"
+        onClick={handleInputRedirect}
+      >
+        <input
+          type="text"
+          placeholder={t('inputPlaceholder')}
+          className="flex-1 bg-transparent outline-none text-foreground placeholder:text-muted-foreground"
+          onKeyDown={(e) => { if (e.key === 'Enter') handleInputRedirect(); }}
+        />
+        <button onClick={handleInputRedirect} className="text-primary" aria-label="Send">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
+          </svg>
+        </button>
+      </div>
+      <div className="flex gap-3">
+        <a href={signupUrl} className="inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground px-6 py-2.5 font-medium hover:opacity-90 transition">
+          {t('ctaPrimary')}
+        </a>
+        <a href={loginUrl} className="inline-flex items-center justify-center rounded-lg border border-border px-6 py-2.5 font-medium hover:bg-muted transition">
+          {t('ctaSecondary')}
+        </a>
+      </div>
+    </section>
+  );
+}
+```
 
-  function applyLang(lang) {
-    var html = document.documentElement;
-    html.lang = lang;
-    html.dir = lang === 'ar' ? 'rtl' : 'ltr';
+- [ ] **Step 2: Create `landing/src/components/blocks/ValueProps.tsx`**
 
-    var els = document.querySelectorAll('[data-fr][data-ar]');
-    els.forEach(function (el) {
-      var text = el.getAttribute('data-' + lang);
-      if (text) el.textContent = text;
-      // Update placeholder for input elements
-      if (el.tagName === 'INPUT' && el.hasAttribute('placeholder')) {
-        el.setAttribute('placeholder', text || el.getAttribute('data-' + lang));
-      }
-    });
+```tsx
+import { useTranslations } from '../../i18n/utils';
+import type { Lang } from '../../i18n/ui';
 
-    // Update lang toggle button label (shows the OTHER language)
-    var toggles = document.querySelectorAll('#lang-toggle, #footer-lang-toggle');
-    toggles.forEach(function (btn) {
-      btn.textContent = lang === 'fr' ? 'ع' : 'FR';
-    });
+export default function ValueProps({ lang }: { lang: Lang }) {
+  const t = useTranslations(lang);
+  const pillars = [
+    { title: t('pillar1Title'), desc: t('pillar1Desc'), icon: '🛡️' },
+    { title: t('pillar2Title'), desc: t('pillar2Desc'), icon: '📍' },
+    { title: t('pillar3Title'), desc: t('pillar3Desc'), icon: '🔧' },
+  ];
 
-    localStorage.setItem(LANG_KEY, lang);
-  }
+  return (
+    <section className="inversion-block py-12 px-4">
+      <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6">
+        {pillars.map((p, i) => (
+          <div key={i} className="flex flex-col items-center text-center gap-2">
+            <span className="text-3xl">{p.icon}</span>
+            <h3 className="font-semibold text-lg">{p.title}</h3>
+            <p className="text-sm opacity-80">{p.desc}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+```
 
-  function toggleLang() {
-    var current = getLang();
-    applyLang(current === 'fr' ? 'ar' : 'fr');
-  }
+- [ ] **Step 3: Create `landing/src/components/blocks/Capabilities.tsx`**
 
-  /* --- 2. Redirect logic (delegated click + Enter on input) --- */
-  function redirectTo(e) {
-    var target = e.currentTarget;
-    var url = target.getAttribute('data-redirect');
-    if (url) {
-      e.preventDefault();
-      window.location.href = url;
+```tsx
+import { useTranslations } from '../../i18n/utils';
+import type { Lang } from '../../i18n/ui';
+
+export default function Capabilities({ lang }: { lang: Lang }) {
+  const t = useTranslations(lang);
+  const signupUrl = 'https://m3llm.cafe/auth?tab=signup';
+
+  const tools = [
+    { emoji: '🔬', title: t('capScience'), tag: t('capScienceTag') },
+    { emoji: '🌱', title: t('capGarden'), tag: t('capGardenTag') },
+    { emoji: '📝', title: t('capJob'), tag: t('capJobTag') },
+    { emoji: '📰', title: t('capNews'), tag: t('capNewsTag') },
+    { emoji: '🃏', title: t('capFlash'), tag: t('capFlashTag') },
+    { emoji: '📊', title: t('capVisuals'), tag: t('capVisualsTag') },
+    { emoji: '🕌', title: t('capIslam'), tag: t('capIslamTag') },
+    { emoji: '🌦️', title: t('capWeather'), tag: t('capWeatherTag') },
+  ];
+
+  return (
+    <section className="py-12 px-4">
+      <h2 className="section-heading text-center mb-8">{t('capabilitiesHeading')}</h2>
+      <div className="max-w-4xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-4">
+        {tools.map((tool, i) => (
+          <a
+            key={i}
+            href={signupUrl}
+            className="flex flex-col items-center text-center gap-1 p-4 rounded-xl border border-border bg-card hover:shadow-md hover:-translate-y-0.5 transition"
+          >
+            <span className="text-3xl mb-1">{tool.emoji}</span>
+            <span className="text-xs text-muted-foreground">{t('metaFree')} , {t('metaDialect')}</span>
+            <h3 className="font-semibold">{tool.title}</h3>
+            <p className="text-xs text-muted-foreground">{tool.tag}</p>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+```
+
+- [ ] **Step 4: Create `landing/src/components/blocks/Personas.tsx`**
+
+```tsx
+import { useTranslations } from '../../i18n/utils';
+import type { Lang } from '../../i18n/ui';
+
+export default function Personas({ lang }: { lang: Lang }) {
+  const t = useTranslations(lang);
+  const signupUrl = 'https://m3llm.cafe/auth?tab=signup';
+
+  const personas = [
+    { emoji: '🎒', name: t('personaStudent'), example: t('personaStudentEx') },
+    { emoji: '👩‍🏫', name: t('personaTeacher'), example: t('personaTeacherEx') },
+    { emoji: '💼', name: t('personaPro'), example: t('personaProEx') },
+    { emoji: '🧑‍👧', name: t('personaParent'), example: t('personaParentEx') },
+  ];
+
+  return (
+    <section className="py-12 px-4">
+      <h2 className="section-heading text-center mb-8">{t('personasHeading')}</h2>
+      <div className="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {personas.map((p, i) => (
+          <a
+            key={i}
+            href={signupUrl}
+            className="flex flex-col items-center text-center gap-2 p-6 rounded-xl border border-border bg-card hover:shadow-md hover:-translate-y-0.5 transition"
+          >
+            <span className="text-4xl">{p.emoji}</span>
+            <h3 className="font-semibold text-lg">{p.name}</h3>
+            <p className="text-sm text-muted-foreground">{p.example}</p>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+```
+
+- [ ] **Step 5: Create `landing/src/components/blocks/PromptGrid.tsx`**
+
+```tsx
+import { useTranslations } from '../../i18n/utils';
+import type { Lang } from '../../i18n/ui';
+import { promptCards } from '../../i18n/content';
+
+export default function PromptGrid({ lang }: { lang: Lang }) {
+  const t = useTranslations(lang);
+  const signupUrl = 'https://m3llm.cafe/auth?tab=signup';
+
+  return (
+    <section className="py-12 px-4">
+      <h2 className="section-heading text-center mb-8">{t('promptHeading')}</h2>
+      <div className="max-w-3xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-4">
+        {promptCards.map((card, i) => (
+          <a
+            key={i}
+            href={signupUrl}
+            className="block p-4 rounded-xl border border-border bg-card hover:shadow-md hover:-translate-y-0.5 transition"
+          >
+            <h3 className="font-semibold mb-1">
+              {card.emoji} {lang === 'ar' ? card.titleAr : card.titleFr}
+            </h3>
+            <p className="text-sm text-muted-foreground line-clamp-2">
+              {lang === 'ar' ? card.teaserAr : card.teaserFr}
+            </p>
+            <span className="text-xs text-muted-foreground mt-2 block">{t('cardHint')}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+```
+
+- [ ] **Step 6: Create `landing/src/components/blocks/Footer.tsx`**
+
+```tsx
+import { useTranslations } from '../../i18n/utils';
+import type { Lang } from '../../i18n/ui';
+
+export default function Footer({ lang }: { lang: Lang }) {
+  const t = useTranslations(lang);
+  const loginUrl = 'https://m3llm.cafe/auth?tab=login';
+  const signupUrl = 'https://m3llm.cafe/auth?tab=signup';
+
+  const tools = [
+    t('capScience'), t('capGarden'), t('capJob'), t('capNews'),
+    t('capFlash'), t('capVisuals'), t('capIslam'), t('capWeather'),
+  ];
+
+  return (
+    <footer className="border-t border-border py-12 px-4">
+      <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-8">
+        {/* Column 1: brand */}
+        <div className="flex flex-col gap-2">
+          <img src="/m3llm-coffee.svg" alt="m3llm" width={32} height={32} />
+          <p className="text-sm font-medium">{t('motto')}</p>
+          <p className="text-xs text-muted-foreground">{t('footerCopyright')}</p>
+        </div>
+        {/* Column 2: tools */}
+        <div>
+          <h4 className="font-semibold mb-3 text-sm">{t('footerTools')}</h4>
+          <ul className="space-y-1.5">
+            {tools.map((tool, i) => (
+              <li key={i}><a href="#capabilities" className="text-sm text-muted-foreground hover:text-foreground">{tool}</a></li>
+            ))}
+          </ul>
+        </div>
+        {/* Column 3: company */}
+        <div>
+          <h4 className="font-semibold mb-3 text-sm">{t('footerCompany')}</h4>
+          <ul className="space-y-1.5">
+            <li><a href={signupUrl} className="text-sm text-muted-foreground hover:text-foreground">{t('footerAbout')}</a></li>
+            <li><a href={signupUrl} className="text-sm text-muted-foreground hover:text-foreground">{t('footerFaq')}</a></li>
+            <li><a href={signupUrl} className="text-sm text-muted-foreground hover:text-foreground">{t('footerContact')}</a></li>
+            <li><a href={signupUrl} className="text-sm text-muted-foreground hover:text-foreground">{t('footerTerms')}</a></li>
+            <li><a href={signupUrl} className="text-sm text-muted-foreground hover:text-foreground">{t('footerPrivacy')}</a></li>
+          </ul>
+        </div>
+        {/* Column 4: social + language */}
+        <div>
+          <h4 className="font-semibold mb-3 text-sm">{t('footerFollow')}</h4>
+          <div className="flex gap-3 mb-4">
+            {/* Social icons (placeholder SVGs) */}
+            <a href={signupUrl} aria-label="Discord" className="text-muted-foreground hover:text-foreground">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.872-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+            </a>
+            <a href={signupUrl} aria-label="GitHub" className="text-muted-foreground hover:text-foreground">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+            </a>
+          </div>
+          <div className="flex gap-3 text-sm">
+            <a href={loginUrl} className="text-muted-foreground hover:text-foreground">{t('ctaSecondary')}</a>
+            <span className="text-muted-foreground">·</span>
+            <a href={signupUrl} className="text-muted-foreground hover:text-foreground">{t('ctaPrimary')}</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}
+```
+
+- [ ] **Step 7: Create `landing/src/components/CookieBanner.tsx`**
+
+```tsx
+import { useTranslations } from '../i18n/utils';
+import type { Lang } from '../i18n/ui';
+import { useState, useEffect } from 'react';
+
+export default function CookieBanner({ lang }: { lang: Lang }) {
+  const t = useTranslations(lang);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (!localStorage.getItem('m3llm_cookie_ok')) {
+      setVisible(true);
     }
-  }
+  }, []);
 
-  function setupRedirects() {
-    // All elements with data-redirect
-    var redirectEls = document.querySelectorAll('[data-redirect]');
-    redirectEls.forEach(function (el) {
-      el.addEventListener('click', redirectTo);
-    });
+  const accept = () => {
+    localStorage.setItem('m3llm_cookie_ok', '1');
+    setVisible(false);
+  };
 
-    // Enter key on hero input
-    var heroInput = document.getElementById('hero-input');
-    if (heroInput) {
-      heroInput.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          var url = heroInput.getAttribute('data-redirect');
-          if (url) window.location.href = url;
-        }
-      });
-    }
-  }
+  if (!visible) return null;
 
-  /* --- 3. Welcome cookie (tells Caddy the user has seen the welcome page) --- */
-  function setWelcomeCookie() {
-    document.cookie = 'm3llm_welcome=1; max-age=31536000; path=/; SameSite=Lax';
-  }
+  return (
+    <div className="fixed bottom-0 left-0 right-0 z-50 bg-card border-t border-border px-4 py-3 flex items-center justify-between gap-4 text-sm">
+      <p className="flex-1">{t('cookieText')}</p>
+      <button
+        onClick={accept}
+        className="rounded-lg bg-primary text-primary-foreground px-4 py-1.5 font-medium hover:opacity-90 transition whitespace-nowrap"
+      >
+        {t('cookieAccept')}
+      </button>
+    </div>
+  );
+}
+```
 
-  /* --- 4. Cookie consent banner --- */
-  var COOKIE_OK_KEY = 'm3llm_cookie_ok';
+- [ ] **Step 8: Verify build**
 
-  function setupCookieBanner() {
-    var banner = document.getElementById('cookie-banner');
-    var acceptBtn = document.getElementById('cookie-accept');
-    if (!banner || !acceptBtn) return;
+```bash
+cd landing && npm run build
+```
 
-    if (localStorage.getItem(COOKIE_OK_KEY)) {
-      banner.hidden = true;
-      return;
-    }
+Expected: Build succeeds. No TypeScript errors. (Blocks are not yet imported by any page, but they must compile.)
 
-    banner.hidden = false;
-    acceptBtn.addEventListener('click', function () {
-      localStorage.setItem(COOKIE_OK_KEY, '1');
-      banner.hidden = true;
-    });
-  }
+- [ ] **Step 9: Commit**
 
-  /* --- 5. Fade-and-rise entrance (IntersectionObserver) --- */
-  function setupReveal() {
-    var reveals = document.querySelectorAll('.reveal');
-    if (!reveals.length) return;
+```bash
+git add landing/src/components/blocks/ landing/src/components/CookieBanner.tsx
+git commit -m "feat(welcome): create 6 React block components + cookie banner
 
-    // Stagger delay per section
-    var delay = 0;
-    reveals.forEach(function (el) {
-      el.style.transitionDelay = delay + 's';
-      delay += 0.1;
-    });
+- Hero.tsx: avatar + motto + fake input (redirects to signup) + 2 CTAs
+- ValueProps.tsx: dark inversion 3-pillar strip
+- Capabilities.tsx: 8-tool icon grid with metadata spans
+- Personas.tsx: 4 persona cards with concrete examples
+- PromptGrid.tsx: 14 prompt suggestion cards in 2-col grid
+- Footer.tsx: 4-column footer directory (brand, tools, company, social)
+- CookieBanner.tsx: localStorage-based cookie consent"
+```
 
-    if (!('IntersectionObserver' in window)) {
-      // Fallback: show everything immediately
-      reveals.forEach(function (el) { el.classList.add('visible'); });
-      return;
-    }
+---
 
-    var observer = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
+## Task 5: Create the Astro pages
+
+**Files:**
+- Create: `landing/src/pages/index.astro`
+- Create: `landing/src/pages/welcome.astro`
+- Create: `landing/src/pages/ar/welcome.astro`
+- Delete: `landing/src/pages/index.astro` (template's original — replace with redirect)
+
+- [ ] **Step 1: Replace `landing/src/pages/index.astro` with a redirect to /welcome**
+
+```astro
+---
+// Static redirect to /welcome (since Astro's redirectToDefaultLocale is SSR-only)
+---
+<!DOCTYPE html>
+<html>
+<head>
+  <meta http-equiv="refresh" content="0;url=/welcome" />
+  <link rel="canonical" href="/welcome" />
+</head>
+<body></body>
+</html>
+```
+
+- [ ] **Step 2: Create `landing/src/pages/welcome.astro` (FR)**
+
+```astro
+---
+import Base from '../layouts/Base.astro';
+import Hero from '../components/blocks/Hero.tsx';
+import ValueProps from '../components/blocks/ValueProps.tsx';
+import Capabilities from '../components/blocks/Capabilities.tsx';
+import Personas from '../components/blocks/Personas.tsx';
+import PromptGrid from '../components/blocks/PromptGrid.tsx';
+import Footer from '../components/blocks/Footer.tsx';
+import CookieBanner from '../components/CookieBanner.tsx';
+import LanguagePicker from '../components/LanguagePicker.astro';
+import { getLangFromUrl } from '../i18n/utils';
+
+const lang = getLangFromUrl(Astro.url);
+---
+
+<Base>
+  <div class="fixed top-4 right-4 z-40">
+    <LanguagePicker />
+  </div>
+
+  <main>
+    <div class="reveal"><Hero lang={lang} client:load /></div>
+    <div class="reveal"><ValueProps lang={lang} client:load /></div>
+    <div class="reveal" id="capabilities"><Capabilities lang={lang} client:load /></div>
+    <div class="reveal"><Personas lang={lang} client:load /></div>
+    <div class="reveal"><PromptGrid lang={lang} client:load /></div>
+    <div class="reveal"><Footer lang={lang} client:load /></div>
+  </main>
+
+  <CookieBanner lang={lang} client:only="react" />
+
+  <script is:inline>
+    // Fade-and-rise: IntersectionObserver adds .visible class when sections enter viewport
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
         if (entry.isIntersecting) {
           entry.target.classList.add('visible');
-          observer.unobserve(entry.target); // once-only
+          observer.unobserve(entry.target);
         }
       });
     }, { threshold: 0.1, rootMargin: '0px 0px -50px 0px' });
 
-    reveals.forEach(function (el) { observer.observe(el); });
-  }
-
-  /* --- 6. Theme detection (system preference only, v1) --- */
-  function setupTheme() {
-    // CSS handles dark mode via @media (prefers-color-scheme: dark).
-    // No JS needed for v1 — the media query does it all.
-    // This function is a placeholder for v2 manual toggle.
-  }
-
-  /* --- Init --- */
-  function init() {
-    applyLang(getLang());
-
-    var langToggle = document.getElementById('lang-toggle');
-    if (langToggle) langToggle.addEventListener('click', toggleLang);
-
-    var footerLangToggle = document.getElementById('footer-lang-toggle');
-    if (footerLangToggle) footerLangToggle.addEventListener('click', toggleLang);
-
-    setupRedirects();
-    setWelcomeCookie();
-    setupCookieBanner();
-    setupReveal();
-    setupTheme();
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
-})();
+    // Stagger: delay each section by 0.1s
+    document.querySelectorAll('.reveal').forEach((el, i) => {
+      (el as HTMLElement).style.transitionDelay = `${i * 0.1}s`;
+      observer.observe(el);
+    });
+  </script>
+</Base>
 ```
 
-- [ ] **Step 2: Verify the file was created**
+- [ ] **Step 3: Create `landing/src/pages/ar/welcome.astro` (AR)**
 
-```bash
-wc -l landing/assets/app.js
+Identical to `welcome.astro` — the `Base` layout automatically sets `lang="ar"` and `dir="rtl"` based on the URL. The `getLangFromUrl(Astro.url)` returns `'ar'` for this route.
+
+```astro
+---
+import Base from '../../layouts/Base.astro';
+import Hero from '../../components/blocks/Hero.tsx';
+import ValueProps from '../../components/blocks/ValueProps.tsx';
+import Capabilities from '../../components/blocks/Capabilities.tsx';
+import Personas from '../../components/blocks/Personas.tsx';
+import PromptGrid from '../../components/blocks/PromptGrid.tsx';
+import Footer from '../../components/blocks/Footer.tsx';
+import CookieBanner from '../../components/CookieBanner.tsx';
+import LanguagePicker from '../../components/LanguagePicker.astro';
+import { getLangFromUrl } from '../../i18n/utils';
+
+const lang = getLangFromUrl(Astro.url);
+---
+
+<Base>
+  <div class="fixed top-4 left-4 z-40">
+    <LanguagePicker />
+  </div>
+
+  <main>
+    <div class="reveal"><Hero lang={lang} client:load /></div>
+    <div class="reveal"><ValueProps lang={lang} client:load /></div>
+    <div class="reveal" id="capabilities"><Capabilities lang={lang} client:load /></div>
+    <div class="reveal"><Personas lang={lang} client:load /></div>
+    <div class="reveal"><PromptGrid lang={lang} client:load /></div>
+    <div class="reveal"><Footer lang={lang} client:load /></div>
+  </main>
+
+  <CookieBanner lang={lang} client:only="react" />
+
+  <script is:inline>
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.1, rootMargin: '0px 0px -50px 0px' });
+
+    document.querySelectorAll('.reveal').forEach((el, i) => {
+      (el as HTMLElement).style.transitionDelay = `${i * 0.1}s`;
+      observer.observe(el);
+    });
+  </script>
+</Base>
 ```
 
-Expected: ~130 lines.
+Note: The language picker is positioned `top-4 left-4` on the AR page (instead of `top-4 right-4` on the FR page) because RTL layouts read right-to-left — the "start" side is the right, so the picker goes on the left.
 
-- [ ] **Step 3: Commit**
+- [ ] **Step 4: Build and verify output**
 
 ```bash
-git add landing/assets/app.js
-git commit -m "feat(welcome): create app.js with i18n, redirect logic, welcome cookie, cookie banner"
+cd landing && npm run build
+```
+
+Expected output in `dist/`:
+```
+dist/
+  index.html              ← / (redirect to /welcome)
+  welcome/
+    index.html            ← /welcome (FR)
+  ar/
+    welcome/
+      index.html          ← /ar/welcome (AR)
+  _astro/
+    *.css *.js            ← hashed assets
+  favicon.ico
+  favicon.png
+  favicon.svg
+  m3llm-coffee.svg
+```
+
+Verify:
+- `dist/welcome/index.html` contains `<html lang="fr" dir="ltr">`
+- `dist/ar/welcome/index.html` contains `<html lang="ar" dir="rtl">`
+- Both contain the m3llm motto text
+- `dist/index.html` contains `<meta http-equiv="refresh" content="0;url=/welcome">`
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add landing/src/pages/
+git commit -m "feat(welcome): create FR + AR landing pages
+
+- index.astro: meta refresh redirect to /welcome
+- welcome.astro: FR landing page with all 6 sections + fade-and-rise
+- ar/welcome.astro: AR landing page (RTL, same sections)
+- LanguagePicker positioned right (FR) / left (AR) for RTL"
 ```
 
 ---
 
-## Task 5: Modify `caddy/Caddyfile`
+## Task 6: Modify Caddyfile and docker-compose.yml
 
 **Files:**
-- Modify: `caddy/Caddyfile` (insert new matchers between line 25 and line 27)
+- Modify: `caddy/Caddyfile` (insert matchers between line 25 and line 27)
+- Modify: `docker-compose.yml` (add volume mount after line 40)
 
-The new matchers go **after** the `@userSearch` handle block (line 25) and **before** the `reverse_proxy` block (line 27). They must be ordered: `@static` first (serves `/welcome` files), then `@root_not_welcomed` (redirects `/` to `/welcome`), then the existing `reverse_proxy` catch-all.
+- [ ] **Step 1: Modify `caddy/Caddyfile`**
 
-- [ ] **Step 1: Read the current Caddyfile to confirm line numbers**
-
-```bash
-sed -n '20,33p' caddy/Caddyfile
+Find this block (lines 22-32):
 ```
-
-Expected output:
-```
-    # Share-by-link still works; only the "share with specific user" picker is affected.
     @userSearch path /api/v1/users/search
     handle @userSearch {
         respond "Forbidden" 403
@@ -923,211 +1122,188 @@ Expected output:
         }
         header_down X-Accel-Buffering no
     }
-}
 ```
 
-- [ ] **Step 2: Insert the static handler and root redirect**
-
-Replace the block from `handle @userSearch {` closing brace through the blank line before `reverse_proxy` with the new matchers inserted. The exact edit:
-
-**Old string** (lines 23-27):
+Replace with:
 ```
+    @userSearch path /api/v1/users/search
     handle @userSearch {
         respond "Forbidden" 403
     }
 
-    reverse_proxy open-webui:8080 {
-```
-
-**New string:**
-```
-    handle @userSearch {
-        respond "Forbidden" 403
-    }
-
-    # Static landing page at /welcome
-    @static path /welcome /welcome/*
+    # Static landing page (Astro build output)
+    @static path /welcome /welcome/* /ar/welcome /ar/welcome/* /_astro /_astro/*
     handle @static {
         root * /srv/landing
-        uri strip_prefix /welcome
         file_server
     }
 
-    # Redirect root to /welcome for first-time visitors (no m3llm_welcome cookie)
+    # Redirect root to /welcome if the user hasn't seen the welcome page yet
     @root_not_welcomed {
         path /
         not header Cookie *m3llm_welcome*
     }
     redir @root_not_welcomed /welcome 302
 
-    reverse_proxy open-webui:8080 {
+    handle {
+        reverse_proxy open-webui:8080 {
+            transport http {
+                response_header_timeout 5m
+            }
+            header_down X-Accel-Buffering no
+        }
+    }
 ```
 
-- [ ] **Step 3: Verify the Caddyfile is valid**
+Key changes:
+1. `@static` matcher → `file_server` from `/srv/landing` (no prefix stripping — Astro builds with real paths)
+2. `@root_not_welcomed` → `redir /welcome 302` (cookie-based, 302 temporary)
+3. The existing `reverse_proxy` is now inside a `handle` block (the final catch-all)
 
-```bash
-docker run --rm -v "$(pwd)/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
-```
+- [ ] **Step 2: Modify `docker-compose.yml`**
 
-Expected: `valid configuration` (no errors).
-
-- [ ] **Step 4: Commit**
-
-```bash
-git add caddy/Caddyfile
-git commit -m "feat(welcome): add Caddy static handler for /welcome + root redirect"
-```
-
----
-
-## Task 6: Modify `docker-compose.yml`
-
-**Files:**
-- Modify: `docker-compose.yml` (add volume mount to `caddy` service, after line 40)
-
-- [ ] **Step 1: Read the current caddy volumes to confirm line numbers**
-
-```bash
-sed -n '35,42p' docker-compose.yml
-```
-
-Expected output:
-```
+Find the caddy service volumes (lines 35-40):
+```yaml
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy/allowed-ips:/etc/caddy/allowed-ips:ro
       - caddy_data:/data
       - caddy_config:/config
       - /var/log/caddy:/var/log/caddy
-    extra_hosts:
 ```
 
-- [ ] **Step 2: Add the landing volume mount**
-
-**Old string:**
-```
+Add the landing volume mount after the last volume line (`/var/log/caddy`):
+```yaml
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/allowed-ips:/etc/caddy/allowed-ips:ro
+      - caddy_data:/data
+      - caddy_config:/config
       - /var/log/caddy:/var/log/caddy
-    extra_hosts:
+      - ./landing/dist:/srv/landing:ro
 ```
 
-**New string:**
-```
-      - /var/log/caddy:/var/log/caddy
-      - ./landing:/srv/landing:ro
-    extra_hosts:
-```
-
-- [ ] **Step 3: Verify the docker-compose file is valid**
+- [ ] **Step 3: Commit**
 
 ```bash
-docker compose config --quiet
-```
+git add caddy/Caddyfile docker-compose.yml
+git commit -m "feat(welcome): add Caddy static handler + root redirect + volume mount
 
-Expected: no output (valid), exit code 0.
+Caddyfile:
+- @static matcher: file_server for /welcome, /ar/welcome, /_astro/*
+- @root_not_welcomed: 302 redirect / → /welcome (cookie-based)
+- reverse_proxy moved into handle catch-all block
 
-- [ ] **Step 4: Commit**
-
-```bash
-git add docker-compose.yml
-git commit -m "feat(welcome): mount landing/ directory into caddy container"
+docker-compose.yml:
+- Add ./landing/dist:/srv/landing:ro volume to caddy service"
 ```
 
 ---
 
-## Task 7: Local verification + deploy checklist
+## Task 7: Add build step to deploy workflow
 
-This task has no code to write — it's the verification gate before pushing to production.
+**Files:**
+- Modify: `.github/workflows/deploy.yml`
 
-- [ ] **Step 1: Verify all files are in place**
+- [ ] **Step 1: Add the landing build step**
 
-```bash
-ls -la landing/ landing/assets/
+Find this section in `.github/workflows/deploy.yml` (around line 152-168):
+
+```yaml
+            echo "=== Building patched OpenWebUI image ==="
+            bash scripts/build_openwebui.sh
+
+            # Convert the Arabic dialectal Whisper model to CTranslate2 int8
 ```
 
-Expected: `index.html` in `landing/`, and `app.css`, `app.js`, `favicon.ico`, `favicon.png`, `favicon.svg`, `m3llm-coffee.svg` in `landing/assets/`.
+Insert the landing build step AFTER `bash scripts/build_openwebui.sh` and BEFORE the Whisper model conversion:
 
-- [ ] **Step 2: Verify the Caddyfile diff**
+```yaml
+            echo "=== Building patched OpenWebUI image ==="
+            bash scripts/build_openwebui.sh
 
-```bash
-git diff HEAD~2 -- caddy/Caddyfile
+            # Build the static landing page (Astro). Must run before docker compose up
+            # so that landing/dist/ exists for the Caddy volume mount.
+            echo "=== Building landing page ==="
+            cd landing && npm install && npm run build && cd ..
+
+            # Convert the Arabic dialectal Whisper model to CTranslate2 int8
 ```
 
-Expected: the `@static` + `@root_not_welcomed` blocks inserted before `reverse_proxy`.
+Also add `landing/` to the paths filter at the top of the workflow file if there is a paths trigger, so that changes to the landing page trigger a deploy. Find the `paths:` filter (around line 10-20) and add `'landing/**'` to the list.
 
-- [ ] **Step 3: Verify the docker-compose diff**
-
-```bash
-git diff HEAD~1 -- docker-compose.yml
-```
-
-Expected: `./landing:/srv/landing:ro` added to caddy volumes.
-
-- [ ] **Step 4: Push to main (triggers deploy)**
+- [ ] **Step 2: Commit**
 
 ```bash
-git push origin main
+git add .github/workflows/deploy.yml
+git commit -m "ci: add landing page build step to deploy workflow
+
+Run 'cd landing && npm install && npm run build' after OpenWebUI image
+build and before docker compose up, so landing/dist/ exists for the
+Caddy volume mount."
 ```
 
-- [ ] **Step 5: Wait for deploy to complete**
+---
+
+## Task 8: Local verification and deploy checklist
+
+**Files:** None (verification only)
+
+- [ ] **Step 1: Verify the full build**
 
 ```bash
-gh run list --workflow=deploy.yml --limit 1 --json status,conclusion,headSha
+cd /home/badreddine/Projects/ankaboot-source/m3llm/landing
+npm run build
 ```
 
-Wait until `status` is `completed` and `conclusion` is `success`.
+Expected: Build succeeds, `dist/` contains `index.html`, `welcome/index.html`, `ar/welcome/index.html`, `_astro/`, favicon files, `m3llm-coffee.svg`.
 
-- [ ] **Step 6: Browser E2E test — welcome page loads**
-
-Navigate to `https://m3llm.cafe/welcome`. Verify:
-- Hero section visible (avatar + motto + input + 2 CTAs)
-- No console errors
-- Page is bilingual (default FR or AR based on browser language)
-
-- [ ] **Step 7: Browser E2E test — language toggle**
-
-Click the top-right "ع" button. Verify:
-- All text swaps to Tunisian Arabic
-- `dir` attribute on `<html>` changes to `rtl`
-- Harmattan font loads (Arabic text renders in Harmattan)
-- Button label changes to "FR"
-- Click "FR" → everything swaps back to FR, `dir` → `ltr`
-
-- [ ] **Step 8: Browser E2E test — redirects**
-
-- Type in the hero input + press Enter → redirects to `https://m3llm.cafe/auth?tab=signup`
-- Go back to `/welcome`, click "Créer un compte" → redirects to signup
-- Go back, click "Se connecter" → redirects to login
-- Click any capability card → redirects to signup
-- Click any persona card → redirects to signup
-- Click any prompt suggestion card → redirects to signup
-
-- [ ] **Step 9: Browser E2E test — root redirect**
-
-- Clear all cookies for `m3llm.cafe` (browser devtools → Application → Cookies)
-- Navigate to `https://m3llm.cafe/` → should 302 redirect to `https://m3llm.cafe/welcome`
-- Navigate to `https://m3llm.cafe/` again (cookie now set) → should load OWUI (auth page for unauthenticated)
-
-- [ ] **Step 10: Browser E2E test — OWUI still works**
-
-- Navigate to `https://m3llm.cafe/api/v1/models` → should proxy to OWUI (401 or JSON, not 404)
-- Navigate to `https://m3llm.cafe/auth` → OWUI auth page loads normally
-
-- [ ] **Step 11: Browser E2E test — mobile responsive**
-
-- Set viewport to 375px width
-- Verify: all sections stack vertically, grids collapse to 2-col, no horizontal scroll
-- Verify: cookie banner is visible and dismissable
-
-- [ ] **Step 12: Browser E2E test — dark mode**
-
-- Toggle system preference to dark mode
-- Verify: background dark, text light, primary button is Pale Oak (not Deep Mocha)
-- Verify: value-props section (dark inversion) flips to light bg + dark text
-
-- [ ] **Step 13: Final commit (if any fixes were needed during testing)**
+- [ ] **Step 2: Verify HTML output**
 
 ```bash
-git add -A
-git commit -m "fix(welcome): post-deploy fixes from E2E testing"
-git push origin main
+# FR page should have lang="fr" dir="ltr"
+grep '<html' dist/welcome/index.html
+# AR page should have lang="ar" dir="rtl"
+grep '<html' dist/ar/welcome/index.html
+# Root index should redirect
+grep 'http-equiv="refresh"' dist/index.html
+# FR page should contain the motto
+grep 'Au service de' dist/welcome/index.html
+# AR page should contain the motto
+grep 'في خدمة المستخدم' dist/ar/welcome/index.html
 ```
+
+- [ ] **Step 3: Verify Caddyfile syntax**
+
+```bash
+docker run --rm -v $(pwd)/caddy/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+```
+
+Expected: "Caddyfile is valid" with no errors.
+
+- [ ] **Step 4: Post-deploy browser verification checklist**
+
+After deploying to production, verify these 18 steps (from spec §8.1):
+
+1. Navigate to `https://m3llm.cafe/welcome` — FR page loads, hero visible, no console errors.
+2. Navigate to `https://m3llm.cafe/ar/welcome` — AR page loads, `dir="rtl"`, Harmattan font active, all text in Arabic.
+3. Click the language switcher on `/welcome` → navigates to `/ar/welcome` (and vice versa).
+4. Type in the hero input + press Enter → redirects to `https://m3llm.cafe/auth?tab=signup`.
+5. Click "Créer un compte" / "إشترك الآن" → redirects to signup.
+6. Click "Se connecter" / "تسجيل الدخول" → redirects to login.
+7. Click any capability card → redirects to signup.
+8. Click any persona card → redirects to signup.
+9. Click any prompt suggestion card → redirects to signup.
+10. Scroll to footer — 4 columns visible, links present, social icons present.
+11. Cookie banner appears on first visit, disappears after "Accepter" / "موافق".
+12. Mobile viewport (375px) — all sections stack, grids collapse to 2-col or 1-col, no horizontal scroll.
+13. Dark mode (toggle system preference) — colors invert correctly, primary button is Pale Oak (not Deep Mocha).
+14. **Root redirect (first visit):** clear all cookies for `m3llm.cafe`, navigate to `https://m3llm.cafe/` → 302 redirects to `https://m3llm.cafe/welcome`.
+15. **Root redirect (after welcome):** after visiting `/welcome` (cookie set), navigate to `https://m3llm.cafe/` → no redirect, OWUI loads (auth page for unauthenticated).
+16. **Root redirect (cookie cleared):** clear the `m3llm_welcome` cookie, navigate to `/` → 302 redirects to `/welcome` again.
+17. `https://m3llm.cafe/_astro/*.css` → serves Astro hashed assets (200, correct content-type).
+18. `https://m3llm.cafe/api/v1/*` → still proxies to OpenWebUI (not intercepted by the static handler).
+
+- [ ] **Step 5: Final commit (if any fixes were needed)**
+
+If any verification step fails, fix the issue and commit with a descriptive message. If all passes, no commit needed.
