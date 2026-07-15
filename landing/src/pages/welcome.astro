@@ -6,7 +6,6 @@ import Capabilities from '../components/blocks/Capabilities.tsx';
 import Personas from '../components/blocks/Personas.tsx';
 import PromptGrid from '../components/blocks/PromptGrid.tsx';
 import Footer from '../components/blocks/Footer.tsx';
-import CookieBanner from '../components/CookieBanner.tsx';
 import LanguagePicker from '../components/LanguagePicker.astro';
 import { getLangFromUrl } from '../i18n/utils';
 
@@ -19,31 +18,11 @@ const lang = getLangFromUrl(Astro.url);
   </div>
 
   <main>
-    <div class="reveal"><Hero lang={lang} client:load /></div>
-    <div class="reveal"><ValueProps lang={lang} client:load /></div>
-    <div class="reveal" id="capabilities"><Capabilities lang={lang} client:load /></div>
-    <div class="reveal"><Personas lang={lang} client:load /></div>
-    <div class="reveal"><PromptGrid lang={lang} client:load /></div>
-    <div class="reveal"><Footer lang={lang} client:load /></div>
+    <div><Hero lang={lang} client:load /></div>
+    <div><ValueProps lang={lang} client:load /></div>
+    <div id="capabilities"><Capabilities lang={lang} client:load /></div>
+    <div><Personas lang={lang} client:load /></div>
+    <div><PromptGrid lang={lang} client:load /></div>
+    <div><Footer lang={lang} client:load /></div>
   </main>
-
-  <CookieBanner lang={lang} client:only="react" />
-
-  <script is:inline>
-    // Fade-and-rise: IntersectionObserver adds .visible class when sections enter viewport
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('visible');
-          observer.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.1, rootMargin: '0px 0px -50px 0px' });
-
-    // Stagger: delay each section by 0.1s
-    document.querySelectorAll('.reveal').forEach((el, i) => {
-      (el as HTMLElement).style.transitionDelay = `${i * 0.1}s`;
-      observer.observe(el);
-    });
-  </script>
 </Base>
