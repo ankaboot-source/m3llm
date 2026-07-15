@@ -1,6 +1,6 @@
 ---
-import { getLangFromUrl, translatePath } from '../i18n/utils';
 import { languages, defaultLang } from '../i18n/ui';
+import { getLangFromUrl, translatePath } from '../i18n/utils';
 
 const currentLang = getLangFromUrl(Astro.url);
 // Strip locale prefix from current path to get the base path
@@ -10,21 +10,14 @@ if (currentLang !== defaultLang) {
 }
 ---
 
-<div class="lang-picker">
+<div class="lang-picker" role="group" aria-label="Language selector">
   {Object.entries(languages).map(([code, label]) => (
     <a
       href={translatePath(basePath, code as keyof typeof languages)}
       class:list={["lang-link", { active: currentLang === code }]}
       aria-current={currentLang === code ? 'page' : undefined}
     >
-      {code === 'fr' ? 'FR' : 'ع'}
+      {label}
     </a>
   ))}
 </div>
-
-<style>
-.lang-picker { display: flex; gap: 0.5rem; align-items: center; }
-.lang-link { font-size: 0.875rem; font-weight: 600; padding: 0.25rem 0.5rem; border-radius: 0.375rem; text-decoration: none; color: var(--muted-foreground); }
-.lang-link.active { color: var(--foreground); background: var(--muted); }
-.lang-link:hover { color: var(--foreground); }
-</style>

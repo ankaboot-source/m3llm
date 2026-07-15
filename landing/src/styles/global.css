@@ -362,3 +362,247 @@ body {
 section[id] {
   scroll-margin-top: 5rem;
 }
+
+/* === Scroll-triggered entrance animations (CSS-only, no IntersectionObserver) === */
+@keyframes fadeRise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-rise {
+  animation: fadeRise 0.6s ease both;
+}
+
+/* Stagger children that have the fade-rise class */
+.stagger-children > *:nth-child(1) { animation-delay: 0.05s; }
+.stagger-children > *:nth-child(2) { animation-delay: 0.12s; }
+.stagger-children > *:nth-child(3) { animation-delay: 0.19s; }
+.stagger-children > *:nth-child(4) { animation-delay: 0.26s; }
+.stagger-children > *:nth-child(5) { animation-delay: 0.33s; }
+.stagger-children > *:nth-child(6) { animation-delay: 0.40s; }
+.stagger-children > *:nth-child(7) { animation-delay: 0.47s; }
+.stagger-children > *:nth-child(8) { animation-delay: 0.54s; }
+
+/* === Animated gradient background for hero/value props === */
+@keyframes gradientDrift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@keyframes subtleFloat {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(2deg); }
+}
+
+@keyframes grain {
+  0%, 100% { transform: translate(0, 0); }
+  10% { transform: translate(-2%, -2%); }
+  20% { transform: translate(2%, 2%); }
+  30% { transform: translate(-1%, 1%); }
+  40% { transform: translate(1%, -1%); }
+  50% { transform: translate(-2%, 2%); }
+  60% { transform: translate(2%, -2%); }
+  70% { transform: translate(-1%, -1%); }
+  80% { transform: translate(1%, 1%); }
+  90% { transform: translate(-2%, -1%); }
+}
+
+.animated-gradient-bg {
+  background: linear-gradient(135deg, var(--background), var(--muted), var(--background), var(--card));
+  background-size: 400% 400%;
+  animation: gradientDrift 18s ease infinite;
+}
+
+.noise-overlay::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 8s steps(10) infinite;
+}
+
+.floating-petal {
+  position: absolute;
+  opacity: 0.12;
+  color: var(--primary);
+  animation: subtleFloat 6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* === Capabilities expandable cards === */
+.cap-card {
+  position: relative;
+  overflow: hidden;
+  transition: box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+.cap-card:hover {
+  box-shadow: 0 12px 30px -8px hsl(25 25% 25% / 0.12);
+  transform: translateY(-2px);
+}
+
+.cap-card-expanded .cap-expand-content {
+  max-height: 600px;
+  opacity: 1;
+  padding-top: 1rem;
+}
+
+.cap-expand-content {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: max-height 0.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease, padding-top 0.4s ease;
+}
+
+.cap-jasmine-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.cap-jasmine-btn .jasmine-icon {
+  position: absolute;
+  inset: auto auto -6px -6px;
+  width: 44px;
+  height: 44px;
+  opacity: 0;
+  transform: translateY(12px) scale(0.8) rotate(-20deg);
+  transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.cap-jasmine-btn:hover .jasmine-icon,
+.cap-jasmine-btn:focus-visible .jasmine-icon {
+  opacity: 0.25;
+  transform: translateY(0) scale(1) rotate(0deg);
+}
+
+/* === Value props animated background === */
+.value-props-bg {
+  position: relative;
+  overflow: hidden;
+}
+
+.value-props-bg::before {
+  content: '';
+  position: absolute;
+  inset: -50%;
+  background: radial-gradient(circle at 20% 30%, hsl(25 30% 55% / 0.18), transparent 35%),
+              radial-gradient(circle at 80% 70%, hsl(35 30% 60% / 0.14), transparent 35%);
+  animation: gradientDrift 22s ease infinite;
+  pointer-events: none;
+}
+
+/* === FAQ accordion === */
+.faq-item {
+  border-bottom: 1px solid var(--border);
+}
+
+.faq-answer {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: max-height 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease, padding 0.35s ease;
+}
+
+.faq-item.open .faq-answer {
+  max-height: 400px;
+  opacity: 1;
+  padding-top: 0.75rem;
+  padding-bottom: 1rem;
+}
+
+.faq-chevron {
+  transition: transform 0.35s ease;
+}
+
+.faq-item.open .faq-chevron {
+  transform: rotate(180deg);
+}
+
+/* === Language picker pill === */
+.lang-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem;
+  border-radius: 9999px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 12px -4px hsl(25 25% 20% / 0.12);
+}
+
+.lang-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.55rem 1rem;
+  border-radius: 9999px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--muted-foreground);
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.lang-link.active {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.lang-link:hover:not(.active) {
+  color: var(--foreground);
+  background: var(--muted);
+}
+
+/* === Hero input glow === */
+.hero-input-glow {
+  position: relative;
+  transition: box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.hero-input-glow::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, var(--primary), var(--border), var(--primary));
+  opacity: 0;
+  z-index: -1;
+  filter: blur(10px);
+  transition: opacity 0.4s ease;
+}
+
+.hero-input-glow:hover::before,
+.hero-input-glow:focus-within::before {
+  opacity: 0.4;
+}
+
+/* === Hero motto text animation === */
+.motto-entrance {
+  animation: fadeRise 0.9s ease both;
+  animation-delay: 0.15s;
+}
+
+.hero-avatar-entrance {
+  animation: fadeRise 0.8s ease both;
+}
+
+.hero-input-entrance {
+  animation: fadeRise 0.8s ease both;
+  animation-delay: 0.35s;
+}
+
+.hero-ctas-entrance {
+  animation: fadeRise 0.8s ease both;
+  animation-delay: 0.5s;
+}

@@ -1,6 +1,6 @@
-import { useTranslations } from '../../i18n/utils';
-import type { Lang } from '../../i18n/ui';
 import { promptCards } from '../../i18n/content';
+import type { Lang } from '../../i18n/ui';
+import { useTranslations } from '../../i18n/utils';
 
 export default function PromptGrid({ lang }: { lang: Lang }) {
   const t = useTranslations(lang);

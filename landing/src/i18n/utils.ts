@@ -1,5 +1,5 @@
-import { languages, defaultLang, type Lang } from './ui';
 import { content } from './content';
+import { languages, defaultLang, type Lang } from './ui';
 
 export function getLangFromUrl(url: URL): Lang {
   const [, lang] = url.pathname.split('/');
