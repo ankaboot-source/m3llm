@@ -1,0 +1,36 @@
+---
+import { getLangFromUrl, useTranslations } from '../i18n/utils';
+import { isRtl } from '../i18n/ui';
+import '../styles/global.css';
+
+const lang = getLangFromUrl(Astro.url);
+const dir = isRtl(lang) ? 'rtl' : 'ltr';
+const t = useTranslations(lang);
+const title = t('title');
+---
+
+<!DOCTYPE html>
+<html lang={lang} dir={dir}>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <meta name="description" content={lang === 'ar' ? 'm3llm — مساعدك الذكي بالعامية التونسية' : 'm3llm — votre assistant tunisien'} />
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/favicon.png" />
+  <!-- Harmattan font for Arabic pages -->
+  {dir === 'rtl' && (
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Harmattan:wght@400;700&display=swap" rel="stylesheet" />
+  )}
+</head>
+<body>
+  <slot />
+  <!-- Welcome cookie: set on page load so Caddy doesn't redirect to /welcome again -->
+  <script is:inline>
+    document.cookie = 'm3llm_welcome=1; max-age=31536000; path=/; SameSite=Lax';
+  </script>
+</body>
+</html>

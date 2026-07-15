@@ -303,3 +303,68 @@ body {
     border-color: var(--color-gray-200, currentColor);
   }
 }
+
+/* === m3llm brand palette overrides === */
+:root {
+  --background: oklch(0.97 0.01 80);       /* Floral White #fff8ed */
+  --foreground: oklch(0.25 0.02 50);       /* Dark Coffee #3d2b20 */
+  --primary: oklch(0.35 0.03 50);          /* Deep Mocha #4a3a30 */
+  --primary-foreground: oklch(0.97 0.01 80); /* Floral White */
+  --card: oklch(0.95 0.01 80);             /* Linen #f5efe6 */
+  --muted: oklch(0.92 0.01 80);            /* Soft Linen #ebe4da */
+  --border: oklch(0.85 0.02 70);           /* Pale Oak #d4c4b4 */
+  --radius: 0.75rem;
+}
+
+.dark {
+  --background: oklch(0.15 0.01 50);       /* #171717 */
+  --foreground: oklch(0.97 0.01 80);       /* Floral White */
+  --primary: oklch(0.75 0.03 70);          /* Pale Oak #d4c4b4 */
+  --primary-foreground: oklch(0.25 0.02 50); /* Dark Coffee */
+  --card: oklch(0.22 0.01 50);             /* #262626 */
+  --muted: oklch(0.25 0.01 50);
+  --border: oklch(0.30 0.01 50);
+}
+
+/* m3llm motto: Harmattan font, regular weight, tight tracking */
+.motto {
+  font-family: 'Harmattan', system-ui, sans-serif;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  font-size: clamp(1.75rem, 5vw, 3rem);
+  text-wrap: balance;
+  line-height: 1.2;
+}
+
+/* Section headings */
+.section-heading {
+  font-weight: 700;
+  font-size: clamp(1.25rem, 3vw, 1.75rem);
+  text-wrap: balance;
+}
+
+/* Dark inversion block (value props) */
+.inversion-block {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.dark .inversion-block {
+  background: oklch(0.97 0.01 80);   /* Floral White */
+  color: oklch(0.25 0.02 50);        /* Dark Coffee */
+}
+
+/* RTL: use Harmattan for all text on Arabic pages */
+[dir="rtl"] body {
+  font-family: 'Harmattan', system-ui, sans-serif;
+}
+
+/* Fade-and-rise entrance animation */
+.reveal {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.7s ease, transform 0.7s ease;
+}
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
