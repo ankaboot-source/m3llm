@@ -187,6 +187,14 @@ export default function Capabilities({ lang }: { lang: Lang }) {
                         {/* Right column: expanded detail */}
                         <div className={`promise-expand-horizontal ${isOpen ? 'open' : ''}`}>
                           <div className="promise-detail-inner">
+                            {cap.photo && (
+                              <img
+                                src={cap.photo}
+                                alt={title}
+                                className="promise-photo"
+                                loading="lazy"
+                              />
+                            )}
                             <p className="promise-story">{story}</p>
 
                             <ChatPlayer chat={chat} lang={lang} isOpen={isOpen} />

@@ -6,6 +6,7 @@ import Hero from '../../components/blocks/Hero.tsx';
 import PromptGrid from '../../components/blocks/PromptGrid.tsx';
 import ValueProps from '../../components/blocks/ValueProps.tsx';
 import LanguagePicker from '../../components/LanguagePicker.astro';
+import QuickNav from '../../components/QuickNav.tsx';
 import { getLangFromUrl } from '../../i18n/utils';
 import Base from '../../layouts/Base.astro';
 
@@ -13,6 +14,8 @@ const lang = getLangFromUrl(Astro.url);
 ---
 
 <Base>
+  <QuickNav lang={lang} client:load />
+
   <div class="fixed top-4 left-4 z-40">
     <LanguagePicker />
   </div>

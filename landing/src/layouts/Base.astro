@@ -34,9 +34,9 @@ const title = t('title');
 </head>
 <body>
   <slot />
-  <!-- Welcome cookie: set on page load so Caddy doesn't redirect to /welcome again -->
+  <!-- Aslema cookie: set on page load so Caddy doesn't redirect to /aslema again -->
   <script is:inline>
-    document.cookie = 'm3llm_welcome=1; max-age=31536000; path=/; SameSite=Lax; Secure';
+    document.cookie = 'm3llm_aslema=1; max-age=31536000; path=/; SameSite=Lax; Secure';
   </script>
 </body>
 </html>

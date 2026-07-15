@@ -174,6 +174,13 @@ export default function ValueProps({ lang }: { lang: Lang }) {
     }).catch(() => setPlaying(false));
   };
 
+  // Auto-play voice when modal opens (with a short delay so the transition feels natural)
+  useEffect(() => {
+    if (!modalOpen) return;
+    const id = window.setTimeout(() => playVoice(), 250);
+    return () => window.clearTimeout(id);
+  }, [modalOpen]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeModal();
@@ -233,10 +240,6 @@ export default function ValueProps({ lang }: { lang: Lang }) {
               {lang === 'ar' ? 'صنع في تونس' : 'Made in Tunisia'}
             </span>
           </div>
-          <h2 className="text-xl md:text-2xl font-bold mb-3 max-w-2xl mx-auto leading-tight section-heading">
-            {t('valuePromise')}
-          </h2>
-          <div className="w-20 h-1 bg-white/30 rounded-full mx-auto" />
         </div>
 
         {/* Five compact pillars: title + description */}
@@ -253,7 +256,7 @@ export default function ValueProps({ lang }: { lang: Lang }) {
         </div>
 
         {/* Prominent voice CTA */}
-        <div className="text-center">
+        <div className="text-center mb-8">
           <button
             type="button"
             onClick={openModal}
@@ -273,6 +276,11 @@ export default function ValueProps({ lang }: { lang: Lang }) {
             <span className="voice-cta-glow" aria-hidden="true" />
           </button>
         </div>
+
+        {/* Subtle global promise */}
+        <p className="value-promise-subtle text-center max-w-3xl mx-auto">
+          {t('valuePromise')}
+        </p>
 
         {/* Voice modal */}
         <div
@@ -359,6 +367,14 @@ export default function ValueProps({ lang }: { lang: Lang }) {
                   </span>
                 )}
               </button>
+
+              <a
+                href="https://m3llm.cafe/auth?tab=signup"
+                className="voice-modal-cta jasmine-hover inline-flex items-center justify-center rounded-xl px-7 py-3 font-semibold transition relative mt-4"
+                onClick={closeModal}
+              >
+                {t('voiceModalCta')}
+              </a>
             </div>
 
             <audio ref={notifRef} src="/notification.mp3" preload="auto" />

@@ -25,18 +25,18 @@ https://m3llm.cafe {
     }
 
     # Static landing page (Astro build output)
-    @static path /welcome /welcome/* /ar/welcome /ar/welcome/* /_astro /_astro/*
+    @static path /aslema /aslema/* /ar/aslema /ar/aslema/* /_astro /_astro/*
     handle @static {
         root * /srv/landing
         file_server
     }
 
-    # Redirect root to /welcome if the user hasn't seen the welcome page yet
+    # Redirect root to /aslema if the user hasn't seen the aslema page yet
     @root_not_welcomed {
         path /
-        not header Cookie *m3llm_welcome*
+        not header Cookie *m3llm_aslema*
     }
-    redir @root_not_welcomed /welcome 302
+    redir @root_not_welcomed /aslema 302
 
     handle {
         reverse_proxy open-webui:8080 {
