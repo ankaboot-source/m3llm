@@ -15,7 +15,7 @@ if (currentLang !== defaultLang) {
     <a
       href={translatePath(basePath, code as keyof typeof languages)}
       class:list={["lang-link", { active: currentLang === code }]}
-      aria-current={currentLang === code ? 'true' : undefined}
+      aria-current={currentLang === code ? 'page' : undefined}
     >
       {code === 'fr' ? 'FR' : 'ع'}
     </a>

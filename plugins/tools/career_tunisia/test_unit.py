@@ -16,31 +16,6 @@ class TestInitialization:
         assert tools.valves is not None
 
 
-class TestParseJobOffer:
-    def setup_method(self):
-        from career_tunisia import Tools
-        self.tools = Tools()
-
-    def test_parse_french_offer(self):
-        offer_text = "Développeur Web, Société XYZ, Tunis, CDI"
-        result = asyncio.run(self.tools.parse_job_offer(offer_text))
-        data = json.loads(result)
-        assert "language" in data
-        assert data["language"] == "fr"
-        assert "description" in data
-
-    def test_parse_arabic_offer(self):
-        offer_text = "مطلوب مطور ويب للعمل في تونس"
-        result = asyncio.run(self.tools.parse_job_offer(offer_text))
-        data = json.loads(result)
-        assert data["language"] == "ar"
-
-    def test_empty_offer_returns_error(self):
-        result = asyncio.run(self.tools.parse_job_offer(""))
-        data = json.loads(result)
-        assert "error" in data
-
-
 class TestGenerateCV:
     def setup_method(self):
         from career_tunisia import Tools

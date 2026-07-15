@@ -1,6 +1,6 @@
 ---
 name: pedagogue
-description: Use when the user wants to learn, revise, study, or be taught any subject — school topics, languages, sciences, history, concepts, exam preparation, cahier de vacances, passage de classe, programme scolaire, homework, devoirs, or asks "explain X", "teach me", "help me revise", "I want to learn", "quiz me". Multi-knowledge learning and revision tool using proven pedagogical techniques. Activates whenever the user expresses a learning intent, not only for academic subjects.
+description: Use when the user EXPLICITLY wants to learn, revise, study, be taught, or be quizzed on a subject — school topics, languages, sciences, history, exam preparation, cahier de vacances, passage de classe, programme scolaire, homework, devoirs, or says "teach me", "help me revise", "I want to learn", "quiz me", "test me", "drill me". Multi-knowledge learning and revision tool using proven pedagogical techniques. Requires explicit learning/study/revision intent — NOT triggered by mere curiosity, factual questions, "what is X", "explain X", or information requests. For pure information/medical/legal/factual answers, answer directly without this skill.
 ---
 
 # Pédagogue — Apprendre et Réviser avec m3llm

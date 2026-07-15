@@ -845,8 +845,11 @@ class TestErrorHandling:
         ):
             result = asyncio.run(self.tools.search_illustrations("test", "all"))
             data = json.loads(result)
-            assert isinstance(data, list)
-            urls = {item["url"] for item in data}
+            assert isinstance(data, dict)
+            assert "results" in data
+            assert "_instruction" in data
+            assert isinstance(data["results"], list)
+            urls = {item["url"] for item in data["results"]}
             assert "ink" in urls
             assert "ill" in urls
             assert "lib" in urls
@@ -855,7 +858,7 @@ class TestErrorHandling:
             assert "opv" in urls
             assert "iso" in urls
             assert "srx" in urls
-            assert "error" not in data if isinstance(data, dict) else True
+            assert "error" not in data
 
     def test_all_providers_fail_returns_error(self):
         """When every provider fails, the result is an error JSON object."""

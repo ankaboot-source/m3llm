@@ -40,6 +40,19 @@ SEARXNG_API = "http://searxng:8080/search"
 # Brand color (Deep Mocha) — reserved for future URL-color providers
 BRAND_COLOR = "#4a3a30"
 
+# Presentation instruction attached to every successful response so the model
+# actually uses the returned image URLs instead of silently discarding them.
+# Mirrors the _instruction / PRESENTATION_INSTRUCTION pattern used by
+# tunisian_news, chitranj, and tunisian_ads.
+PRESENTATION_INSTRUCTION = (
+    "Les images retournées dans 'results' DOIVENT être affichées dans ta réponse. "
+    "Pour CHAQUE image pertinente (3-5 max), insère-la en Markdown : "
+    "`![description](url)` si url est disponible, sinon `![description](vector)`. "
+    "JAMAIS d'URL sans l'afficher en image Markdown. JAMAIS ignorer les résultats. "
+    "Crédite l'auteur et la licence quand disponibles : `© Auteur — licence`. "
+    "Si les résultats ne sont pas pertinents, dis-le explicitement au lieu de les cacher."
+)
+
 # Content type groups
 ILLUSTRATION_PROVIDERS = ["undraw", "inkscape"]
 STICKER_PROVIDERS = ["illlustrations", "libreclipart", "iconify", "wikimedia"]
@@ -120,17 +133,30 @@ class Tools:
     # ------------------------------------------------------------------
     async def search_illustrations(self, keywords: str, content_type: str = "all") -> str:
         """Search online illustration/photo databases by keywords.
-        Returns a JSON array of results, each with: url (raster PNG/JPG — preferred for
-        DOCX embedding), vector (SVG URL or null — for chat display, NOT DOCX), thumbnail,
-        description, collection, content_type, license, author. Use this to illustrate
-        concepts, encourage a learner, enrich a worksheet, or humanize an exchange.
-        Images are returned regardless of license — always credit the author and show
-        the short license tag from the `license` field.
+        Returns a JSON object: {"results": [{url, vector, thumbnail, description,
+        collection, content_type, license, author}], "_instruction": "..."}.
+        The `_instruction` field tells you HOW to present the images — you MUST
+        display them in your answer as Markdown images, never discard them.
+        On error returns {"error": "..."}. On too many keywords (>3), a
+        `_keyword_warning` field is added (shorter keywords return more results).
         content_type: "all" (default) | "illustration" | "sticker" | "photo".
         """
         keywords = (keywords or "").strip()
         if not keywords:
             return json.dumps({"error": "keywords are required"}, ensure_ascii=False)
+
+        # Keyword precision rule (from the illustration skill): 1-3 words max.
+        # Warn (don't block) when the caller exceeds this — the model often
+        # over-specifies, which yields zero results from the providers.
+        word_count = len(keywords.split())
+        keyword_warning = None
+        if word_count > 3:
+            keyword_warning = (
+                f"keywords has {word_count} words — recommended max is 3. "
+                "Shorter, more precise keywords (1-2 words in English) return "
+                "far more results. Consider retrying with fewer words."
+            )
+            print(f"[illustration] {keyword_warning}", file=sys.stderr)
 
         ct = (content_type or "all").strip().lower()
         valid_types = {"all", "illustration", "sticker", "photo"}
@@ -194,7 +220,13 @@ class Tools:
                 ensure_ascii=False,
             )
 
-        return json.dumps(results, ensure_ascii=False, indent=2)
+        response: Dict[str, Any] = {
+            "results": results,
+            "_instruction": PRESENTATION_INSTRUCTION,
+        }
+        if keyword_warning:
+            response["_keyword_warning"] = keyword_warning
+        return json.dumps(response, ensure_ascii=False, indent=2)
 
     # ------------------------------------------------------------------
     # Provider: undraw.co (illustrations)

@@ -14,6 +14,12 @@ const title = t('title');
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Dark mode: respect prefers-color-scheme. Must run before first paint to avoid FOUC. -->
+  <script is:inline>
+    if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+      document.documentElement.classList.add('dark');
+    }
+  </script>
   <title>{title}</title>
   <meta name="description" content={lang === 'ar' ? 'm3llm — مساعدك الذكي بالعامية التونسية' : 'm3llm — votre assistant tunisien'} />
   <link rel="icon" href="/favicon.ico" />
@@ -30,7 +36,7 @@ const title = t('title');
   <slot />
   <!-- Welcome cookie: set on page load so Caddy doesn't redirect to /welcome again -->
   <script is:inline>
-    document.cookie = 'm3llm_welcome=1; max-age=31536000; path=/; SameSite=Lax';
+    document.cookie = 'm3llm_welcome=1; max-age=31536000; path=/; SameSite=Lax; Secure';
   </script>
 </body>
 </html>

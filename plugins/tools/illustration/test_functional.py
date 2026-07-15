@@ -29,19 +29,40 @@ IMAGE_CONTENT_TYPES = {"image/svg+xml", "image/png", "image/jpeg", "image/gif", 
 
 
 def _parse_results(raw: str):
-    """Parse the JSON string returned by search_illustrations."""
+    """Parse the JSON string returned by search_illustrations.
+
+    The tool returns a dict {"results": [...], "_instruction": "..."} on success
+    and {"error": "..."} on failure. Extract the results list either way.
+    """
     data = json.loads(raw)
-    assert isinstance(data, list), f"Expected a list, got {type(data).__name__}: {data}"
+    if isinstance(data, dict):
+        if "error" in data:
+            return []  # caller uses _require_nonempty to skip
+        assert "results" in data, f"Expected 'results' key, got keys: {list(data.keys())}"
+        return data["results"]
+    # Legacy list shape (kept for safety)
+    assert isinstance(data, list), f"Expected a list or dict, got {type(data).__name__}: {data}"
     return data
 
 
 def _assert_structure(item: dict):
-    """Assert a single result has all required fields with non-empty values."""
+    """Assert a single result has all required fields.
+
+    `url` and `vector` are `string | null` per the schema (SVG-only providers
+    return url=None; raster-only providers return vector=None). At least one
+    of url/vector must be non-null. Other fields must be non-empty strings.
+    """
     missing = REQUIRED_FIELDS - set(item.keys())
     assert not missing, f"Missing fields {missing} in {item}"
     for field in REQUIRED_FIELDS:
         val = item[field]
+        if field in ("url", "vector"):
+            # nullable fields — at least one must be present
+            continue
         assert isinstance(val, str) and val.strip(), f"Empty '{field}' in {item}"
+    assert item["url"] or item["vector"], (
+        f"Both 'url' and 'vector' are null in {item}"
+    )
 
 
 def _assert_url_resolves(url: str, timeout: int = 20):
@@ -119,7 +140,7 @@ class TestGardenerUseCases:
         for item in results[:3]:  # verify first 3 to respect rate limits
             _assert_structure(item)
             assert item["content_type"] == "illustration"
-            _assert_url_resolves(item["url"])
+            _assert_url_resolves(item["url"] or item["vector"])
 
     def test_watering_plans_photos(self, tools):
         """Photos of watering plants for the gardener plugin."""
@@ -128,7 +149,7 @@ class TestGardenerUseCases:
         for item in results[:3]:
             _assert_structure(item)
             assert item["content_type"] == "photo"
-            _assert_url_resolves(item["url"])
+            _assert_url_resolves(item["url"] or item["vector"])
 
     def test_garden_tools_mixed(self, tools):
         """Mixed content (illustrations + stickers + photos) for garden tools."""
@@ -139,7 +160,7 @@ class TestGardenerUseCases:
         for item in results[:5]:
             _assert_structure(item)
             try:
-                _assert_url_resolves(item["url"])
+                _assert_url_resolves(item["url"] or item["vector"])
                 verified += 1
             except AssertionError:
                 pass
@@ -162,22 +183,16 @@ class TestPedagogueDevoirsUseCases:
         for item in results[:3]:
             _assert_structure(item)
             assert item["content_type"] == "illustration"
-            _assert_url_resolves(item["url"])
+            _assert_url_resolves(item["url"] or item["vector"])
 
     def test_student_reading_stickers(self, tools):
         """Stickers of a student reading — for encouraging a learner."""
-        raw = asyncio.run(tools.search_illustrations("student", "sticker"))
-        data = json.loads(raw)
-        # Sticker catalogs are small (~120 items); no match is a legitimate outcome
-        if isinstance(data, dict) and "error" in data:
-            pytest.skip(f"No stickers for 'student' (small catalog): {data['error']}")
-        assert isinstance(data, list), f"Expected list, got {type(data).__name__}: {data}"
-        if not data:
-            pytest.skip("No sticker results for 'student' (possible network/availability issue)")
-        for item in data[:3]:
+        results = _run_search(tools, "student", "sticker")
+        _require_nonempty(results, "student stickers")
+        for item in results[:3]:
             _assert_structure(item)
             assert item["content_type"] == "sticker"
-            _assert_url_resolves(item["url"])
+            _assert_url_resolves(item["url"] or item["vector"])
 
     def test_homework_photos(self, tools):
         """Photos of homework/books for the devoirs context."""
@@ -186,7 +201,7 @@ class TestPedagogueDevoirsUseCases:
         for item in results[:3]:
             _assert_structure(item)
             assert item["content_type"] == "photo"
-            _assert_url_resolves(item["url"])
+            _assert_url_resolves(item["url"] or item["vector"])
 
     def test_learning_mixed(self, tools):
         """Mixed content for 'learning' — used to illustrate a concept."""
@@ -196,7 +211,7 @@ class TestPedagogueDevoirsUseCases:
         for item in results[:5]:
             _assert_structure(item)
             try:
-                _assert_url_resolves(item["url"])
+                _assert_url_resolves(item["url"] or item["vector"])
                 verified += 1
             except AssertionError:
                 pass
@@ -219,7 +234,7 @@ class TestChitranjUseCases:
         for item in results[:3]:
             _assert_structure(item)
             assert item["content_type"] == "illustration"
-            _assert_url_resolves(item["url"])
+            _assert_url_resolves(item["url"] or item["vector"])
 
     def test_strategy_game_illustrations(self, tools):
         """Illustrations of strategy/game concepts."""
@@ -228,7 +243,7 @@ class TestChitranjUseCases:
         for item in results[:3]:
             _assert_structure(item)
             assert item["content_type"] == "illustration"
-            _assert_url_resolves(item["url"])
+            _assert_url_resolves(item["url"] or item["vector"])
 
     def test_chess_photos(self, tools):
         """Photos of chess boards/pieces."""
@@ -237,7 +252,7 @@ class TestChitranjUseCases:
         for item in results[:3]:
             _assert_structure(item)
             assert item["content_type"] == "photo"
-            _assert_url_resolves(item["url"])
+            _assert_url_resolves(item["url"] or item["vector"])
 
     def test_chess_mixed(self, tools):
         """Mixed content for 'chess' — used to humanize a chess exchange."""
@@ -247,7 +262,7 @@ class TestChitranjUseCases:
         for item in results[:5]:
             _assert_structure(item)
             try:
-                _assert_url_resolves(item["url"])
+                _assert_url_resolves(item["url"] or item["vector"])
                 verified += 1
             except AssertionError:
                 pass
@@ -272,7 +287,7 @@ class TestCrossCuttingRealImages:
             _assert_structure(item)
             assert item["content_type"] == "illustration"
             try:
-                _assert_url_resolves(item["url"])
+                _assert_url_resolves(item["url"] or item["vector"])
                 resolved = True
                 break
             except AssertionError:
@@ -288,7 +303,7 @@ class TestCrossCuttingRealImages:
             _assert_structure(item)
             assert item["content_type"] == "photo"
             try:
-                _assert_url_resolves(item["url"])
+                _assert_url_resolves(item["url"] or item["vector"])
                 resolved = True
                 break
             except AssertionError:

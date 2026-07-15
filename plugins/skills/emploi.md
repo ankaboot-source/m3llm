@@ -24,7 +24,7 @@ description: Use when the user wants help with job searching, CV building, cover
    - Si aucune offre ne dépasse 50%, informe l'utilisateur et propose d'élargir la recherche (baisser le seuil, changer les mots-clés).
 3. **Phase 3 — Analyse de l'offre et construction du profil**
    - Si l'utilisateur choisit une offre trouvée → utilise les données scrapées.
-   - Si l'utilisateur colle sa propre offre → appelle `parse_job_offer(offer_text)`.
+   - Si l'utilisateur colle sa propre offre → **analyse-la toi-même en direct** (pas d'outil dédié). Extrais du texte collé : `title`, `company`, `location`, `required_skills` (liste), `required_experience`, `contract_type`, `description` (résumé synthétique), `language` (`"ar"` si l'offre contient de l'arabe, sinon `"fr"`). Construis ce dict `job_offer` en mémoire et passe-le tel quel à `generate_cv` / `generate_cover_letter` à l'étape 4.
    - **C'est ici que tu poses des questions ciblées** sur le CV/profil (expérience, compétences, formation) pour construire ou affiner le profil en fonction des exigences du poste choisi — afin de générer le CV le plus ajusté possible à l'offre.
    - Identifie les mots-clés, compétences requises et valeurs de l'entreprise.
 4. **Phase 4 — Génération OBLIGATOIRE via outils**

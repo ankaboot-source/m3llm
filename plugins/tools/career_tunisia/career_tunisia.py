@@ -397,13 +397,6 @@ class Tools:
         safe = re.sub(r"[^a-zA-Z0-9_-]+", "_", ascii_only)
         return safe.strip("_-")
 
-    def _detect_language(self, text: str) -> str:
-        """Detect if text contains Arabic script; default to FR."""
-        for ch in text:
-            if "\u0600" <= ch <= "\u06ff":
-                return "ar"
-        return "fr"
-
     # ---- Job Scrapers ----
 
     def _get_cffi_session(self):
@@ -1625,30 +1618,6 @@ class Tools:
         return json.dumps(response, indent=2, ensure_ascii=False)
 
     # ---- Public methods ----
-
-    async def parse_job_offer(self, offer_text: str) -> str:
-        """
-        Parse a job offer (plain text) into a structured dict.
-        The LLM is expected to call this with the offer text copy-pasted by the user.
-
-        Returns JSON with: title, company, location, required_skills (list),
-        required_experience, contract_type, description, language (detected).
-        """
-        if not offer_text or not offer_text.strip():
-            return json.dumps({"error": "Le texte de l'offre est vide. Veuillez copier-coller l'offre d'emploi."})
-
-        lang = self._detect_language(offer_text)
-        offer = {
-            "title": "",
-            "company": "",
-            "location": "",
-            "required_skills": [],
-            "required_experience": "",
-            "contract_type": "",
-            "description": offer_text.strip(),
-            "language": lang,
-        }
-        return json.dumps(offer, indent=2, ensure_ascii=False)
 
     async def generate_cv(self, user_profile, job_offer) -> str:
         """

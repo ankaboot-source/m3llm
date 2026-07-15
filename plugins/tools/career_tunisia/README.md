@@ -4,8 +4,8 @@ Assistant de candidature pour la Tunisie — scraping d'offres d'emploi et gén�
 
 ## Fonctionnalités
 
-- **parse_job_offer** — Parse le texte d'une offre d'emploi copiée-collée
 - *(Le profil utilisateur est construit directement par l'LLM à partir du CV texte brut)*
+- *(L'analyse d'une offre collée par l'utilisateur est faite directement par l'LLM — pas d'outil dédié)*
 - **generate_cv** — Génère un CV Markdown adapté à l'offre
 - **generate_cover_letter** — Génère une lettre de motivation (FR ou AR selon l'offre)
 
@@ -27,6 +27,6 @@ Champs de profil tolérés en français OU en anglais :
 
 1. L'LLM demande quel emploi l'utilisateur cherche (mots-clés, ville, contrat, expérience). Le CV est optionnel à ce stade.
 2. `search_jobs(user_profile="", keywords=..., location=...)` cherche immédiatement des offres sur 7 sites tunisiens, pilotée par les mots-clés/localisation (profil vide = recherche par mots-clés).
-3. L'utilisateur choisit une offre trouvée OU colle sa propre offre → `parse_job_offer` si offre collée. L'LLM pose alors des questions ciblées sur le CV/profil pour construire/affiner le profil selon les exigences du poste.
+3. L'utilisateur choisit une offre trouvée OU colle sa propre offre → l'LLM analyse l'offre collée en direct (extraction de title/company/location/required_skills/language, etc.). L'LLM pose alors des questions ciblées sur le CV/profil pour construire/affiner le profil selon les exigences du poste.
 4. `generate_cv` / `generate_cover_letter` → contenu Markdown reformulé pour maximiser l'adéquation avec l'offre
 5. L'LLM construit le JSON structuré → `generate_docx("resume"|"cover_letter", json)` → `convert_docx_to_pdf(docx_url)` → URLs DOCX + PDF sur Supabase
