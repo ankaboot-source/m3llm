@@ -2778,7 +2778,14 @@ class Tools:
             __event_emitter__
     ) -> str:
         """
-        Retrieve a navigation route and associated information between two places.
+        Calculate a route and travel directions between two places. Use for ANY question
+        about traveling, transport, or getting from one place to another: "comment aller
+        de A à B", "itinéraire", "trajet", "transport entre", "how to get from A to B",
+        "route from ... to ...". Returns distance, duration, and step-by-step directions.
+        For Tunisian public transport context (SNTRI buses, louages, SNCFT trains,
+        stations, fares), ALSO query the knowledge base (`villes_tunisie`) via
+        `query_knowledge_files` to complement the route with local transport options.
+        Never use `search_web` for a route between two known places.
         :param start_address_or_place: The address, place, or coordinates to start from.
         :param destination_address_or_place: The destination address, place, or coordinates to go.
         :return: The navigation route and associated info, if found.

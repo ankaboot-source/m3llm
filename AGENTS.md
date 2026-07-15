@@ -292,6 +292,17 @@ The m3llm model is shaped by **four distinct customization layers**, each with a
 
 A skill references tools by name in its markdown (e.g., the `pedagogue` skill tells the model to call `start_flashcard_session`); the tool itself is a separate plugin. Skills are the *strategy*, tools are the *execution*.
 
+### Context economy — one instruction, one place
+
+The model's context is a scarce resource. Every layer (system prompt, skill markdown, tool docstring, KB description) competes for the same attention budget. **Do not duplicate the same instruction across layers** — pick the single best home for it and write it well there. Specifically:
+
+- **Tool docstring is the primary surface for tool selection.** When the model fails to pick the right tool, the first fix is enriching the docstring with the user's actual vocabulary (synonyms, phrasings, anti-patterns), not adding a redundant rule in the system prompt. A well-written docstring is self-sufficient — the model sees it when scanning available methods.
+- **System prompt catalog should stay a flat index**, not a second copy of each tool's usage rules. If a tool needs a usage rule, it lives in the docstring; the system prompt only points to the tool by name.
+- **Skills describe *how* to behave, not *what tool to call*.** A skill may name a tool, but the tool's calling convention belongs in the docstring, not duplicated in the skill markdown.
+- **KB descriptions (`knowledge_descriptions.json`) advertise *what knowledge exists*, not *how to use it*.** Routing rules ("for X, query KB then tool Y") belong in the system prompt's hierarchy section, not in each KB file's description.
+
+When the model misroutes (wrong tool, ignores KB, falls back to `search_web`), the reflex should be: *find the one place where the right signal is missing or poorly worded, and fix it there* — not paste the same instruction into three layers hoping one sticks. Repetition dilutes attention and makes every layer noisier without making any single one more authoritative.
+
 ### Sync order in `scripts/sync_plugins.py` `main()`
 1. Plugins (tools + functions) → `upsert_plugin()` + access/visibility
 2. System prompt → `sync_system_prompt()`
