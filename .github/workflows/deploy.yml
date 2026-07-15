@@ -15,6 +15,7 @@ on:
       - 'Dockerfile*'
       - 'caddy/**'
       - 'fail2ban/**'
+      - 'landing/**'
       - '.env.example'
       - 'scripts/generate_env.sh'
       - 'scripts/build_openwebui.sh'
@@ -150,6 +151,11 @@ jobs:
             # rebuild even when the base layers are cached.
             echo "=== Building patched OpenWebUI image ==="
             bash scripts/build_openwebui.sh
+
+            # Build the static landing page (Astro). Must run before docker compose up
+            # so that landing/dist/ exists for the Caddy volume mount.
+            echo "=== Building landing page ==="
+            cd landing && npm install && npm run build && cd ..
 
             # Convert the Arabic dialectal Whisper model to CTranslate2 int8
             # (idempotent — skips if already converted). faster-whisper needs
