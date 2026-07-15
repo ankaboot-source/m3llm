@@ -332,6 +332,15 @@ router_settings:
   retry_after: 1
   cooldown_time: 60
   allowed_fails: 3
+  # Global default max_tokens for all models. Per-model litellm_params.max_tokens
+  # (if set) overrides this. 16384 accommodates reasoning models where the budget
+  # counts hidden reasoning tokens + visible output together. Non-reasoning models
+  # treat this as a generous cap (they generate fewer tokens than the limit).
+  # Previous value 4096 (set via litellm_settings.max_tokens, an undocumented
+  # setattr path) caused mid-sentence truncation on reasoning models — see commit
+  # e3b1379 for the earlier 2048->4096 raise that was still insufficient.
+  default_litellm_params:
+    max_tokens: 16384
   # When the m3llm (text-only) group rejects an image request (OpenRouter
   # 404 "No endpoints found that support image input"), fall through to the
   # m3llm-vision group which holds the vision-capable deployments. This is
@@ -352,7 +361,6 @@ router_settings:
 litellm_settings:
   drop_params: true
   max_end_user_budget_id: free
-  max_tokens: 4096
   callbacks: ["custom_callbacks.m3llm_handler"]
 
 policies:
