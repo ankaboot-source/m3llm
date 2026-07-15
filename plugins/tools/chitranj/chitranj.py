@@ -2051,6 +2051,27 @@ MESSAGES = {
 
 }
 
+# Instruction returned alongside every tool result so the presentation rule
+# travels with the data (the model otherwise re-analyzes and re-visualizes the
+# board even though the tool already returns the HTML visualization).
+PRESENTATION_INSTRUCTION = (
+    "L'outil renvoie DÉJÀ la visualisation du plateau (HTMLResponse) et le message "
+    "bilingue (FR + AR) prêts à afficher. NE PAS re-rendre ni re-visualiser le plateau, "
+    "NE PAS ajouter d'analyse longue ni de commentaire redondant après le résultat. "
+    "Présente directement le résultat tel quel : le message FR pour le texte, le message "
+    "AR pour la version arabe, et laisse le plateau HTML s'afficher. Pour les puzzles, "
+    "rappelle seulement à l'utilisateur d'envoyer ses coups en notation UCI (ex: « e2e4 e7e5 »). "
+    "Réponse courte et directe — pas de résumé, pas de re-formulation du FEN, pas de liste de coups."
+)
+
+
+def _with_instruction(ctx: dict) -> dict:
+    """Attach PRESENTATION_INSTRUCTION to a tool return context dict."""
+    if isinstance(ctx, dict):
+        ctx["_instruction"] = PRESENTATION_INSTRUCTION
+    return ctx
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -3162,7 +3183,7 @@ class Tools:
             "turn": "white",
             "message": MESSAGES["new_game"].format(difficulty=difficulty),
         }
-        return html, context
+        return html, _with_instruction(context)
 
     def make_chess_move(self, fen: str, move: str, difficulty: int = 10) -> dict:
         """Play user's move and respond with engine move."""
@@ -3249,7 +3270,7 @@ class Tools:
             "message": msg_fr,
             "message_ar": msg_ar,
         }
-        return html, context
+        return html, _with_instruction(context)
 
     def _render_db_puzzle(self, row: dict, difficulty: int = 1) -> tuple:
         """Render a DB puzzle row as (html, context), applying opp's first move
@@ -3303,7 +3324,7 @@ class Tools:
             "message": msg_fr,
             "message_ar": msg_ar,
         }
-        return html, context
+        return html, _with_instruction(context)
 
     def try_puzzle_solution(self, fen: str, moves: str, puzzle_id: str):
         """Validate a puzzle solution. Provide all your moves space-separated in UCI (e.g. 'e2e4 e7e5')."""
@@ -3312,7 +3333,7 @@ class Tools:
             msg = f"Puzzle {puzzle_id} introuvable."
             board = chess.Board(fen) if fen else chess.Board()
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
-            return html, {"error": True, "message": msg}
+            return html, _with_instruction({"error": True, "message": msg})
 
         user_moves_list = moves.strip().split()
         expected_user = puzzle["user_moves"]
@@ -3336,7 +3357,7 @@ class Tools:
             )
             board = chess.Board(fen)
             html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
-            return html, {"error": True, "fen": fen, "message": msg, "message_ar": msg_ar}
+            return html, _with_instruction({"error": True, "fen": fen, "message": msg, "message_ar": msg_ar})
 
         if len(user_moves_list) < total_expected:
             msg = PUZZLE_MESSAGES["few_moves"].format(
@@ -3347,7 +3368,7 @@ class Tools:
             )
             board = chess.Board(fen)
             html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
-            return html, {"error": True, "fen": fen, "message": msg, "message_ar": msg_ar}
+            return html, _with_instruction({"error": True, "fen": fen, "message": msg, "message_ar": msg_ar})
 
         # Check all accepted solutions (main + alternatives)
         accepted_solutions = [{"user_moves": expected_user, "opp_moves": expected_opp}]
@@ -3359,7 +3380,7 @@ class Tools:
             msg = "FEN invalide."
             board = chess.Board()
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
-            return html, {"error": True, "message": msg}
+            return html, _with_instruction({"error": True, "message": msg})
 
         # Check if the submitted moves match any accepted solution
         matched_solution = None
@@ -3381,7 +3402,7 @@ class Tools:
                 if move_obj not in board.legal_moves:
                     msg = f"Coup illégal : {um}."
                     html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
-                    return html, {"error": True, "fen": board.fen(), "message": msg}
+                    return html, _with_instruction({"error": True, "fen": board.fen(), "message": msg})
                 board.push(move_obj)
                 # Only interpose opponent move between user moves (not after the mating move).
                 if i < len(sol_user) - 1 and i < len(sol_opp):
@@ -3409,7 +3430,7 @@ class Tools:
                 "message": msg,
                 "message_ar": msg_ar,
             }
-            return html, context
+            return html, _with_instruction(context)
 
         # No exact match — verify legality first, then analyze.
         # Step 1: Verify each user move is legal on the board (without revealing expected moves).
@@ -3421,13 +3442,13 @@ class Tools:
                 msg = PUZZLE_MESSAGES["illegal_move"].format(move=um, step=i + 1)
                 msg_ar = PUZZLE_MESSAGES["illegal_move_ar"].format(move=um, step=i + 1)
                 html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
-                return html, {"error": True, "fen": board.fen(), "message": msg, "message_ar": msg_ar}
+                return html, _with_instruction({"error": True, "fen": board.fen(), "message": msg, "message_ar": msg_ar})
 
             if move_obj not in board.legal_moves:
                 msg = PUZZLE_MESSAGES["illegal_move"].format(move=um, step=i + 1)
                 msg_ar = PUZZLE_MESSAGES["illegal_move_ar"].format(move=um, step=i + 1)
                 html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
-                return html, {"error": True, "fen": board.fen(), "message": msg, "message_ar": msg_ar}
+                return html, _with_instruction({"error": True, "fen": board.fen(), "message": msg, "message_ar": msg_ar})
 
             board.push(move_obj)
             # Push opponent's forced response if the user has more moves to play
@@ -3459,7 +3480,7 @@ class Tools:
                 "message": msg,
                 "message_ar": msg_ar,
             }
-            return html, context
+            return html, _with_instruction(context)
 
         # Step 3: Legal but not mating — give a concise hint without revealing the solution.
         remaining = total_expected - len(user_moves_list)
@@ -3474,7 +3495,7 @@ class Tools:
             msg = PUZZLE_MESSAGES["not_mate"].format(puzzle_id=puzzle_id)
             msg_ar = PUZZLE_MESSAGES["not_mate_ar"].format(puzzle_id=puzzle_id)
         html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
-        return html, {"error": True, "fen": board.fen(), "message": msg, "message_ar": msg_ar}
+        return html, _with_instruction({"error": True, "fen": board.fen(), "message": msg, "message_ar": msg_ar})
 
     def get_puzzle_hint(self, fen: str, puzzle_id: str, hint_level: int = 1):
         """Get progressive hint for a puzzle. Level 1=eval+theme, 2=key piece, 3=best move direction."""
@@ -3483,7 +3504,7 @@ class Tools:
             msg = f"Puzzle {puzzle_id} introuvable."
             board = chess.Board(fen) if fen else chess.Board()
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
-            return html, {"error": True, "message": msg}
+            return html, _with_instruction({"error": True, "message": msg})
 
         user_moves = puzzle["user_moves"]
 
@@ -3518,7 +3539,7 @@ class Tools:
         board = chess.Board(fen)
         html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
         context.update({"puzzle_id": puzzle_id, "fen": fen, "message": msg, "message_ar": msg_ar})
-        return html, context
+        return html, _with_instruction(context)
 
     def reveal_puzzle_solution(self, puzzle_id: str):
         """Reveal the full solution (all moves) for a puzzle."""
@@ -3527,7 +3548,7 @@ class Tools:
             msg = f"Puzzle {puzzle_id} introuvable."
             board = chess.Board()
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
-            return html, {"error": True, "message": msg}
+            return html, _with_instruction({"error": True, "message": msg})
         solution = " ".join(puzzle["user_moves"])
 
         alt_suffix = ""
@@ -3556,7 +3577,7 @@ class Tools:
             "message": msg,
             "message_ar": msg_ar,
         }
-        return html, context
+        return html, _with_instruction(context)
 
     # -- Theme-based puzzle tools (Supabase) ---------------------------------
 
@@ -3599,7 +3620,7 @@ class Tools:
         msg = "\n".join(lines) + "\n" + "\n".join(lines_ar)
         html = _text_html_response(msg)
         context = {"themes": themes, "message": msg}
-        return html, context
+        return html, _with_instruction(context)
 
     def start_theme_puzzle(self, theme: str, difficulty: int = 1) -> tuple:
         """Start a puzzle by theme (e.g. 'fork', 'pin', 'backRankMate', 'mateIn2').
@@ -3609,7 +3630,7 @@ class Tools:
             msg = "Supabase non configuré — les puzzles par thème nécessitent une connexion à la base."
             board = chess.Board()
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
-            return html, {"error": True, "message": msg}
+            return html, _with_instruction({"error": True, "message": msg})
         elo_min, elo_max = self._difficulty_to_elo_range(difficulty)
         elo_min = max(elo_min, self.valves.puzzle_elo_min)
         elo_max = min(elo_max, self.valves.puzzle_elo_max)
@@ -3635,7 +3656,7 @@ class Tools:
                 msg_ar += f"\nالمواضيع المتاحة: {available}"
             board = chess.Board()
             html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
-            return html, {"error": True, "message": msg, "message_ar": msg_ar, "available_themes": available}
+            return html, _with_instruction({"error": True, "message": msg, "message_ar": msg_ar, "available_themes": available})
         return self._render_db_puzzle(row, difficulty=difficulty)
 
     def get_puzzle_count(self, theme: str = "", elo_min: int = 0, elo_max: int = 9999) -> tuple:
@@ -3644,7 +3665,7 @@ class Tools:
             msg = "Supabase non configuré — le comptage nécessite une connexion à la base."
             board = chess.Board()
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
-            return html, {"error": True, "message": msg, "count": 0}
+            return html, _with_instruction({"error": True, "message": msg, "count": 0})
         # Clamp elo to valves
         if elo_min < self.valves.puzzle_elo_min:
             elo_min = self.valves.puzzle_elo_min
@@ -3671,7 +3692,7 @@ class Tools:
         board = chess.Board()
         html = _board_to_html_response(board, size=self.valves.board_size, message=f"{msg}\n{msg_ar}")
         context = {"count": count, "theme": theme, "elo_min": elo_min, "elo_max": elo_max, "message": msg, "message_ar": msg_ar}
-        return html, context
+        return html, _with_instruction(context)
 
     # -- Lesson exercise tools -----------------------------------------------
 
@@ -3687,7 +3708,7 @@ class Tools:
             msg = f"Aucun exercice pour topic={topic!r} level={level}. Topics disponibles: {available}"
             board = chess.Board()
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
-            return html, {"error": True, "message": msg}
+            return html, _with_instruction({"error": True, "message": msg})
         
         exercises = LESSON_EXERCISES[key]
         total = len(exercises)
@@ -3695,7 +3716,7 @@ class Tools:
             msg = f"Index {index} hors range (0-{total - 1}) pour topic={topic!r} level={level}"
             board = chess.Board()
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
-            return html, {"error": True, "message": msg}
+            return html, _with_instruction({"error": True, "message": msg})
         
         ex = exercises[index]
         board = chess.Board(ex["fen"])
@@ -3711,7 +3732,7 @@ class Tools:
             "index": index,
             "total": total,
         }
-        return html, context
+        return html, _with_instruction(context)
 
     # -- Async implementations -----------------------------------------------
 
@@ -3724,7 +3745,7 @@ class Tools:
             msg = MESSAGES["invalid_move"].format(move=move, legal=legal)
             html = _board_to_html_response(board, size=self.valves.board_size, message=msg)
             context = {"error": True, "fen": fen, "message": msg}
-            return html, context
+            return html, _with_instruction(context)
 
         user_move_san = board.san(user_move)
         board.push(user_move)
@@ -3755,7 +3776,7 @@ class Tools:
                 "turn": "white" if board.turn == chess.WHITE else "black",
                 "message": msg,
             }
-            return html, context
+            return html, _with_instruction(context)
 
         try:
             engine_move = await asyncio.wait_for(engine.play(board, difficulty=difficulty), timeout=15.0)
@@ -3768,7 +3789,7 @@ class Tools:
                 "fen": fen,
                 "message": msg,
             }
-            return html, context
+            return html, _with_instruction(context)
         stockfish_move_san = board.san(engine_move)
         board.push(engine_move)
 
@@ -3786,7 +3807,7 @@ class Tools:
             "turn": "white" if board.turn == chess.WHITE else "black",
             "message": msg,
         }
-        return html, context
+        return html, _with_instruction(context)
 
     async def _analyze_position_async(self, fen: str, depth: int = 15):
         board = chess.Board(fen)
@@ -3808,7 +3829,7 @@ class Tools:
             "depth": depth,
             "message": msg,
         }
-        return html, context
+        return html, _with_instruction(context)
 
     async def _get_hint_async(self, fen: str, difficulty: int = 10):
         board = chess.Board(fen)
@@ -3831,4 +3852,4 @@ class Tools:
             "evaluation_after": eval_str,
             "message": msg,
         }
-        return html, context
+        return html, _with_instruction(context)

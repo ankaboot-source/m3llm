@@ -110,6 +110,19 @@ button[aria-label="Voice mode"] {
 	display: none !important;
 }
 
+/* Hide message action buttons: Good/Bad Response, Continue Response */
+#continue-response-button,
+button[aria-label="Good Response"],
+button[aria-label="Bad Response"] {
+	display: none !important;
+}
+
+/* Hide Generate Image toggle in the integrations menu */
+button[aria-label="Enable Image Generation"],
+button[aria-label="Disable Image Generation"] {
+	display: none !important;
+}
+
 /* Primary Buttons: Deep Mocha (light) / Deep Mocha + light text (dark) */
 button.bg-black,
 button.bg-gray-800,

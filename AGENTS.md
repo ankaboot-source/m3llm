@@ -175,7 +175,7 @@ For tools that render iframes (flashcards, openui, visuals_core, etc.):
 | **Tool behavior change** | A query that exercises the changed path (e.g. a new provider in `illustration`) | New provider's results appear (check `author`/`source` field for the real hosting site) |
 | **New skill** | A query matching the skill's `description` trigger | Model activates the skill persona (tone/style matches the skill markdown) |
 | **System prompt change** | A generic greeting or capability question | Model identity/positions match the new prompt |
-| **UI customization** (CSS, app.css) | Any page load | Visual change is applied (theme, fonts, buttons) — screenshot + visual check |
+| **UI customization** (CSS, custom.css) | Any page load | Visual change is applied (theme, fonts, buttons) — screenshot + visual check |
 | **Filter change** (error_handler, msa, holiday) | A message that triggers the filter (Arabic MSA input, an API error, a holiday date) | Filter transforms the message as expected |
 
 ### Multi-use-case rule
@@ -269,7 +269,7 @@ The m3llm brand uses a warm cream/mocha palette (lightest → darkest):
 
 ## OpenWebUI Customization
 - The project uses a **custom fork** of OpenWebUI: `https://github.com/ankaboot-source/open-webui.git#main`.
-- Source-level patches are applied at build time via `openweb-ui/` overrides and `scripts/build_openwebui.sh` (clones fork, copies overrides, builds image). Place files mirroring the fork's repo structure in `openweb-ui/` to patch anything — frontend CSS (`src/app.css`), static assets (`static/static/`), backend code (`backend/`), etc.
+- Source-level patches are applied at build time via `openweb-ui/` overrides and `scripts/build_openwebui.sh` (clones fork, copies overrides, builds image). Place files mirroring the fork's repo structure in `openweb-ui/` to patch anything — frontend CSS (`src/app.css` for upstream-identical styles only; M3LLM overrides go in `static/static/custom.css`), static assets (`static/static/`), backend code (`backend/`), etc.
 - Runtime customizations are injected after deploy via `scripts/sync_plugins.py` (triggered by the `plugin-sync` service in `docker-compose.yml`).
 
 ### Customization layers — system prompt → prompt suggestions → skills → tools / functions
@@ -354,7 +354,18 @@ python scripts/sync_plugins.py
 The `caddy_data` volume contains all TLS certificates issued by Let's Encrypt / ZeroSSL. **Never remove this volume** (`docker volume rm` or `docker compose down -v`). Losing it triggers rate limits (HTTP 429) and causes downtime until the limit resets or an alternate CA (e.g. ZeroSSL) is configured.
 
 ### ⚠️ No HTML Modifications
-**Never** modify `openweb-ui/src/app.html` (or any other HTML file) to inject styles, fonts, or titles. All UI customization must be done via CSS overrides in `openweb-ui/src/app.css` only. The HTML is reserved for structural upstream patches only.
+**Never** modify `openweb-ui/src/app.html` (or any other HTML file) to inject styles, fonts, or titles. The HTML is reserved for structural upstream patches only.
+
+### ⚠️ CSS Overrides — `custom.css` only, never `app.css`
+All M3LLM UI customization (colors, fonts, layout tweaks, hiding buttons, brand overrides) must go in `openweb-ui/static/static/custom.css`. This file is volume-mounted into the container at runtime and served as `/static/custom.css` via a `<link>` in `app.html` — **no rebuild needed** when it changes.
+
+**Never** add M3LLM-specific CSS overrides to `openweb-ui/src/app.css`. That file must stay **identical to upstream** so OpenWebUI upgrades never trigger a rebuild or conflict. `app.css` is baked into the SvelteKit bundle at build time; any m3llm override there leaks into the build and breaks the "vanilla app.css" invariant (see `openweb-ui/README.md` §2).
+
+| File | Purpose | Rebuild needed? |
+|---|---|---|
+| `openweb-ui/static/static/custom.css` | M3LLM overrides (colors, fonts, layout, hidden buttons) | **No** — runtime-mounted |
+| `openweb-ui/src/app.css` | Upstream vanilla — keep identical to open-webui main | **Yes** (avoid edits) |
+| `openweb-ui/src/app.html` | Structural patches only (custom.css `<link>`, loader) | **Yes** |
 
 ### Source-level sed patches (build-time)
 
@@ -383,7 +394,7 @@ The following patterns were identified by analysing prior OpenCode sessions for 
 |---|---|---|
 | `plugins/tools/chitranj/chitranj.py` | Large chess tool (~4 000+ chars); agents re-read to find methods | Use `grep -n "async def\|def " plugins/tools/chitranj/chitranj.py` or `ast_grep_search` with `class Tools:` / `async def $NAME` |
 | `plugins/tools/career_tunisia/career_tunisia.py` | CV/PDF generation logic; frequently consulted for signatures | Use grep for `def _markdown_to_docx`, `def generate_cv`, `def generate_cover_letter`; or read `plugins/tools/career_tunisia/README.md` |
-| `openweb-ui/src/app.css` | Brand styling overrides; read repeatedly for color/theme questions | Brand colors and rules are documented above in **Brand Identity** |
+| `openweb-ui/static/static/custom.css` | M3LLM UI overrides (colors, fonts, layout, hidden buttons); read repeatedly for color/theme questions | Brand colors and rules are documented above in **Brand Identity**; CSS overrides live in `custom.css`, NOT `app.css` |
 | `scripts/sync_plugins.py` | Central sync logic; agents scan for `M3LLM_REQUIRED_TOOL_IDS`, `ensure_tool_access`, etc. | Use grep for `M3LLM_REQUIRED_TOOL_IDS`, `ensure_tool_access`, `assign_filters_to_models` (references in this file) |
 | `plugins/tools/flashcards/flashcards.py` | Rich UI iframe generator; large HTML/CSS block | Use grep for `IFRAME_CSP`, `generate_flashcards`, CSS selectors like `#card-stage` |
 | `.github/workflows/deploy.yml` | CI/CD steps; re-read to confirm deploy flow | Summary is in **CI/CD** above; grep for `deploy:` or `self-hosted-supabase-functions:` |
@@ -402,7 +413,7 @@ The following patterns were identified by analysing prior OpenCode sessions for 
 |---|---|---|
 | List methods of a plugin | `ast_grep_search` / `grep -n "async def\|def "` | `read` the entire file |
 | Find a tool ID registration | `grep "M3LLM_REQUIRED_TOOL_IDS" scripts/sync_plugins.py` | Read all of `sync_plugins.py` |
-| Confirm brand colors | Read **Brand Identity** table above | `read openweb-ui/src/app.css` |
+| Confirm brand colors | Read **Brand Identity** table above | `read openweb-ui/static/static/custom.css` |
 | Confirm deploy steps | Read **CI/CD** section above | `read .github/workflows/deploy.yml` |
 | Find plugin structure | Read **Plugin Architecture** and checklist above | Glob `plugins/tools/**/*.py` |
 | Check running containers | `docker ps --format '{{.Names}}'` | Full `docker compose logs` |
