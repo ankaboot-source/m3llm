@@ -1,4 +1,4 @@
-export const languages = { fr: 'français', ar: '3arbi tounsi' } as const;
+export const languages = { fr: 'français', ar: 'عربي تونسي' } as const;
 export type Lang = keyof typeof languages;
 export const defaultLang: Lang = 'fr';
 export const rtlLocales: Lang[] = ['ar'];

@@ -14,7 +14,7 @@ export default function PromptGrid({ lang }: { lang: Lang }) {
           <a
             key={i}
             href={signupUrl}
-            className="block p-4 rounded-xl border border-border bg-card hover:shadow-md hover:-translate-y-0.5 transition"
+            className="jasmine-hover block p-4 rounded-xl border border-border bg-card hover:shadow-md hover:-translate-y-0.5 transition"
           >
             <h3 className="font-semibold mb-1">
               {card.emoji} {lang === 'ar' ? card.titleAr : card.titleFr}
