@@ -110,9 +110,6 @@ https://db.m3llm.cafe {
 
 https://monitor.m3llm.cafe {
     handle {
-        basicauth {
-            {$SH_SUPABASE_STUDIO_BASICAUTH_USER} {$SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD}
-        }
         reverse_proxy grafana:3000
     }
 }
