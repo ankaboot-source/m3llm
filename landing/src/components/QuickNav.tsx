@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { promises } from '../i18n/content';
+import { capabilities, promises } from '../i18n/content';
 import type { Lang } from '../i18n/ui';
 import { useTranslations } from '../i18n/utils';
 
@@ -41,8 +41,54 @@ export default function QuickNav({ lang }: { lang: Lang }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [open, dropdownOpen]);
 
+  // Smooth scroll to anchor
+  const scrollTo = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    setDropdownOpen(false);
+    setOpen(false);
+  };
+
   const baseItemClasses =
-    'block px-4 py-2 text-sm font-medium text-foreground/80 hover:text-foreground hover:bg-primary/10 rounded-lg transition';
+    'block px-4 py-2 text-sm font-medium text-foreground/80 hover:text-foreground hover:bg-primary/10 rounded-lg transition cursor-pointer';
+
+  // Build dropdown content: promise groups with their capabilities
+  const dropdownContent = (
+    <div className={`absolute top-full mt-1 ${isAr ? 'right-0' : 'left-1/2 -translate-x-1/2'} min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border bg-card/95 backdrop-blur-md shadow-xl p-3 z-50`}>
+      {promises.map((p) => {
+        const pLabel = lang === 'ar' ? p.titleAr : p.titleFr;
+        const groupCaps = capabilities.filter((c) => c.promise === p.id);
+        return (
+          <div key={p.id} className="mb-2">
+            <div className="px-2 py-1 text-xs font-bold uppercase tracking-wider text-primary/70 flex items-center gap-1.5">
+              <span aria-hidden="true">{p.icon}</span>
+              <span>{pLabel}</span>
+            </div>
+            {groupCaps.map((cap) => {
+              const capLabel = lang === 'ar' ? cap.titleAr : cap.titleFr;
+              const anchorId = `cap-${cap.titleFr.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}`;
+              return (
+                <a
+                  key={anchorId}
+                  href={`#${anchorId}`}
+                  className={`${baseItemClasses} flex items-center gap-2`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    scrollTo(anchorId);
+                  }}
+                >
+                  <span aria-hidden="true">{cap.emoji}</span>
+                  <span>{capLabel}</span>
+                </a>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
 
   const desktopItems = (
     <>
@@ -59,27 +105,17 @@ export default function QuickNav({ lang }: { lang: Lang }) {
         >
           {t('navCapabilities')}
         </button>
-        {dropdownOpen && (
-          <div className="absolute top-full mt-1 min-w-[14rem] rounded-xl border border-border bg-card/95 backdrop-blur-md shadow-xl p-2 z-50">
-            {promises.map((p) => {
-              const label = lang === 'ar' ? p.titleAr : p.titleFr;
-              return (
-                <a
-                  key={p.id}
-                  href="#capabilities"
-                  className={`${baseItemClasses} flex items-center gap-2`}
-                  onClick={() => setDropdownOpen(false)}
-                >
-                  <span aria-hidden="true">{p.icon}</span>
-                  <span>{label}</span>
-                </a>
-              );
-            })}
-          </div>
-        )}
+        {dropdownOpen && dropdownContent}
       </div>
 
-      <a href="#faq" className="px-3 py-1.5 text-sm font-medium text-foreground/80 hover:text-foreground transition rounded-lg hover:bg-primary/10">
+      <a
+        href="#faq"
+        className="px-3 py-1.5 text-sm font-medium text-foreground/80 hover:text-foreground transition rounded-lg hover:bg-primary/10"
+        onClick={(e) => {
+          e.preventDefault();
+          scrollTo('faq');
+        }}
+      >
         {t('navFaq')}
       </a>
 
@@ -102,7 +138,7 @@ export default function QuickNav({ lang }: { lang: Lang }) {
   return (
     <nav
       ref={containerRef}
-      className={`fixed top-4 z-50 ${isAr ? 'right-4' : 'left-4'}`}
+      className="fixed top-4 left-1/2 -translate-x-1/2 z-50"
       aria-label={isAr ? 'التنقل السريع' : 'Navigation rapide'}
     >
       {/* Desktop menu */}
@@ -136,23 +172,46 @@ export default function QuickNav({ lang }: { lang: Lang }) {
         </button>
 
         {open && (
-          <div className={`absolute top-full mt-2 ${isAr ? 'right-0' : 'left-0'} min-w-[16rem] rounded-xl border border-border bg-card/95 backdrop-blur-md shadow-xl p-2 flex flex-col gap-1`}>
+          <div className={`absolute top-full mt-2 left-1/2 -translate-x-1/2 min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border bg-card/95 backdrop-blur-md shadow-xl p-3 flex flex-col gap-1`}>
             {promises.map((p) => {
-              const label = lang === 'ar' ? p.titleAr : p.titleFr;
+              const pLabel = lang === 'ar' ? p.titleAr : p.titleFr;
+              const groupCaps = capabilities.filter((c) => c.promise === p.id);
               return (
-                <a
-                  key={p.id}
-                  href="#capabilities"
-                  className={`${baseItemClasses} flex items-center gap-2`}
-                  onClick={() => setOpen(false)}
-                >
-                  <span aria-hidden="true">{p.icon}</span>
-                  <span>{label}</span>
-                </a>
+                <div key={p.id} className="mb-2">
+                  <div className="px-2 py-1 text-xs font-bold uppercase tracking-wider text-primary/70 flex items-center gap-1.5">
+                    <span aria-hidden="true">{p.icon}</span>
+                    <span>{pLabel}</span>
+                  </div>
+                  {groupCaps.map((cap) => {
+                    const capLabel = lang === 'ar' ? cap.titleAr : cap.titleFr;
+                    const anchorId = `cap-${cap.titleFr.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}`;
+                    return (
+                      <a
+                        key={anchorId}
+                        href={`#${anchorId}`}
+                        className={`${baseItemClasses} flex items-center gap-2`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          scrollTo(anchorId);
+                        }}
+                      >
+                        <span aria-hidden="true">{cap.emoji}</span>
+                        <span>{capLabel}</span>
+                      </a>
+                    );
+                  })}
+                </div>
               );
             })}
             <div className="my-1 h-px bg-border" />
-            <a href="#faq" className={baseItemClasses} onClick={() => setOpen(false)}>
+            <a
+              href="#faq"
+              className={baseItemClasses}
+              onClick={(e) => {
+                e.preventDefault();
+                scrollTo('faq');
+              }}
+            >
               {t('navFaq')}
             </a>
             <a href={loginUrl} className={baseItemClasses}>

@@ -3,7 +3,6 @@ import Capabilities from '../../components/blocks/Capabilities.tsx';
 import FAQ from '../../components/blocks/FAQ.tsx';
 import Footer from '../../components/blocks/Footer.tsx';
 import Hero from '../../components/blocks/Hero.tsx';
-import PromptGrid from '../../components/blocks/PromptGrid.tsx';
 import ValueProps from '../../components/blocks/ValueProps.tsx';
 import LanguagePicker from '../../components/LanguagePicker.astro';
 import QuickNav from '../../components/QuickNav.tsx';
@@ -23,8 +22,7 @@ const lang = getLangFromUrl(Astro.url);
   <main>
     <div><Hero lang={lang} client:load /></div>
     <div><ValueProps lang={lang} client:load /></div>
-    <div id="capabilities"><Capabilities lang={lang} client:load /></div>
-    <div><PromptGrid lang={lang} client:load /></div>
+    <div><Capabilities lang={lang} client:load /></div>
     <div id="faq"><FAQ lang={lang} client:load /></div>
     <div><Footer lang={lang} client:load /></div>
   </main>

@@ -268,19 +268,9 @@ export default function ValueProps({ lang }: { lang: Lang }) {
             <span className="voice-cta-text">
               {t('voiceCta')}
             </span>
-            <span className="voice-cta-play" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-                <path d="M8 5v14l11-7z" />
-              </svg>
-            </span>
             <span className="voice-cta-glow" aria-hidden="true" />
           </button>
         </div>
-
-        {/* Subtle global promise */}
-        <p className="value-promise-subtle text-center max-w-3xl mx-auto">
-          {t('valuePromise')}
-        </p>
 
         {/* Voice modal */}
         <div
@@ -340,33 +330,6 @@ export default function ValueProps({ lang }: { lang: Lang }) {
               <p className="voice-body leading-relaxed mb-6">
                 {t('voiceBody')}
               </p>
-
-              <button
-                type="button"
-                onClick={playVoice}
-                className="voice-modal-play-btn"
-              >
-                {playing ? (
-                  <span className="flex items-center gap-2">
-                    <span className="voice-wave-inline" aria-hidden="true">
-                      {[0, 1, 2, 3, 4].map((i) => (
-                        <span key={i} className="voice-bar" style={{ animationDelay: `${i * 120}ms` }} />
-                      ))}
-                    </span>
-                    {t('voicePlayingLabel')}
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    <span aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z" />
-                        <path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z" />
-                      </svg>
-                    </span>
-                    {t('voicePlayLabel')}
-                  </span>
-                )}
-              </button>
 
               <a
                 href="https://m3llm.cafe/auth?tab=signup"

@@ -156,6 +156,7 @@ export default function Capabilities({ lang }: { lang: Lang }) {
                     return (
                       <div
                         key={key}
+                        id={`cap-${cap.titleFr.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}`}
                         className={`promise-card promise-card-horizontal ${isOpen ? 'promise-card-open' : ''}`}
                         onClick={() => toggle(key)}
                         role="button"
@@ -174,14 +175,14 @@ export default function Capabilities({ lang }: { lang: Lang }) {
                         <div className="promise-summary">
                           <div className="promise-card-header">
                             <span className="promise-emoji" aria-hidden="true">{cap.emoji}</span>
+                            <h4 className="promise-card-title">{title}</h4>
+                            <p className="promise-card-hook">{hook}</p>
                             <div className="promise-chevron">
                               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="m6 9 6 6 6-6" />
                               </svg>
                             </div>
                           </div>
-                          <h4 className="promise-card-title">{title}</h4>
-                          <p className="promise-card-hook">{hook}</p>
                         </div>
 
                         {/* Right column: expanded detail */}
