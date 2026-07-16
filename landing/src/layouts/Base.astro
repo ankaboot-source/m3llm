@@ -34,9 +34,23 @@ const title = t('title');
 </head>
 <body>
   <slot />
-  <!-- Aslema cookie: set on page load so Caddy doesn't redirect to /aslema again -->
+  <!--
+    Aslema cookie: set ONLY when the user is authenticated (has an OpenWebUI token
+    in localStorage). This prevents unauthenticated visitors who merely viewed the
+    landing page from being forwarded to the chat app on future visits. If the user
+    is logged in, set the cookie and redirect to the chat app instead of showing the
+    landing again.
+  -->
   <script is:inline>
-    document.cookie = 'm3llm_aslema=1; max-age=31536000; path=/; SameSite=Lax; Secure';
+    (function () {
+      try {
+        var token = localStorage.getItem('token');
+        if (token) {
+          document.cookie = 'm3llm_aslema=1; max-age=31536000; path=/; SameSite=Lax; Secure';
+          window.location.replace('/');
+        }
+      } catch (e) { /* localStorage may be unavailable (private mode) — skip */ }
+    })();
   </script>
 </body>
 </html>
