@@ -28,12 +28,20 @@ model_list:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
 
+  # InclusionAI Ring 2.6 1T — mandatory reasoning model. OpenRouter
+  # supported_efforts: ['xhigh', 'high'] only — "medium"/"low" are rejected.
+  # Default is "high" (80% reasoning). Set explicitly to "high" to document
+  # intent; the only mitigation for visible-output budget is the raised global
+  # max_tokens (32768). reasoning.max_tokens is NOT supported for this model.
   - model_name: m3llm
     litellm_params:
       model: openrouter/inclusionai/ring-2.6-1t
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
       rpm: 100
+      extra_body:
+        reasoning:
+          effort: "high"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -68,7 +76,10 @@ model_list:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
 
-  # Tencent Hy3 preview (256K ctx, default reasoning = high → forced low)
+  # Tencent Hy3 preview (256K ctx, reasoning model). OpenRouter supported_efforts:
+  # ['high', 'low', 'none'] — "medium" is NOT supported (silent misconfiguration
+  # before this fix). Default is "high" (80% reasoning / 20% visible). "low" gives
+  # 20% reasoning / 80% visible — best visible-output budget while keeping thinking.
   - model_name: m3llm
     litellm_params:
       model: openrouter/tencent/hy3:free
@@ -76,7 +87,7 @@ model_list:
       api_key: os.environ/OPENROUTER_API_KEY
       extra_body:
         reasoning:
-          effort: "medium"
+          effort: "low"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -84,13 +95,19 @@ model_list:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
 
-  # NVIDIA Nemotron 3 Ultra 550B — free, 1M ctx, reasoning+tools
+  # NVIDIA Nemotron 3 Ultra 550B — free, 1M ctx, reasoning+tools.
+  # OpenRouter supported_efforts: ['high', 'medium'], default "high" (80% reasoning).
+  # Set "medium" (50/50) to free up visible-output budget and avoid mid-sentence
+  # truncation. Without this, the provider default "high" eats ~80% of max_tokens.
   - model_name: m3llm
     litellm_params:
       model: openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
       rpm: 100
+      extra_body:
+        reasoning:
+          effort: "medium"
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -113,12 +130,18 @@ model_list:
       output_cost_per_token: 0.00000003
 
   # Alibaba Cloud Model Studio — Qwen 3.7 Plus (1M ctx, vision+tools+reasoning, $0.40/$1.60 per M)
+  # DashScope silently ignores reasoning_effort; use enable_thinking + thinking_budget
+  # (via extra_body) to cap reasoning tokens. thinking_budget: 4096 leaves ~28k of the
+  # 32k max_tokens for visible output. Qwen3.7-plus supports thinking_budget up to 28k.
   - model_name: m3llm
     litellm_params:
       model: openai/qwen3.7-plus
       api_base: os.environ/ALIBABACLOUD_API_BASE
       api_key: os.environ/ALIBABACLOUD_API_TOKEN
       rpm: 100
+      extra_body:
+        enable_thinking: true
+        thinking_budget: 4096
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -130,12 +153,18 @@ model_list:
       max_output_tokens: 64000
 
   # Alibaba Cloud Model Studio — Qwen 3.6 35B-A3B (open-weights MoE, vision+tools+thinking, 262K ctx, $0.248/$1.485 per M)
+  # DashScope silently ignores reasoning_effort; use enable_thinking + thinking_budget
+  # (via extra_body) to cap reasoning tokens. thinking_budget: 4096 leaves ~28k of the
+  # 32k max_tokens for visible output.
   - model_name: m3llm
     litellm_params:
       model: openai/qwen3.6-35b-a3b
       api_base: os.environ/ALIBABACLOUD_API_BASE
       api_key: os.environ/ALIBABACLOUD_API_TOKEN
       rpm: 100
+      extra_body:
+        enable_thinking: true
+        thinking_budget: 4096
     model_info:
       supports_function_calling: true
       supports_tool_choice: true
@@ -251,12 +280,16 @@ model_list:
       max_output_tokens: 128000
 
   # Alibaba Cloud — Qwen 3.7 Plus (1M ctx, vision+tools+reasoning, $0.40/$1.60 per M)
+  # DashScope silently ignores reasoning_effort; use thinking_budget to cap reasoning.
   - model_name: m3llm-vision
     litellm_params:
       model: openai/qwen3.7-plus
       api_base: os.environ/ALIBABACLOUD_API_BASE
       api_key: os.environ/ALIBABACLOUD_API_TOKEN
       rpm: 100
+      extra_body:
+        enable_thinking: true
+        thinking_budget: 4096
     model_info:
       supports_vision: true
       supports_function_calling: true
@@ -268,12 +301,16 @@ model_list:
       max_output_tokens: 64000
 
   # Alibaba Cloud — Qwen 3.6 35B-A3B (open-weights MoE, vision+tools+thinking, 262K ctx, $0.248/$1.485 per M)
+  # DashScope silently ignores reasoning_effort; use thinking_budget to cap reasoning.
   - model_name: m3llm-vision
     litellm_params:
       model: openai/qwen3.6-35b-a3b
       api_base: os.environ/ALIBABACLOUD_API_BASE
       api_key: os.environ/ALIBABACLOUD_API_TOKEN
       rpm: 100
+      extra_body:
+        enable_thinking: true
+        thinking_budget: 4096
     model_info:
       supports_vision: true
       supports_function_calling: true
@@ -333,14 +370,15 @@ router_settings:
   cooldown_time: 60
   allowed_fails: 3
   # Global default max_tokens for all models. Per-model litellm_params.max_tokens
-  # (if set) overrides this. 16384 accommodates reasoning models where the budget
-  # counts hidden reasoning tokens + visible output together. Non-reasoning models
-  # treat this as a generous cap (they generate fewer tokens than the limit).
-  # Previous value 4096 (set via litellm_settings.max_tokens, an undocumented
-  # setattr path) caused mid-sentence truncation on reasoning models — see commit
-  # e3b1379 for the earlier 2048->4096 raise that was still insufficient.
+  # (if set) overrides this. 32768 accommodates reasoning models where the budget
+  # counts hidden reasoning tokens + visible output together. With OpenRouter
+  # reasoning.effort "high" (~80% reasoning / 20% visible), 16384 left only ~3.2k
+  # visible tokens, causing mid-sentence truncation. 32768 + reasoning.effort
+  # "medium" (~50/50) yields ~16k visible budget. Non-reasoning models treat this
+  # as a generous cap (they generate fewer tokens than the limit).
+  # History: 4096 (litellm_settings.max_tokens setattr path) → 16384 → 32768.
   default_litellm_params:
-    max_tokens: 16384
+    max_tokens: 32768
   # When the m3llm (text-only) group rejects an image request (OpenRouter
   # 404 "No endpoints found that support image input"), fall through to the
   # m3llm-vision group which holds the vision-capable deployments. This is

@@ -605,16 +605,38 @@ try:
     class M3LLMHandler(CustomLogger):
         """LiteLLM callback handler for m3llm.
 
-        Currently no-op — all work is done at module level (middleware +
-        monkey-patches). This class exists so LiteLLM's callback loading
-        mechanism imports this file and triggers the side effects.
+        Logs structured response metadata (finish_reason, usage, suspicious
+        truncation flag, actual_model, provider, duration) for observability.
+        Module-level code (middleware + monkey-patches) runs as an import side
+        effect; this class provides the per-request logging LiteLLM invokes.
         """
 
         async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):
-            pass
+            try:
+                payload = _build_response_payload(
+                    kwargs=kwargs,
+                    response_obj=response_obj,
+                    start_time=start_time,
+                    end_time=end_time,
+                    status="success",
+                )
+                logger.info(json.dumps(payload, ensure_ascii=False, default=str))
+            except Exception as e:
+                logger.warning("failed to log success event: %s", e)
 
         async def async_log_failure_event(self, kwargs, response_obj, start_time, end_time):
-            pass
+            try:
+                payload = _build_response_payload(
+                    kwargs=kwargs,
+                    response_obj=None,
+                    start_time=start_time,
+                    end_time=end_time,
+                    status="failure",
+                )
+                payload["error"] = str(response_obj)[:500] if response_obj else None
+                logger.warning(json.dumps(payload, ensure_ascii=False, default=str))
+            except Exception as e:
+                logger.warning("failed to log failure event: %s", e)
 
     m3llm_handler = M3LLMHandler()
     logger.info("M3LLMHandler instance created for LiteLLM callbacks loading")
