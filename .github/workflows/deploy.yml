@@ -154,8 +154,22 @@ jobs:
 
             # Build the static landing page (Astro). Must run before docker compose up
             # so that landing/dist/ exists for the Caddy volume mount.
+            # Astro 6 requires Node >=22.12.0; the prod host ships Node 20.
+            # Install nvm + Node 22 in a scoped subshell so the system Node 20
+            # (used by other tools) is untouched.
             echo "=== Building landing page ==="
-            cd landing && npm install && npm run build && cd ..
+            (
+              export NVM_DIR="$HOME/.nvm"
+              if [ ! -s "$NVM_DIR/nvm.sh" ]; then
+                echo "Installing nvm..."
+                curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+              fi
+              . "$NVM_DIR/nvm.sh"
+              nvm install 22
+              nvm use 22
+              echo "Using Node $(node -v) for landing build"
+              cd landing && npm install && npm run build
+            )
 
             # Convert the Arabic dialectal Whisper model to CTranslate2 int8
             # (idempotent — skips if already converted). faster-whisper needs
