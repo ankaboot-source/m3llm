@@ -84,7 +84,7 @@ services:
 
 
   litellm:
-    image: litellm:1.83.10-patched
+    image: litellm:v1.92.0-patched
     container_name: litellm-proxy
     ports:
       - "127.0.0.1:4000:4000"
