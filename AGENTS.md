@@ -142,9 +142,47 @@ out = tools.generate_docx("resume", content, output_path="/tmp/x.docx")
 
 After deploying a new feature (new tool, new skill, tool behavior change, prompt change, UI customization), the orchestrator MUST run a full end-to-end browser test on **https://m3llm.cafe** before declaring the work done. Unit/integration tests are not enough — they do not validate that the model actually invokes the tool, that the sync assigned it, or that the user sees the expected result.
 
-### Prerequisites
-- The deploy workflow (`.github/workflows/deploy.yml`) must be **completed + success** for the sha being tested (`gh run list --workflow=deploy.yml --limit 1 --json status,conclusion,headSha`).
-- The `plugin-sync` service must have finished (it runs at the end of the deploy job). If in doubt, wait 1-2 min after the green deploy.
+### Prerequisites — wait for the right deploy flow before testing
+
+A push to `main` can trigger up to **4 independent workflows** depending on which paths changed. Each has a very different duration — testing before the relevant one finishes will hit the old version and give false negatives.
+
+**Step 1 — identify which workflow(s) your change triggered.** Match the files you changed against the `paths:` filters:
+
+| Changed paths | Workflow | What it does | Expected duration |
+|---|---|---|---|
+| `openweb-ui/static/static/**` only (e.g. `custom.css`) | `deploy.yml` (`STATIC_ONLY=true`) or `deploy-openwebui.yml` (`skip_build=true`) | Restarts the open-webui container to pick up the volume-mounted static file. No image rebuild. | **~3 min** |
+| `plugins/**`, `config/**`, `knowledge/**`, `scripts/sync_plugins.py` | `sync_plugins.yml` | Waits for any in-progress deploy, then SSHes in, `docker compose up -d`, runs plugin-sync in background. | **~5 min** (plus any deploy wait) |
+| `openweb-ui/src/**`, `openweb-ui/backend/**`, `scripts/build_openwebui.sh` | `deploy-openwebui.yml` | Builds the patched open-webui image (frontend compile) + restarts only open-webui. | **~10-20 min** |
+| `litellm/**`, `scripts/sync_budgets.py`, `scripts/deploy_litellm.sh` | `deploy-litellm.yml` | Builds the patched LiteLLM image + restarts only litellm + syncs budgets. | **~10-20 min** |
+| `caddy/**`, `docker-compose.yml`, `Dockerfile*`, `landing/**`, `fail2ban/**`, `.env.example`, `scripts/generate_env.sh`, `scripts/convert_whisper_model.sh` | `deploy.yml` (full infra) | Builds OpenWebUI image + landing page (Astro) + Whisper model conversion + full `docker compose down` + `up --build`. | **~20-30 min** |
+
+**Step 2 — wait, then poll every 5 minutes.** Do NOT test until the workflow is `completed` + `success`:
+
+```bash
+# List the most recent run of every deploy workflow (pick the one(s) your change triggered):
+gh run list --workflow=deploy.yml            --limit 1 --json status,conclusion,headSha,createdAt
+gh run list --workflow=deploy-openwebui.yml  --limit 1 --json status,conclusion,headSha,createdAt
+gh run list --workflow=deploy-litellm.yml    --limit 1 --json status,conclusion,headSha,createdAt
+gh run list --workflow=sync_plugins.yml      --limit 1 --json status,conclusion,headSha,createdAt
+```
+
+- Wait the **expected duration** from the table above before the first check.
+- If the run is still `in_progress`, wait **5 more minutes** and re-check. Repeat until `completed`.
+- If `conclusion` is `failure`, do NOT test — read the workflow logs, fix the deploy, re-push.
+- For `sync_plugins.yml`: the sync runs **detached** on the server (`nohup ... &`), so the workflow goes green before the sync finishes. After the green workflow, wait an **extra 2-3 min** for the background sync to complete (check `/var/log/plugin-sync.log` on the server if a tool is "not found").
+- For `deploy.yml` full infra: the `plugin-sync` service runs at the end of `docker compose up`, so add **~2 min** after the green workflow before testing plugin/tool behavior.
+
+**Step 3 — confirm the deployed sha matches your commit.** The `headSha` from `gh run list` must match `git rev-parse HEAD` (or the sha you pushed). If it doesn't, a later push raced ahead — re-check the latest run.
+
+**Quick reference — "how long should I wait?"**
+
+| Change type | Wait before first poll | Poll interval |
+|---|---|---|
+| `custom.css` / static-only | 3 min | 5 min |
+| Plugin / config / knowledge / sync script | 5 min | 5 min |
+| OpenWebUI source / build script | 15 min | 5 min |
+| LiteLLM source / build script | 15 min | 5 min |
+| Caddy / compose / landing / Dockerfile / env template | 25 min | 5 min |
 
 ### Procedure (run for EACH use case below)
 
