@@ -162,7 +162,7 @@ jobs:
             sed -i "s|^GRAFANA_ADMIN_PASSWORD:.*|GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}|" env/supabase.yml
             
             # Override Grafana home dashboard with M3llm custom dashboard
-            printf '%s' "$GRAFANA_DASHBOARD_JSON" > roles/monitor/templates/home.json.j2
+            printf '%s' "$GRAFANA_HOME_DASHBOARD" > roles/monitor/templates/home.json.j2
 
             # Override playbook-supabase.yml
             cat <<EOF > playbook-supabase.yml
