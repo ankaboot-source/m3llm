@@ -37,17 +37,29 @@ const title = t('title');
   <!--
     Aslema cookie: set ONLY when the user is authenticated (has an OpenWebUI token
     in localStorage). This prevents unauthenticated visitors who merely viewed the
-    landing page from being forwarded to the chat app on future visits. If the user
-    is logged in, set the cookie and redirect to the chat app instead of showing the
-    landing again.
+    landing page from being forwarded to the chat app on future visits.
+
+    Redirect to the chat app ONLY when we arrived via Caddy's root→/aslema welcome
+    redirect (marked with ?w=1). An explicit /aslema request stays on the landing
+    page even if the user is logged in.
   -->
   <script is:inline>
     (function () {
       try {
+        var url = new URL(window.location.href);
+        var welcomed = url.searchParams.get('w') === '1';
         var token = localStorage.getItem('token');
         if (token) {
           document.cookie = 'm3llm_aslema=1; max-age=31536000; path=/; SameSite=Lax; Secure';
-          window.location.replace('/');
+          if (welcomed) {
+            window.location.replace('/');
+            return;
+          }
+        }
+        // Clean the ?w=1 marker from the URL bar when staying on the page.
+        if (welcomed) {
+          url.searchParams.delete('w');
+          history.replaceState(null, '', url.pathname + url.search + url.hash);
         }
       } catch (e) { /* localStorage may be unavailable (private mode) — skip */ }
     })();
