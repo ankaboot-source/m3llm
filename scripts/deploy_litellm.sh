@@ -11,8 +11,8 @@ LOCK_FILE="/tmp/m3llm-deploy.lock"
 exec 9>"$LOCK_FILE"
 flock -w 1800 9 || { echo "FATAL: could not acquire deploy lock after 30m" >&2; exit 1; }
 
-LITELLM_TAG="v1.83.10-stable"
-LITELLM_IMAGE="litellm:1.83.10-patched"
+LITELLM_TAG="v1.92.0"
+LITELLM_IMAGE="litellm:v1.92.0-patched"
 LITELLM_SRC="/tmp/litellm-src"
 
 echo "=== Building patched LiteLLM image (${LITELLM_TAG}) ==="
