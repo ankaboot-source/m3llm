@@ -26,8 +26,8 @@ class Tools:
             description="Tool priority for the LLM (lower runs first).",
         )
         cards_per_session: int = Field(
-            default=10,
-            description="Maximum cards per session.",
+            default=50,
+            description="Maximum cards per session (safety cap; the LLM decides the actual count).",
         )
         show_hints: bool = Field(
             default=True,

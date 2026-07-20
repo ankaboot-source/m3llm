@@ -35,7 +35,7 @@ class TestToolsValves:
     def test_default_cards_per_session(self):
         from flashcards import Tools
         tools = Tools()
-        assert tools.valves.cards_per_session == 10
+        assert tools.valves.cards_per_session == 50
 
     def test_default_show_hints(self):
         from flashcards import Tools
