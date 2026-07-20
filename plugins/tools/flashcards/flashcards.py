@@ -279,6 +279,11 @@ html, body {{
     --card-light: #262626;
     --text-light: #fff8ed;
     --border-light: #3d2b20;
+    --soft-linen: #2a2a2a;
+    --linen: #262626;
+    --text-strong: #fff8ed;
+    --text: #fff8ed;
+    --mocha: #d4c4b4;
     --correct-bg: #d4c4b4;
     --correct-border: #d4c4b4;
     --correct-text: #3d2b20;
