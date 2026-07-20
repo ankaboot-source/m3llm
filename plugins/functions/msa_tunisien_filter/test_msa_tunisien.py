@@ -808,9 +808,11 @@ class TestStreamIntraChatBlockIsolation:
     events (function_call, function_call_output, reasoning). These blocks
     share the same chat_id, so they share the same per-chat buffer. A
     sub-threshold tail from block N (held in the buffer because it's <50
-    chars) would leak into block N+1 when the next block's deltas push the
-    buffer over the threshold. The fix resets the buffer at block
-    boundaries (non-content events). See AGENTS.md "Filter state isolation".
+    chars) must be FLUSHED (emitted via replace_exact_words) at the block
+    boundary so it is persisted to the DB and displayed to the user. The
+    previous behavior (dropping the tail) permanently lost the text because
+    outlet() reads from the DB, which was populated by the already-truncated
+    stream chunks. See the bb461371 truncation root-cause analysis.
     """
 
     def setup_method(self):
@@ -818,11 +820,13 @@ class TestStreamIntraChatBlockIsolation:
         self.f = Filter()
 
     @pytest.mark.asyncio
-    async def test_non_content_event_resets_buffer(self):
+    async def test_non_content_event_flushes_buffer(self):
         """A non-content event (function call, reasoning transition) must
-        drop any sub-threshold tail so it does not prepend to the next
-        message block. This is the exact regression for the m3llm.cafe
-        intra-chat contamination bug (chat ff54e86e)."""
+        FLUSH any sub-threshold tail through replace_exact_words so it is
+        emitted to the client and persisted to the DB. This is the exact
+        regression for the m3llm.cafe intra-chat truncation bug
+        (chat bb461371, message [19] block [1] cut at 'Je corrige tout'
+        because a reasoning block followed and the tail was dropped)."""
         meta = {"chat_id": "intra-chat-uuid"}
         # Block 1: stream a short tail that stays under the 50-char
         # threshold (so it remains in the buffer).
@@ -831,10 +835,21 @@ class TestStreamIntraChatBlockIsolation:
         assert r["content"] == ""  # deferred (under threshold)
         assert self.f._stream_bufs.get("intra-chat-uuid") == tail
         # Non-content event: a function_call block boundary. This must
-        # reset the buffer so the tail does not leak into block 2.
-        await self.f.stream({"choices": [{"delta": {}}]}, __metadata__=meta)
+        # FLUSH the buffered tail (emit it transformed) so it is not lost.
+        boundary = await self.f.stream({"choices": [{"delta": {}}]},
+                                       __metadata__=meta)
         assert self.f._stream_bufs.get("intra-chat-uuid", "") == "", (
-            "Block boundary did not reset the buffer — tail would leak"
+            "Block boundary did not flush the buffer — tail would be lost"
+        )
+        # The flushed tail must be emitted on the boundary event (the
+        # filter attaches it to whichever content path the event exposes).
+        flushed = boundary.get("content") or ""
+        if not flushed and boundary.get("choices"):
+            delta = boundary["choices"][0].get("delta") or boundary["choices"][0].get("message") or {}
+            flushed = delta.get("content", "")
+        assert flushed == replace_exact_words(tail), (
+            f"Tail was not flushed at block boundary: got {flushed!r}, "
+            f"expected {replace_exact_words(tail)!r}"
         )
         # Block 2: stream content that starts with what would complete
         # the tail ("os sur toi" → "infos sur toi"). The buffer must be
@@ -875,19 +890,177 @@ class TestStreamIntraChatBlockIsolation:
         )
 
     @pytest.mark.asyncio
-    async def test_reasoning_event_resets_buffer(self):
+    async def test_reasoning_event_flushes_buffer(self):
         """A reasoning event (no content, no choices with delta.content)
-        must also reset the buffer — reasoning blocks are boundaries
-        between message blocks in the Responses API output array."""
+        must also FLUSH the buffer — reasoning blocks are boundaries
+        between message blocks in the Responses API output array, and
+        dropping the tail at a reasoning boundary was the root cause of
+        the bb461371 truncation (message [19] block [1] cut at
+        'Je corrige tout' before the reasoning block)."""
         meta = {"chat_id": "reasoning-boundary-uuid"}
         # Stream a sub-threshold tail.
         await self.f.stream({"content": "canicule qui nous tombe"},
                              __metadata__=meta)
         assert self.f._stream_bufs.get("reasoning-boundary-uuid")
-        # Reasoning event: no content, no choices.
-        await self.f.stream({}, __metadata__=meta)
+        # Reasoning event: no content, no choices. Must flush, not drop.
+        boundary = await self.f.stream({}, __metadata__=meta)
         assert self.f._stream_bufs.get("reasoning-boundary-uuid", "") == "", (
-            "Reasoning boundary did not reset the buffer"
+            "Reasoning boundary did not flush the buffer"
+        )
+        flushed = boundary.get("content", "")
+        assert flushed == replace_exact_words("canicule qui nous tombe"), (
+            f"Tail was not flushed at reasoning boundary: got {flushed!r}"
+        )
+
+
+class TestStreamTruncationRegression:
+    """Regression tests for the bb461371 truncation bug.
+
+    The m3llm.cafe chat bb461371 had three truncated assistant messages,
+    all French (non-Arabic), all cut mid-sentence at <50 char tails:
+      - message [17] acfdc0a8: 3898 chars, ended "...et je te corrigerai avec"
+        (stream ended, tail dropped)
+      - message [19] 531f8974 block [1]: 260 chars, ended "...Je corrige tout"
+        (reasoning block followed, tail dropped)
+      - message [19] 531f8974 block [5]: 431 chars, ended "...À toi de"
+        (stream ended, tail dropped)
+
+    Root cause: the MSA filter's stream() dropped sub-threshold tails at
+    block boundaries and at stream end (outlet discarded the buffer), and
+    outlet() could NOT recover them because it reads from the DB which was
+    populated by the already-truncated stream chunks. The fix flushes the
+    tail at block boundaries AND in outlet().
+    """
+
+    def setup_method(self):
+        from msa_tunisien_filter import Filter
+        self.f = Filter()
+
+    @pytest.mark.asyncio
+    async def test_stream_end_tail_flushed_in_outlet(self):
+        """A sub-threshold tail left in the buffer when the stream ends
+        must be flushed by outlet() into the final body, not discarded.
+        This is the regression for message [17] (cut at
+        'et je te corrigerai avec' because the stream ended with <50
+        chars buffered and outlet dropped them)."""
+        meta = {"chat_id": "stream-end-uuid"}
+        # Feed a long block that flushes, then a short tail that stays
+        # under the 50-char threshold.
+        long_block = "Voici un quiz de 20 questions sur le vocabulaire " \
+                     "pharmaceutique. Réponds et je te corrigerai."
+        tail = " avec des explications détaillées."
+        for chunk in [long_block, tail]:
+            await self.f.stream({"content": chunk}, __metadata__=meta)
+        # The tail is still in the buffer (under threshold).
+        assert self.f._stream_bufs.get("stream-end-uuid") == tail
+        # outlet() must flush the tail into the body.
+        body = {"content": long_block}  # body carries the already-flushed part
+        result = await self.f.outlet(body, __metadata__=meta)
+        # The tail must appear in the final content.
+        assert "avec des explications détaillées" in result["content"], (
+            f"Tail was lost at stream end: {result['content']!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_reasoning_boundary_tail_flushed(self):
+        """A sub-threshold tail followed by a reasoning block must be
+        flushed at the reasoning boundary, not dropped. This is the
+        regression for message [19] block [1] (cut at 'Je corrige tout'
+        because a reasoning block followed)."""
+        meta = {"chat_id": "reasoning-flush-uuid"}
+        # Stream a message block that ends with a sub-threshold tail.
+        # The prefix is long enough to flush on its own; the tail is
+        # short enough (<50 chars) to stay buffered.
+        prefix = "Tu as raison, la prochaine fois c'est obligatoirement l'outil start_flashcards_session."
+        tail = " Je corrige tout"
+        r = await self.f.stream({"content": prefix}, __metadata__=meta)
+        # prefix flushed (>=50 chars)
+        assert r.get("content")
+        r = await self.f.stream({"content": tail}, __metadata__=meta)
+        # tail deferred (<50 chars)
+        assert r.get("content") == ""
+        # The tail is buffered (under threshold).
+        assert self.f._stream_bufs.get("reasoning-flush-uuid") == tail
+        # Reasoning block boundary (no content, no choices).
+        boundary = await self.f.stream({}, __metadata__=meta)
+        # The tail must be flushed on the boundary event.
+        flushed = boundary.get("content", "")
+        assert "Je corrige tout" in flushed, (
+            f"Tail was dropped at reasoning boundary: {flushed!r}"
+        )
+        assert self.f._stream_bufs.get("reasoning-flush-uuid", "") == ""
+
+    @pytest.mark.asyncio
+    async def test_function_call_boundary_tail_flushed(self):
+        """A sub-threshold tail followed by a function_call event must be
+        flushed at the function_call boundary, not dropped. This is the
+        regression for message [19] block [5] (cut at 'À toi de' before
+        the flashcards function_call)."""
+        meta = {"chat_id": "fn-call-flush-uuid"}
+        # Stream a message block that ends with a sub-threshold tail.
+        prefix = "Clique et réponds, le système te corrige immédiatement !"
+        tail = " À toi de"
+        r = await self.f.stream({"content": prefix}, __metadata__=meta)
+        assert r.get("content")  # prefix flushed
+        r = await self.f.stream({"content": tail}, __metadata__=meta)
+        assert r.get("content") == ""  # tail deferred
+        assert self.f._stream_bufs.get("fn-call-flush-uuid") == tail
+        # function_call boundary (choices with empty delta — the shape
+        # OpenWebUI uses for non-content block transitions).
+        boundary = await self.f.stream({"choices": [{"delta": {}}]},
+                                       __metadata__=meta)
+        # The tail must be flushed, not dropped.
+        flushed = boundary.get("content", "")
+        assert "À toi de" in flushed, (
+            f"Tail was dropped at function_call boundary: {flushed!r}"
+        )
+        assert self.f._stream_bufs.get("fn-call-flush-uuid", "") == ""
+
+    @pytest.mark.asyncio
+    async def test_full_bb461371_scenario_no_truncation(self):
+        """End-to-end regression: the exact bb461371 message [19] flow
+        (message → reasoning → message → function_call → function_call_output
+        → reasoning → message) must produce NO truncation. Every message
+        block's tail must be flushed at the following boundary."""
+        meta = {"chat_id": "bb461371-uuid"}
+        # Block [1] message: prefix flushes, tail stays buffered.
+        block1_prefix = "Tu as raison, la prochaine fois c'est obligatoirement l'outil start_flashcards_session."
+        block1_tail = " Je corrige tout"
+        # Block [5] message: prefix flushes, tail stays buffered.
+        block5_prefix = "Clique et réponds, le système te corrige immédiatement !"
+        block5_tail = " À toi de"
+
+        emissions = []
+        # Stream block [1].
+        r = await self.f.stream({"content": block1_prefix}, __metadata__=meta)
+        if r.get("content"):
+            emissions.append(r["content"])
+        r = await self.f.stream({"content": block1_tail}, __metadata__=meta)
+        if r.get("content"):
+            emissions.append(r["content"])
+        # Reasoning boundary — flushes block [1] tail.
+        r = await self.f.stream({}, __metadata__=meta)
+        if r.get("content"):
+            emissions.append(r["content"])
+        # Stream block [5].
+        r = await self.f.stream({"content": block5_prefix}, __metadata__=meta)
+        if r.get("content"):
+            emissions.append(r["content"])
+        r = await self.f.stream({"content": block5_tail}, __metadata__=meta)
+        if r.get("content"):
+            emissions.append(r["content"])
+        # function_call boundary — flushes block [5] tail.
+        r = await self.f.stream({"choices": [{"delta": {}}]}, __metadata__=meta)
+        if r.get("content"):
+            emissions.append(r["content"])
+
+        joined = "".join(emissions)
+        # Both tails must be present in the final output — NO truncation.
+        assert "Je corrige tout" in joined, (
+            f"Block [1] tail truncated: {joined!r}"
+        )
+        assert "À toi de" in joined, (
+            f"Block [5] tail truncated: {joined!r}"
         )
 
 

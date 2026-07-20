@@ -2073,6 +2073,22 @@ def _has_unclosed_protection(text: str) -> bool:
     return False
 
 
+# Arabic letter Unicode range (Arabic block + Arabic Supplement + Arabic
+# Extended-A). Used by stream() to skip buffering for non-Arabic text:
+# the MSA→Tunisian dictionary is Arabic-only, so buffering French /
+# English / Latin-only chunks creates a tail-drop risk for zero benefit.
+_ARABIC_RANGE = re.compile(
+    r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]'
+)
+
+
+def _has_arabic(text: str) -> bool:
+    """Return True if text contains at least one Arabic-script character.
+    Used by stream() to decide whether to buffer (Arabic) or pass through
+    (non-Arabic) a content chunk."""
+    return bool(_ARABIC_RANGE.search(text or ""))
+
+
 def _replace_exact_words_raw(text: str) -> str:
     """
     Replace exact word matches and prefixed words using Arabic prefix stripping.
@@ -2350,39 +2366,66 @@ class Filter:
                 self._stream_bufs[key] = buf
 
         # Block boundary: this event carried no text content (function
-        # call, reasoning transition, tool output, etc.). Drop any
-        # sub-threshold tail so it does not leak into the next message
-        # output block within the same chat turn. The outlet() hook
-        # re-transforms the full body from the authoritative source, so
-        # no text is lost in storage — only the streaming display is
-        # slightly truncated at block boundaries.
-        if not has_content:
+        # call, reasoning transition, tool output, etc.). Flush any
+        # sub-threshold tail through replace_exact_words so it is emitted
+        # to the client and persisted to the DB. The previous behavior
+        # (dropping the tail) permanently lost the text because outlet()
+        # reads from the DB, which was populated by the already-truncated
+        # stream chunks — there is no "authoritative source" to recover
+        # from. See the bb461371 truncation root-cause analysis.
+        if not has_content and buf:
+            flushed = replace_exact_words(buf)
+            buf = ""
+            self._stream_bufs[key] = buf
+            # Attach the flushed tail to the event's top-level content
+            # field. We intentionally do NOT try to write into
+            # choices[].delta.content because the delta dict may be empty
+            # ({}) — a falsy value — so `delta or {}` would create a
+            # detached dict and the write would be lost. The top-level
+            # content field is the standard Responses-API streaming path
+            # and is always read by OpenWebUI's streaming handler.
+            event["content"] = flushed
+        elif not has_content:
+            # No content and no buffered tail — nothing to do.
             self._stream_bufs[key] = ""
 
         return event
 
     async def outlet(self, body: dict, __user__: Optional[dict] = None,
                      __metadata__: Optional[dict] = None) -> dict:
-        # Reset streaming state for THIS chat only. The body itself
-        # carries the full message text, so any leftover buffered deltas
-        # from the per-event stream hook are discarded here — the body's
-        # content is re-transformed below from the authoritative source.
-        # NOTE: only drop this chat's buffer; other concurrent chats for
-        # the same user may still be streaming and must not be touched.
+        # Flush any sub-threshold tail left in the streaming buffer.
+        # The previous behavior (discarding the buffer) permanently lost
+        # the tail because the body is built from stored stream chunks,
+        # which never included the un-flushed tail. See the bb461371
+        # truncation root-cause analysis.
         key = self._buf_key(__metadata__)
-        self._stream_bufs.pop(key, None)
+        tail = self._stream_bufs.pop(key, "")
         if not self.valves.enabled:
             return body
 
         if "choices" in body and body["choices"]:
+            if tail:
+                # Append the transformed tail to the last choice's
+                # message content so it is persisted + displayed.
+                last = body["choices"][-1]
+                msg = last.get("message") or last.get("delta") or {}
+                existing = self._extract_content(msg) or ""
+                self._set_content(msg, existing + replace_exact_words(tail))
             return self._transform_choices(body)
 
         messages = body.get("messages", [])
         if messages:
+            if tail:
+                # Append the transformed tail to the last assistant
+                # message so it is persisted + displayed.
+                for msg in reversed(messages):
+                    if msg.get("role") == "assistant":
+                        existing = self._extract_content(msg) or ""
+                        self._set_content(msg, existing + replace_exact_words(tail))
+                        break
             return self._transform_all_assistant_messages(body)
 
         text = body.get("content", "")
-        if text:
-            body["content"] = replace_exact_words(text)
-
+        if text or tail:
+            body["content"] = replace_exact_words(text + tail)
         return body
