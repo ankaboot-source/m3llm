@@ -2281,6 +2281,90 @@ class Filter:
         else:
             message["content"] = text
 
+    # --- Responses-API helpers -------------------------------------------
+    # OpenWebUI stores assistant messages from the Responses API in a
+    # different shape than Chat Completions:
+    #   {"role": "assistant", "content": "", "output": [
+    #       {"type": "reasoning", "content": [{"type": "text", "text": "..."}]},
+    #       {"type": "message",  "content": [{"type": "output_text", "text": "..."}]}
+    #   ]}
+    # The user-visible text lives in output[j].content[k].text where
+    # output[j].type == "message" and content[k].type == "output_text".
+    # The flat content field is an empty string. Any outlet() logic that
+    # only reads/writes message["content"] silently no-ops on Responses-
+    # API messages — which is exactly the bb461371 / 66d44fbb truncation
+    # root cause.
+
+    def _extract_output_text(self, message: dict) -> str:
+        """Read all user-visible text from a Responses-API assistant
+        message. Concatenates text from every message block's
+        output_text parts, in order."""
+        output = message.get("output", [])
+        if not isinstance(output, list):
+            return ""
+        parts: list[str] = []
+        for item in output:
+            if not isinstance(item, dict) or item.get("type") != "message":
+                continue
+            content = item.get("content", [])
+            if not isinstance(content, list):
+                continue
+            for part in content:
+                if isinstance(part, dict) and part.get("type") == "output_text":
+                    parts.append(part.get("text", ""))
+        return "".join(parts)
+
+    def _append_to_last_output_text(self, message: dict, text: str) -> None:
+        """Append text to the last output_text part of the last message
+        block in message["output"]. Creates the output / message /
+        output_text structure if missing. Used by outlet() to flush the
+        stream tail into the persisted Responses-API body."""
+        output = message.get("output")
+        if not isinstance(output, list):
+            output = []
+            message["output"] = output
+
+        last_msg_item = None
+        for item in reversed(output):
+            if isinstance(item, dict) and item.get("type") == "message":
+                last_msg_item = item
+                break
+        if last_msg_item is None:
+            last_msg_item = {"type": "message", "content": []}
+            output.append(last_msg_item)
+
+        content = last_msg_item.get("content")
+        if not isinstance(content, list):
+            content = []
+            last_msg_item["content"] = content
+
+        last_text_part = None
+        for part in reversed(content):
+            if isinstance(part, dict) and part.get("type") == "output_text":
+                last_text_part = part
+                break
+        if last_text_part is None:
+            last_text_part = {"type": "output_text", "text": ""}
+            content.append(last_text_part)
+
+        last_text_part["text"] = last_text_part.get("text", "") + text
+
+    def _transform_output_text(self, message: dict) -> None:
+        """Apply replace_exact_words to every output_text part in
+        message["output"]. Transforms in place."""
+        output = message.get("output", [])
+        if not isinstance(output, list):
+            return
+        for item in output:
+            if not isinstance(item, dict) or item.get("type") != "message":
+                continue
+            content = item.get("content", [])
+            if not isinstance(content, list):
+                continue
+            for part in content:
+                if isinstance(part, dict) and part.get("type") == "output_text":
+                    part["text"] = replace_exact_words(part.get("text", ""))
+
     def _transform_all_assistant_messages(self, body: dict) -> dict:
         messages = body.get("messages", [])
         if not messages:
@@ -2289,9 +2373,12 @@ class Filter:
         for msg in messages:
             if msg.get("role") != "assistant":
                 continue
+            # Chat Completions format: text in msg["content"]
             content = self._extract_content(msg)
             if content:
                 self._set_content(msg, replace_exact_words(content))
+            # Responses API format: text in msg["output"][j]["content"][k]["text"]
+            self._transform_output_text(msg)
         return body
 
     def _transform_choices(self, body: dict) -> dict:
@@ -2332,6 +2419,53 @@ class Filter:
 
         key = self._buf_key(__metadata__)
         buf = self._stream_bufs.get(key, "")
+
+        # --- Responses API path ----------------------------------------
+        # OpenWebUI streams Responses-API models as typed SSE events:
+        #   response.output_text.delta          — visible text chunk
+        #   response.reasoning_text.delta       — reasoning chunk
+        #   response.function_call_arguments.*  — tool-call args
+        #   response.output_item.added/.done    — block lifecycle
+        #   response.content_part.added/.done   — content part lifecycle
+        #   response.completed                  — stream end
+        # Text lives in event["delta"], NOT event["content"] or
+        # event["choices"]. The Chat Completions path below reads those
+        # legacy keys, so without this branch the buffer is permanently
+        # empty → MSA translation is a complete no-op for every
+        # Responses-API model (which is what m3llm uses), and outlet()
+        # has no tail to flush → stream-end tails are permanently lost.
+        # See the 66d44fbb truncation root-cause analysis.
+        event_type = event.get("type", "")
+        if event_type.startswith("response."):
+            if event_type == "response.output_text.delta":
+                delta = event.get("delta") or ""
+                if delta:
+                    buf += delta
+                    if (len(buf) >= _STREAM_BATCH_CHARS
+                            and not _has_unclosed_protection(buf)):
+                        event["delta"] = replace_exact_words(buf)
+                        buf = ""
+                    else:
+                        event["delta"] = ""
+                self._stream_bufs[key] = buf
+                return event
+            # Block boundary, reasoning delta, function-call delta, or
+            # stream-end event. Keep any sub-threshold tail in the
+            # buffer for outlet() to flush at stream end. We cannot
+            # flush it via the event because boundary events don't carry
+            # a `delta` field that handle_responses_streaming_event
+            # would fold into the output. The tail persists across
+            # block boundaries and is prepended to the next
+            # response.output_text.delta batch — a minor display leak
+            # (the tail of block N appears at the start of block N+1)
+            # but NOT data loss. The stream-end case (response.completed)
+            # is handled by outlet() which pops the buffer and appends
+            # the transformed tail to the last assistant message's
+            # output[] array.
+            self._stream_bufs[key] = buf
+            return event
+
+        # --- Chat Completions path (legacy / non-Responses models) -----
         has_content = False
 
         content = event.get("content") or ""
@@ -2417,11 +2551,19 @@ class Filter:
         if messages:
             if tail:
                 # Append the transformed tail to the last assistant
-                # message so it is persisted + displayed.
+                # message so it is persisted + displayed. Try the
+                # Responses-API output[] path first (where the real
+                # user-visible text lives); fall back to the flat
+                # content field for Chat Completions messages.
                 for msg in reversed(messages):
                     if msg.get("role") == "assistant":
-                        existing = self._extract_content(msg) or ""
-                        self._set_content(msg, existing + replace_exact_words(tail))
+                        if isinstance(msg.get("output"), list):
+                            self._append_to_last_output_text(
+                                msg, replace_exact_words(tail))
+                        else:
+                            existing = self._extract_content(msg) or ""
+                            self._set_content(
+                                msg, existing + replace_exact_words(tail))
                         break
             return self._transform_all_assistant_messages(body)
 

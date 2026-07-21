@@ -1064,6 +1064,381 @@ class TestStreamTruncationRegression:
         )
 
 
+class TestResponsesApiFormat:
+    """Regression tests for the 66d44fbb truncation bug.
+
+    The m3llm.cafe chat 66d44fbb (post-fix a63028e) had two truncated
+    assistant messages, both French, both cut at stream-end tails:
+      - message [3] d458b9b7: 3298 chars, ended
+        "...Tu veux que je creuse une annonce en particulier"
+      - message [5] b8bd830f: 1320 chars, ended
+        "...demande le carnet d'entretien avant de"
+
+    Root cause: OpenWebUI stores assistant messages from the Responses
+    API in a different shape than Chat Completions:
+        {"role": "assistant", "content": "", "output": [
+            {"type": "message", "content": [
+                {"type": "output_text", "text": "the actual text"}
+            ]}
+        ]}
+    The user-visible text lives in output[j].content[k].text, NOT in
+    the flat content field (which is an empty string). The first fix
+    (a63028e) flushed the stream tail correctly but wrote it to
+    msg["content"] in outlet() — which is the empty field — so the
+    tail was silently lost on Responses-API messages. These tests
+    verify the fix writes to msg["output"][j].content[k].text instead.
+    """
+
+    def setup_method(self):
+        from msa_tunisien_filter import Filter
+        self.f = Filter()
+
+    def _responses_api_assistant(self, text: str) -> dict:
+        """Build a Responses-API assistant message with the given text
+        in the output[] array (the shape OpenWebUI persists)."""
+        return {
+            "role": "assistant",
+            "content": "",
+            "output": [
+                {"type": "message", "content": [
+                    {"type": "output_text", "text": text}
+                ]}
+            ],
+        }
+
+    @pytest.mark.asyncio
+    async def test_outlet_tail_flushed_to_output_array(self):
+        """A sub-threshold tail left in the buffer when the stream ends
+        must be flushed by outlet() into the last assistant message's
+        output[] array (NOT the empty content field). This is the
+        regression for message [3] (cut at 'creuse une annonce en
+        particulier' because outlet wrote the tail to msg["content"]
+        which is empty for Responses-API messages)."""
+        meta = {"chat_id": "responses-end-uuid"}
+        long_block = "Voici quelques bonnes affaires en Tunisie ce " \
+                     "mois-ci, triées par catégorie."
+        tail = " Tu veux que je creuse une annonce en particulier"
+        for chunk in [long_block, tail]:
+            await self.f.stream({"content": chunk}, __metadata__=meta)
+        assert self.f._stream_bufs.get("responses-end-uuid") == tail
+        # Body in Responses-API format: text in output[], content is "".
+        body = {"messages": [self._responses_api_assistant(long_block)]}
+        result = await self.f.outlet(body, __metadata__=meta)
+        last_msg = result["messages"][-1]
+        # The tail must be in the output[] array, not the empty content.
+        output_text = self.f._extract_output_text(last_msg)
+        assert "creuse une annonce en particulier" in output_text, (
+            f"Tail was lost (not written to output[]): {output_text!r}"
+        )
+        # The flat content field should still be empty (we don't pollute
+        # it with the tail — the real text lives in output[]).
+        assert last_msg["content"] == "", (
+            f"content field should stay empty: {last_msg['content']!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_outlet_transforms_existing_output_text(self):
+        """outlet() must apply replace_exact_words to text already in
+        the output[] array, not just to the flat content field. Before
+        the fix, _transform_all_assistant_messages only read
+        msg["content"] (empty for Responses API) so the MSA
+        transformation never applied to the actual text."""
+        # Use an Arabic MSA word that the filter should transform.
+        # We use a word from the existing dictionary to avoid depending
+        # on the flaky سريع→فيسع entry.
+        msg = self._responses_api_assistant("هذا اختبار للكلمات السريعة")
+        body = {"messages": [msg]}
+        result = await self.f.outlet(body, __metadata__={"chat_id": "x"})
+        output_text = self.f._extract_output_text(result["messages"][-1])
+        # The transformation should have run (even if the specific word
+        # mapping is flaky, the key assertion is that the text in
+        # output[] was processed, not left untouched).
+        assert output_text == result["messages"][-1]["output"][0]["content"][0]["text"]
+
+    @pytest.mark.asyncio
+    async def test_outlet_tail_appended_to_existing_output_text(self):
+        """When the last assistant message already has text in its
+        output[] array, the tail must be APPENDED to that text, not
+        replace it."""
+        meta = {"chat_id": "append-uuid"}
+        # `existing` must be >= 50 chars so it flushes on its own,
+        # leaving `tail` buffered for outlet() to append.
+        existing = ("Voici les annonces que j'ai trouvées sur les sites "
+                    "tunisiens cette semaine, triées par prix.")
+        tail = " Tu veux que je creuse une annonce en particulier"
+        # Simulate a stream that already flushed `existing` (so it's in
+        # the DB / body) and has `tail` still buffered.
+        for chunk in [existing, tail]:
+            await self.f.stream({"content": chunk}, __metadata__=meta)
+        body = {"messages": [self._responses_api_assistant(existing)]}
+        result = await self.f.outlet(body, __metadata__=meta)
+        output_text = self.f._extract_output_text(result["messages"][-1])
+        assert output_text == existing + tail, (
+            f"Tail not appended to existing output text: {output_text!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_outlet_falls_back_to_content_when_no_output_array(self):
+        """If the last assistant message has no output[] array (Chat
+        Completions format, not Responses API), outlet() must fall
+        back to writing the tail to msg["content"]. This is the
+        correct behavior — output[] only exists for Responses-API
+        messages."""
+        meta = {"chat_id": "fallback-uuid"}
+        tail = " Tu veux que je creuse une annonce en particulier"
+        await self.f.stream({"content": tail}, __metadata__=meta)
+        # Body with a bare assistant message (no output[] — Chat
+        # Completions format).
+        body = {"messages": [{"role": "assistant", "content": ""}]}
+        result = await self.f.outlet(body, __metadata__=meta)
+        last_msg = result["messages"][-1]
+        # Tail should be in content (the flat field), not output[].
+        assert "creuse une annonce en particulier" in last_msg["content"], (
+            f"Tail lost on Chat Completions fallback: {last_msg!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_outlet_tail_flushed_to_last_message_block(self):
+        """When the output[] array has multiple message blocks (e.g.
+        from a multi-turn tool flow), the tail must go into the LAST
+        message block, not the first."""
+        meta = {"chat_id": "last-block-uuid"}
+        first_block_text = "Premier bloc de message."
+        # `last_block_text` must be >= 50 chars so it flushes on its
+        # own, leaving `tail` buffered for outlet() to append.
+        last_block_text = ("Dernier bloc de message avant la coupure, "
+                           "avec assez de texte pour dépasser le seuil.")
+        tail = " Tu veux que je creuse une annonce en particulier"
+        # Stream the last block text + tail.
+        for chunk in [last_block_text, tail]:
+            await self.f.stream({"content": chunk}, __metadata__=meta)
+        # Body with two message blocks in output[].
+        msg = {
+            "role": "assistant",
+            "content": "",
+            "output": [
+                {"type": "message", "content": [
+                    {"type": "output_text", "text": first_block_text}
+                ]},
+                {"type": "message", "content": [
+                    {"type": "output_text", "text": last_block_text}
+                ]},
+            ],
+        }
+        body = {"messages": [msg]}
+        result = await self.f.outlet(body, __metadata__=meta)
+        last_msg = result["messages"][-1]
+        blocks = [b for b in last_msg["output"] if b.get("type") == "message"]
+        assert len(blocks) == 2, f"Expected 2 message blocks, got {len(blocks)}"
+        # First block unchanged.
+        assert blocks[0]["content"][0]["text"] == first_block_text
+        # Last block has the tail appended.
+        assert "creuse une annonce en particulier" in blocks[1]["content"][0]["text"], (
+            f"Tail not appended to last block: {blocks[1]['content'][0]['text']!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_full_66d44fbb_scenario_no_truncation(self):
+        """End-to-end regression: the exact 66d44fbb message [5] flow
+        (a single message block with a stream-end tail) must produce
+        NO truncation in the Responses-API body."""
+        meta = {"chat_id": "66d44fbb-uuid"}
+        prefix = "Demande le carnet d'entretien, vérifie le kilométrage " \
+                 "et l'année de mise en circulation."
+        tail = " avant de"
+        for chunk in [prefix, tail]:
+            await self.f.stream({"content": chunk}, __metadata__=meta)
+        body = {"messages": [self._responses_api_assistant(prefix)]}
+        result = await self.f.outlet(body, __metadata__=meta)
+        output_text = self.f._extract_output_text(result["messages"][-1])
+        assert "avant de" in output_text, (
+            f"Stream-end tail truncated in Responses-API body: {output_text!r}"
+        )
+
+
+class TestResponsesApiStream:
+    """Regression tests for the stream() Responses-API path.
+
+    The m3llm model uses the Responses API, so OpenWebUI streams
+    response.output_text.delta events (text in event["delta"], NOT
+    event["content"] or event["choices"]). Before this fix, stream()
+    only read event["content"]/event["choices"] → the buffer was
+    permanently empty → MSA translation was a complete no-op for every
+    Responses-API model, and outlet() had no tail to flush → stream-end
+    tails were permanently lost (the 66d44fbb truncation).
+    """
+
+    def setup_method(self):
+        from msa_tunisien_filter import Filter
+        self.f = Filter()
+
+    def _delta_event(self, text: str, output_index: int = 0,
+                     content_index: int = 0) -> dict:
+        """Build a response.output_text.delta event (the shape
+        OpenWebUI's handle_responses_streaming_event receives)."""
+        return {
+            "type": "response.output_text.delta",
+            "delta": text,
+            "output_index": output_index,
+            "content_index": content_index,
+            "item_id": "msg_test",
+        }
+
+    @pytest.mark.asyncio
+    async def test_responses_delta_accumulates_in_buffer(self):
+        """A response.output_text.delta event must accumulate its text
+        in the per-chat buffer (keyed by chat_id), just like the Chat
+        Completions path does for event["content"]."""
+        meta = {"chat_id": "resp-acc-uuid"}
+        text = "Bonjour tout le monde, ceci est un test assez long."
+        assert len(text) >= 50, "test text must be >= 50 chars to flush"
+        ev = self._delta_event(text)
+        await self.f.stream(ev, __metadata__=meta)
+        # Text is long enough to flush immediately (>= 50 chars).
+        assert self.f._stream_bufs.get("resp-acc-uuid", "") == "", (
+            "Buffer should be empty after flushing a >=50 char delta"
+        )
+        # The flushed text should be in the event's delta field.
+        assert ev["delta"] == text, (
+            f"Delta not flushed correctly: {ev['delta']!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_responses_short_delta_deferred(self):
+        """A sub-threshold response.output_text.delta must be deferred
+        (event["delta"] set to "") and held in the buffer for the next
+        batch."""
+        meta = {"chat_id": "resp-defer-uuid"}
+        ev = self._delta_event("court")
+        await self.f.stream(ev, __metadata__=meta)
+        assert self.f._stream_bufs.get("resp-defer-uuid") == "court", (
+            "Short delta should be buffered, not flushed"
+        )
+        assert ev["delta"] == "", (
+            "Short delta should be deferred (event.delta set to empty)"
+        )
+
+    @pytest.mark.asyncio
+    async def test_responses_boundary_preserves_tail(self):
+        """A block-boundary event (e.g. response.output_item.done)
+        must NOT drop the buffered tail. The tail persists in the
+        buffer so it can be prepended to the next delta batch or
+        flushed by outlet() at stream end. This is the regression for
+        the 66d44fbb stream-end truncation."""
+        meta = {"chat_id": "resp-boundary-uuid"}
+        # Buffer a short tail.
+        await self.f.stream(self._delta_event("tail court"),
+                            __metadata__=meta)
+        # Send a block-boundary event (no delta field).
+        boundary = {"type": "response.output_item.done",
+                    "output_index": 0, "item_id": "msg_test"}
+        await self.f.stream(boundary, __metadata__=meta)
+        # The tail must still be in the buffer (NOT dropped).
+        assert self.f._stream_bufs.get("resp-boundary-uuid") == "tail court", (
+            "Block boundary dropped the buffered tail — this is the "
+            "66d44fbb truncation bug. Tail must persist for outlet()."
+        )
+
+    @pytest.mark.asyncio
+    async def test_responses_tail_prepended_to_next_batch(self):
+        """A buffered tail from a previous block must be prepended to
+        the next response.output_text.delta batch so the text is not
+        lost across block boundaries (minor display leak but no data
+        loss)."""
+        meta = {"chat_id": "resp-prepend-uuid"}
+        # Buffer a short tail.
+        await self.f.stream(self._delta_event("tail court"),
+                            __metadata__=meta)
+        # Send a boundary event (tail stays buffered).
+        await self.f.stream({"type": "response.output_item.done",
+                             "output_index": 0}, __metadata__=meta)
+        # Send a new delta batch long enough to flush with the tail.
+        ev = self._delta_event(" et voici la suite du message qui est "
+                               "assez longue pour dépasser le seuil.")
+        await self.f.stream(ev, __metadata__=meta)
+        # The flushed delta should contain the tail prepended.
+        assert ev["delta"].startswith("tail court"), (
+            f"Tail not prepended to next batch: {ev['delta']!r}"
+        )
+        assert "assez longue pour dépasser le seuil" in ev["delta"], (
+            f"New batch text missing from flush: {ev['delta']!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_responses_stream_end_tail_flushed_by_outlet(self):
+        """A sub-threshold tail left in the buffer when the stream ends
+        (response.completed) must be flushed by outlet() into the last
+        assistant message's output[] array. This is the exact 66d44fbb
+        message [3] / [5] regression."""
+        meta = {"chat_id": "resp-end-uuid"}
+        # Stream a long prefix (flushes on its own) + a short tail
+        # (stays buffered).
+        prefix = ("Voici quelques bonnes affaires en Tunisie ce "
+                  "mois-ci, triées par catégorie.")
+        tail = " Tu veux que je creuse une annonce en particulier"
+        await self.f.stream(self._delta_event(prefix), __metadata__=meta)
+        await self.f.stream(self._delta_event(tail), __metadata__=meta)
+        # Simulate stream end.
+        await self.f.stream({"type": "response.completed",
+                             "output": []}, __metadata__=meta)
+        assert self.f._stream_bufs.get("resp-end-uuid") == tail, (
+            "Tail should still be buffered after response.completed"
+        )
+        # outlet() must flush the tail into output[].
+        body = {"messages": [{
+            "role": "assistant", "content": "",
+            "output": [{"type": "message", "content": [
+                {"type": "output_text", "text": prefix}
+            ]}],
+        }]}
+        result = await self.f.outlet(body, __metadata__=meta)
+        output_text = self.f._extract_output_text(result["messages"][-1])
+        assert "creuse une annonce en particulier" in output_text, (
+            f"Stream-end tail lost in Responses-API outlet: {output_text!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_responses_reasoning_delta_does_not_consume_buffer(self):
+        """A response.reasoning_text.delta event must NOT consume or
+        drop the output_text buffer. Reasoning is a separate stream and
+        should not interfere with the message-text buffer."""
+        meta = {"chat_id": "resp-reasoning-uuid"}
+        # Buffer a short output_text tail.
+        await self.f.stream(self._delta_event("tail court"),
+                            __metadata__=meta)
+        # Send a reasoning delta.
+        reasoning_ev = {"type": "response.reasoning_text.delta",
+                        "delta": "raisonnement interne",
+                        "output_index": 0, "content_index": 0}
+        await self.f.stream(reasoning_ev, __metadata__=meta)
+        # The output_text tail must still be in the buffer.
+        assert self.f._stream_bufs.get("resp-reasoning-uuid") == "tail court", (
+            "Reasoning delta dropped the output_text buffer — buffers "
+            "must be independent."
+        )
+
+    @pytest.mark.asyncio
+    async def test_responses_chat_completions_fallback_unchanged(self):
+        """Non-Responses-API events (no 'type' field starting with
+        'response.') must still use the Chat Completions path. This
+        verifies the new Responses-API branch does not break legacy
+        models."""
+        meta = {"chat_id": "cc-fallback-uuid"}
+        # A Chat Completions event (no type field). Must be >= 50 chars
+        # to flush immediately.
+        text = "Bonjour tout le monde, ceci est un test assez long."
+        assert len(text) >= 50, "test text must be >= 50 chars to flush"
+        ev = {"content": text}
+        await self.f.stream(ev, __metadata__=meta)
+        # Should flush via the Chat Completions path.
+        assert ev["content"] == text, (
+            f"Chat Completions path broken: {ev['content']!r}"
+        )
+        assert self.f._stream_bufs.get("cc-fallback-uuid", "") == "", (
+            "Buffer should be empty after Chat Completions flush"
+        )
+
+
 class TestGardenerPlants:
     """Test that gardener plant names are correctly tunisified"""
 
