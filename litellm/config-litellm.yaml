@@ -76,24 +76,6 @@ model_list:
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
 
-  # Tencent Hy3 preview (256K ctx, reasoning model). OpenRouter supported_efforts:
-  # ['high', 'low', 'none'] — "medium" is NOT supported (silent misconfiguration
-  # before this fix). Default is "high" (80% reasoning / 20% visible). "low" gives
-  # 20% reasoning / 80% visible — best visible-output budget while keeping thinking.
-  - model_name: m3llm
-    litellm_params:
-      model: openrouter/tencent/hy3:free
-      api_base: os.environ/OPENROUTER_UPSTREAM_URL
-      api_key: os.environ/OPENROUTER_API_KEY
-      extra_body:
-        reasoning:
-          effort: "low"
-    model_info:
-      supports_function_calling: true
-      supports_tool_choice: true
-      supports_parallel_function_calling: true
-      input_cost_per_token: 0.0
-      output_cost_per_token: 0.0
 
   # NVIDIA Nemotron 3 Ultra 550B — free, 1M ctx, reasoning+tools.
   # OpenRouter supported_efforts: ['high', 'medium'], default "high" (80% reasoning).
