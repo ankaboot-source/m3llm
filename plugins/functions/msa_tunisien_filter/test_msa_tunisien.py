@@ -1305,96 +1305,108 @@ class TestResponsesApiStream:
 
     @pytest.mark.asyncio
     async def test_responses_short_delta_deferred(self):
-        """A sub-threshold response.output_text.delta must be deferred
-        (event["delta"] set to "") and held in the buffer for the next
-        batch."""
+        """A sub-threshold Arabic response.output_text.delta must be
+        deferred (event["delta"] set to "") and held in the buffer for
+        the next batch. Non-Arabic text passes through (see
+        test_responses_non_arabic_passthrough)."""
         meta = {"chat_id": "resp-defer-uuid"}
-        ev = self._delta_event("court")
+        ev = self._delta_event("كلمة")  # Arabic, < 50 chars
         await self.f.stream(ev, __metadata__=meta)
-        assert self.f._stream_bufs.get("resp-defer-uuid") == "court", (
-            "Short delta should be buffered, not flushed"
+        assert self.f._stream_bufs.get("resp-defer-uuid") == "كلمة", (
+            "Short Arabic delta should be buffered, not flushed"
         )
         assert ev["delta"] == "", (
-            "Short delta should be deferred (event.delta set to empty)"
+            "Short Arabic delta should be deferred (event.delta set to empty)"
         )
 
     @pytest.mark.asyncio
     async def test_responses_boundary_preserves_tail(self):
         """A block-boundary event (e.g. response.output_item.done)
-        must NOT drop the buffered tail. The tail persists in the
-        buffer so it can be prepended to the next delta batch or
-        flushed by outlet() at stream end. This is the regression for
-        the 66d44fbb stream-end truncation."""
+        must NOT drop the buffered Arabic tail. The tail persists in the
+        buffer so it can be flushed by response.completed or prepended
+        to the next delta batch. This is the regression for the 66d44fbb
+        stream-end truncation."""
         meta = {"chat_id": "resp-boundary-uuid"}
-        # Buffer a short tail.
-        await self.f.stream(self._delta_event("tail court"),
+        # Buffer a short Arabic tail.
+        await self.f.stream(self._delta_event("كلمة قصيرة"),
                             __metadata__=meta)
         # Send a block-boundary event (no delta field).
         boundary = {"type": "response.output_item.done",
                     "output_index": 0, "item_id": "msg_test"}
         await self.f.stream(boundary, __metadata__=meta)
         # The tail must still be in the buffer (NOT dropped).
-        assert self.f._stream_bufs.get("resp-boundary-uuid") == "tail court", (
-            "Block boundary dropped the buffered tail — this is the "
-            "66d44fbb truncation bug. Tail must persist for outlet()."
+        assert self.f._stream_bufs.get("resp-boundary-uuid") == "كلمة قصيرة", (
+            "Block boundary dropped the buffered Arabic tail — this is the "
+            "66d44fbb truncation bug. Tail must persist for response.completed."
         )
 
     @pytest.mark.asyncio
     async def test_responses_tail_prepended_to_next_batch(self):
-        """A buffered tail from a previous block must be prepended to
-        the next response.output_text.delta batch so the text is not
-        lost across block boundaries (minor display leak but no data
-        loss)."""
+        """A buffered Arabic tail from a previous block must be
+        prepended to the next response.output_text.delta batch so the
+        text is not lost across block boundaries (minor display leak
+        but no data loss)."""
         meta = {"chat_id": "resp-prepend-uuid"}
-        # Buffer a short tail.
-        await self.f.stream(self._delta_event("tail court"),
+        # Buffer a short Arabic tail.
+        await self.f.stream(self._delta_event("كلمة قصيرة"),
                             __metadata__=meta)
         # Send a boundary event (tail stays buffered).
         await self.f.stream({"type": "response.output_item.done",
                              "output_index": 0}, __metadata__=meta)
-        # Send a new delta batch long enough to flush with the tail.
-        ev = self._delta_event(" et voici la suite du message qui est "
-                               "assez longue pour dépasser le seuil.")
+        # Send a new Arabic delta batch long enough to flush with the tail.
+        long_ar = ("هذا نص عربي طويل جدا لكي يتجاوز عتبة الخمسين حرفا "
+                   "ويتم إفراغه من المخزن المؤقت")
+        assert len(long_ar) >= 50, "Arabic text must be >= 50 chars to flush"
+        ev = self._delta_event(long_ar)
         await self.f.stream(ev, __metadata__=meta)
         # The flushed delta should contain the tail prepended.
-        assert ev["delta"].startswith("tail court"), (
-            f"Tail not prepended to next batch: {ev['delta']!r}"
+        assert ev["delta"].startswith("كلمة قصيرة"), (
+            f"Arabic tail not prepended to next batch: {ev['delta']!r}"
         )
-        assert "assez longue pour dépasser le seuil" in ev["delta"], (
+        assert "ويتم إفراغه من المخزن المؤقت" in ev["delta"], (
             f"New batch text missing from flush: {ev['delta']!r}"
         )
 
     @pytest.mark.asyncio
-    async def test_responses_stream_end_tail_flushed_by_outlet(self):
-        """A sub-threshold tail left in the buffer when the stream ends
-        (response.completed) must be flushed by outlet() into the last
-        assistant message's output[] array. This is the exact 66d44fbb
-        message [3] / [5] regression."""
+    async def test_responses_stream_end_tail_flushed_by_response_completed(self):
+        """A sub-threshold Arabic tail left in the buffer when the
+        stream ends (response.completed) must be flushed directly into
+        event["response"]["output"] so it is folded into the DB upsert
+        by handle_responses_streaming_event. This bypasses the outlet()
+        path entirely, which is necessary because OpenWebUI's
+        outlet_filter_handler has a shallow-reference change-detection
+        bug that silently drops outlet() mutations. This is the exact
+        63e471a4 message [f4575db1] regression."""
         meta = {"chat_id": "resp-end-uuid"}
-        # Stream a long prefix (flushes on its own) + a short tail
-        # (stays buffered).
-        prefix = ("Voici quelques bonnes affaires en Tunisie ce "
-                  "mois-ci, triées par catégorie.")
-        tail = " Tu veux que je creuse une annonce en particulier"
+        # Stream a long Arabic prefix (flushes on its own) + a short
+        # Arabic tail (stays buffered).
+        prefix = ("هذا نص عربي طويل جدا لكي يتجاوز عتبة الخمسين حرفا "
+                  "ويتم إفراغه من المخزن المؤقت")
+        assert len(prefix) >= 50
+        tail = " كلمة أخيرة"
         await self.f.stream(self._delta_event(prefix), __metadata__=meta)
         await self.f.stream(self._delta_event(tail), __metadata__=meta)
-        # Simulate stream end.
-        await self.f.stream({"type": "response.completed",
-                             "output": []}, __metadata__=meta)
-        assert self.f._stream_bufs.get("resp-end-uuid") == tail, (
-            "Tail should still be buffered after response.completed"
+        # Simulate stream end with a response.completed event carrying
+        # the full output array.
+        completed_ev = {
+            "type": "response.completed",
+            "response": {"output": [
+                {"type": "message", "content": [
+                    {"type": "output_text", "text": prefix}
+                ]}
+            ]},
+        }
+        await self.f.stream(completed_ev, __metadata__=meta)
+        # The buffer must be empty after response.completed flushes it.
+        assert self.f._stream_bufs.get("resp-end-uuid", "") == "", (
+            "Buffer should be empty after response.completed flush"
         )
-        # outlet() must flush the tail into output[].
-        body = {"messages": [{
-            "role": "assistant", "content": "",
-            "output": [{"type": "message", "content": [
-                {"type": "output_text", "text": prefix}
-            ]}],
-        }]}
-        result = await self.f.outlet(body, __metadata__=meta)
-        output_text = self.f._extract_output_text(result["messages"][-1])
-        assert "creuse une annonce en particulier" in output_text, (
-            f"Stream-end tail lost in Responses-API outlet: {output_text!r}"
+        # The tail must be appended to the last output_text part.
+        output = completed_ev["response"]["output"]
+        last_text = output[-1]["content"][-1]["text"]
+        assert "كلمة أخيرة" in last_text, (
+            f"Arabic tail not flushed into response.output by "
+            f"response.completed: {last_text!r}"
         )
 
     @pytest.mark.asyncio
@@ -1403,8 +1415,8 @@ class TestResponsesApiStream:
         drop the output_text buffer. Reasoning is a separate stream and
         should not interfere with the message-text buffer."""
         meta = {"chat_id": "resp-reasoning-uuid"}
-        # Buffer a short output_text tail.
-        await self.f.stream(self._delta_event("tail court"),
+        # Buffer a short Arabic output_text tail.
+        await self.f.stream(self._delta_event("كلمة قصيرة"),
                             __metadata__=meta)
         # Send a reasoning delta.
         reasoning_ev = {"type": "response.reasoning_text.delta",
@@ -1412,7 +1424,7 @@ class TestResponsesApiStream:
                         "output_index": 0, "content_index": 0}
         await self.f.stream(reasoning_ev, __metadata__=meta)
         # The output_text tail must still be in the buffer.
-        assert self.f._stream_bufs.get("resp-reasoning-uuid") == "tail court", (
+        assert self.f._stream_bufs.get("resp-reasoning-uuid") == "كلمة قصيرة", (
             "Reasoning delta dropped the output_text buffer — buffers "
             "must be independent."
         )
@@ -1436,6 +1448,102 @@ class TestResponsesApiStream:
         )
         assert self.f._stream_bufs.get("cc-fallback-uuid", "") == "", (
             "Buffer should be empty after Chat Completions flush"
+        )
+
+    @pytest.mark.asyncio
+    async def test_responses_non_arabic_passthrough(self):
+        """Non-Arabic (French/English/Latin) response.output_text.delta
+        events must pass through untouched — no buffering, no
+        replace_exact_words. The MSA→Tunisian dictionary is Arabic-only,
+        so buffering non-Arabic text creates a tail-drop risk for zero
+        benefit. This is the regression for the 63e471a4 message
+        [7261bff4] French truncation (67s, under the 300s timeout)."""
+        meta = {"chat_id": "resp-fr-uuid"}
+        # Short French text (< 50 chars) — would be buffered if Arabic,
+        # but passes through untouched because it's non-Arabic.
+        short_fr = "Le pain chaud, inch"
+        ev = self._delta_event(short_fr)
+        await self.f.stream(ev, __metadata__=meta)
+        # Non-Arabic text must pass through immediately.
+        assert ev["delta"] == short_fr, (
+            f"Non-Arabic text should pass through untouched: {ev['delta']!r}"
+        )
+        # Buffer must be empty (nothing buffered).
+        assert self.f._stream_bufs.get("resp-fr-uuid", "") == "", (
+            "Non-Arabic text should not be buffered"
+        )
+
+    @pytest.mark.asyncio
+    async def test_responses_non_arabic_long_text_passthrough(self):
+        """Long non-Arabic text (>= 50 chars) must also pass through
+        untouched — the non-Arabic guard short-circuits before the
+        50-char threshold check."""
+        meta = {"chat_id": "resp-fr-long-uuid"}
+        long_fr = ("Voici quelques bonnes affaires en Tunisie ce "
+                   "mois-ci, triées par catégorie.")
+        assert len(long_fr) >= 50
+        ev = self._delta_event(long_fr)
+        await self.f.stream(ev, __metadata__=meta)
+        assert ev["delta"] == long_fr, (
+            f"Long non-Arabic text should pass through untouched: "
+            f"{ev['delta']!r}"
+        )
+        assert self.f._stream_bufs.get("resp-fr-long-uuid", "") == "", (
+            "Long non-Arabic text should not be buffered"
+        )
+
+    @pytest.mark.asyncio
+    async def test_responses_non_arabic_no_truncation_at_stream_end(self):
+        """A non-Arabic stream-end tail must NOT be truncated. Since
+        non-Arabic text passes through immediately (never buffered),
+        there is no tail to lose at stream end. This is the exact
+        63e471a4 message [7261bff4] regression: French text ending
+        '...le pain chaud, inch' was cut mid-word because the MSA
+        filter buffered it and dropped the tail."""
+        meta = {"chat_id": "resp-fr-end-uuid"}
+        # Stream a long French prefix + a short French tail.
+        prefix = ("Voici un conte tunien pour les enfants, avec des "
+                  "personnages et une morale à la fin du récit.")
+        assert len(prefix) >= 50
+        tail = " le pain chaud, inch"
+        ev1 = self._delta_event(prefix)
+        await self.f.stream(ev1, __metadata__=meta)
+        ev2 = self._delta_event(tail)
+        await self.f.stream(ev2, __metadata__=meta)
+        # Both must pass through untouched (non-Arabic).
+        assert ev1["delta"] == prefix
+        assert ev2["delta"] == tail, (
+            f"Non-Arabic tail truncated: {ev2['delta']!r} — should be {tail!r}"
+        )
+        # Buffer must be empty throughout.
+        assert self.f._stream_bufs.get("resp-fr-end-uuid", "") == "", (
+            "Non-Arabic text should never enter the buffer"
+        )
+
+    @pytest.mark.asyncio
+    async def test_responses_mixed_arabic_french_continues_buffering(self):
+        """Edge case: Arabic buffer followed by a French delta. Since
+        buf+delta contains Arabic, the combined text continues
+        buffering through the Arabic path (replace_exact_words needs
+        full context). The French text is appended to the Arabic
+        buffer and flushed together when the threshold is reached."""
+        meta = {"chat_id": "resp-mixed-uuid"}
+        # Buffer a short Arabic tail.
+        await self.f.stream(self._delta_event("كلمة قصيرة"),
+                            __metadata__=meta)
+        assert self.f._stream_bufs.get("resp-mixed-uuid") == "كلمة قصيرة"
+        # Send a French delta — buf+delta contains Arabic, so the
+        # combined text continues buffering through the Arabic path.
+        ev = self._delta_event(" texte français")
+        await self.f.stream(ev, __metadata__=meta)
+        # The combined buffer should be deferred (delta set to "").
+        assert ev["delta"] == "", (
+            "Mixed Arabic+French should be deferred (buffered together)"
+        )
+        # Buffer should contain both Arabic and French.
+        buf = self.f._stream_bufs.get("resp-mixed-uuid", "")
+        assert "كلمة قصيرة" in buf and "texte français" in buf, (
+            f"Buffer should contain both Arabic and French: {buf!r}"
         )
 
 

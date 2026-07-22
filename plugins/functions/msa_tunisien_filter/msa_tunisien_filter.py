@@ -2440,6 +2440,20 @@ class Filter:
             if event_type == "response.output_text.delta":
                 delta = event.get("delta") or ""
                 if delta:
+                    # Non-Arabic passthrough: the MSA→Tunisian dictionary
+                    # is Arabic-only, so buffering French / English /
+                    # Latin-only chunks creates a tail-drop risk for zero
+                    # benefit. Pass non-Arabic deltas through untouched.
+                    if not _has_arabic(buf + delta):
+                        # Flush any Arabic tail first (mixed-language edge
+                        # case: Arabic buffer followed by Latin delta).
+                        if buf:
+                            event["delta"] = replace_exact_words(buf)
+                            buf = ""
+                        else:
+                            event["delta"] = delta
+                        self._stream_bufs[key] = buf
+                        return event
                     buf += delta
                     if (len(buf) >= _STREAM_BATCH_CHARS
                             and not _has_unclosed_protection(buf)):
@@ -2449,19 +2463,43 @@ class Filter:
                         event["delta"] = ""
                 self._stream_bufs[key] = buf
                 return event
+
+            # response.completed — stream end. The event carries the full
+            # output array at event["response"]["output"]. Flush any
+            # buffered Arabic tail directly into that array so it is
+            # folded into the DB upsert by handle_responses_streaming_event
+            # (middleware.py:5225-5248). This bypasses the outlet() path
+            # entirely, which is necessary because OpenWebUI's
+            # outlet_filter_handler builds outlet_data with a SHALLOW
+            # REFERENCE to messages_map[id]["output"] (middleware.py:3345),
+            # so the change detector (lines 3391-3394) always sees
+            # output_changed=False and skips the DB upsert — silently
+            # dropping any tail appended by outlet(). See the 63e471a4
+            # truncation root-cause analysis.
+            if event_type == "response.completed" and buf:
+                flushed = replace_exact_words(buf)
+                buf = ""
+                self._stream_bufs[key] = buf
+                response = event.get("response")
+                if isinstance(response, dict) and flushed:
+                    output = response.get("output")
+                    if isinstance(output, list):
+                        # Find the last message block and append the tail
+                        # to its last output_text part. Reuse the same
+                        # helper logic as outlet() for consistency.
+                        self._append_to_last_output_text(response, flushed)
+                return event
+
             # Block boundary, reasoning delta, function-call delta, or
-            # stream-end event. Keep any sub-threshold tail in the
-            # buffer for outlet() to flush at stream end. We cannot
-            # flush it via the event because boundary events don't carry
-            # a `delta` field that handle_responses_streaming_event
-            # would fold into the output. The tail persists across
-            # block boundaries and is prepended to the next
-            # response.output_text.delta batch — a minor display leak
-            # (the tail of block N appears at the start of block N+1)
-            # but NOT data loss. The stream-end case (response.completed)
-            # is handled by outlet() which pops the buffer and appends
-            # the transformed tail to the last assistant message's
-            # output[] array.
+            # other Responses-API event. Keep any sub-threshold Arabic
+            # tail in the buffer for response.completed (above) to flush
+            # into event["response"]["output"]. We cannot flush it via
+            # the event because boundary events don't carry a `delta`
+            # field that handle_responses_streaming_event would fold into
+            # the output. The tail persists across block boundaries and
+            # is prepended to the next response.output_text.delta batch
+            # — a minor display leak (the tail of block N appears at the
+            # start of block N+1) but NOT data loss.
             self._stream_bufs[key] = buf
             return event
 
