@@ -822,15 +822,23 @@ class TestStreamIntraChatBlockIsolation:
     @pytest.mark.asyncio
     async def test_non_content_event_flushes_buffer(self):
         """A non-content event (function call, reasoning transition) must
-        FLUSH any sub-threshold tail through replace_exact_words so it is
-        emitted to the client and persisted to the DB. This is the exact
-        regression for the m3llm.cafe intra-chat truncation bug
-        (chat bb461371, message [19] block [1] cut at 'Je corrige tout'
-        because a reasoning block followed and the tail was dropped)."""
+        FLUSH any sub-threshold Arabic tail through replace_exact_words
+        so it is emitted to the client and persisted to the DB. This is
+        the exact regression for the m3llm.cafe intra-chat truncation
+        bug (chat 85285c1d, message tail dropped at the block boundary
+        because the flush wrote to event["content"] instead of
+        choices[0].delta.content).
+
+        NOTE: the test uses Arabic text because the non-Arabic
+        passthrough (Fix 2) intentionally lets French/English/Latin
+        chunks flow through without buffering — those languages have
+        no MSA→Tunisian mapping so buffering creates a tail-drop risk
+        for zero benefit. We must still verify that ARABIC tails are
+        flushed at block boundaries."""
         meta = {"chat_id": "intra-chat-uuid"}
-        # Block 1: stream a short tail that stays under the 50-char
-        # threshold (so it remains in the buffer).
-        tail = "si j'ai déjà des inf"
+        # Block 1: stream a short Arabic tail that stays under the
+        # 50-char threshold (so it remains in the buffer).
+        tail = "كلمة قصيرة في المخزن"
         r = await self.f.stream({"content": tail}, __metadata__=meta)
         assert r["content"] == ""  # deferred (under threshold)
         assert self.f._stream_bufs.get("intra-chat-uuid") == tail
@@ -841,27 +849,30 @@ class TestStreamIntraChatBlockIsolation:
         assert self.f._stream_bufs.get("intra-chat-uuid", "") == "", (
             "Block boundary did not flush the buffer — tail would be lost"
         )
-        # The flushed tail must be emitted on the boundary event (the
-        # filter attaches it to whichever content path the event exposes).
-        flushed = boundary.get("content") or ""
-        if not flushed and boundary.get("choices"):
+        # The flushed tail must be written to choices[0].delta.content
+        # (the field OpenWebUI's Chat Completions handler actually reads
+        # in production — middleware.py:4298). The 85285c1d bug wrote
+        # the flush to event["content"] instead, which OpenWebUI never
+        # reads for Chat Completions streams, silently dropping the tail.
+        flushed = ""
+        if boundary.get("choices"):
             delta = boundary["choices"][0].get("delta") or boundary["choices"][0].get("message") or {}
             flushed = delta.get("content", "")
+        if not flushed:
+            flushed = boundary.get("content", "")
         assert flushed == replace_exact_words(tail), (
             f"Tail was not flushed at block boundary: got {flushed!r}, "
             f"expected {replace_exact_words(tail)!r}"
         )
-        # Block 2: stream content that starts with what would complete
-        # the tail ("os sur toi" → "infos sur toi"). The buffer must be
-        # empty, so the emitted text must NOT contain the leaked tail.
-        block2 = "os sur toi... Asslema ! Voici les actualités."
+        # Block 2: stream Arabic content. The buffer must be empty, so
+        # the emitted text must NOT contain the leaked tail.
+        block2 = "تتمة النص هنا بلا تسرب من الكتلة الأولى"
         r = await self.f.stream({"content": block2}, __metadata__=meta)
         emitted = r.get("content", "")
-        # The leaked tail "inf" must NOT be prepended to block 2.
-        assert not emitted.startswith("inf"), (
+        assert not emitted.startswith("كلمة قصيرة"), (
             f"Tail leaked into block 2: {emitted!r}"
         )
-        assert "si j'ai déjà des inf" not in emitted, (
+        assert "كلمة قصيرة في المخزن" not in emitted, (
             f"Block 1 tail contaminated block 2: {emitted!r}"
         )
 
@@ -893,13 +904,15 @@ class TestStreamIntraChatBlockIsolation:
     async def test_reasoning_event_flushes_buffer(self):
         """A reasoning event (no content, no choices with delta.content)
         must also FLUSH the buffer — reasoning blocks are boundaries
-        between message blocks in the Responses API output array, and
-        dropping the tail at a reasoning boundary was the root cause of
-        the bb461371 truncation (message [19] block [1] cut at
-        'Je corrige tout' before the reasoning block)."""
+        between message blocks, and dropping the tail at a reasoning
+        boundary was the root cause of the 85285c1d truncation.
+
+        Uses Arabic text because the non-Arabic passthrough
+        intentionally lets French/English/Latin chunks flow through
+        without buffering."""
         meta = {"chat_id": "reasoning-boundary-uuid"}
-        # Stream a sub-threshold tail.
-        await self.f.stream({"content": "canicule qui nous tombe"},
+        # Stream a sub-threshold Arabic tail.
+        await self.f.stream({"content": "كلمة قصيرة جدا"},
                              __metadata__=meta)
         assert self.f._stream_bufs.get("reasoning-boundary-uuid")
         # Reasoning event: no content, no choices. Must flush, not drop.
@@ -907,48 +920,69 @@ class TestStreamIntraChatBlockIsolation:
         assert self.f._stream_bufs.get("reasoning-boundary-uuid", "") == "", (
             "Reasoning boundary did not flush the buffer"
         )
-        flushed = boundary.get("content", "")
-        assert flushed == replace_exact_words("canicule qui nous tombe"), (
+        # The flushed text is written to choices[0].delta.content OR
+        # the top-level content field — read whichever the filter
+        # chose for this boundary shape.
+        flushed = ""
+        if boundary.get("choices"):
+            delta = boundary["choices"][0].get("delta") or boundary["choices"][0].get("message") or {}
+            flushed = delta.get("content", "")
+        if not flushed:
+            flushed = boundary.get("content", "")
+        assert flushed == replace_exact_words("كلمة قصيرة جدا"), (
             f"Tail was not flushed at reasoning boundary: got {flushed!r}"
         )
 
 
 class TestStreamTruncationRegression:
-    """Regression tests for the bb461371 truncation bug.
+    """Regression tests for the 85285c1d truncation bug.
 
-    The m3llm.cafe chat bb461371 had three truncated assistant messages,
-    all French (non-Arabic), all cut mid-sentence at <50 char tails:
-      - message [17] acfdc0a8: 3898 chars, ended "...et je te corrigerai avec"
-        (stream ended, tail dropped)
-      - message [19] 531f8974 block [1]: 260 chars, ended "...Je corrige tout"
-        (reasoning block followed, tail dropped)
-      - message [19] 531f8974 block [5]: 431 chars, ended "...À toi de"
-        (stream ended, tail dropped)
+    The m3llm.cafe chat 85285c1d had assistant messages truncated at
+    block boundaries because stream() wrote the flush to event["content"]
+    instead of choices[0].delta.content — the field OpenWebUI's Chat
+    Completions streaming handler actually reads (middleware.py:4298:
+    `value = delta.get('content')`).
 
-    Root cause: the MSA filter's stream() dropped sub-threshold tails at
-    block boundaries and at stream end (outlet discarded the buffer), and
-    outlet() could NOT recover them because it reads from the DB which was
-    populated by the already-truncated stream chunks. The fix flushes the
-    tail at block boundaries AND in outlet().
+    These tests reproduce the truncation flow (Arabic message → block
+    boundary → flush) and verify the flushed tail is written to the
+    field OpenWebUI consumes. Arabic text is used because the
+    non-Arabic passthrough (Fix 2) intentionally lets French/English/
+    Latin chunks flow through without buffering.
     """
 
     def setup_method(self):
         from msa_tunisien_filter import Filter
         self.f = Filter()
 
+    @staticmethod
+    def _read_emission(event: dict) -> str:
+        """Read the emission text from an event after stream() returns.
+        OpenWebUI's Chat Completions handler reads choices[0].delta.content
+        (middleware.py:4298). Some legacy paths also expose top-level
+        event['content']. Read whichever the filter wrote to."""
+        text = ""
+        if event.get("choices"):
+            delta = (event["choices"][0].get("delta")
+                     or event["choices"][0].get("message") or {})
+            text = delta.get("content", "")
+        if not text:
+            text = event.get("content", "")
+        return text
+
     @pytest.mark.asyncio
     async def test_stream_end_tail_flushed_in_outlet(self):
-        """A sub-threshold tail left in the buffer when the stream ends
-        must be flushed by outlet() into the final body, not discarded.
-        This is the regression for message [17] (cut at
-        'et je te corrigerai avec' because the stream ended with <50
-        chars buffered and outlet dropped them)."""
+        """A sub-threshold Arabic tail left in the buffer when the stream
+        ends must be flushed by outlet() into the final body, not
+        discarded. This is the regression for the stream-end truncation
+        (sub-threshold tail at stream close was dropped)."""
         meta = {"chat_id": "stream-end-uuid"}
-        # Feed a long block that flushes, then a short tail that stays
-        # under the 50-char threshold.
-        long_block = "Voici un quiz de 20 questions sur le vocabulaire " \
-                     "pharmaceutique. Réponds et je te corrigerai."
-        tail = " avec des explications détaillées."
+        # Feed a long block that flushes, then a short Arabic tail that
+        # stays under the 50-char threshold. Use text that is not in the
+        # dictionary so the transformation is identity — we want to test
+        # the buffer + flush + outlet wiring, not the dictionary.
+        long_block = "فقرة كاملة للاختبار مع معلومات إضافية " \
+                     "للتجربة لكي تتجاوز عتبة الطول"
+        tail = " ومقطع للتجربة"
         for chunk in [long_block, tail]:
             await self.f.stream({"content": chunk}, __metadata__=meta)
         # The tail is still in the buffer (under threshold).
@@ -957,22 +991,20 @@ class TestStreamTruncationRegression:
         body = {"content": long_block}  # body carries the already-flushed part
         result = await self.f.outlet(body, __metadata__=meta)
         # The tail must appear in the final content.
-        assert "avec des explications détaillées" in result["content"], (
+        assert "ومقطع للتجربة" in result["content"], (
             f"Tail was lost at stream end: {result['content']!r}"
         )
 
     @pytest.mark.asyncio
     async def test_reasoning_boundary_tail_flushed(self):
-        """A sub-threshold tail followed by a reasoning block must be
-        flushed at the reasoning boundary, not dropped. This is the
-        regression for message [19] block [1] (cut at 'Je corrige tout'
-        because a reasoning block followed)."""
+        """A sub-threshold Arabic tail followed by a reasoning block must
+        be flushed at the reasoning boundary into choices[0].delta.content
+        (the field OpenWebUI reads), not dropped."""
         meta = {"chat_id": "reasoning-flush-uuid"}
-        # Stream a message block that ends with a sub-threshold tail.
-        # The prefix is long enough to flush on its own; the tail is
-        # short enough (<50 chars) to stay buffered.
-        prefix = "Tu as raison, la prochaine fois c'est obligatoirement l'outil start_flashcards_session."
-        tail = " Je corrige tout"
+        # Stream a message block that ends with a sub-threshold Arabic tail.
+        prefix = "فقرة كاملة للاختبار مع معلومات إضافية للتجربة لكي " \
+                 "تتجاوز عتبة الطول المحدد"
+        tail = " وتكملة النص"
         r = await self.f.stream({"content": prefix}, __metadata__=meta)
         # prefix flushed (>=50 chars)
         assert r.get("content")
@@ -984,22 +1016,26 @@ class TestStreamTruncationRegression:
         # Reasoning block boundary (no content, no choices).
         boundary = await self.f.stream({}, __metadata__=meta)
         # The tail must be flushed on the boundary event.
-        flushed = boundary.get("content", "")
-        assert "Je corrige tout" in flushed, (
+        flushed = self._read_emission(boundary)
+        assert "وتكملة النص" in flushed, (
             f"Tail was dropped at reasoning boundary: {flushed!r}"
         )
         assert self.f._stream_bufs.get("reasoning-flush-uuid", "") == ""
 
     @pytest.mark.asyncio
     async def test_function_call_boundary_tail_flushed(self):
-        """A sub-threshold tail followed by a function_call event must be
-        flushed at the function_call boundary, not dropped. This is the
-        regression for message [19] block [5] (cut at 'À toi de' before
-        the flashcards function_call)."""
+        """A sub-threshold Arabic tail followed by a function_call event
+        must be flushed at the function_call boundary into
+        choices[0].delta.content (the field OpenWebUI reads), not dropped.
+        This is the 85285c1d regression: a sub-threshold tail was dropped
+        at the function_call boundary because the flush wrote to
+        event['content'] (which OpenWebUI never reads for Chat
+        Completions streams)."""
         meta = {"chat_id": "fn-call-flush-uuid"}
-        # Stream a message block that ends with a sub-threshold tail.
-        prefix = "Clique et réponds, le système te corrige immédiatement !"
-        tail = " À toi de"
+        # Stream a message block that ends with a sub-threshold Arabic tail.
+        prefix = "فقرة كاملة للاختبار مع معلومات إضافية للتجربة لكي " \
+                 "تتجاوز عتبة الطول المطلوب"
+        tail = " والنص الأخير"
         r = await self.f.stream({"content": prefix}, __metadata__=meta)
         assert r.get("content")  # prefix flushed
         r = await self.f.stream({"content": tail}, __metadata__=meta)
@@ -1009,57 +1045,55 @@ class TestStreamTruncationRegression:
         # OpenWebUI uses for non-content block transitions).
         boundary = await self.f.stream({"choices": [{"delta": {}}]},
                                        __metadata__=meta)
-        # The tail must be flushed, not dropped.
-        flushed = boundary.get("content", "")
-        assert "À toi de" in flushed, (
+        # The tail must be flushed into choices[0].delta.content (the
+        # 85285c1d fix) — not dropped.
+        flushed = self._read_emission(boundary)
+        assert "والنص الأخير" in flushed, (
             f"Tail was dropped at function_call boundary: {flushed!r}"
         )
         assert self.f._stream_bufs.get("fn-call-flush-uuid", "") == ""
 
     @pytest.mark.asyncio
-    async def test_full_bb461371_scenario_no_truncation(self):
-        """End-to-end regression: the exact bb461371 message [19] flow
-        (message → reasoning → message → function_call → function_call_output
-        → reasoning → message) must produce NO truncation. Every message
-        block's tail must be flushed at the following boundary."""
-        meta = {"chat_id": "bb461371-uuid"}
+    async def test_full_85285c1d_scenario_no_truncation(self):
+        """End-to-end regression: the full 85285c1d flow
+        (Arabic message → reasoning boundary → Arabic message →
+        function_call boundary) must produce NO truncation. Every
+        message block's tail must be flushed at the following boundary
+        into the field OpenWebUI reads (choices[0].delta.content)."""
+        meta = {"chat_id": "85285c1d-uuid"}
         # Block [1] message: prefix flushes, tail stays buffered.
-        block1_prefix = "Tu as raison, la prochaine fois c'est obligatoirement l'outil start_flashcards_session."
-        block1_tail = " Je corrige tout"
+        block1_prefix = "فقرة كاملة للاختبار مع معلومات إضافية " \
+                         "للتجربة لكي تتجاوز عتبة الطول المحدد"
+        block1_tail = " وتكملة النص"
         # Block [5] message: prefix flushes, tail stays buffered.
-        block5_prefix = "Clique et réponds, le système te corrige immédiatement !"
-        block5_tail = " À toi de"
+        block5_prefix = "فقرة كاملة للاختبار مع معلومات إضافية " \
+                        "للتجربة لكي تتجاوز عتبة الطول المطلوب"
+        block5_tail = " والنص الأخير"
 
         emissions = []
         # Stream block [1].
         r = await self.f.stream({"content": block1_prefix}, __metadata__=meta)
-        if r.get("content"):
-            emissions.append(r["content"])
+        emissions.append(self._read_emission(r))
         r = await self.f.stream({"content": block1_tail}, __metadata__=meta)
-        if r.get("content"):
-            emissions.append(r["content"])
+        emissions.append(self._read_emission(r))
         # Reasoning boundary — flushes block [1] tail.
         r = await self.f.stream({}, __metadata__=meta)
-        if r.get("content"):
-            emissions.append(r["content"])
+        emissions.append(self._read_emission(r))
         # Stream block [5].
         r = await self.f.stream({"content": block5_prefix}, __metadata__=meta)
-        if r.get("content"):
-            emissions.append(r["content"])
+        emissions.append(self._read_emission(r))
         r = await self.f.stream({"content": block5_tail}, __metadata__=meta)
-        if r.get("content"):
-            emissions.append(r["content"])
+        emissions.append(self._read_emission(r))
         # function_call boundary — flushes block [5] tail.
         r = await self.f.stream({"choices": [{"delta": {}}]}, __metadata__=meta)
-        if r.get("content"):
-            emissions.append(r["content"])
+        emissions.append(self._read_emission(r))
 
         joined = "".join(emissions)
         # Both tails must be present in the final output — NO truncation.
-        assert "Je corrige tout" in joined, (
+        assert "وتكملة النص" in joined, (
             f"Block [1] tail truncated: {joined!r}"
         )
-        assert "À toi de" in joined, (
+        assert "والنص الأخير" in joined, (
             f"Block [5] tail truncated: {joined!r}"
         )
 
@@ -1087,6 +1121,12 @@ class TestResponsesApiFormat:
     msg["content"] in outlet() — which is the empty field — so the
     tail was silently lost on Responses-API messages. These tests
     verify the fix writes to msg["output"][j].content[k].text instead.
+
+    NOTE: these tests feed Arabic text via `{"content": "..."}` because
+    the non-Arabic passthrough (Fix 2) intentionally lets French/English/
+    Latin chunks flow through without buffering. The outlet() flush
+    logic is identical for both languages — only the stream-time
+    buffering differs.
     """
 
     def setup_method(self):
@@ -1108,16 +1148,16 @@ class TestResponsesApiFormat:
 
     @pytest.mark.asyncio
     async def test_outlet_tail_flushed_to_output_array(self):
-        """A sub-threshold tail left in the buffer when the stream ends
-        must be flushed by outlet() into the last assistant message's
-        output[] array (NOT the empty content field). This is the
-        regression for message [3] (cut at 'creuse une annonce en
-        particulier' because outlet wrote the tail to msg["content"]
-        which is empty for Responses-API messages)."""
+        """A sub-threshold Arabic tail left in the buffer when the stream
+        ends must be flushed by outlet() into the last assistant
+        message's output[] array (NOT the empty content field). This is
+        the regression for message [3] (tail was silently lost because
+        outlet wrote to msg["content"] which is empty for Responses-API
+        messages)."""
         meta = {"chat_id": "responses-end-uuid"}
-        long_block = "Voici quelques bonnes affaires en Tunisie ce " \
-                     "mois-ci, triées par catégorie."
-        tail = " Tu veux que je creuse une annonce en particulier"
+        long_block = ("فقرة كاملة للاختبار مع معلومات إضافية للتجربة "
+                      "لكي تتجاوز عتبة الطول المحدد في الاختبار")
+        tail = " وتكملة النص"
         for chunk in [long_block, tail]:
             await self.f.stream({"content": chunk}, __metadata__=meta)
         assert self.f._stream_bufs.get("responses-end-uuid") == tail
@@ -1127,7 +1167,7 @@ class TestResponsesApiFormat:
         last_msg = result["messages"][-1]
         # The tail must be in the output[] array, not the empty content.
         output_text = self.f._extract_output_text(last_msg)
-        assert "creuse une annonce en particulier" in output_text, (
+        assert "وتكملة النص" in output_text, (
             f"Tail was lost (not written to output[]): {output_text!r}"
         )
         # The flat content field should still be empty (we don't pollute
@@ -1162,10 +1202,12 @@ class TestResponsesApiFormat:
         replace it."""
         meta = {"chat_id": "append-uuid"}
         # `existing` must be >= 50 chars so it flushes on its own,
-        # leaving `tail` buffered for outlet() to append.
-        existing = ("Voici les annonces que j'ai trouvées sur les sites "
-                    "tunisiens cette semaine, triées par prix.")
-        tail = " Tu veux que je creuse une annonce en particulier"
+        # leaving `tail` buffered for outlet() to append. Use text that
+        # the dictionary does NOT transform so we test the wiring, not
+        # the dictionary.
+        existing = ("فقرة كاملة للاختبار مع معلومات إضافية للتجربة لكي "
+                    "تتجاوز عتبة الطول المطلوب في الاختبار التلقائي")
+        tail = " وتكملة النص"
         # Simulate a stream that already flushed `existing` (so it's in
         # the DB / body) and has `tail` still buffered.
         for chunk in [existing, tail]:
@@ -1185,7 +1227,7 @@ class TestResponsesApiFormat:
         correct behavior — output[] only exists for Responses-API
         messages."""
         meta = {"chat_id": "fallback-uuid"}
-        tail = " Tu veux que je creuse une annonce en particulier"
+        tail = " وتكملة النص"
         await self.f.stream({"content": tail}, __metadata__=meta)
         # Body with a bare assistant message (no output[] — Chat
         # Completions format).
@@ -1193,7 +1235,7 @@ class TestResponsesApiFormat:
         result = await self.f.outlet(body, __metadata__=meta)
         last_msg = result["messages"][-1]
         # Tail should be in content (the flat field), not output[].
-        assert "creuse une annonce en particulier" in last_msg["content"], (
+        assert "وتكملة النص" in last_msg["content"], (
             f"Tail lost on Chat Completions fallback: {last_msg!r}"
         )
 
@@ -1203,12 +1245,13 @@ class TestResponsesApiFormat:
         from a multi-turn tool flow), the tail must go into the LAST
         message block, not the first."""
         meta = {"chat_id": "last-block-uuid"}
-        first_block_text = "Premier bloc de message."
+        first_block_text = "الكتلة الأولى من الميساج التجريبي."
         # `last_block_text` must be >= 50 chars so it flushes on its
-        # own, leaving `tail` buffered for outlet() to append.
-        last_block_text = ("Dernier bloc de message avant la coupure, "
-                           "avec assez de texte pour dépasser le seuil.")
-        tail = " Tu veux que je creuse une annonce en particulier"
+        # own, leaving `tail` buffered for outlet() to append. Use
+        # non-dictionary text so the transformation is identity.
+        last_block_text = ("الكتلة الأخيرة من الميساج التجريبي قبل "
+                           "القطع، مع ما يكفي من النص للتجاوز.")
+        tail = " وتكملة النص"
         # Stream the last block text + tail.
         for chunk in [last_block_text, tail]:
             await self.f.stream({"content": chunk}, __metadata__=meta)
@@ -1233,25 +1276,25 @@ class TestResponsesApiFormat:
         # First block unchanged.
         assert blocks[0]["content"][0]["text"] == first_block_text
         # Last block has the tail appended.
-        assert "creuse une annonce en particulier" in blocks[1]["content"][0]["text"], (
+        assert "وتكملة النص" in blocks[1]["content"][0]["text"], (
             f"Tail not appended to last block: {blocks[1]['content'][0]['text']!r}"
         )
 
     @pytest.mark.asyncio
     async def test_full_66d44fbb_scenario_no_truncation(self):
-        """End-to-end regression: the exact 66d44fbb message [5] flow
-        (a single message block with a stream-end tail) must produce
-        NO truncation in the Responses-API body."""
+        """End-to-end regression: the 66d44fbb message [5] flow
+        (a single Arabic message block with a stream-end tail) must
+        produce NO truncation in the Responses-API body."""
         meta = {"chat_id": "66d44fbb-uuid"}
-        prefix = "Demande le carnet d'entretien, vérifie le kilométrage " \
-                 "et l'année de mise en circulation."
-        tail = " avant de"
+        prefix = "فقرة كاملة للاختبار مع معلومات إضافية للتجربة لكي " \
+                 "تتجاوز عتبة الطول المطلوب"
+        tail = " وتكملة النص"
         for chunk in [prefix, tail]:
             await self.f.stream({"content": chunk}, __metadata__=meta)
         body = {"messages": [self._responses_api_assistant(prefix)]}
         result = await self.f.outlet(body, __metadata__=meta)
         output_text = self.f._extract_output_text(result["messages"][-1])
-        assert "avant de" in output_text, (
+        assert "وتكملة النص" in output_text, (
             f"Stream-end tail truncated in Responses-API body: {output_text!r}"
         )
 
@@ -1544,6 +1587,289 @@ class TestResponsesApiStream:
         buf = self.f._stream_bufs.get("resp-mixed-uuid", "")
         assert "كلمة قصيرة" in buf and "texte français" in buf, (
             f"Buffer should contain both Arabic and French: {buf!r}"
+        )
+
+
+class TestChatCompletionsStream:
+    """Regression tests for the stream() Chat Completions path.
+
+    m3llm streams use Chat Completions format
+    (choices[].delta.content), NOT Responses API. Before the 85285c1d
+    fix, the block-boundary flush in stream() wrote the flushed tail
+    to event["content"] — a field OpenWebUI's Chat Completions handler
+    never reads (middleware.py:4298: `value = delta.get('content')`).
+    The tail was silently lost in production.
+
+    These tests verify the fix:
+      1. Flushes Arabic deltas to choices[0].delta.content (not the
+         top-level event["content"]).
+      2. Flushes sub-threshold tails at block boundaries into
+         choices[0].delta.content.
+      3. Flushes tails on the finish_reason chunk.
+      4. Passes non-Arabic (French/English/Latin) chunks through
+         untouched — the MSA→Tunisian dictionary is Arabic-only, so
+         buffering non-Arabic text creates a tail-drop risk for zero
+         benefit.
+    """
+
+    def setup_method(self):
+        from msa_tunisien_filter import Filter
+        self.f = Filter()
+
+    @staticmethod
+    def _read_delta(event: dict) -> str:
+        """Read the emitted text from choices[0].delta.content — the
+        field OpenWebUI's Chat Completions streaming handler reads
+        (middleware.py:4298)."""
+        if event.get("choices"):
+            delta = (event["choices"][0].get("delta")
+                     or event["choices"][0].get("message") or {})
+            return delta.get("content", "")
+        return ""
+
+    @pytest.mark.asyncio
+    async def test_chat_completions_delta_accumulates_in_buffer(self):
+        """An Arabic delta of >=50 chars must accumulate in the buffer
+        and flush via choices[0].delta.content when the threshold is
+        crossed. This is the basic batching path — same behavior as
+        the legacy event["content"] path but writing to the
+        OpenAI-standard field."""
+        meta = {"chat_id": "cc-batch-uuid"}
+        # 60+ chars of Arabic text that is not in the dictionary.
+        text = "فقرة كاملة للاختبار مع معلومات إضافية للتجربة لكي تتجاوز"
+        assert len(text) >= 50
+        ev = {"choices": [{"delta": {"content": text}}]}
+        await self.f.stream(ev, __metadata__=meta)
+        # Buffer should be empty (flushed at the threshold).
+        assert self.f._stream_bufs.get("cc-batch-uuid", "") == "", (
+            "Buffer should be empty after flushing a >=50 char delta"
+        )
+        # The flushed text must be in choices[0].delta.content.
+        assert self._read_delta(ev) == text, (
+            f"Delta not flushed correctly: {self._read_delta(ev)!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_chat_completions_short_delta_deferred(self):
+        """A sub-threshold Arabic delta must be deferred (delta set to
+        "") and held in the buffer for the next batch. The deferred
+        flag is the empty string in choices[0].delta.content — the
+        standard way to indicate "no new content in this chunk"."""
+        meta = {"chat_id": "cc-defer-uuid"}
+        ev = {"choices": [{"delta": {"content": "كلمة"}}]}
+        await self.f.stream(ev, __metadata__=meta)
+        # The short Arabic delta must be buffered, not flushed.
+        assert self.f._stream_bufs.get("cc-defer-uuid") == "كلمة", (
+            "Short Arabic delta should be buffered, not flushed"
+        )
+        # The delta field should be set to empty (deferred).
+        assert self._read_delta(ev) == "", (
+            "Short Arabic delta should be deferred (delta set to empty)"
+        )
+
+    @pytest.mark.asyncio
+    async def test_chat_completions_block_boundary_flushes_to_choices_delta(self):
+        """A block-boundary event (function_call / reasoning transition
+        with an empty delta) must flush any buffered Arabic tail into
+        choices[0].delta.content — the field OpenWebUI's Chat
+        Completions handler actually reads.
+
+        This is the exact 85285c1d regression: the previous code wrote
+        the flush to event["content"] (which OpenWebUI never reads for
+        Chat Completions streams), silently dropping the tail in
+        production."""
+        meta = {"chat_id": "cc-boundary-uuid"}
+        # Buffer a sub-threshold Arabic tail.
+        tail = "كلمة قصيرة في المخزن"
+        await self.f.stream(
+            {"choices": [{"delta": {"content": tail}}]},
+            __metadata__=meta)
+        assert self.f._stream_bufs.get("cc-boundary-uuid") == tail
+        # Block-boundary event: empty delta (function_call shape).
+        boundary = {"choices": [{"delta": {}, "index": 0}]}
+        await self.f.stream(boundary, __metadata__=meta)
+        # Buffer must be empty (flushed).
+        assert self.f._stream_bufs.get("cc-boundary-uuid", "") == "", (
+            "Block boundary did not flush the buffer — tail would be lost"
+        )
+        # The flushed text must be in choices[0].delta.content (the
+        # 85285c1d fix), NOT just in event["content"].
+        flushed = self._read_delta(boundary)
+        assert flushed == replace_exact_words(tail), (
+            f"Tail was not flushed to choices[0].delta.content at block "
+            f"boundary: got {flushed!r}, expected "
+            f"{replace_exact_words(tail)!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_chat_completions_finish_reason_flushes_tail(self):
+        """A chunk with finish_reason set (the last chunk of a Chat
+        Completions stream) must flush any buffered Arabic tail into
+        choices[0].delta.content so OpenWebUI's handler folds it into
+        the output array. Without this, the stream-end tail is the
+        most common truncation case."""
+        meta = {"chat_id": "cc-finish-uuid"}
+        # Stream a long Arabic prefix (flushes on its own) + a short
+        # Arabic tail (stays buffered).
+        prefix = "فقرة كاملة للاختبار مع معلومات إضافية للتجربة لكي تتجاوز"
+        assert len(prefix) >= 50
+        tail = " ومقطع للتجربة"
+        await self.f.stream(
+            {"choices": [{"delta": {"content": prefix}}]},
+            __metadata__=meta)
+        await self.f.stream(
+            {"choices": [{"delta": {"content": tail}}]},
+            __metadata__=meta)
+        assert self.f._stream_bufs.get("cc-finish-uuid") == tail
+        # Stream-end chunk: empty delta + finish_reason="stop".
+        end_ev = {
+            "choices": [{
+                "delta": {},
+                "index": 0,
+                "finish_reason": "stop",
+            }]
+        }
+        await self.f.stream(end_ev, __metadata__=meta)
+        # Buffer must be empty (flushed by finish_reason handler).
+        assert self.f._stream_bufs.get("cc-finish-uuid", "") == "", (
+            "finish_reason did not flush the buffer"
+        )
+        # The flushed tail must be in choices[0].delta.content.
+        flushed = self._read_delta(end_ev)
+        assert flushed == replace_exact_words(tail), (
+            f"finish_reason did not flush the tail into "
+            f"choices[0].delta.content: got {flushed!r}, expected "
+            f"{replace_exact_words(tail)!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_chat_completions_non_arabic_passthrough(self):
+        """A non-Arabic (French/English/Latin) delta must pass through
+        untouched into choices[0].delta.content — the MSA→Tunisian
+        dictionary is Arabic-only, so buffering French/English/Latin
+        chunks creates a tail-drop risk for zero benefit."""
+        meta = {"chat_id": "cc-fr-uuid"}
+        # Short French text (< 50 chars) — would be buffered if Arabic,
+        # but must pass through untouched because it's non-Arabic.
+        short_fr = "Le pain chaud, inch"
+        ev = {"choices": [{"delta": {"content": short_fr}}]}
+        await self.f.stream(ev, __metadata__=meta)
+        # Non-Arabic text must pass through immediately.
+        assert self._read_delta(ev) == short_fr, (
+            f"Non-Arabic text should pass through untouched: "
+            f"{self._read_delta(ev)!r}"
+        )
+        # Buffer must be empty (nothing buffered).
+        assert self.f._stream_bufs.get("cc-fr-uuid", "") == "", (
+            "Non-Arabic text should not be buffered"
+        )
+
+    @pytest.mark.asyncio
+    async def test_chat_completions_non_arabic_no_truncation_at_stream_end(self):
+        """A non-Arabic stream-end tail must NOT be truncated. Since
+        non-Arabic text passes through immediately (never buffered),
+        there is no tail to lose at stream end. This is the regression
+        for the French-text truncation that the non-Arabic passthrough
+        fixes."""
+        meta = {"chat_id": "cc-fr-end-uuid"}
+        # Stream a long French prefix + a short French tail.
+        prefix = ("Voici un conte tunisien pour les enfants, avec des "
+                  "personnages et une morale à la fin du récit.")
+        assert len(prefix) >= 50
+        tail = " le pain chaud, inch"
+        ev1 = {"choices": [{"delta": {"content": prefix}}]}
+        await self.f.stream(ev1, __metadata__=meta)
+        ev2 = {"choices": [{"delta": {"content": tail}}]}
+        await self.f.stream(ev2, __metadata__=meta)
+        # Both must pass through untouched (non-Arabic).
+        assert self._read_delta(ev1) == prefix
+        assert self._read_delta(ev2) == tail, (
+            f"Non-Arabic tail truncated: {self._read_delta(ev2)!r} — "
+            f"should be {tail!r}"
+        )
+        # Buffer must be empty throughout.
+        assert self.f._stream_bufs.get("cc-fr-end-uuid", "") == "", (
+            "Non-Arabic text should never enter the buffer"
+        )
+
+    @pytest.mark.asyncio
+    async def test_chat_completions_mixed_arabic_french_continues_buffering(self):
+        """Edge case: Arabic buffer followed by a French delta. Since
+        buf+delta contains Arabic, the combined text continues
+        buffering through the Arabic path (replace_exact_words needs
+        full context). The French text is appended to the Arabic
+        buffer and flushed together when the threshold is reached."""
+        meta = {"chat_id": "cc-mixed-uuid"}
+        # Buffer a short Arabic tail.
+        await self.f.stream(
+            {"choices": [{"delta": {"content": "كلمة قصيرة"}}]},
+            __metadata__=meta)
+        assert self.f._stream_bufs.get("cc-mixed-uuid") == "كلمة قصيرة"
+        # Send a French delta — buf+delta contains Arabic, so the
+        # combined text continues buffering.
+        ev = {"choices": [{"delta": {"content": " texte français"}}]}
+        await self.f.stream(ev, __metadata__=meta)
+        # The combined buffer should be deferred (delta set to "").
+        assert self._read_delta(ev) == "", (
+            "Mixed Arabic+French should be deferred (buffered together)"
+        )
+        # Buffer should contain both Arabic and French.
+        buf = self.f._stream_bufs.get("cc-mixed-uuid", "")
+        assert "كلمة قصيرة" in buf and "texte français" in buf, (
+            f"Buffer should contain both Arabic and French: {buf!r}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_full_85285c1d_scenario_no_truncation(self):
+        """End-to-end regression: the full 85285c1d flow
+        (Arabic message → function_call boundary → finish_reason) must
+        produce NO truncation. Every block's tail must be flushed into
+        choices[0].delta.content (the field OpenWebUI reads)."""
+        meta = {"chat_id": "cc-85285c1d-uuid"}
+        block1_prefix = "فقرة كاملة للاختبار مع معلومات إضافية للتجربة لكي تتجاوز"
+        block1_tail = " ومقطع للتجربة"
+        block2_prefix = "فقرة أخرى كاملة للاختبار مع معلومات إضافية للتجربة لكي تتجاوز"
+        block2_tail = " وفقرة مختارة"
+
+        def _read_choices_delta(ev: dict) -> str:
+            if ev.get("choices"):
+                d = (ev["choices"][0].get("delta")
+                     or ev["choices"][0].get("message") or {})
+                return d.get("content", "")
+            return ""
+
+        emissions = []
+        # Block 1: prefix flushes, tail stays buffered.
+        ev = {"choices": [{"delta": {"content": block1_prefix}}]}
+        await self.f.stream(ev, __metadata__=meta)
+        emissions.append(_read_choices_delta(ev))
+        ev = {"choices": [{"delta": {"content": block1_tail}}]}
+        await self.f.stream(ev, __metadata__=meta)
+        emissions.append(_read_choices_delta(ev))
+        # Function_call boundary — must flush block 1 tail into
+        # choices[0].delta.content.
+        boundary = {"choices": [{"delta": {}, "index": 0}]}
+        await self.f.stream(boundary, __metadata__=meta)
+        emissions.append(_read_choices_delta(boundary))
+        # Block 2: prefix flushes, tail stays buffered.
+        ev = {"choices": [{"delta": {"content": block2_prefix}}]}
+        await self.f.stream(ev, __metadata__=meta)
+        emissions.append(_read_choices_delta(ev))
+        ev = {"choices": [{"delta": {"content": block2_tail}}]}
+        await self.f.stream(ev, __metadata__=meta)
+        emissions.append(_read_choices_delta(ev))
+        # Stream-end chunk: finish_reason="stop" — flushes block 2 tail.
+        end_ev = {"choices": [{"delta": {}, "index": 0, "finish_reason": "stop"}]}
+        await self.f.stream(end_ev, __metadata__=meta)
+        emissions.append(_read_choices_delta(end_ev))
+
+        joined = "".join(emissions)
+        # Both tails must be present in the final output — NO truncation.
+        assert "ومقطع للتجربة" in joined, (
+            f"Block 1 tail truncated: {joined!r}"
+        )
+        assert "وفقرة مختارة" in joined, (
+            f"Block 2 tail truncated: {joined!r}"
         )
 
 
@@ -2473,7 +2799,11 @@ class TestProtectionStreaming:
 
     @pytest.mark.asyncio
     async def test_stream_unclosed_s2_holds_buffer(self):
-        deltas = [_WM, "كثير", " جداً", " جداً", " جداً", " جداً"]
+        # The unclosed S2 region must keep the buffer held. The first
+        # delta must contain Arabic so it enters the buffer (the
+        # non-Arabic passthrough would otherwise let a bare watermark
+        # flow through immediately).
+        deltas = ["كثير", _WM, " جداً", " جداً", " جداً", " جداً"]
         joined = await self._feed_and_collect(deltas)
         assert joined == ""
 

@@ -2506,6 +2506,23 @@ class Filter:
         # --- Chat Completions path (legacy / non-Responses models) -----
         has_content = False
 
+        # Chat Completions stream-end: finish_reason is set on the last
+        # chunk. Flush any buffered Arabic tail to choices[0].delta.content
+        # so OpenWebUI's handler (middleware.py:4298, reads from
+        # `delta.get('content')`) folds it into the output array. This
+        # handles the most common truncation case — the stream-end tail —
+        # before any other processing, so the tail is never lost.
+        choices = event.get("choices", [])
+        if choices:
+            fr = choices[0].get("finish_reason")
+            if fr and buf:
+                flushed = replace_exact_words(buf)
+                buf = ""
+                self._stream_bufs[key] = buf
+                delta = choices[0].setdefault("delta", {})
+                delta["content"] = flushed
+                return event
+
         content = event.get("content") or ""
         if content:
             # Batch the delta tokens: append to the raw buffer, then flush
@@ -2514,6 +2531,20 @@ class Filter:
             # threshold. Otherwise defer the emit to the next call so the
             # next batch can join.
             has_content = True
+            # Non-Arabic passthrough: the MSA→Tunisian dictionary is
+            # Arabic-only, so buffering French / English / Latin-only
+            # chunks creates a tail-drop risk for zero benefit. Pass
+            # non-Arabic deltas through untouched.
+            if not _has_arabic(buf + content):
+                # Flush any Arabic tail first (mixed-language edge case:
+                # Arabic buffer followed by Latin delta).
+                if buf:
+                    event["content"] = replace_exact_words(buf)
+                    buf = ""
+                else:
+                    event["content"] = content
+                self._stream_bufs[key] = buf
+                return event
             buf += content
             if len(buf) >= _STREAM_BATCH_CHARS and not _has_unclosed_protection(buf):
                 event["content"] = replace_exact_words(buf)
@@ -2529,6 +2560,15 @@ class Filter:
             c = delta.get("content") or ""
             if c:
                 has_content = True
+                # Non-Arabic passthrough (same rationale as above).
+                if not _has_arabic(buf + c):
+                    if buf:
+                        delta["content"] = replace_exact_words(buf)
+                        buf = ""
+                    else:
+                        delta["content"] = c
+                    self._stream_bufs[key] = buf
+                    continue
                 buf += c
                 if len(buf) >= _STREAM_BATCH_CHARS and not _has_unclosed_protection(buf):
                     delta["content"] = replace_exact_words(buf)
@@ -2545,18 +2585,23 @@ class Filter:
         # reads from the DB, which was populated by the already-truncated
         # stream chunks — there is no "authoritative source" to recover
         # from. See the bb461371 truncation root-cause analysis.
+        #
+        # The flushed tail must be written to choices[0].delta.content —
+        # the field OpenWebUI's Chat Completions handler actually reads
+        # (middleware.py:4298: `value = delta.get('content')`). OpenWebUI
+        # never reads the top-level event["content"] for Chat Completions
+        # streams; writing there is a silent no-op in production. If the
+        # boundary event has no choices structure, create one so the
+        # write is not lost.
         if not has_content and buf:
             flushed = replace_exact_words(buf)
             buf = ""
             self._stream_bufs[key] = buf
-            # Attach the flushed tail to the event's top-level content
-            # field. We intentionally do NOT try to write into
-            # choices[].delta.content because the delta dict may be empty
-            # ({}) — a falsy value — so `delta or {}` would create a
-            # detached dict and the write would be lost. The top-level
-            # content field is the standard Responses-API streaming path
-            # and is always read by OpenWebUI's streaming handler.
-            event["content"] = flushed
+            if not choices:
+                event["choices"] = [{"delta": {"content": ""}}]
+                choices = event["choices"]
+            delta = choices[0].setdefault("delta", {})
+            delta["content"] = flushed
         elif not has_content:
             # No content and no buffered tail — nothing to do.
             self._stream_bufs[key] = ""
