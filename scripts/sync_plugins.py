@@ -1641,6 +1641,7 @@ M3LLM_REQUIRED_TOOL_IDS = [
     "json2docx",
     "docx2pdf",
     "illustration",
+    "engineer",
 ]
 
 M3LLM_REQUIRED_FILTER_IDS = [
