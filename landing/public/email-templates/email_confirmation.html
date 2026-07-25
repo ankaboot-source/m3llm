@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="fr" dir="ltr">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <title>Confirm your email — m3llm</title>
+  <title>Confirmez votre email — أكّد بريدك الإلكتروني — m3llm</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@600;700&family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&family=Lexend+Deca:wght@600;700&family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
   <style type="text/css">
     body {
       margin: 0;
@@ -23,6 +23,9 @@
       mso-table-lspace: 0pt;
       mso-table-rspace: 0pt;
     }
+    a {
+      color: #4a3a30;
+    }
     .wrapper {
       width: 100%;
       background-color: #f5efe6;
@@ -34,8 +37,14 @@
       background-color: #fff8ed;
       border: 1px solid #ebe4da;
       border-radius: 16px;
-      padding: 40px;
+      padding: 48px;
       text-align: center;
+      box-sizing: border-box;
+    }
+    .avatar {
+      display: block;
+      margin: 0 auto 16px;
+      border-radius: 50%;
     }
     .logo {
       font-family: 'Lexend Deca', 'Trebuchet MS', Arial, sans-serif;
@@ -65,6 +74,15 @@
       margin: 0 0 16px 0;
       color: #4a3a30;
     }
+    .arabic {
+      font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+      direction: rtl;
+      line-height: 1.8;
+    }
+    code {
+      font-family: 'Courier New', Courier, monospace;
+      color: #3d2b20;
+    }
     .button-cell {
       padding: 24px 0;
     }
@@ -73,7 +91,7 @@
       width: 100%;
       max-width: 320px;
       background-color: #4a3a30;
-      color: #fff8ed;
+      color: #fff8ed !important;
       text-decoration: none;
       font-family: 'Lexend Deca', 'Trebuchet MS', Arial, sans-serif;
       font-size: 15px;
@@ -84,24 +102,19 @@
       border: none;
       mso-hide: all;
     }
-    .code-box {
-      display: inline-block;
-      background-color: #ebe4da;
-      border: 1px solid #d4c4b4;
-      border-radius: 8px;
-      padding: 12px 24px;
-      margin: 16px 0 0 0;
-      font-family: 'Courier New', Courier, monospace;
-      font-size: 20px;
-      font-weight: 700;
-      letter-spacing: 4px;
-      color: #3d2b20;
+    .button-line {
+      display: block;
+      line-height: 1.4;
     }
-    .code-label {
+    .fallback {
       font-size: 13px;
       color: #4a3a30;
       margin-top: 16px;
-      font-family: 'Lexend Deca', 'Trebuchet MS', Arial, sans-serif;
+    }
+    .fallback a {
+      color: #4a3a30;
+      text-decoration: underline;
+      word-break: break-all;
     }
     .footer {
       padding: 32px 0 0 0;
@@ -125,7 +138,7 @@
     }
     @media only screen and (max-width: 600px) {
       .wrapper { padding: 24px 0; }
-      .card { padding: 28px 24px; width: 100%; }
+      .card { padding: 40px; width: 100%; }
       h1 { font-size: 20px; }
       .button { max-width: 100%; }
     }
@@ -138,32 +151,42 @@
         <table role="presentation" cellspacing="0" cellpadding="0" border="0" class="card">
           <tr>
             <td>
-              <a href="{{ .SiteURL }}" class="logo">m3llm</a>
-              <div class="tagline">Your Tunisian AI assistant</div>
+              <img src="https://m3llm.cafe/m3llm-avatar.png" alt="m3llm" width="64" height="64" class="avatar" />
+              <a href="{{ .SiteURL }}" class="logo" style="color:#3d2b20;">m3llm</a>
+              <div class="tagline">Votre assistant IA tunisien<br><span class="arabic">مساعدك الذكي التونسي</span></div>
             </td>
           </tr>
           <tr>
             <td>
-              <h1>Welcome! Confirm your email to get started.</h1>
-              <p>Hi there,</p>
-              <p>Thanks for joining <strong>m3llm</strong>. Please confirm <code>{{ .Email }}</code> so we can keep your account secure.</p>
+              <h1>Confirmez votre email</h1>
+              <h1 class="arabic" dir="rtl">أكّد بريدك الإلكتروني</h1>
+              <p>Merci de rejoindre <strong>m3llm</strong>. Veuillez confirmer <code>{{ .Email }}</code> pour sécuriser votre compte.</p>
+              <p class="arabic" dir="rtl">شكراً على انضمامك إلى <strong>m3llm</strong>. يرجى تأكيد <code dir="ltr">{{ .Email }}</code> لتأمين حسابك.</p>
             </td>
           </tr>
           <tr>
             <td class="button-cell">
-              <a href="{{ .ConfirmationURL }}" class="button">Confirm my email</a>
+              <a href="{{ .ConfirmationURL }}" class="button" style="color:#fff8ed;">
+                <span class="button-line">Confirmer mon email</span>
+                <span class="button-line arabic" dir="rtl">أكّد بريدي الإلكتروني</span>
+              </a>
             </td>
           </tr>
           <tr>
-            <td>
-              <div class="code-label">Or enter this code:</div>
-              <div class="code-box">{{ .Token }}</div>
+            <td class="fallback">
+              <p>Si le bouton ne fonctionne pas, copiez ce lien&nbsp;:<br>
+              <a href="{{ .ConfirmationURL }}" style="color:#4a3a30;">{{ .ConfirmationURL }}</a></p>
+              <p class="arabic" dir="rtl">إذا لم يعمل الزر، انسخ هذا الرابط:<br>
+              <a href="{{ .ConfirmationURL }}" dir="ltr" style="color:#4a3a30;">{{ .ConfirmationURL }}</a></p>
             </td>
           </tr>
           <tr>
             <td class="footer">
               <div class="footer-brand">m3llm — m3llm.cafe</div>
-              <div class="footer-note">If you didn't create an account, you can safely ignore this email.</div>
+              <div class="footer-note">
+                Si vous n'avez pas créé de compte, vous pouvez ignorer cet email.<br>
+                <span class="arabic">إذا لم تقم بإنشاء حساب، يمكنك تجاهل هذا البريد.</span>
+              </div>
             </td>
           </tr>
         </table>
