@@ -23,6 +23,24 @@ const OfficialJasmine = ({ className, size = 16 }: { className?: string; size?: 
   </svg>
 );
 
+const JasmineSvg = ({ className, size = 24 }: { className?: string; size?: number }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+  >
+    <circle cx="12" cy="12" r="1.2" />
+    <path d="M12.00 10.20 Q14.39 8.05 14.55 6.18 Q13.62 5.50 12.35 6.18 Q10.59 8.05 12.00 10.20 Z" />
+    <path d="M13.71 11.44 Q16.50 13.05 18.33 12.63 Q18.68 11.53 17.64 10.53 Q15.32 9.43 13.71 11.44 Z" />
+    <path d="M13.06 13.46 Q12.39 16.60 13.36 18.21 Q14.51 18.21 15.14 16.92 Q15.47 14.37 13.06 13.46 Z" />
+    <path d="M10.94 13.46 Q7.75 13.80 6.51 15.21 Q6.87 16.31 8.30 16.50 Q10.82 16.03 10.94 13.46 Z" />
+    <path d="M10.29 11.44 Q8.98 8.51 7.25 7.77 Q6.32 8.45 6.57 9.87 Q7.80 12.12 10.29 11.44 Z" />
+  </svg>
+);
+
 const JasmineSpinner = ({ className }: { className?: string }) => (
   <span className={`jasmine-spinner ${className ?? ''}`} aria-hidden="true" />
 );
@@ -130,6 +148,9 @@ export default function Capabilities({ lang }: { lang: Lang }) {
   const value = lang === 'ar' ? cap.valueAr : cap.valueFr;
   const cta = lang === 'ar' ? cap.ctaAr : cap.ctaFr;
 
+  const [inputValue, setInputValue] = useState('');
+  const handleInputRedirect = () => { window.location.href = signupUrl; };
+
   return (
     <section id="capabilities" className="py-16 px-4 animate-fade-rise">
       <div className="max-w-6xl mx-auto">
@@ -162,15 +183,19 @@ export default function Capabilities({ lang }: { lang: Lang }) {
                       type="button"
                       onClick={() => setSelected(i)}
                       aria-pressed={isActive}
-                      className={`relative w-full text-left flex items-center gap-2.5 px-3.5 py-3 rounded-xl border text-lg leading-tight transition ${
+                      className={`capability-card relative w-full text-left flex items-center gap-2.5 px-3.5 py-3 rounded-xl border text-lg leading-tight transition ${
                         isActive
                           ? 'border-border bg-primary/10 font-semibold'
                           : 'border-border/50 hover:border-border hover:bg-primary/5'
                       }`}
                     >
                       <span className="flex-1">{lang === 'ar' ? c.titleAr : c.titleFr}</span>
-                      {isActive && (
+                      {isActive ? (
                         <OfficialJasmine size={18} className="jasmine-spinner-static shrink-0 text-[color:var(--chechia-red,#952328)]" />
+                      ) : (
+                        <span className="capability-card-jasmine shrink-0 text-[color:var(--chechia-red,#952328)]" aria-hidden="true">
+                          <OfficialJasmine size={16} />
+                        </span>
                       )}
                     </button>
                   );
@@ -192,9 +217,30 @@ export default function Capabilities({ lang }: { lang: Lang }) {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4 px-7 py-4 border-t border-border/60 bg-card">
-              <span className="text-xs text-muted-foreground">
-                {lang === 'ar' ? 'محادثة حقيقية، تتشغّل مباشرة.' : 'Conversation réelle, jouée en direct.'}
-              </span>
+              <div
+                className="hero-input-premium hero-input-premium-sm flex items-center gap-2 flex-1 min-w-[12rem] cursor-text"
+                onClick={() => {
+                  const input = document.getElementById('capability-input') as HTMLInputElement | null;
+                  input?.focus();
+                }}
+              >
+                <input
+                  id="capability-input"
+                  type="text"
+                  value={inputValue}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  placeholder={t('capabilitiesInputPlaceholder')}
+                  className="flex-1 bg-transparent outline-none text-foreground placeholder:text-muted-foreground"
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleInputRedirect(); }}
+                />
+                <button
+                  onClick={handleInputRedirect}
+                  className="hero-send-btn hero-send-btn-sm text-primary shrink-0"
+                  aria-label="Send"
+                >
+                  <JasmineSvg size={20} />
+                </button>
+              </div>
               <a href={signupUrl} className="jasmine-hover inline-flex items-center rounded-lg bg-primary text-primary-foreground px-5 py-2 text-sm font-semibold hover:opacity-95 transition">
                 {cta}
               </a>

@@ -2,6 +2,7 @@
 import Capabilities from '../../components/blocks/Capabilities.tsx';
 import FAQ from '../../components/blocks/FAQ.tsx';
 import Footer from '../../components/blocks/Footer.tsx';
+import GlobalModals from '../../components/GlobalModals.tsx';
 import Hero from '../../components/blocks/Hero.tsx';
 import ValueProps from '../../components/blocks/ValueProps.tsx';
 import LanguagePicker from '../../components/LanguagePicker.astro';
@@ -26,4 +27,5 @@ const lang = getLangFromUrl(Astro.url);
     <div id="faq"><FAQ lang={lang} client:load /></div>
     <div><Footer lang={lang} client:load /></div>
   </main>
+  <GlobalModals lang={lang} client:load />
 </Base>

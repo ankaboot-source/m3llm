@@ -98,6 +98,17 @@ export default function QuickNav({ lang }: { lang: Lang }) {
 
   const desktopItems = (
     <>
+      <a
+        href="#made-in-tunisia"
+        className="px-3 py-1.5 text-sm font-medium text-foreground/80 hover:text-foreground transition rounded-lg hover:bg-primary/10"
+        onClick={(e) => {
+          e.preventDefault();
+          scrollTo('made-in-tunisia');
+        }}
+      >
+        {t('navValues')}
+      </a>
+
       <div
         className="relative"
         onMouseEnter={() => setDropdownOpen(true)}
@@ -113,17 +124,6 @@ export default function QuickNav({ lang }: { lang: Lang }) {
         </button>
         {dropdownOpen && dropdownContent}
       </div>
-
-      <a
-        href="#faq"
-        className="px-3 py-1.5 text-sm font-medium text-foreground/80 hover:text-foreground transition rounded-lg hover:bg-primary/10"
-        onClick={(e) => {
-          e.preventDefault();
-          scrollTo('faq');
-        }}
-      >
-        {t('navFaq')}
-      </a>
 
       <a
         href={loginUrl}
@@ -179,6 +179,16 @@ export default function QuickNav({ lang }: { lang: Lang }) {
 
         {open && (
           <div className={`absolute top-full mt-2 left-1/2 -translate-x-1/2 min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-card/85 backdrop-blur-xl shadow-xl p-3 flex flex-col gap-1`}>
+            <a
+              href="#made-in-tunisia"
+              className={baseItemClasses}
+              onClick={(e) => {
+                e.preventDefault();
+                scrollTo('made-in-tunisia');
+              }}
+            >
+              {t('navValues')}
+            </a>
             {promises.map((p) => {
               const pLabel = lang === 'ar' ? p.titleAr : p.titleFr;
               return (
@@ -209,16 +219,6 @@ export default function QuickNav({ lang }: { lang: Lang }) {
               );
             })}
             <div className="my-1 h-px bg-border" />
-            <a
-              href="#faq"
-              className={baseItemClasses}
-              onClick={(e) => {
-                e.preventDefault();
-                scrollTo('faq');
-              }}
-            >
-              {t('navFaq')}
-            </a>
             <a href={loginUrl} className={baseItemClasses}>
               {t('ctaSecondary')}
             </a>
