@@ -32,9 +32,12 @@ BEGIN
 
         IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
             -- Unschedule any previous job with the same name so re-running the
-            -- migration is idempotent. cron.unschedule returns boolean and is
-            -- a no-op if the job does not exist.
-            PERFORM cron.unschedule('cleanup-pending-signups');
+            -- migration is idempotent. cron.unschedule(jobname text) raises
+            -- XX000 when no job with that name exists, so guard with an
+            -- existence check against cron.job.
+            IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'cleanup-pending-signups') THEN
+                PERFORM cron.unschedule('cleanup-pending-signups');
+            END IF;
 
             PERFORM cron.schedule(
                 'cleanup-pending-signups',
