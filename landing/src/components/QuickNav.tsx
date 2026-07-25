@@ -61,41 +61,6 @@ export default function QuickNav({ lang }: { lang: Lang }) {
   const groupCapsOf = (p: (typeof promises)[number]) =>
     capabilities.filter((c) => p.groups.includes(c.promise));
 
-  // Build dropdown content: promise groups with their capabilities
-  const dropdownContent = (
-    <div className={`absolute top-full mt-1 ${isAr ? 'right-0' : 'left-1/2 -translate-x-1/2'} min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-card/80 backdrop-blur-xl shadow-xl p-3 z-50`}>
-      {promises.map((p) => {
-        const pLabel = lang === 'ar' ? p.titleAr : p.titleFr;
-        return (
-          <div key={p.id} className="mb-2">
-            <div className="px-2 py-1 text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <span aria-hidden="true" className="opacity-70">{p.icon}</span>
-              <span>{pLabel}</span>
-            </div>
-            {groupCapsOf(p).map((cap) => {
-              const capLabel = lang === 'ar' ? cap.titleAr : cap.titleFr;
-              const anchorId = `cap-${cap.titleFr.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}`;
-              return (
-                <a
-                  key={anchorId}
-                  href={`#${anchorId}`}
-                  className={`${baseItemClasses} flex items-center gap-2`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    scrollTo(anchorId);
-                  }}
-                >
-                  <span aria-hidden="true">{cap.emoji}</span>
-                  <span>{capLabel}</span>
-                </a>
-              );
-            })}
-          </div>
-        );
-      })}
-    </div>
-  );
-
   const desktopItems = (
     <>
       <a
@@ -117,12 +82,49 @@ export default function QuickNav({ lang }: { lang: Lang }) {
         <button
           type="button"
           className="px-3 py-1.5 text-sm font-medium text-foreground/80 hover:text-foreground transition rounded-lg hover:bg-primary/10"
-          onClick={() => setDropdownOpen((v) => !v)}
+          onClick={() => {
+            scrollTo('capabilities');
+            setDropdownOpen(false);
+          }}
+          onMouseEnter={() => setDropdownOpen(true)}
+          onFocus={() => setDropdownOpen(true)}
           aria-expanded={dropdownOpen}
         >
           {t('navCapabilities')}
         </button>
-        {dropdownOpen && dropdownContent}
+        <div
+          className={`absolute top-full mt-1 ${isAr ? 'right-0' : 'left-1/2 -translate-x-1/2'} min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-card shadow-xl p-3 z-50 ${dropdownOpen ? 'block' : 'hidden'}`}
+        >
+          {promises.map((p) => {
+            const pLabel = lang === 'ar' ? p.titleAr : p.titleFr;
+            return (
+              <div key={p.id} className="mb-2">
+                <div className="px-2 py-1 text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <span aria-hidden="true" className="opacity-70">{p.icon}</span>
+                  <span>{pLabel}</span>
+                </div>
+                {groupCapsOf(p).map((cap) => {
+                  const capLabel = lang === 'ar' ? cap.titleAr : cap.titleFr;
+                  const anchorId = `cap-${cap.titleFr.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}`;
+                  return (
+                    <a
+                      key={anchorId}
+                      href={`#${anchorId}`}
+                      className={`${baseItemClasses} flex items-center gap-2`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        scrollTo(anchorId);
+                      }}
+                    >
+                      <span aria-hidden="true">{cap.emoji}</span>
+                      <span>{capLabel}</span>
+                    </a>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <a
@@ -178,7 +180,7 @@ export default function QuickNav({ lang }: { lang: Lang }) {
         </button>
 
         {open && (
-          <div className={`absolute top-full mt-2 left-1/2 -translate-x-1/2 min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-card/85 backdrop-blur-xl shadow-xl p-3 flex flex-col gap-1`}>
+          <div className={`absolute top-full mt-2 left-1/2 -translate-x-1/2 min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-card shadow-xl p-3 flex flex-col gap-1`}>
             <a
               href="#made-in-tunisia"
               className={baseItemClasses}

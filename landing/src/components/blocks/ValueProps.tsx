@@ -148,6 +148,11 @@ export default function ValueProps({ lang }: { lang: Lang }) {
               {lang === 'ar' ? 'صنع في تونس' : 'Made in Tunisia'}
             </span>
           </div>
+          <p className="value-promise-subtle max-w-xl mx-auto">
+            {lang === 'ar'
+              ? 'الفرق، لمن يجاوب: ليك، للتونسيين — مش للدعايات ولا السيرفرات الأجنبية.'
+              : 'La différence, c\u2019est à qui il répond : à vous, aux Tunisiens — pas aux annonceurs ni aux serveurs étrangers.'}
+          </p>
         </div>
 
         {/* Trois piliers : titre + description */}

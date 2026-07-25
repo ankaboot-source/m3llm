@@ -913,7 +913,7 @@ section[id] {
   border-bottom-right-radius: 0.25rem;
   background: var(--muted);
   color: var(--foreground);
-  max-width: min(100%, 24ch);
+  max-width: min(100%, 66%);
   width: fit-content;
 }
 
