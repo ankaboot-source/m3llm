@@ -146,7 +146,7 @@ export default function QuickNav({ lang }: { lang: Lang }) {
   return (
     <nav
       ref={containerRef}
-      className="fixed top-4 left-1/2 -translate-x-1/2 z-50"
+      className="fixed top-4 left-4 z-50 md:left-1/2 md:-translate-x-1/2"
       aria-label={isAr ? 'التنقل السريع' : 'Navigation rapide'}
     >
       {/* Desktop menu — pilule translucide */}
@@ -180,7 +180,7 @@ export default function QuickNav({ lang }: { lang: Lang }) {
         </button>
 
         {open && (
-          <div className={`absolute top-full mt-2 left-1/2 -translate-x-1/2 min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-card shadow-xl p-3 flex flex-col gap-1`}>
+          <div className={`absolute top-full mt-2 ${isAr ? 'right-0' : 'left-0'} min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-card shadow-xl p-3 flex flex-col gap-1`}>
             <a
               href="#made-in-tunisia"
               className={baseItemClasses}
