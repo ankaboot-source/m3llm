@@ -25,7 +25,10 @@ except Exception:  # pragma: no cover - fastapi absent in test contexts
 
 
 # EPO OPS endpoints (production, v3.2).
-OPS_BASE = "https://ops.epo.org/3.2/rest"
+# The REST service base MUST include the "-services" suffix: the OPS v3.2
+# API is served at /3.2/rest-services/... — the shorter /3.2/rest/ path
+# returns HTTP 404 for every endpoint (see issue #179).
+OPS_BASE = "https://ops.epo.org/3.2/rest-services"
 OPS_TOKEN_URL = "https://ops.epo.org/3.2/auth/accesstoken"
 OPS_SEARCH = OPS_BASE + "/published-data/search"
 OPS_PUBLICATION = OPS_BASE + "/published-data/publication/epodoc"
