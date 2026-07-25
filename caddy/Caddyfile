@@ -28,7 +28,7 @@ https://m3llm.cafe {
     # Root-level public assets (favicon, avatars, slata-mechouia.jpg, mp3s, etc.)
     # live at / in landing/dist/ and must be served by Caddy, not OpenWebUI's
     # SPA fallback (which returns text/html and breaks the images).
-    @static path /aslema /aslema/* /ar/aslema /ar/aslema/* /auth/callback /auth/callback/* /_astro /_astro/* /favicon.ico /favicon.png /favicon.svg /m3llm-avatar.png /m3llm-avatar-dark.png /m3llm-avatar.svg /m3llm-chechia.png /m3llm-chechia.svg /m3llm-coffee.svg /tunisia-flag.svg /slata-mechouia.jpg /notification.mp3 /greeting.mp3
+    @static path /aslema /aslema/* /ar/aslema /ar/aslema/* /auth/callback /auth/callback/* /_astro /_astro/* /email-templates /email-templates/* /favicon.ico /favicon.png /favicon.svg /m3llm-avatar.png /m3llm-avatar-dark.png /m3llm-avatar.svg /m3llm-chechia.png /m3llm-chechia.svg /m3llm-coffee.svg /tunisia-flag.svg /slata-mechouia.jpg /notification.mp3 /greeting.mp3
     handle @static {
         root * /srv/landing
         file_server
