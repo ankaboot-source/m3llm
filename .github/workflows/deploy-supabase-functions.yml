@@ -74,11 +74,17 @@ jobs:
           SH_SUPABASE_LOCAL_DB_URL: ${{ secrets.SH_SUPABASE_LOCAL_DB_URL }}
           SH_SUPABASE_PROJECT_URL: ${{ vars.SH_SUPABASE_PROJECT_URL }}
           SH_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.M3LLM_SUPABASE_SERVICE_ROLE_KEY }}
+          # Magic-link auth: Edge Function exchange-owui-token uses these to
+          # call OpenWebUI's /api/v1/auths/signin and mint a JWT for the
+          # browser (see landing/src/pages/auth/callback.astro).
+          OWUI_URL: https://m3llm.cafe
+          WEBUI_ADMIN_EMAIL: ${{ vars.WEBUI_ADMIN_EMAIL }}
+          WEBUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}
         with:
           host: ${{ vars.SSH_IP_M3LLM }}
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
-          envs: SH_SUPABASE_LOCAL_DB_URL,SH_SUPABASE_SERVICE_ROLE_KEY,SH_SUPABASE_PROJECT_URL
+          envs: SH_SUPABASE_LOCAL_DB_URL,SH_SUPABASE_SERVICE_ROLE_KEY,SH_SUPABASE_PROJECT_URL,OWUI_URL,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD
           script: |
             supabase_functions_path="$HOME/supabase/docker/volumes/functions/"
             m3llm_path="$HOME/m3llm-prod"
@@ -116,6 +122,24 @@ jobs:
                 PERFORM vault.update_secret(secret_id, '$SH_SUPABASE_SERVICE_ROLE_KEY');
               ELSE
                 PERFORM vault.create_secret('$SH_SUPABASE_SERVICE_ROLE_KEY', 'service_role_key');
+              END IF;
+              SELECT id INTO secret_id FROM vault.secrets WHERE name = 'owui_url';
+              IF found THEN
+                PERFORM vault.update_secret(secret_id, '$OWUI_URL');
+              ELSE
+                PERFORM vault.create_secret('$OWUI_URL', 'owui_url');
+              END IF;
+              SELECT id INTO secret_id FROM vault.secrets WHERE name = 'owui_admin_email';
+              IF found THEN
+                PERFORM vault.update_secret(secret_id, '$WEBUI_ADMIN_EMAIL');
+              ELSE
+                PERFORM vault.create_secret('$WEBUI_ADMIN_EMAIL', 'owui_admin_email');
+              END IF;
+              SELECT id INTO secret_id FROM vault.secrets WHERE name = 'owui_admin_password';
+              IF found THEN
+                PERFORM vault.update_secret(secret_id, '$WEBUI_ADMIN_PASSWORD');
+              ELSE
+                PERFORM vault.create_secret('$WEBUI_ADMIN_PASSWORD', 'owui_admin_password');
               END IF;
             END \$\$;"
             # Restart supabase

@@ -28,10 +28,19 @@ https://m3llm.cafe {
     # Root-level public assets (favicon, avatars, slata-mechouia.jpg, mp3s, etc.)
     # live at / in landing/dist/ and must be served by Caddy, not OpenWebUI's
     # SPA fallback (which returns text/html and breaks the images).
-    @static path /aslema /aslema/* /ar/aslema /ar/aslema/* /_astro /_astro/* /favicon.ico /favicon.png /favicon.svg /m3llm-avatar.png /m3llm-avatar-dark.png /m3llm-avatar.svg /m3llm-chechia.png /m3llm-chechia.svg /m3llm-coffee.svg /tunisia-flag.svg /slata-mechouia.jpg /notification.mp3 /greeting.mp3
+    @static path /aslema /aslema/* /ar/aslema /ar/aslema/* /auth/callback /auth/callback/* /_astro /_astro/* /favicon.ico /favicon.png /favicon.svg /m3llm-avatar.png /m3llm-avatar-dark.png /m3llm-avatar.svg /m3llm-chechia.png /m3llm-chechia.svg /m3llm-coffee.svg /tunisia-flag.svg /slata-mechouia.jpg /notification.mp3 /greeting.mp3
     handle @static {
         root * /srv/landing
         file_server
+    }
+
+    # Edge Functions proxy — same-origin so the landing page (including
+    # /auth/callback) can call Supabase Edge Functions at /functions/v1/*
+    # without cross-origin friction. The Edge Function host is the Supabase
+    # self-hosted stack exposed at host.docker.internal:8000 (see db.m3llm.cafe
+    # for the full /functions/v1/* surface).
+    handle /functions/v1/* {
+        reverse_proxy host.docker.internal:8000
     }
 
     # Redirect root to /aslema if the user hasn't seen the aslema page yet.

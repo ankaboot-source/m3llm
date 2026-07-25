@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Lang } from '../../i18n/ui';
 import { useTranslations } from '../../i18n/utils';
 
@@ -20,12 +21,72 @@ const JasmineSvg = ({ className, size = 24 }: { className?: string; size?: numbe
   </svg>
 );
 
+// Simple checkmark icon for the success state
+const CheckmarkSvg = ({ className, size = 26 }: { className?: string; size?: number }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+  >
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+
 export default function Hero({ lang }: { lang: Lang }) {
   const t = useTranslations(lang);
   const signupUrl = 'https://m3llm.cafe/auth?tab=signup';
   const loginUrl = 'https://m3llm.cafe/auth?tab=login';
 
-  const handleInputRedirect = () => { window.location.href = signupUrl; };
+  const [phase, setPhase] = useState<'message' | 'email' | 'success' | 'error'>('message');
+  const [message, setMessage] = useState('');
+  const [email, setEmail] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const submitMessage = () => {
+    const trimmed = message.trim();
+    if (!trimmed) return;
+    setPhase('email');
+  };
+
+  const submitEmail = async () => {
+    const trimmed = email.trim();
+    if (!trimmed || loading) return;
+    setLoading(true);
+    try {
+      const res = await fetch('/functions/v1/auth-magic-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: trimmed, message: message.trim() }),
+      });
+      if (res.ok) {
+        setPhase('success');
+      } else {
+        setPhase('error');
+      }
+    } catch {
+      setPhase('error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const goBack = () => {
+    setPhase('message');
+    setEmail('');
+  };
+
+  const retry = () => {
+    setPhase('email');
+  };
+
+  const isInputDisabled = phase === 'success' || phase === 'error' || loading;
 
   return (
     <section className="relative flex flex-col items-center text-center py-20 px-4 overflow-hidden hero-cafe-bg">
@@ -64,23 +125,87 @@ export default function Hero({ lang }: { lang: Lang }) {
         </h1>
 
         <div
-          className="hero-input-premium hero-input-entrance flex items-center gap-3 w-full max-w-2xl rounded-2xl border border-border bg-card px-5 py-3.5 mb-8 cursor-text mx-auto"
-          onClick={handleInputRedirect}
+          className="hero-input-premium hero-input-entrance flex flex-col w-full max-w-2xl rounded-2xl border border-border bg-card px-5 py-3.5 mb-3 cursor-text mx-auto"
         >
-          <input
-            type="text"
-            placeholder={t('inputPlaceholder')}
-            className="flex-1 bg-transparent outline-none text-foreground placeholder:text-muted-foreground text-lg"
-            onKeyDown={(e) => { if (e.key === 'Enter') handleInputRedirect(); }}
-          />
-          <button
-            onClick={handleInputRedirect}
-            className="hero-send-btn text-primary shrink-0"
-            aria-label="Send"
-          >
-            <JasmineSvg size={26} />
-          </button>
+          <div className="flex items-center gap-3 w-full">
+            {phase === 'success' ? (
+              <>
+                <div className="flex items-center justify-center w-full gap-3 text-foreground">
+                  <CheckmarkSvg size={26} className="text-primary" />
+                  <span className="text-lg">{t('linkSentSuccess')}</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <input
+                  type={phase === 'email' ? 'email' : 'text'}
+                  placeholder={phase === 'email' ? t('emailPlaceholder') : t('inputPlaceholder')}
+                  value={phase === 'email' ? email : message}
+                  disabled={isInputDisabled}
+                  className="flex-1 bg-transparent outline-none text-foreground placeholder:text-muted-foreground text-lg disabled:opacity-60"
+                  onChange={(e) => {
+                    if (phase === 'message') setMessage(e.target.value);
+                    else if (phase === 'email') setEmail(e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    if (phase === 'message') submitMessage();
+                    else if (phase === 'email') submitEmail();
+                    else if (phase === 'error') retry();
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (phase === 'message') submitMessage();
+                    else if (phase === 'email') submitEmail();
+                    else if (phase === 'error') retry();
+                  }}
+                  disabled={isInputDisabled}
+                  className="hero-send-btn text-primary shrink-0 disabled:opacity-50"
+                  aria-label={phase === 'message' ? 'Send' : phase === 'email' ? t('sendLinkButton') : 'Retry'}
+                >
+                  {phase === 'email' ? (
+                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+                      {t('sendLinkButton')}
+                      <JasmineSvg size={20} />
+                    </span>
+                  ) : phase === 'error' ? (
+                    <JasmineSvg size={26} />
+                  ) : (
+                    <JasmineSvg size={26} />
+                  )}
+                </button>
+              </>
+            )}
+          </div>
+
+          {phase === 'error' && (
+            <p className="mt-2 text-sm text-destructive text-center">
+              {t('linkSentError')}{' '}
+              <button
+                type="button"
+                onClick={retry}
+                className="underline underline-offset-2 hover:opacity-80 font-medium"
+              >
+                {t('backButton')}
+              </button>
+            </p>
+          )}
         </div>
+
+        {phase !== 'message' && phase !== 'success' && (
+          <button
+            type="button"
+            onClick={goBack}
+            className="mb-5 text-sm text-muted-foreground hover:text-foreground transition underline underline-offset-2"
+          >
+            {t('backButton')}
+          </button>
+        )}
+        {phase === 'success' && (
+          <div className="mb-5" />
+        )}
 
         <div className="hero-ctas-entrance flex flex-wrap items-center justify-center gap-4">
           <a
