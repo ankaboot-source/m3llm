@@ -7,6 +7,11 @@ export const content: Record<Lang, Record<string, string>> = {
     // Hero
     motto: 'À votre service, exclusivement !',
     inputPlaceholder: 'Bienvenue, comment puis-je t\u2019aider ?',
+    emailPlaceholder: 'Ton email pour recevoir le lien',
+    sendLinkButton: 'Recevoir mon lien',
+    backButton: 'Retour',
+    linkSentSuccess: 'Lien envoyé ! Vérifie ton email.',
+    linkSentError: 'Erreur. Réessaie ou utilise les boutons ci-dessous.',
     ctaPrimary: 'Créer un compte',
     ctaSecondary: 'Se connecter',
     // Quick nav menu
@@ -112,6 +117,11 @@ En cas de litige, vous pouvez saisir l'INPDP (https://www.inpdp.tn).`,
     // Hero
     motto: 'في خدمتك، فقط!',
     inputPlaceholder: 'مرحبا، كيفاش نجم نعاونك؟',
+    emailPlaceholder: 'بريدك الإلكتروني لاستلام الرابط',
+    sendLinkButton: 'استلم رابطي',
+    backButton: 'رجوع',
+    linkSentSuccess: 'تم إرسال الرابط! تحقق من بريدك الإلكتروني.',
+    linkSentError: 'خطأ. أعد المحاولة أو استخدم الأزرار أدناه.',
     ctaPrimary: 'إشترك الآن',
     ctaSecondary: 'تسجيل الدخول',
     // Quick nav menu

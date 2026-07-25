@@ -1,0 +1,75 @@
+---
+import Base from '../../layouts/Base.astro';
+---
+
+<Base>
+  <div style="min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #fff8ed; padding: 1rem;">
+    <div id="callback-status" style="text-align: center; font-family: system-ui, -apple-system, sans-serif; color: #4a3a30; max-width: 32rem;">
+      <p style="font-size: 1.125rem; margin: 0;">Connexion en cours...</p>
+    </div>
+  </div>
+
+  <script>
+    (async function () {
+      const url = new URL(window.location.href);
+      const tokenHash = url.searchParams.get('token_hash');
+      const type = url.searchParams.get('type') || 'magiclink';
+
+      function showError(msg: string) {
+        const el = document.getElementById('callback-status');
+        if (el) {
+          el.innerHTML =
+            '<p style="color: #b91c1c; font-size: 1.125rem; margin: 0 0 1rem 0;">' +
+            escapeHtml(msg) +
+            '</p>' +
+            '<a href="/aslema" style="color: #4a3a30; text-decoration: underline;">Retour à Aslema</a>';
+        }
+      }
+
+      function escapeHtml(s: string): string {
+        return String(s)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      if (!tokenHash) {
+        showError('No token found in URL');
+        return;
+      }
+
+      try {
+        const response = await fetch('/functions/v1/exchange-owui-token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token_hash: tokenHash, type: type }),
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          // Set localStorage.token (OWUI reads this for auth)
+          try {
+            localStorage.setItem('token', data.token);
+            // Cookie for same-origin, cookie-based auth
+            document.cookie =
+              'token=' +
+              data.token +
+              '; path=/; SameSite=Lax; Secure; max-age=604800';
+          } catch (e) {
+            // localStorage may be unavailable (private mode) — continue anyway
+          }
+          // Redirect to /?q=<message> — OWUI auto-fills and auto-submits ?q=
+          const msg = data.message || 'Connecté. Pose ta question à m3llm.';
+          window.location.href = '/?q=' + encodeURIComponent(msg);
+        } else {
+          const err = await response.json().catch(() => ({}));
+          showError(err.error || 'Authentication failed');
+        }
+      } catch (e) {
+        showError('Network error during authentication');
+      }
+    })();
+  </script>
+</Base>
