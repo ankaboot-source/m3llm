@@ -25,8 +25,6 @@ EPO_OPS_BASE = "https://ops.epo.org/3.2"
 EPO_TOKEN_URL = f"{EPO_OPS_BASE}/auth/accesstoken"
 EPO_SEARCH_URL = f"{EPO_OPS_BASE}/rest-services/published-data/search"
 EPO_PUBLICATION_URL = f"{EPO_OPS_BASE}/rest-services/published-data/publication/epodoc"
-EPO_IMAGES_INQUIRY_URL = EPO_PUBLICATION_URL  # + /{id}/images
-EPO_IMAGE_FETCH_URL = f"{EPO_OPS_BASE}/rest-services/published-data/images"
 EPO_CPC_URL = f"{EPO_OPS_BASE}/rest-services/classification/cpc"
 
 # Token refresh buffer (seconds before declared expiry).
@@ -35,6 +33,51 @@ _TOKEN_REFRESH_BUFFER = 60
 # Module-level response cache: key -> (value, expires_at).
 # EPO OPS has a 4 GB/week quota, so caching is mandatory.
 _response_cache: Dict[str, tuple] = {}
+
+# Allowed Mermaid sequence-diagram arrows (structure-controlling tokens).
+# Anything else is rejected to prevent injecting diagram syntax via `arrow`.
+_MERMAID_SEQ_ARROWS = {
+    "->>", "-->", "-->>", "->", "-)", "-)", "--", "-->", "-x", "--x",
+}
+# Allowed Mermaid flowchart arrows. Flowchart arrows can carry labels
+# (`|label|`), so we keep the common structural forms and fall back to a
+# safe default rather than accepting arbitrary strings.
+_MERMAID_FLOW_ARROWS = {
+    "-->", "-.->", "==>", "==.->", "---", "-.-", "-.-.-", "===", "--x", "--o",
+    "-->", "-.->|", "==>|", "---|", "-.-|",
+}
+
+
+def _mermaid_clean(value: str) -> str:
+    """Strip newlines/CR and escape double quotes for safe Mermaid interpolation.
+
+    Mermaid source is line-oriented; a newline in an interpolated field would
+    inject a new diagram line. Double quotes inside `"...""` labels break the
+    label, so Mermaid's `#quot;` entity is used instead.
+    """
+    if value is None:
+        return ""
+    s = str(value).replace("\r", " ").replace("\n", " ")
+    s = s.replace('"', "#quot;")
+    return s
+
+
+def _mermaid_clean_id(value: str) -> str:
+    """Sanitize a participant/node id — no quotes, no whitespace-only ids."""
+    s = _mermaid_clean(value)
+    # ids must not contain spaces (Mermaid treats them as label separators).
+    return s.replace(" ", "_")
+
+
+def _mermaid_arrow(arrow: str, allowed: set, default: str) -> str:
+    """Return `arrow` if it is in the allowlist, else `default`.
+
+    `arrow` controls diagram structure (who points at whom), so arbitrary
+    strings are rejected rather than escaped — a bad arrow is almost always
+    a model mistake, not user content.
+    """
+    a = (arrow or "").strip()
+    return a if a in allowed else default
 
 
 def _cache_get(key: str):
@@ -597,22 +640,25 @@ class Tools:
         messages = data.get("messages", [])
         lines: List[str] = []
         if title:
-            lines.append(f"title: {title}")
+            # Mermaid frontmatter — a bare `title:` line above the diagram
+            # type is invalid syntax; the `---\ntitle: ...\n---` block is
+            # the supported form for every diagram type.
+            lines.append(f"---\ntitle: {_mermaid_clean(title)}\n---")
         lines.append("sequenceDiagram")
         for actor in actors:
             if isinstance(actor, dict):
-                aid = actor.get("id", actor.get("name", ""))
-                alabel = actor.get("label", aid)
+                aid = _mermaid_clean_id(actor.get("id", actor.get("name", "")))
+                alabel = _mermaid_clean(actor.get("label", aid))
                 lines.append(f"participant {aid} as {alabel}")
             else:
-                lines.append(f"participant {actor}")
+                lines.append(f"participant {_mermaid_clean_id(actor)}")
         for msg in messages:
             if not isinstance(msg, dict):
                 continue
-            src = msg.get("from", "")
-            dst = msg.get("to", "")
-            text = msg.get("text", "")
-            arrow = msg.get("arrow", "->>")
+            src = _mermaid_clean_id(msg.get("from", ""))
+            dst = _mermaid_clean_id(msg.get("to", ""))
+            text = _mermaid_clean(msg.get("text", ""))
+            arrow = _mermaid_arrow(msg.get("arrow", "->>"), _MERMAID_SEQ_ARROWS, "->>")
             lines.append(f"{src} {arrow} {dst}: {text}")
         return "\n".join(lines)
 
@@ -622,13 +668,13 @@ class Tools:
         edges = data.get("edges", [])
         lines: List[str] = []
         if title:
-            lines.append(f"---\ntitle: {title}\n---")
+            lines.append(f"---\ntitle: {_mermaid_clean(title)}\n---")
         lines.append("flowchart TD")
         for node in nodes:
             if not isinstance(node, dict):
                 continue
-            nid = node.get("id", "")
-            nlabel = node.get("label", nid)
+            nid = _mermaid_clean_id(node.get("id", ""))
+            nlabel = _mermaid_clean(node.get("label", nid))
             shape = node.get("shape", "[]")
             if shape == "[]":
                 lines.append(f'    {nid}["{nlabel}"]')
@@ -641,10 +687,10 @@ class Tools:
         for edge in edges:
             if not isinstance(edge, dict):
                 continue
-            src = edge.get("from", "")
-            dst = edge.get("to", "")
-            elabel = edge.get("label", "")
-            arrow = edge.get("arrow", "-->")
+            src = _mermaid_clean_id(edge.get("from", ""))
+            dst = _mermaid_clean_id(edge.get("to", ""))
+            elabel = _mermaid_clean(edge.get("label", ""))
+            arrow = _mermaid_arrow(edge.get("arrow", "-->"), _MERMAID_FLOW_ARROWS, "-->")
             if elabel:
                 lines.append(f"    {src} {arrow}|{elabel}| {dst}")
             else:

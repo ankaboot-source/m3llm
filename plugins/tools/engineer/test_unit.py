@@ -384,9 +384,79 @@ class TestGenerateSchematic:
         result = await self.tools.generate_schematic(spec, "sequence")
         parsed = json.loads(result)
         assert parsed["diagram_type"] == "sequence"
+        # Title must be in Mermaid frontmatter, not a bare `title:` line above
+        # the diagram type — a bare title line is invalid Mermaid syntax.
+        assert parsed["mermaid"].startswith("---\ntitle: Clutch engagement\n---")
         assert "sequenceDiagram" in parsed["mermaid"]
         assert "participant Driver" in parsed["mermaid"]
         assert "Driver ->> Clutch: presses pedal" in parsed["mermaid"]
+        # Regression guard: a bare `title:` line before `sequenceDiagram`
+        # must never appear (it breaks Mermaid's detectType parser). The
+        # only `title:` line allowed is inside the `---` frontmatter block.
+        body_after_frontmatter = parsed["mermaid"].split("\n---\n", 1)[1]
+        assert "title:" not in body_after_frontmatter
+        assert body_after_frontmatter.startswith("sequenceDiagram")
+
+    async def test_sequence_diagram_no_title(self):
+        spec = json.dumps({
+            "actors": ["A", "B"],
+            "messages": [{"from": "A", "to": "B", "text": "hi"}],
+        })
+        result = await self.tools.generate_schematic(spec, "sequence")
+        parsed = json.loads(result)
+        assert parsed["mermaid"].startswith("sequenceDiagram")
+
+    async def test_sequence_diagram_sanitizes_newline_and_quote(self):
+        # A newline in a label must not inject a new diagram line; a double
+        # quote must not break the `"..."` label (Mermaid uses #quot;).
+        spec = json.dumps({
+            "title": "T\ninjected?",
+            "actors": [{"id": "A", "label": 'x"\ny'}],
+            "messages": [
+                {"from": "A", "to": "B", "text": 'has "quote"\nand newline'},
+                # An arbitrary arrow must be rejected (structure control).
+                {"from": "A", "to": "B", "text": "ok", "arrow": "->>\nNote over A: injected"},
+            ],
+        })
+        result = await self.tools.generate_schematic(spec, "sequence")
+        parsed = json.loads(result)
+        m = parsed["mermaid"]
+        # The title frontmatter must be exactly 3 lines: `---`, `title: ...`,
+        # `---`. A newline in the title must be flattened to a space so it
+        # cannot break out of the frontmatter block.
+        frontmatter = m.split("\n", 3)[:3]
+        assert frontmatter[0] == "---"
+        assert frontmatter[1] == "title: T injected?"
+        assert frontmatter[2] == "---"
+        assert "#quot;" in m  # quote was escaped
+        # The injected `Note over` arrow must NOT appear — bad arrow falls
+        # back to the default `->>`.
+        assert "Note over" not in m
+        assert "A ->> B: ok" in m
+
+    async def test_flowchart_diagram_sanitizes_newline_and_quote(self):
+        spec = json.dumps({
+            "title": "F\ninjected?",
+            "nodes": [{"id": "a", "label": 'x"\nflowchart TD\n  evil["injected"]'}],
+            "edges": [{"from": "a", "to": "b", "label": 'l"\ninject'}],
+        })
+        result = await self.tools.generate_schematic(spec, "flowchart")
+        parsed = json.loads(result)
+        m = parsed["mermaid"]
+        # Title frontmatter is a single line; the injected newline is flattened.
+        frontmatter = m.split("\n", 3)[:3]
+        assert frontmatter[0] == "---"
+        assert frontmatter[1] == "title: F injected?"
+        assert frontmatter[2] == "---"
+        assert "#quot;" in m  # quotes escaped
+        # The injected `flowchart TD` and `evil[...]` must NOT become real
+        # diagram lines — they are flattened into a single label string.
+        # Exactly one line equals the real `flowchart TD` directive.
+        body_lines = m.split("\n")[3:]
+        assert body_lines[0] == "flowchart TD"
+        assert sum(1 for ln in body_lines if ln == "flowchart TD") == 1
+        # No injected node line of the form `    evil[...]` exists.
+        assert not any(ln.strip().startswith("evil[") for ln in body_lines)
 
     async def test_flowchart_diagram(self):
         spec = json.dumps({
