@@ -9,8 +9,9 @@ version: 0.1.0
 import base64
 import io
 import json
+import threading
 import time
-from typing import List, Optional, Union
+from typing import List, Optional, Tuple, Union
 
 from pydantic import BaseModel, Field
 from curl_cffi.requests import AsyncSession, Session
@@ -48,6 +49,10 @@ CPC_SECTIONS = {
 # Bearer token cache: {key: (token, expiry_ts)}. Module-level so concurrent
 # Tools() instances in the same process share a token (EPO quota is per-key).
 _token_cache: dict = {}
+# Guards token refresh so concurrent coroutines/threads don't double-issue a
+# token (EPO rate-limits token issuance). The token call is sync, so a
+# threading.Lock is the correct primitive here.
+_token_lock = threading.Lock()
 
 
 class Tools:
@@ -114,6 +119,10 @@ class Tools:
 
         Returns None when no credentials are configured (anonymous mode — EPO
         allows a small anonymous quota, but some endpoints require a token).
+
+        The refresh path is guarded by a module-level lock so concurrent
+        coroutines/threads don't each POST to the token endpoint and burn EPO
+        token-issuance quota when a single cached token is still valid.
         """
         key = self.valves.epo_consumer_key
         secret = self.valves.epo_consumer_secret
@@ -121,28 +130,36 @@ class Tools:
             return None
 
         cache_key = key
-        cached = _token_cache.get(cache_key)
         now = time.time()
+        # Fast path: read cache without holding the lock.
+        cached = _token_cache.get(cache_key)
         # Refresh 60s before expiry to avoid race on the wire.
         if cached and cached[1] - 60 > now:
             return cached[0]
 
-        try:
-            resp = self.session.post(
-                OPS_TOKEN_URL,
-                data={"grant_type": "client_credentials"},
-                auth=(key, secret),
-                timeout=self.valves.request_timeout,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            token = data.get("access_token")
-            expires_in = int(data.get("expires_in", 3600))
-            _token_cache[cache_key] = (token, now + expires_in)
-            return token
-        except Exception:
-            # Anonymous fallback: caller proceeds without Authorization header.
-            return None
+        # Slow path: hold the lock, re-check the cache (another caller may have
+        # just refreshed it), then refresh if still stale.
+        with _token_lock:
+            cached = _token_cache.get(cache_key)
+            now = time.time()
+            if cached and cached[1] - 60 > now:
+                return cached[0]
+            try:
+                resp = self.session.post(
+                    OPS_TOKEN_URL,
+                    data={"grant_type": "client_credentials"},
+                    auth=(key, secret),
+                    timeout=self.valves.request_timeout,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+                token = data.get("access_token")
+                expires_in = int(data.get("expires_in", 3600))
+                _token_cache[cache_key] = (token, now + expires_in)
+                return token
+            except Exception:
+                # Anonymous fallback: caller proceeds without Authorization header.
+                return None
 
     def _auth_headers(self) -> dict:
         """Build the Authorization header dict (empty if anonymous)."""
@@ -168,6 +185,39 @@ class Tools:
         We accept spaces/dashes and collapse them.
         """
         return number.strip().replace(" ", "").replace("-", "")
+
+    @staticmethod
+    def _split_patent_number(number: str) -> Tuple[str, str, str]:
+        """Split a normalized epodoc number into (country, doc-number, kind).
+
+        epodoc numbers look like ``CC`` + digits + kind code, where the kind
+        code is a leading alphabetic run optionally followed by digits
+        (e.g. ``A``, ``A1``, ``B2``, ``A2``). The country code is the leading
+        two characters.
+
+        Examples:
+            ``EP1234567A1``      -> ``("EP", "1234567", "A1")``
+            ``US20180123456A1``  -> ``("US", "20180123456", "A1")``
+            ``WO2020123456A1``   -> ``("WO", "2020123456", "A1")``
+            ``EP1234567A``       -> ``("EP", "1234567", "A")``
+            ``EP1234567``         -> ``("EP", "1234567", "")``
+
+        The kind code is found by scanning forward to the first alphabetic
+        character after the leading numeric run; everything from that alpha
+        onward (alpha + any trailing digits) is the kind code. This correctly
+        captures digit-bearing kind codes (A1/B1/B2/A2) which are the vast
+        majority of real patent numbers.
+        """
+        cc = number[:2]
+        rest = number[2:]
+        kind = ""
+        num = rest
+        for idx in range(len(rest)):
+            if rest[idx].isalpha():
+                kind = rest[idx:]
+                num = rest[:idx]
+                break
+        return cc, num, kind
 
     @staticmethod
     def _extract_text(node) -> str:
@@ -481,19 +531,9 @@ class Tools:
 
         # EPO image path expects country code, number, kind code split out.
         # epodoc numbers look like EP1234567A1 — split into CC / NUM / KC.
-        cc = number[:2]
-        rest = number[2:]
-        # Kind code is the trailing alphabetic (optionally + digit) suffix.
-        kind = ""
-        i = len(rest)
-        while i > 0 and rest[i - 1].isalpha():
-            i -= 1
-        # Keep a trailing digit that belongs to the kind (e.g. A1, B2).
-        if i < len(rest) and rest[i:].isalpha():
-            kind = rest[i:]
-            num = rest[:i]
-        else:
-            num = rest
+        # The kind code is the trailing alphabetic + optional digit suffix
+        # (e.g. A1, B2); _split_patent_number handles digit-bearing kind codes.
+        cc, num, kind = self._split_patent_number(number)
 
         headers = self._auth_headers()
         headers["Accept"] = "application/json"
@@ -734,7 +774,7 @@ class Tools:
   <div class="mermaid">{safe}</div>
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
   <script>
-    mermaid.initialize({{ startOnLoad: true, theme: 'neutral', securityLevel: 'loose' }});
+    mermaid.initialize({{ startOnLoad: true, theme: 'neutral', securityLevel: 'strict' }});
   </script>
 </body></html>"""
         return HTMLResponse(

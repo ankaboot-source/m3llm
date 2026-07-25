@@ -109,8 +109,25 @@ class TestTokenHandling:
 class TestHelpers:
     def test_normalize_patent_number(self):
         assert eng.Tools._normalize_patent_number("EP 1234 567 A1") == "EP1234567A1"
-        assert eng.Tools._normalize_patent_number("us-20180123456-a1") == "us20180123456a1".upper() if False else "us20180123456a1"
+        assert eng.Tools._normalize_patent_number("us-20180123456-a1") == "us20180123456a1"
         assert eng.Tools._normalize_patent_number("  EP1234567A1  ") == "EP1234567A1"
+
+    def test_split_patent_number_digit_kind_codes(self):
+        # Digit-bearing kind codes (A1/B1/B2/A2) are the majority of real
+        # patent numbers and must split into cc/num/kind correctly.
+        assert eng.Tools._split_patent_number("EP1234567A1") == ("EP", "1234567", "A1")
+        assert eng.Tools._split_patent_number("EP1234567B1") == ("EP", "1234567", "B1")
+        assert eng.Tools._split_patent_number("EP1234567B2") == ("EP", "1234567", "B2")
+        assert eng.Tools._split_patent_number("US20180123456A1") == ("US", "20180123456", "A1")
+        assert eng.Tools._split_patent_number("WO2020123456A1") == ("WO", "2020123456", "A1")
+
+    def test_split_patent_number_pure_alpha_kind_code(self):
+        # Purely-alphabetic kind codes (rare) still split correctly.
+        assert eng.Tools._split_patent_number("EP1234567A") == ("EP", "1234567", "A")
+
+    def test_split_patent_number_no_kind_code(self):
+        # No kind code: kind is empty, num is the full rest.
+        assert eng.Tools._split_patent_number("EP1234567") == ("EP", "1234567", "")
 
     def test_extract_text_string(self):
         assert eng.Tools._extract_text("hello") == "hello"
@@ -469,6 +486,9 @@ class TestGenerateSchematic:
             "graph TD\n  A-->B</script>", mode="embed"
         )
         body = bytes(getattr(out, "body", b"") or getattr(out, "content", b""))
-        assert b"</script>" not in body.split(b"<div class=\"mermaid\">")[1].split(b"</div>")[0].encode() if False else True  # sanity guard
+        # The </script> sequence must not appear verbatim inside the mermaid
+        # div (it is escaped to <\/ so it cannot break out of the page).
+        mermaid_div = body.split(b"<div class=\"mermaid\">")[1].split(b"</div>")[0]
+        assert b"</script>" not in mermaid_div
         # The dangerous sequence is broken up.
         assert b"<\\/" in body
