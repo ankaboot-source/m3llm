@@ -154,28 +154,30 @@ export default function Hero({ lang }: { lang: Lang }) {
                     else if (phase === 'error') retry();
                   }}
                 />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (phase === 'message') submitMessage();
-                    else if (phase === 'email') submitEmail();
-                    else if (phase === 'error') retry();
-                  }}
-                  disabled={isInputDisabled}
-                  className="hero-send-btn text-primary shrink-0 disabled:opacity-50"
-                  aria-label={phase === 'message' ? 'Send' : phase === 'email' ? t('sendLinkButton') : 'Retry'}
-                >
-                  {phase === 'email' ? (
-                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
-                      {t('sendLinkButton')}
-                      <JasmineSvg size={20} />
-                    </span>
-                  ) : phase === 'error' ? (
+                {phase === 'email' ? (
+                  <button
+                    type="button"
+                    onClick={submitEmail}
+                    disabled={isInputDisabled}
+                    className="hero-send-btn-text text-primary shrink-0 disabled:opacity-50"
+                    aria-label={t('sendLinkButton')}
+                  >
+                    {t('sendLinkButton')}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (phase === 'message') submitMessage();
+                      else if (phase === 'error') retry();
+                    }}
+                    disabled={isInputDisabled}
+                    className="hero-send-btn text-primary shrink-0 disabled:opacity-50"
+                    aria-label={phase === 'message' ? 'Send' : 'Retry'}
+                  >
                     <JasmineSvg size={26} />
-                  ) : (
-                    <JasmineSvg size={26} />
-                  )}
-                </button>
+                  </button>
+                )}
               </>
             )}
           </div>
