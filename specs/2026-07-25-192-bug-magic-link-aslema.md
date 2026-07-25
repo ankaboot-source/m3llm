@@ -107,12 +107,16 @@ The `DO $$` block must not raise when the `cleanup-pending-signups` cron job doe
 Replace line 37 (`PERFORM cron.unschedule('cleanup-pending-signups');`) with:
 
 ```sql
-IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'cleanup-pending-signups') THEN
+IF EXISTS (
+    SELECT 1 FROM cron.job
+    WHERE jobname = 'cleanup-pending-signups'
+      AND username = current_user
+) THEN
     PERFORM cron.unschedule('cleanup-pending-signups');
 END IF;
 ```
 
-This checks the `cron.job` catalog table before calling `unschedule`, so the error is never raised. It is deterministic and does not hide other errors.
+This checks the `cron.job` catalog table before calling `unschedule`, so the error is never raised. The `username = current_user` predicate mirrors `cron.unschedule(jobname)`'s internal lookup (`cron_unschedule_named` in pg_cron's `src/job_metadata.c` scans by both `jobname` and `username = current_user`), so the guard passes only when `unschedule` is guaranteed to succeed — including the role-mismatch case where a job with the same name exists but is owned by a different role. It is deterministic and does not hide other errors.
 
 **Option B — wrap in `EXCEPTION WHEN OTHERS`:**
 
@@ -172,6 +176,8 @@ Render a distinct `<button class="hero-send-pill ...">` for `phase === 'email'` 
 **Arabic variant:** the Arabic string `استلم رابطي` is shorter but still wider than 40px; the pill fix covers both. Verify in the AR page (`landing/src/pages/ar/aslema.astro`).
 
 **Dark mode:** the button uses `color: var(--primary)` and `background: transparent` — no change needed; the pill inherits the same tokens. Verify visually.
+
+> **Note — divergence from issue #192's stated acceptance criteria.** Issue #192 lists two frontend acceptance criteria that this spec does not fully honor: (1) "The 'Recevoir mon lien' text fits inside the **input chat field**, not the jasmin button" and (2) "The jasmin button is removed or repurposed (it has no purpose at this point)." The pill-button approach above keeps the CTA text inside the jasmin button (now a pill) and keeps the button as the submit trigger. This was chosen over the issue's input-field preference because the button is the form's submit trigger (`Hero.tsx:159-163` `onClick`), moving the CTA text into the input field would require a larger UX redesign (placeholder vs. inline label, focus/empty states, RTL handling), and the pill preserves the existing interaction model (Enter or click submits). The implementer should confirm with the issue author before building the pill; if the issue's preference should be honored instead, revise Goal #5 and this section to move the CTA text into the input field (as a placeholder or inline label) and remove/repurpose the jasmin button. Either way, the spec should not silently contradict the issue it closes.
 
 ---
 
