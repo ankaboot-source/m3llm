@@ -37,14 +37,13 @@ _response_cache: Dict[str, tuple] = {}
 # Allowed Mermaid sequence-diagram arrows (structure-controlling tokens).
 # Anything else is rejected to prevent injecting diagram syntax via `arrow`.
 _MERMAID_SEQ_ARROWS = {
-    "->>", "-->", "-->>", "->", "-)", "-)", "--", "-->", "-x", "--x",
+    "->>", "-->", "-->>", "->", "-)", "--)", "--", "-x", "--x",
 }
 # Allowed Mermaid flowchart arrows. Flowchart arrows can carry labels
 # (`|label|`), so we keep the common structural forms and fall back to a
 # safe default rather than accepting arbitrary strings.
 _MERMAID_FLOW_ARROWS = {
     "-->", "-.->", "==>", "==.->", "---", "-.-", "-.-.-", "===", "--x", "--o",
-    "-->", "-.->|", "==>|", "---|", "-.-|",
 }
 
 
@@ -550,25 +549,64 @@ class Tools:
                 ensure_ascii=False,
             )
         # CPC XML is small and simple — extract <classification-symbol> + <text>.
+        # Real EPO CPC XML nests each symbol inside a <classification-item>
+        # whose sibling branch <class-title> → <title-part> → <text> holds the
+        # description. The <text> is NOT a child of <classification-symbol>,
+        # so iterating the symbol's descendants never finds it (production bug).
         entries: List[dict] = []
         try:
             import xml.etree.ElementTree as ET
 
             root = ET.fromstring(resp.text)
             # Strip XML namespaces for easy matching.
-            for node in root.iter():
-                tag = node.tag.split("}")[-1]
-                if tag == "classification-symbol":
+            def _local(tag: str) -> str:
+                return tag.split("}")[-1]
+
+            def _text_from_title(item) -> str:
+                """Find the descriptive text under a <class-title> node."""
+                title_node = item.find(".//{*}class-title")
+                if title_node is None:
+                    return ""
+                for t in title_node.iter():
+                    if _local(t.tag) in ("text", "title"):
+                        txt = (t.text or "").strip()
+                        if txt:
+                            return txt
+                return ""
+
+            # Primary path: real EPO structure wraps each symbol in a
+            # <classification-item> with a sibling <class-title> branch.
+            items = [n for n in root.iter() if _local(n.tag) == "classification-item"]
+            if items:
+                for item in items:
+                    sym_node = item.find(".//{*}classification-symbol")
+                    if sym_node is None:
+                        continue
+                    symbol = (sym_node.text or "").strip()
+                    if not symbol:
+                        continue
+                    entries.append({"symbol": symbol, "text": _text_from_title(item)})
+            else:
+                # Fallback for flat shapes (e.g. legacy test fixtures):
+                # <classification-symbol> with a sibling <text>/<title>.
+                # Build a parent map (stdlib ElementTree has no getparent()).
+                parent_map = {child: parent for parent in root.iter() for child in parent}
+                for node in root.iter():
+                    if _local(node.tag) != "classification-symbol":
+                        continue
                     symbol = (node.text or "").strip()
+                    if not symbol:
+                        continue
                     text = ""
-                    # Look for a sibling/child <text> or <title>.
-                    for child in node.iter():
-                        ctag = child.tag.split("}")[-1]
-                        if ctag in ("text", "title"):
-                            text = (child.text or "").strip()
-                            break
-                    if symbol:
-                        entries.append({"symbol": symbol, "text": text})
+                    parent = parent_map.get(node)
+                    if parent is not None:
+                        for sib in parent:
+                            if sib is node:
+                                continue
+                            if _local(sib.tag) in ("text", "title"):
+                                text = (sib.text or "").strip()
+                                break
+                    entries.append({"symbol": symbol, "text": text})
         except Exception as exc:
             return json.dumps({"error": f"Failed to parse CPC XML: {exc}"}, ensure_ascii=False)
         if not entries:
@@ -657,6 +695,11 @@ class Tools:
                 continue
             src = _mermaid_clean_id(msg.get("from", ""))
             dst = _mermaid_clean_id(msg.get("to", ""))
+            # Skip messages with an empty participant id on either side —
+            # Mermaid refuses to render a sequenceDiagram with an empty id
+            # (silent broken render otherwise).
+            if not src or not dst:
+                continue
             text = _mermaid_clean(msg.get("text", ""))
             arrow = _mermaid_arrow(msg.get("arrow", "->>"), _MERMAID_SEQ_ARROWS, "->>")
             lines.append(f"{src} {arrow} {dst}: {text}")
@@ -689,6 +732,10 @@ class Tools:
                 continue
             src = _mermaid_clean_id(edge.get("from", ""))
             dst = _mermaid_clean_id(edge.get("to", ""))
+            # Skip edges with an empty node id on either side — Mermaid
+            # refuses to render a flowchart with an empty node id.
+            if not src or not dst:
+                continue
             elabel = _mermaid_clean(edge.get("label", ""))
             arrow = _mermaid_arrow(edge.get("arrow", "-->"), _MERMAID_FLOW_ARROWS, "-->")
             if elabel:

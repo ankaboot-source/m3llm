@@ -341,12 +341,27 @@ class TestBrowseCpc:
         assert "mechanical" in f_entry["text"].lower()
 
     async def test_browse_prefix_returns_entries(self):
+        # Real EPO CPC XML shape: each <classification-item> wraps a
+        # <classification-symbol> and a sibling <class-title> → <title-part>
+        # → <text> branch. The <text> is NOT a child of <classification-symbol>.
         cpc_xml = """<?xml version="1.0"?>
         <classification-scheme>
-          <classification-symbol>F16B</classification-symbol>
-          <text>Bolts, screws</text>
-          <classification-symbol>F16D</classification-symbol>
-          <text>Clutches</text>
+          <classification-item>
+            <classification-symbol>F16B</classification-symbol>
+            <class-title>
+              <title-part>
+                <text>Bolts, screws</text>
+              </title-part>
+            </class-title>
+          </classification-item>
+          <classification-item>
+            <classification-symbol>F16D</classification-symbol>
+            <class-title>
+              <title-part>
+                <text>Clutches</text>
+              </title-part>
+            </class-title>
+          </classification-item>
         </classification-scheme>"""
         mock_session = MagicMock()
         resp = Mock()
@@ -360,6 +375,12 @@ class TestBrowseCpc:
         parsed = json.loads(result)
         assert parsed["prefix"] == "F16"
         assert len(parsed["entries"]) >= 1
+        # Regression guard: the descriptive text must be extracted from the
+        # sibling <class-title> branch, not left empty (the production bug).
+        by_symbol = {e["symbol"]: e["text"] for e in parsed["entries"]}
+        assert by_symbol.get("F16B") == "Bolts, screws"
+        assert by_symbol.get("F16D") == "Clutches"
+        assert all(e["text"] for e in parsed["entries"])
 
 
 # ---------------------------------------------------------------------------
@@ -470,6 +491,60 @@ class TestGenerateSchematic:
         assert "flowchart TD" in parsed["mermaid"]
         assert 'start["Ignition"]' in parsed["mermaid"]
         assert "start -->|fires| run" in parsed["mermaid"]
+
+    async def test_flowchart_labeled_edges_no_double_pipe(self):
+        # Regression guard: every allowlisted flow arrow must render a labeled
+        # edge with a single `|label|` — never `||label|` (double pipe), which
+        # Mermaid rejects with a parse error.
+        from engineer.engineer import _MERMAID_FLOW_ARROWS
+        for arrow in sorted(_MERMAID_FLOW_ARROWS):
+            spec = json.dumps({
+                "nodes": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
+                "edges": [{"from": "a", "to": "b", "label": "lbl", "arrow": arrow}],
+            })
+            result = await self.tools.generate_schematic(spec, "flowchart")
+            parsed = json.loads(result)
+            m = parsed["mermaid"]
+            assert "||" not in m, f"double pipe in output for arrow {arrow!r}: {m!r}"
+            # The edge line must contain the arrow followed by |lbl|.
+            assert f"a {arrow}|lbl| b" in m
+
+    async def test_sequence_skips_empty_participants(self):
+        # Regression guard: a message with an empty `from` or `to` must be
+        # skipped — Mermaid refuses to render a sequenceDiagram with an empty
+        # participant id on either side of the arrow.
+        spec = json.dumps({
+            "actors": ["A", "B"],
+            "messages": [
+                {"from": "", "to": "B", "text": "no source"},
+                {"from": "A", "to": "", "text": "no dest"},
+                {"from": "A", "to": "B", "text": "ok"},
+            ],
+        })
+        result = await self.tools.generate_schematic(spec, "sequence")
+        parsed = json.loads(result)
+        m = parsed["mermaid"]
+        assert "A ->> B: ok" in m
+        assert "no source" not in m
+        assert "no dest" not in m
+
+    async def test_flowchart_skips_empty_nodes(self):
+        # Regression guard: an edge with an empty `from` or `to` must be
+        # skipped — Mermaid refuses to render a flowchart with an empty node id.
+        spec = json.dumps({
+            "nodes": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
+            "edges": [
+                {"from": "", "to": "b", "label": "no source"},
+                {"from": "a", "to": "", "label": "no dest"},
+                {"from": "a", "to": "b", "label": "ok"},
+            ],
+        })
+        result = await self.tools.generate_schematic(spec, "flowchart")
+        parsed = json.loads(result)
+        m = parsed["mermaid"]
+        assert "a -->|ok| b" in m
+        assert "no source" not in m
+        assert "no dest" not in m
 
     async def test_invalid_diagram_type(self):
         result = await self.tools.generate_schematic("{}", "radial")
