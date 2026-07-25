@@ -42,6 +42,20 @@ function badRequest(message: string): Response {
   return jsonResponse({ error: message }, 400);
 }
 
+function methodNotAllowed(): Response {
+  // HTTP spec: a 405 response MUST include an Allow header listing the valid
+  // methods. This also makes the failure mode self-documenting when the
+  // function is reached with the wrong verb (e.g. a GET health probe).
+  return new Response(JSON.stringify({ error: "method not allowed" }), {
+    status: 405,
+    headers: {
+      "Content-Type": "application/json",
+      "Allow": "POST, OPTIONS",
+      ...CORS_HEADERS,
+    },
+  });
+}
+
 function serverError(message: string): Response {
   return jsonResponse({ error: message }, 500);
 }
@@ -97,7 +111,7 @@ serve(async (req) => {
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({ error: "method not allowed" }, 405);
+    return methodNotAllowed();
   }
 
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SUPABASE_ANON_KEY) {

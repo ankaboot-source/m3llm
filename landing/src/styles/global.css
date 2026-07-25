@@ -625,6 +625,31 @@ section[id] {
   height: 32px;
 }
 
+/* Text-style send button for the email phase of the /aslema hero input.
+   Replaces the 40px circular jasmine icon button, which could not fit the
+   "Recevoir mon lien" label and overflowed the input field. This button sits
+   inline inside the input row and wraps its label naturally. */
+.hero-send-btn-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--radius-xl);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--primary);
+  background: hsl(25 30% 50% / 0.08);
+  transition: background 0.3s ease, transform 0.3s ease;
+}
+
+.hero-send-btn-text:hover:not(:disabled),
+.hero-input-premium:focus-within .hero-send-btn-text:not(:disabled) {
+  background: hsl(25 30% 50% / 0.16);
+  transform: translateY(-1px);
+}
+
 .hero-input-premium:hover .hero-send-btn,
 .hero-input-premium:focus-within .hero-send-btn {
   background: hsl(25 30% 50% / 0.1);
