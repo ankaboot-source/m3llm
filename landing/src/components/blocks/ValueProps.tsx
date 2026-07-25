@@ -138,7 +138,7 @@ export default function ValueProps({ lang }: { lang: Lang }) {
       <div className="relative max-w-6xl mx-auto">
         {/* Section header */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center gap-3 mb-3">
+          <div className="inline-flex items-center justify-center gap-3">
             <img
               src="/tunisia-flag.svg"
               alt={lang === 'ar' ? 'العلم التونسي' : 'Drapeau tunisien'}
@@ -148,11 +148,6 @@ export default function ValueProps({ lang }: { lang: Lang }) {
               {lang === 'ar' ? 'صنع في تونس' : 'Made in Tunisia'}
             </span>
           </div>
-          <p className="value-promise-subtle max-w-xl mx-auto">
-            {lang === 'ar'
-              ? 'الفرق، لمن يجاوب: ليك، للتونسيين — مش للدعايات ولا السيرفرات الأجنبية.'
-              : 'La différence, c\u2019est à qui il répond : à vous, aux Tunisiens — pas aux annonceurs ni aux serveurs étrangers.'}
-          </p>
         </div>
 
         {/* Trois piliers : titre + description */}
@@ -168,8 +163,8 @@ export default function ValueProps({ lang }: { lang: Lang }) {
           ))}
         </div>
 
-        {/* Prominent voice CTA — icon now on the right, jasmine on hover */}
-        <div className="text-center mb-4">
+        {/* Voice CTA + secondary link on the same row */}
+        <div className="flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={openVoiceModal}
@@ -186,13 +181,10 @@ export default function ValueProps({ lang }: { lang: Lang }) {
             </span>
             <span className="voice-cta-glow" aria-hidden="true" />
           </button>
-        </div>
 
-        {/* Secondary link to FAQ */}
-        <div className="text-center">
           <a
             href="#faq"
-            className="inline-flex items-center justify-center rounded-full border border-[hsl(0_0%_100%/0.22)] px-5 py-2 text-sm font-medium text-[hsl(35_40%_98%)] hover:bg-[hsl(0_0%_100%/0.1)] hover:border-[hsl(0_0%_100%/0.35)] transition"
+            className="inversion-secondary-link inline-flex items-center justify-center rounded-full border border-[hsl(0_0%_100%/0.22)] px-5 py-2 text-sm font-medium text-[hsl(35_40%_98%)] hover:bg-[hsl(0_0%_100%/0.1)] hover:border-[hsl(0_0%_100%/0.35)] transition"
           >
             {t('otherQuestions')}
           </a>

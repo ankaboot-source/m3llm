@@ -401,6 +401,72 @@ body {
   color: oklch(0.25 0.02 50);        /* Dark Coffee */
 }
 
+/* Dark-mode overrides for inversion-block children.
+   In light mode the section bg is dark (Deep Mocha) and children use light
+   text (white/cream). In dark mode the section inverts to a light bg, so the
+   children must switch to dark text to stay readable. */
+.dark .inversion-block .value-pillar {
+  background: oklch(0.93 0.01 80 / 0.6);   /* Linen-ish translucent */
+  border-color: oklch(0.25 0.02 50 / 0.12);
+  color: oklch(0.25 0.02 50);              /* Dark Coffee */
+}
+.dark .inversion-block .value-pillar:hover {
+  background: oklch(0.93 0.01 80 / 0.85);
+  border-color: oklch(0.25 0.02 50 / 0.2);
+}
+.dark .inversion-block .value-pillar-title {
+  color: oklch(0.25 0.02 50);              /* Dark Coffee */
+}
+.dark .inversion-block .value-pillar-desc {
+  color: oklch(0.30 0.02 50 / 0.85);       /* slightly softer Dark Coffee */
+}
+.dark .inversion-block .value-pillar-icon {
+  color: oklch(0.40 0.03 50 / 0.95);       /* Deep Mocha accent */
+}
+.dark .inversion-block .value-pillar-icon::before {
+  border-color: oklch(0.25 0.02 50 / 0.18);
+}
+
+/* Voice CTA button: light mode = translucent light-on-dark. Dark mode = solid Deep Mocha on cream. */
+.dark .inversion-block .voice-cta-button {
+  background: oklch(0.40 0.03 50);         /* Deep Mocha */
+  color: oklch(0.97 0.01 80);              /* Floral White */
+  border-color: oklch(0.30 0.02 50 / 0.5);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.08),
+    0 0 0 1px oklch(0.25 0.02 50 / 0.08),
+    0 10px 36px -12px oklch(0.25 0.02 50 / 0.35);
+}
+.dark .inversion-block .voice-cta-button:hover {
+  border-color: oklch(0.30 0.02 50 / 0.7);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.12),
+    0 0 0 1px oklch(0.25 0.02 50 / 0.12),
+    0 16px 48px -12px oklch(0.25 0.02 50 / 0.45);
+}
+.dark .inversion-block .voice-cta-text {
+  color: oklch(0.97 0.01 80);
+}
+.dark .inversion-block .voice-cta-icon {
+  color: oklch(0.93 0.01 80);
+}
+.dark .inversion-block .voice-cta-jasmine {
+  color: oklch(0.97 0.01 80);
+}
+.dark .inversion-block .voice-cta-glow {
+  background: conic-gradient(from 0deg, oklch(0.40 0.03 50 / 0.5), oklch(0.50 0.04 50 / 0.35), oklch(0.40 0.03 50 / 0.5));
+}
+
+/* Secondary "Autres questions" link inside inversion-block: dark-mode = Deep Mocha outline on cream. */
+.dark .inversion-block .inversion-secondary-link {
+  color: oklch(0.30 0.02 50);              /* Dark Coffee */
+  border-color: oklch(0.25 0.02 50 / 0.22);
+}
+.dark .inversion-block .inversion-secondary-link:hover {
+  background: oklch(0.25 0.02 50 / 0.08);
+  border-color: oklch(0.25 0.02 50 / 0.4);
+}
+
 /* RTL: use Harmattan for all text on Arabic pages */
 [dir="rtl"] body {
   font-family: 'Harmattan', system-ui, sans-serif;
@@ -966,6 +1032,7 @@ section[id] {
   display: flex;
   align-items: flex-start;
   gap: 0.55rem;
+  justify-content: flex-end;
   animation: chatBubbleIn 0.35s ease forwards;
 }
 
