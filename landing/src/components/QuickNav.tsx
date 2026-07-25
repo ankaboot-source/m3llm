@@ -180,7 +180,7 @@ export default function QuickNav({ lang }: { lang: Lang }) {
         </button>
 
         {open && (
-          <div className={`absolute top-full mt-2 left-0 min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-card shadow-xl p-3 flex flex-col gap-1`}>
+          <div className={`absolute top-full mt-2 ${isAr ? 'right-0' : 'left-0'} min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-card shadow-xl p-3 flex flex-col gap-1`}>
             <a
               href="#made-in-tunisia"
               className={baseItemClasses}
