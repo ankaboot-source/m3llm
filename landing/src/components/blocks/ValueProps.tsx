@@ -4,8 +4,6 @@
 //   - icônes remplacées : rack/base de données lisible + livre
 //   - drapeau tunisien conservé en tête (inchangé)
 //   - le CTA voix + la modale sont conservés TELS QUELS
-import { useEffect, useRef, useState } from 'react';
-
 import type { Lang } from '../../i18n/ui';
 import { useTranslations } from '../../i18n/utils';
 
@@ -89,64 +87,26 @@ const VoiceIcon = ({ className }: { className?: string }) => (
   </svg>
 );
 
+const JasmineSvg = ({ className, size = 24 }: { className?: string; size?: number }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+  >
+    <circle cx="12" cy="12" r="1.2" />
+    <path d="M12.00 10.20 Q14.39 8.05 14.55 6.18 Q13.62 5.50 12.35 6.18 Q10.59 8.05 12.00 10.20 Z" />
+    <path d="M13.71 11.44 Q16.50 13.05 18.33 12.63 Q18.68 11.53 17.64 10.53 Q15.32 9.43 13.71 11.44 Z" />
+    <path d="M13.06 13.46 Q12.39 16.60 13.36 18.21 Q14.51 18.21 15.14 16.92 Q15.47 14.37 13.06 13.46 Z" />
+    <path d="M10.94 13.46 Q7.75 13.80 6.51 15.21 Q6.87 16.31 8.30 16.50 Q10.82 16.03 10.94 13.46 Z" />
+    <path d="M10.29 11.44 Q8.98 8.51 7.25 7.77 Q6.32 8.45 6.57 9.87 Q7.80 12.12 10.29 11.44 Z" />
+  </svg>
+);
+
 export default function ValueProps({ lang }: { lang: Lang }) {
   const t = useTranslations(lang);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [playing, setPlaying] = useState(false);
-  const notifRef = useRef<HTMLAudioElement | null>(null);
-  const greetRef = useRef<HTMLAudioElement | null>(null);
-
-  const openModal = () => setModalOpen(true);
-  const closeModal = () => {
-    setModalOpen(false);
-    stopAudio();
-  };
-
-  const stopAudio = () => {
-    if (notifRef.current) {
-      notifRef.current.pause();
-      notifRef.current.currentTime = 0;
-      notifRef.current.onended = null;
-    }
-    if (greetRef.current) {
-      greetRef.current.pause();
-      greetRef.current.currentTime = 0;
-    }
-    setPlaying(false);
-  };
-
-  const playVoice = () => {
-    if (!notifRef.current || !greetRef.current) return;
-    stopAudio();
-    setPlaying(true);
-    notifRef.current.play().then(() => {
-      notifRef.current!.onended = () => {
-        greetRef.current!.play().then(() => {
-          greetRef.current!.onended = () => setPlaying(false);
-        }).catch(() => setPlaying(false));
-      };
-    }).catch(() => setPlaying(false));
-  };
-
-  useEffect(() => {
-    if (!modalOpen) return;
-    const id = window.setTimeout(() => playVoice(), 250);
-    return () => window.clearTimeout(id);
-  }, [modalOpen]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeModal();
-    };
-    if (modalOpen) {
-      document.addEventListener('keydown', onKey);
-      document.body.style.overflow = 'hidden';
-    }
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
-    };
-  }, [modalOpen]);
 
   // 3 promesses transverses, valables pour tous les cas d'usage.
   const pillars = [
@@ -169,8 +129,12 @@ export default function ValueProps({ lang }: { lang: Lang }) {
 
   const isAr = lang === 'ar';
 
+  const openVoiceModal = () => {
+    window.dispatchEvent(new CustomEvent('m3llm:open-voice-modal'));
+  };
+
   return (
-    <section className="inversion-block value-props-bg py-14 px-4 animate-fade-rise overflow-hidden">
+    <section id="made-in-tunisia" className="inversion-block value-props-bg py-14 px-4 animate-fade-rise overflow-hidden">
       <div className="relative max-w-6xl mx-auto">
         {/* Section header */}
         <div className="text-center mb-8">
@@ -199,94 +163,34 @@ export default function ValueProps({ lang }: { lang: Lang }) {
           ))}
         </div>
 
-        {/* Prominent voice CTA — INCHANGÉ */}
-        <div className="text-center mb-8">
+        {/* Prominent voice CTA — icon now on the right, jasmine on hover */}
+        <div className="text-center mb-4">
           <button
             type="button"
-            onClick={openModal}
-            className="voice-cta-button group jasmine-hover"
+            onClick={openVoiceModal}
+            className="voice-cta-button group"
           >
+            <span className="voice-cta-text">
+              {t('voiceCta')}
+            </span>
             <span className="voice-cta-icon" aria-hidden="true">
               <VoiceIcon className="w-7 h-7" />
             </span>
-            <span className="voice-cta-text">
-              {t('voiceCta')}
+            <span className="voice-cta-jasmine" aria-hidden="true">
+              <JasmineSvg size={22} />
             </span>
             <span className="voice-cta-glow" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Voice modal — INCHANGÉ */}
-        <div
-          className={`voice-modal-backdrop ${modalOpen ? 'open' : ''}`}
-          onClick={closeModal}
-          role="presentation"
-          aria-hidden={!modalOpen}
-        >
-          <div
-            className={`voice-modal-card ${modalOpen ? 'open' : ''}`}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="voice-modal-heading"
-            onClick={(e) => e.stopPropagation()}
+        {/* Secondary link to FAQ */}
+        <div className="text-center">
+          <a
+            href="#faq"
+            className="inline-flex items-center justify-center rounded-full border border-[hsl(0_0%_100%/0.22)] px-5 py-2 text-sm font-medium text-[hsl(35_40%_98%)] hover:bg-[hsl(0_0%_100%/0.1)] hover:border-[hsl(0_0%_100%/0.35)] transition"
           >
-            <button
-              type="button"
-              className="voice-modal-close"
-              onClick={closeModal}
-              aria-label={isAr ? 'أغلق' : 'Fermer'}
-            >
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M18 6 6 18" />
-                <path d="m6 6 12 12" />
-              </svg>
-            </button>
-
-            <div className="flex flex-col items-center text-center">
-              <div className="voice-avatar-ring mb-4">
-                <img
-                  src="/m3llm-avatar.png"
-                  alt="m3llm"
-                  className="voice-avatar block dark:hidden"
-                  width="96"
-                  height="96"
-                />
-                <img
-                  src="/m3llm-avatar-dark.png"
-                  alt="m3llm"
-                  className="voice-avatar hidden dark:block"
-                  width="96"
-                  height="96"
-                />
-                <div className="voice-wave" aria-hidden="true">
-                  {[0, 1, 2, 3, 4].map((i) => (
-                    <span key={i} className="voice-bar" />
-                  ))}
-                </div>
-              </div>
-
-              <h2 id="voice-modal-heading" className="voice-heading text-2xl md:text-3xl mb-2">
-                {t('voiceHeading')}
-              </h2>
-              <p className="voice-subheading text-lg md:text-xl mb-4">
-                {t('voiceSubheading')}
-              </p>
-              <p className="voice-body leading-relaxed mb-6">
-                {t('voiceBody')}
-              </p>
-
-              <a
-                href="https://m3llm.cafe/auth?tab=signup"
-                className="voice-modal-cta jasmine-hover inline-flex items-center justify-center rounded-xl px-7 py-3 font-semibold transition relative mt-4"
-                onClick={closeModal}
-              >
-                {t('voiceModalCta')}
-              </a>
-            </div>
-
-            <audio ref={notifRef} src="/notification.mp3" preload="auto" />
-            <audio ref={greetRef} src="/greeting.mp3" preload="auto" />
-          </div>
+            {t('otherQuestions')}
+          </a>
         </div>
       </div>
     </section>
