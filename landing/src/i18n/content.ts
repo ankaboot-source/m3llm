@@ -824,6 +824,12 @@ export const faqEntries: {
     aFr: 'm3llm est un produit d\u2019ankaboot.io, une initiative tunisienne. Le code source est open source et disponible sur GitHub (github.com/ankaboot-source). Pour toute question, écrivez-nous à aslema@m3llm.cafe.',
     aAr: 'm3llm منتج من ankaboot.io، مبادرة تونسية. الكود المصدري مفتوح و متوفر في GitHub (github.com/ankaboot-source). لأي سؤال، اكتبلنا في aslema@m3llm.cafe.',
   },
+  {
+    qFr: 'Comment avez-vous construit m3llm ?',
+    qAr: 'كيفاش بنيتو m3llm؟',
+    aFr: 'm3llm est né d\u2019un nomad hackathon dans la forêt de Rtiba. Son architecture est best-of-breed et OpenSource : OpenWebUI > LiteLLM, un routeur intelligent de modèles qui protège aussi votre vie privée et filtre les comportements toxiques. OpenWebUI est enrichi d\u2019outils, d\u2019une base de connaissances RAG docling, d\u2019un STT local arabophone et de Supabase pour renforcer les capacités des outils. Une couche de sécurité complète l\u2019ensemble. Le serveur est hébergé chez Oxahost, en Tunisie. Nous privilégions les composants OpenSource et m3llm lui-même sera bientôt libéré en OpenSource. Pas de Google, Apple, Facebook ni Microsoft dans le lot : nous ne dépendons d\u2019aucun fournisseur de modèles en particulier et privilégions les modèles OpenSource. ankaboot.io peut vous proposer un m3llm pour votre organisation, un agent intelligent qui sert la stratégie de votre entreprise et de ses collaborateurs en valorisant le savoir et le contexte de l\u2019entreprise. Contactez-nous : contact@ankaboot.io.',
+    aAr: 'm3llm تولد في هاكاثون رحّال في غابة الرتيبة. المعمارية متاعو من الأحسن و مفتوحة المصدر: OpenWebUI > LiteLLM، موجّه ذكي للنماذج يحمي خصوصيتك و يفلتر السلوكيات السيئة. OpenWebUI غني بأدوات، قاعدة معرفة RAG بـ docling، تحويل صوت-نص محلي ناطق بالعربية، و Supabase باش يقوّي قدرات الأدوات. طبقة أمنية كمان موجودة. السيرفر مخدّم عند Oxahost في تونس. نفضّلو المكوّنات مفتوحة المصدر و m3llm نفسو غادي يتحرر قريب كمصدر مفتوح. ما عندناش Google ولا Apple ولا Facebook ولا Microsoft في القائمة: ما نعتمدش على أي مزوّد نماذج بالذات و نفضّلو النماذج مفتوحة المصدر. ankaboot.io تقدر تقترحلك m3llm لمؤسستك، وكيل ذكي يخدم استراتيجية شركتك و موظفيك يثمّن معرفة الشركة و سياقها. كونتاكتنا: contact@ankaboot.io.',
+  },
 ];
 
 export const promptCards: { emoji: string; titleFr: string; titleAr: string; teaserFr: string; teaserAr: string }[] = [
