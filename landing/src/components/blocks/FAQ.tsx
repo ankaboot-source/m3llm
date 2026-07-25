@@ -36,10 +36,10 @@ export default function FAQ({ lang }: { lang: Lang }) {
   // JS-encoded ObfuscatedEmail component so the address never appears in the
   // pre-rendered HTML. Order does not matter; longest-first avoids partial
   // overlaps, but these two share no common substring.
-  const OBTECTED_EMAILS = ['aslema@m3llm.cafe', 'contact@ankaboot.io'];
+  const OBFUSCATED_EMAILS = ['aslema@m3llm.cafe', 'contact@ankaboot.io'];
 
   const renderAnswer = (text: string) => {
-    const present = OBTECTED_EMAILS.filter((e) => text.includes(e));
+    const present = OBFUSCATED_EMAILS.filter((e) => text.includes(e));
     if (present.length === 0) {
       return <p className="text-sm md:text-base text-muted-foreground leading-relaxed">{text}</p>;
     }

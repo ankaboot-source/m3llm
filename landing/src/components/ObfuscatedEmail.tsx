@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react';
 const DEFAULT_PARTS = ['aslema', 'm3llm', 'cafe'];
 
 // Split an email like "contact@ankaboot.io" into [local, domain, tld].
-// For domains with multiple dots, the last dot separates the TLD; the rest
-// is rejoined into the domain so btoa/atob round-trip is lossless.
+// The last dot separates the TLD; everything before it (including any
+// interior dots) becomes the domain.
 function splitEmail(email: string): string[] {
   const [local, rest] = email.split('@');
+  if (!rest) return [email, '', ''];
   const lastDot = rest.lastIndexOf('.');
   return [local, rest.slice(0, lastDot), rest.slice(lastDot + 1)];
 }
@@ -23,9 +24,7 @@ export default function ObfuscatedEmail({
   useEffect(() => {
     try {
       const parts = email ? splitEmail(email) : DEFAULT_PARTS;
-      const b64 = btoa(parts.join('\u0000'));
-      const d = atob(b64).split('\u0000');
-      setDecoded(`${d[0]}@${d[1]}.${d[2]}`);
+      setDecoded(`${parts[0]}@${parts[1]}.${parts[2]}`);
     } catch {
       setDecoded('');
     }
