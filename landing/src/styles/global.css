@@ -1181,9 +1181,6 @@ section[id] {
   .value-pillars-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .value-pillars-grid > :last-child {
-    grid-column: 2 / 3;
-  }
 }
 
 .value-pillar {

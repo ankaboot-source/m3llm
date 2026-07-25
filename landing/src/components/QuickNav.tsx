@@ -1,3 +1,7 @@
+// PATCH m3llm — transparence du menu principal
+// Diff vs main : la pilule desktop et le bouton hamburger passent de
+// `bg-card/80` / `bg-card/90` à `bg-card/55` + `backdrop-blur-xl`, bordure adoucie.
+// Les groupes du dropdown suivent la nouvelle catégorisation à 3 promesses (p.groups).
 import { useEffect, useRef, useState } from 'react';
 
 import { capabilities, promises } from '../i18n/content';
@@ -54,19 +58,21 @@ export default function QuickNav({ lang }: { lang: Lang }) {
   const baseItemClasses =
     'block px-4 py-2 text-sm font-medium text-foreground/80 hover:text-foreground hover:bg-primary/10 rounded-lg transition cursor-pointer';
 
+  const groupCapsOf = (p: (typeof promises)[number]) =>
+    capabilities.filter((c) => p.groups.includes(c.promise));
+
   // Build dropdown content: promise groups with their capabilities
   const dropdownContent = (
-    <div className={`absolute top-full mt-1 ${isAr ? 'right-0' : 'left-1/2 -translate-x-1/2'} min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border bg-card/95 backdrop-blur-md shadow-xl p-3 z-50`}>
+    <div className={`absolute top-full mt-1 ${isAr ? 'right-0' : 'left-1/2 -translate-x-1/2'} min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-card/80 backdrop-blur-xl shadow-xl p-3 z-50`}>
       {promises.map((p) => {
         const pLabel = lang === 'ar' ? p.titleAr : p.titleFr;
-        const groupCaps = capabilities.filter((c) => c.promise === p.id);
         return (
           <div key={p.id} className="mb-2">
-            <div className="px-2 py-1 text-xs font-bold uppercase tracking-wider text-primary/70 flex items-center gap-1.5">
-              <span aria-hidden="true">{p.icon}</span>
+            <div className="px-2 py-1 text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <span aria-hidden="true" className="opacity-70">{p.icon}</span>
               <span>{pLabel}</span>
             </div>
-            {groupCaps.map((cap) => {
+            {groupCapsOf(p).map((cap) => {
               const capLabel = lang === 'ar' ? cap.titleAr : cap.titleFr;
               const anchorId = `cap-${cap.titleFr.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}`;
               return (
@@ -141,8 +147,8 @@ export default function QuickNav({ lang }: { lang: Lang }) {
       className="fixed top-4 left-1/2 -translate-x-1/2 z-50"
       aria-label={isAr ? 'التنقل السريع' : 'Navigation rapide'}
     >
-      {/* Desktop menu */}
-      <div className="hidden md:flex items-center gap-1 px-2 py-1.5 rounded-full border border-border bg-card/80 backdrop-blur-md shadow-sm">
+      {/* Desktop menu — pilule translucide */}
+      <div className="hidden md:flex items-center gap-1 px-2 py-1.5 rounded-full border border-border/50 bg-card/55 backdrop-blur-xl shadow-sm supports-[backdrop-filter]:bg-card/55">
         {desktopItems}
       </div>
 
@@ -151,7 +157,7 @@ export default function QuickNav({ lang }: { lang: Lang }) {
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="flex items-center justify-center w-10 h-10 rounded-full border border-border bg-card/90 backdrop-blur-md shadow-sm"
+          className="flex items-center justify-center w-10 h-10 rounded-full border border-border/50 bg-card/60 backdrop-blur-xl shadow-sm"
           aria-expanded={open}
           aria-label={isAr ? 'افتح القائمة' : 'Ouvrir le menu'}
         >
@@ -172,17 +178,16 @@ export default function QuickNav({ lang }: { lang: Lang }) {
         </button>
 
         {open && (
-          <div className={`absolute top-full mt-2 left-1/2 -translate-x-1/2 min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border bg-card/95 backdrop-blur-md shadow-xl p-3 flex flex-col gap-1`}>
+          <div className={`absolute top-full mt-2 left-1/2 -translate-x-1/2 min-w-[20rem] max-w-[24rem] max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-card/85 backdrop-blur-xl shadow-xl p-3 flex flex-col gap-1`}>
             {promises.map((p) => {
               const pLabel = lang === 'ar' ? p.titleAr : p.titleFr;
-              const groupCaps = capabilities.filter((c) => c.promise === p.id);
               return (
                 <div key={p.id} className="mb-2">
-                  <div className="px-2 py-1 text-xs font-bold uppercase tracking-wider text-primary/70 flex items-center gap-1.5">
-                    <span aria-hidden="true">{p.icon}</span>
+                  <div className="px-2 py-1 text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <span aria-hidden="true" className="opacity-70">{p.icon}</span>
                     <span>{pLabel}</span>
                   </div>
-                  {groupCaps.map((cap) => {
+                  {groupCapsOf(p).map((cap) => {
                     const capLabel = lang === 'ar' ? cap.titleAr : cap.titleFr;
                     const anchorId = `cap-${cap.titleFr.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}`;
                     return (

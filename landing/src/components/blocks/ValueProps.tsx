@@ -1,71 +1,33 @@
+// PATCH m3llm — section "Made in Tunisia" : 3 blocs seulement.
+// Diff vs main :
+//   - 5 piliers → 3 piliers transverses (hébergement, sécurité, savoirs locaux)
+//   - icônes remplacées : rack/base de données lisible + livre
+//   - drapeau tunisien conservé en tête (inchangé)
+//   - le CTA voix + la modale sont conservés TELS QUELS
 import { useEffect, useRef, useState } from 'react';
 
 import type { Lang } from '../../i18n/ui';
 import { useTranslations } from '../../i18n/utils';
 
-const IndependenceIcon = ({ className }: { className?: string }) => (
+const DataCenterIcon = ({ className }: { className?: string }) => (
   <svg
     className={className}
-    viewBox="0 0 64 64"
+    viewBox="0 0 24 24"
     fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
     xmlns="http://www.w3.org/2000/svg"
     aria-hidden="true"
   >
-    {/* broken chain links */}
-    <g stroke="currentColor" strokeWidth="4" strokeLinecap="round">
-      <path d="M18 24c-4.4 0-8-3.6-8-8s3.6-8 8-8 8 3.6 8 8" opacity={0.85} />
-      <path d="M38 56c-4.4 0-8-3.6-8-8s3.6-8 8-8 8 3.6 8 8" opacity={0.85} />
-      <path d="M22 26l8 8" />
-      <path d="M34 38l8 8" />
-    </g>
-    {/* slash through a stylized globe/US silhouette */}
-    <circle cx="46" cy="22" r="10" stroke="currentColor" strokeWidth="3" opacity={0.5} />
-    <path d="M38 14L54 30" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-  </svg>
-);
-
-const ServerHomeIcon = ({ className }: { className?: string }) => (
-  <svg
-    className={className}
-    viewBox="0 0 64 64"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    aria-hidden="true"
-  >
-    {/* server rack */}
-    <rect x="12" y="10" width="40" height="44" rx="4" stroke="currentColor" strokeWidth="3" />
-    <path d="M12 22h40" stroke="currentColor" strokeWidth="2" />
-    <path d="M12 34h40" stroke="currentColor" strokeWidth="2" />
-    <path d="M12 46h40" stroke="currentColor" strokeWidth="2" />
-    <circle cx="20" cy="16" r="2" fill="currentColor" />
-    <circle cx="20" cy="28" r="2" fill="currentColor" />
-    <circle cx="20" cy="40" r="2" fill="currentColor" />
-    <circle cx="20" cy="52" r="2" fill="currentColor" />
-    {/* home / tunisia shield overlay */}
-    <path
-      d="M46 14c0-4-4-8-10-8s-10 4-10 8c0 10 10 20 10 20s10-10 10-20z"
-      fill="currentColor"
-      opacity={0.2}
-    />
-  </svg>
-);
-
-const ToolboxIcon = ({ className }: { className?: string }) => (
-  <svg
-    className={className}
-    viewBox="0 0 64 64"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    aria-hidden="true"
-  >
-    {/* toolbox body */}
-    <rect x="8" y="22" width="48" height="34" rx="4" stroke="currentColor" strokeWidth="3" />
-    <path d="M24 22v-6a8 8 0 0 1 16 0v6" stroke="currentColor" strokeWidth="3" />
-    <path d="M26 34h12" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-    {/* tool badges */}
-    <rect x="14" y="42" width="10" height="8" rx="2" fill="currentColor" opacity={0.25} />
-    <rect x="27" y="42" width="10" height="8" rx="2" fill="currentColor" opacity={0.25} />
-    <rect x="40" y="42" width="10" height="8" rx="2" fill="currentColor" opacity={0.25} />
+    <rect x="3" y="3" width="18" height="6" rx="2" />
+    <rect x="3" y="15" width="18" height="6" rx="2" />
+    <path d="M7 6h.01" />
+    <path d="M7 18h.01" />
+    <path d="M11 6h6" />
+    <path d="M11 18h6" />
+    <path d="M12 9v6" />
   </svg>
 );
 
@@ -77,7 +39,6 @@ const PrivacyIcon = ({ className }: { className?: string }) => (
     xmlns="http://www.w3.org/2000/svg"
     aria-hidden="true"
   >
-    {/* shield */}
     <path
       d="M32 6L10 16v14c0 14 9.5 24 22 28 12.5-4 22-14 22-28V16L32 6z"
       stroke="currentColor"
@@ -87,33 +48,27 @@ const PrivacyIcon = ({ className }: { className?: string }) => (
       fill="currentColor"
       fillOpacity={0.1}
     />
-    {/* lock */}
     <rect x="22" y="28" width="20" height="16" rx="3" stroke="currentColor" strokeWidth="3" fill="currentColor" fillOpacity={0.2} />
     <path d="M26 28v-5a6 6 0 0 1 12 0v5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-    <circle cx="32" cy="36" r="2" fill="currentColor" />
-    <path d="M32 38v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
   </svg>
 );
 
-const HonestyIcon = ({ className }: { className?: string }) => (
+const BookIcon = ({ className }: { className?: string }) => (
   <svg
     className={className}
-    viewBox="0 0 64 64"
+    viewBox="0 0 24 24"
     fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
     xmlns="http://www.w3.org/2000/svg"
     aria-hidden="true"
   >
-    {/* heart / hand with a check */}
-    <path
-      d="M32 56C20 46 8 38 8 26a12 12 0 0 1 24-4 12 12 0 0 1 24 4c0 12-12 20-24 30z"
-      stroke="currentColor"
-      strokeWidth="3"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      fill="currentColor"
-      fillOpacity={0.1}
-    />
-    <path d="M24 28l6 6 12-12" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+    <path d="M9 6h7" />
+    <path d="M9 10h7" />
   </svg>
 );
 
@@ -125,7 +80,6 @@ const VoiceIcon = ({ className }: { className?: string }) => (
     xmlns="http://www.w3.org/2000/svg"
     aria-hidden="true"
   >
-    {/* microphone + sound waves */}
     <rect x="24" y="12" width="16" height="28" rx="8" stroke="currentColor" strokeWidth="3" fill="currentColor" fillOpacity={0.08} />
     <path d="M32 40v8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
     <path d="M24 48h16" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
@@ -174,7 +128,6 @@ export default function ValueProps({ lang }: { lang: Lang }) {
     }).catch(() => setPlaying(false));
   };
 
-  // Auto-play voice when modal opens (with a short delay so the transition feels natural)
   useEffect(() => {
     if (!modalOpen) return;
     const id = window.setTimeout(() => playVoice(), 250);
@@ -195,31 +148,22 @@ export default function ValueProps({ lang }: { lang: Lang }) {
     };
   }, [modalOpen]);
 
+  // 3 promesses transverses, valables pour tous les cas d'usage.
   const pillars = [
-    {
-      title: t('pillar1Title'),
-      desc: t('pillar1Desc'),
-      icon: <IndependenceIcon className="w-7 h-7" />,
-    },
     {
       title: t('pillar2Title'),
       desc: t('pillar2Desc'),
-      icon: <ServerHomeIcon className="w-7 h-7" />,
-    },
-    {
-      title: t('pillar3Title'),
-      desc: t('pillar3Desc'),
-      icon: <ToolboxIcon className="w-7 h-7" />,
+      icon: <DataCenterIcon className="w-8 h-8" />,
     },
     {
       title: t('pillar4Title'),
       desc: t('pillar4Desc'),
-      icon: <PrivacyIcon className="w-7 h-7" />,
+      icon: <PrivacyIcon className="w-8 h-8" />,
     },
     {
       title: t('pillar5Title'),
       desc: t('pillar5Desc'),
-      icon: <HonestyIcon className="w-7 h-7" />,
+      icon: <BookIcon className="w-8 h-8" />,
     },
   ];
 
@@ -242,7 +186,7 @@ export default function ValueProps({ lang }: { lang: Lang }) {
           </div>
         </div>
 
-        {/* Five compact pillars: title + description */}
+        {/* Trois piliers : titre + description */}
         <div className="value-pillars-grid mb-8">
           {pillars.map((p, i) => (
             <div key={i} className="value-pillar">
@@ -255,7 +199,7 @@ export default function ValueProps({ lang }: { lang: Lang }) {
           ))}
         </div>
 
-        {/* Prominent voice CTA */}
+        {/* Prominent voice CTA — INCHANGÉ */}
         <div className="text-center mb-8">
           <button
             type="button"
@@ -272,7 +216,7 @@ export default function ValueProps({ lang }: { lang: Lang }) {
           </button>
         </div>
 
-        {/* Voice modal */}
+        {/* Voice modal — INCHANGÉ */}
         <div
           className={`voice-modal-backdrop ${modalOpen ? 'open' : ''}`}
           onClick={closeModal}

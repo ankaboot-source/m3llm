@@ -1,11 +1,19 @@
+// PATCH m3llm — section « m3llm vous rend service, pour de vrai. »
+// Diff vs main : les cartes accordéon empilées deviennent un sélecteur
+// deux colonnes — liste des cas d'usage groupés par promesse (3 groupes) à
+// gauche, panneau de conversation jouée en direct à droite.
+//   - titre de la promesse résumée (cap.value) en en-tête du panneau
+//   - jasmin animé comme marqueur de sélection et comme indicateur de frappe
+//   - avatar du chat = la chechia seule, non rognée (comme aujourd'hui)
+//   - hiérarchie : titre du cas d'usage > libellé de catégorie
 import { useEffect, useMemo, useState } from 'react';
 
 import { capabilities, promises } from '../../i18n/content';
 import type { Lang } from '../../i18n/ui';
 import { useTranslations } from '../../i18n/utils';
 
-const OfficialJasmine = ({ className }: { className?: string }) => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg" className={className}>
+const OfficialJasmine = ({ className, size = 16 }: { className?: string; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg" className={className}>
     <circle cx="12" cy="12" r="1.2" />
     <path d="M12.00 10.20 Q14.39 8.05 14.55 6.18 Q13.62 5.50 12.35 6.18 Q10.59 8.05 12.00 10.20 Z" />
     <path d="M13.71 11.44 Q16.50 13.05 18.33 12.63 Q18.68 11.53 17.64 10.53 Q15.32 9.43 13.71 11.44 Z" />
@@ -34,19 +42,15 @@ function M3llmAvatar({ lang }: { lang: Lang }) {
 
 type ChatLine = { role: 'user' | 'm3llm'; text: string };
 
-function ChatPlayer({ chat, lang, isOpen }: { chat: ChatLine[]; lang: Lang; isOpen: boolean }) {
+function ChatPlayer({ chat, lang, playKey }: { chat: ChatLine[]; lang: Lang; playKey: string }) {
   const [visibleCount, setVisibleCount] = useState(0);
   const [isTyping, setIsTyping] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) {
-      setVisibleCount(0);
-      setIsTyping(false);
-      return;
-    }
-
     let cancelled = false;
-    let timeouts: number[] = [];
+    const timeouts: number[] = [];
+    setVisibleCount(0);
+    setIsTyping(false);
 
     const revealNext = (count: number) => {
       if (cancelled || count >= chat.length) return;
@@ -55,25 +59,25 @@ function ChatPlayer({ chat, lang, isOpen }: { chat: ChatLine[]; lang: Lang; isOp
 
       if (line.role === 'user') {
         setVisibleCount(count + 1);
-        timeouts.push(window.setTimeout(() => revealNext(count + 1), 400));
+        timeouts.push(window.setTimeout(() => revealNext(count + 1), 700));
       } else {
         setIsTyping(true);
         timeouts.push(window.setTimeout(() => {
           if (cancelled) return;
           setIsTyping(false);
           setVisibleCount(count + 1);
-          timeouts.push(window.setTimeout(() => revealNext(count + 1), 400));
-        }, 3000));
+          timeouts.push(window.setTimeout(() => revealNext(count + 1), 900));
+        }, 1800));
       }
     };
 
-    revealNext(0);
+    timeouts.push(window.setTimeout(() => revealNext(0), 350));
 
     return () => {
       cancelled = true;
       timeouts.forEach((id) => window.clearTimeout(id));
     };
-  }, [isOpen, chat]);
+  }, [playKey, chat]);
 
   return (
     <div className="promise-chat">
@@ -102,126 +106,103 @@ function ChatPlayer({ chat, lang, isOpen }: { chat: ChatLine[]; lang: Lang; isOp
   );
 }
 
-
 export default function Capabilities({ lang }: { lang: Lang }) {
   const t = useTranslations(lang);
   const signupUrl = 'https://m3llm.cafe/auth?tab=signup';
 
-  // Compute default open key: the first capability of the first promise group.
-  const defaultOpenKey = useMemo(() => {
-    const firstPromise = promises[0];
-    if (!firstPromise) return null;
-    const firstCap = capabilities.find((c) => c.promise === firstPromise.id);
-    return firstCap ? `${firstPromise.id}-${firstCap.titleFr}` : null;
-  }, []);
+  // Cas d'usage groupés par promesse, dans l'ordre des promesses.
+  const grouped = useMemo(
+    () =>
+      promises.map((p) => ({
+        promise: p,
+        caps: capabilities.filter((c) => p.groups.includes(c.promise)),
+      })),
+    []
+  );
 
-  const [openKey, setOpenKey] = useState<string | null>(defaultOpenKey);
+  const [selected, setSelected] = useState(0);
+  const cap = capabilities[selected] ?? capabilities[0];
+  const indexOf = (c: (typeof capabilities)[number]) => capabilities.indexOf(c);
 
-  const toggle = (key: string) => {
-    setOpenKey((prev) => (prev === key ? null : key));
-  };
+  const title = lang === 'ar' ? cap.titleAr : cap.titleFr;
+  const hook = lang === 'ar' ? cap.hookAr : cap.hookFr;
+  const chat = lang === 'ar' ? cap.chatAr : cap.chatFr;
+  const value = lang === 'ar' ? cap.valueAr : cap.valueFr;
+  const cta = lang === 'ar' ? cap.ctaAr : cap.ctaFr;
 
   return (
     <section id="capabilities" className="py-16 px-4 animate-fade-rise">
-      <div className="max-w-5xl mx-auto">
+      <div className="max-w-6xl mx-auto">
         <h2 className="section-heading text-center mb-3">{t('capabilitiesHeading')}</h2>
         <p className="text-center text-muted-foreground mb-12 max-w-2xl mx-auto leading-relaxed">
           {t('capabilitiesSubheading')}
         </p>
 
-        <div className="space-y-12">
-          {promises.map((promise) => {
-            const groupCaps = capabilities.filter((c) => c.promise === promise.id);
-            const pTitle = lang === 'ar' ? promise.titleAr : promise.titleFr;
-
-            return (
-              <div key={promise.id} className="promise-group">
-                <div className="promise-header mb-5">
-                  <span className="promise-icon" aria-hidden="true">{promise.icon}</span>
-                  <h3 className="promise-title">{pTitle}</h3>
-                  <div className="promise-line" aria-hidden="true" />
+        <div className="grid grid-cols-1 md:grid-cols-[20rem_minmax(0,1fr)] gap-8 items-start">
+          {/* Colonne gauche : promesses + cas d'usage */}
+          <div className="flex flex-col gap-6">
+            {grouped.map(({ promise, caps }) => (
+              <div key={promise.id} className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-2 px-1.5 pb-1">
+                  <span aria-hidden="true" className="text-xs opacity-70">{promise.icon}</span>
+                  <span className="text-xs font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                    {lang === 'ar' ? promise.titleAr : promise.titleFr}
+                  </span>
+                  <span className="flex-1 h-px bg-border/60" aria-hidden="true" />
                 </div>
 
-                <div className="grid grid-cols-1 gap-4">
-                  {groupCaps.map((cap) => {
-                    const key = `${promise.id}-${cap.titleFr}`;
-                    const isOpen = openKey === key;
-                    const title = lang === 'ar' ? cap.titleAr : cap.titleFr;
-                    const hook = lang === 'ar' ? cap.hookAr : cap.hookFr;
-                    const story = lang === 'ar' ? cap.storyAr : cap.storyFr;
-                    const chat = lang === 'ar' ? cap.chatAr : cap.chatFr;
-                    const value = lang === 'ar' ? cap.valueAr : cap.valueFr;
-                    const cta = lang === 'ar' ? cap.ctaAr : cap.ctaFr;
-
-                    return (
-                      <div
-                        key={key}
-                        id={`cap-${cap.titleFr.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}`}
-                        className={`promise-card promise-card-horizontal ${isOpen ? 'promise-card-open' : ''}`}
-                        onClick={() => toggle(key)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            toggle(key);
-                          }
-                        }}
-                        aria-expanded={isOpen}
-                      >
-                        <div className="promise-card-accent" aria-hidden="true" />
-
-                        {/* Left column: always visible summary */}
-                        <div className="promise-summary">
-                          <div className="promise-card-header">
-                            <span className="promise-emoji" aria-hidden="true">{cap.emoji}</span>
-                            <h4 className="promise-card-title">{title}</h4>
-                            <p className="promise-card-hook">{hook}</p>
-                            <div className="promise-chevron">
-                              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="m6 9 6 6 6-6" />
-                              </svg>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Right column: expanded detail */}
-                        <div className={`promise-expand-horizontal ${isOpen ? 'open' : ''}`}>
-                          <div className="promise-detail-inner">
-                            {cap.photo && (
-                              <img
-                                src={cap.photo}
-                                alt={title}
-                                className="promise-photo"
-                                loading="lazy"
-                              />
-                            )}
-                            <p className="promise-story">{story}</p>
-
-                            <ChatPlayer chat={chat} lang={lang} isOpen={isOpen} />
-
-                            <div className="promise-value">
-                              <OfficialJasmine className="promise-value-jasmine" />
-                              <span>{value}</span>
-                            </div>
-
-                            <a
-                              href={signupUrl}
-                              className="jasmine-hover promise-cta"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {cta}
-                            </a>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                {caps.map((c) => {
+                  const i = indexOf(c);
+                  const isActive = i === selected;
+                  const anchorId = `cap-${c.titleFr.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}`;
+                  return (
+                    <button
+                      key={anchorId}
+                      id={anchorId}
+                      type="button"
+                      onClick={() => setSelected(i)}
+                      aria-pressed={isActive}
+                      className={`relative w-full text-left flex items-center gap-2.5 px-3.5 py-3 rounded-xl border text-lg leading-tight transition ${
+                        isActive
+                          ? 'border-border bg-primary/10 font-semibold'
+                          : 'border-border/50 hover:border-border hover:bg-primary/5'
+                      }`}
+                    >
+                      <span className="flex-1">{lang === 'ar' ? c.titleAr : c.titleFr}</span>
+                      {isActive && (
+                        <OfficialJasmine size={18} className="jasmine-spinner-static shrink-0 text-[color:var(--chechia-red,#952328)]" />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-            );
-          })}
+            ))}
+          </div>
+
+          {/* Colonne droite : la conversation */}
+          <div className="md:sticky md:top-20 rounded-3xl border border-border bg-background shadow-lg overflow-hidden">
+            <div className="flex items-center gap-3 px-6 py-4 border-b border-border/60 bg-card">
+              <img src="/m3llm-chechia.png" alt="m3llm" width="32" height="25" className="shrink-0" />
+              <span className="font-bold text-pretty">{value}</span>
+            </div>
+
+            <div className="px-7 py-6 min-h-[30rem]">
+              <p className="text-sm text-muted-foreground mb-4">{hook}</p>
+              <ChatPlayer chat={chat} lang={lang} playKey={`${selected}-${lang}`} />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 px-7 py-4 border-t border-border/60 bg-card">
+              <span className="text-xs text-muted-foreground">
+                {lang === 'ar' ? 'محادثة حقيقية، تتشغّل مباشرة.' : 'Conversation réelle, jouée en direct.'}
+              </span>
+              <a href={signupUrl} className="jasmine-hover inline-flex items-center rounded-lg bg-primary text-primary-foreground px-5 py-2 text-sm font-semibold hover:opacity-95 transition">
+                {cta}
+              </a>
+            </div>
+          </div>
         </div>
+
+        <span className="sr-only">{title}</span>
       </div>
     </section>
   );

@@ -213,11 +213,11 @@ export const promises: {
   icon: string;
   titleFr: string;
   titleAr: string;
+  groups: string[];
 }[] = [
-  { id: 'education', icon: '📚', titleFr: 'Apprendre & réussir', titleAr: 'تعلّم و انجح' },
-  { id: 'career', icon: '💼', titleFr: 'Travailler & avancer', titleAr: 'خدم و تقدّم' },
-  { id: 'daily', icon: '🏠', titleFr: 'Vivre au quotidien', titleAr: 'عيش يومك' },
-  { id: 'culture', icon: '🎭', titleFr: 'Culture & loisirs', titleAr: 'ثقافة و ترفيه' },
+  { id: 'family', icon: '📚', titleFr: 'Famille & éducation',     titleAr: 'العائلة و التعليم',  groups: ['education'] },
+  { id: 'career', icon: '💼', titleFr: 'Carrière & productivité', titleAr: 'المهنة و الإنتاجية', groups: ['career'] },
+  { id: 'life',   icon: '🏠', titleFr: 'Vie perso & quotidien',   titleAr: 'حياتي و يومي',       groups: ['daily', 'culture'] },
 ];
 
 // Capabilities, ordered by value for Tunisian audience (highest first)
