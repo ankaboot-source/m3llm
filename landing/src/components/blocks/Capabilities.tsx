@@ -189,7 +189,7 @@ export default function Capabilities({ lang }: { lang: Lang }) {
                           : 'border-border/50 hover:border-border hover:bg-primary/5'
                       }`}
                     >
-                      <span className="flex-1">{lang === 'ar' ? c.titleAr : c.titleFr}</span>
+                      <span className="flex-1"><span aria-hidden="true">{c.emoji}</span> {lang === 'ar' ? c.titleAr : c.titleFr}</span>
                       {isActive ? (
                         <OfficialJasmine size={18} className="jasmine-spinner-static shrink-0 text-[color:var(--chechia-red,#952328)]" />
                       ) : (
