@@ -228,6 +228,19 @@ class TestSearchPatents:
         assert "20200101 20241231" in q
 
     @pytest.mark.asyncio
+    async def test_search_hits_correct_ops_endpoint(self):
+        # Regression for issue #179: the OPS REST base MUST be
+        # /3.2/rest-services (not /3.2/rest, which 404s). Assert the search
+        # call targets the versioned rest-services search path.
+        resp = _mock_response(json_data={"ops:world-patent-data": {}})
+        self.tools.async_session.get = AsyncMock(return_value=resp)
+        await self.tools.search_patents("FPV drone quadcopter", max_results=10)
+        called_url = self.tools.async_session.get.call_args.args[0]
+        assert called_url == eng.OPS_SEARCH
+        assert "/3.2/rest-services/published-data/search" in called_url
+        assert "/3.2/rest/" not in called_url  # the old 404-causing base
+
+    @pytest.mark.asyncio
     async def test_search_http_error(self):
         resp = Mock()
         resp.raise_for_status.side_effect = Exception("HTTP 500")
