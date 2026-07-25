@@ -116,7 +116,7 @@ OWUI loads /auth?token=<jwt>&q=<message>
 
 4. **The `pending_signups` row is the consumption anchor.** The OTP itself is single-use (GoTrue), but the pending row adds a second layer: it carries the original message (so the edge function can return it to the callback) and enforces a 15-min TTL + single consumption (`status` transition `pending → consumed`). A replay of the same `token_hash` fails at GoTrue's `verifyOtp` (already consumed). A replay with a new OTP for the same pending row fails because the row is already `consumed`.
 
-5. **OWUI `/auth?token=` is native.** OWUI's auth page already reads a `token` query param, stores it as the `token` cookie + `localStorage.token`, and redirects to `/`. The `?q=` param is preserved through this redirect and read by the sed patch on the chat page.
+5. **OWUI `/auth?token=` handling — verified prerequisite with callback fallback.** The flow depends on OWUI's `/auth` route consuming a `?token=` query param (storing it as the `token` cookie + `localStorage.token`, then redirecting to `/`). This behavior lives in the upstream OWUI fork that `scripts/build_openwebui.sh` clones at build time (`TAG=v0.10.2`), not in this repo's `openweb-ui/` tree (which only holds CSS/HTML/static overrides). **Prerequisite (Validation §Prerequisites)**: before implementation, clone the OWUI fork at the pinned `TAG` and confirm `/auth?token=` handling (expected in `src/routes/auth/+page.svelte` via `searchParams.get('token')` + cookie/localStorage set + redirect to `/`). **Fallback if absent**: the callback page (`landing/src/pages/auth/callback.astro`) must set the `token` cookie + `localStorage.token` itself before redirecting to `/?q=<message>` (the sed patch then only handles `?q=` auto-submit). This makes the flow robust regardless of OWUI native behavior. The `?q=` param is preserved through the redirect and read by the sed patch on the chat page.
 
 6. **Returning users are handled by existing infrastructure.** `Base.astro:51` checks `localStorage.token` and redirects to `/` when `?w=1` is present. Caddy's `@root_not_welcomed` matcher (`Caddyfile:41-45`) redirects `/` → `/aslema?w=1` **unless** the `m3llm_aslema` cookie is present (set by `Base.astro:53` on first OWUI session). So a returning user with a valid OWUI session lands directly on the chat — no magic-link flow triggered. The magic link is only requested when the OWUI session has expired.
 
@@ -146,11 +146,18 @@ Body: { "email": "user@example.com", "message": "salut m3llm" }
 ```
 
 - Validate email format (basic regex). Reject empty `message` (the whole point is to carry it through).
-- `INSERT INTO pending_signups (id, email, message, status, expires_at) VALUES (gen_random_uuid(), $1, $2, 'pending', now() + interval '15 minutes')`.
+- Atomic upsert backed by the partial unique index `uniq_pending_signups_email_pending` (at most one `pending` row per email):
+  ```
+  INSERT INTO pending_signups (id, email, message, status, expires_at)
+  VALUES (gen_random_uuid(), $1, $2, 'pending', now() + interval '15 minutes')
+  ON CONFLICT (email) WHERE status = 'pending'
+  DO UPDATE SET message = EXCLUDED.message, expires_at = EXCLUDED.expires_at, updated_at = now();
+  ```
+  This makes the "update the existing row" semantics atomic: concurrent requests for the same email (double-click, two tabs, retry after a network blip) update one row instead of inserting duplicates.
 - Retrieve Supabase service role key from vault (same pattern as `update-customer-plan/index.ts`).
 - `supabase.auth.admin.signInWithOtp({ email, email_redirect_to: 'https://m3llm.cafe/auth/callback' })`.
 - Return `200 { "status": "pending", "expires_in": 900 }`.
-- On duplicate pending row for the same email (unlikely but possible): update the existing row's `message` + `expires_at` and re-trigger OTP (GoTrue rate-limits to 2/hour per email).
+- On duplicate pending row for the same email: the `ON CONFLICT` clause above updates the existing row's `message` + `expires_at` atomically; re-trigger OTP (GoTrue rate-limits to 2/hour per email).
 - `verify_jwt = false` (public endpoint — anyone can request a magic link for any email; GoTrue's own rate limit + email ownership is the security boundary).
 - **Template**: follow `supabase/functions/update-customer-plan/index.ts` (Deno std `serve`, env via `Deno.env.get()`, no `@supabase/supabase-js` — call GoTrue's admin API via `fetch` with the service role key in the `Authorization` header).
 
@@ -196,8 +203,24 @@ CREATE TABLE IF NOT EXISTS public.pending_signups (
 CREATE INDEX IF NOT EXISTS idx_pending_signups_email_status ON public.pending_signups (email, status);
 CREATE INDEX IF NOT EXISTS idx_pending_signups_expires_at ON public.pending_signups (expires_at);
 
+-- Partial unique index: at most one 'pending' row per email.
+-- This backs the atomic upsert in auth-magic-link (INSERT ... ON CONFLICT)
+-- so concurrent requests for the same email update the existing row instead
+-- of inserting duplicates.
+CREATE UNIQUE INDEX IF NOT EXISTS uniq_pending_signups_email_pending
+  ON public.pending_signups (email) WHERE status = 'pending';
+
 -- pg_cron cleanup: delete rows older than 1 hour
--- (requires pg_cron extension, already enabled in self-hosted Supabase)
+-- PREREQUISITE: confirm pg_cron is enabled before running this migration.
+--   Run: SHOW shared_preload_libraries;  -- must include 'pg_cron'
+--   pg_cron requires shared_preload_libraries='pg_cron' in postgresql.conf
+--   (a Supabase-level config that lives out-of-tree in the self-hosted deployment).
+--   If absent, CREATE EXTENSION will error and cron.schedule() will fail.
+-- FALLBACK: if pg_cron is unavailable, skip the cron.schedule() block above and
+--   deploy a Supabase scheduled edge function named `cleanup-pending-signups`
+--   running every 15 min (cron: "*/15 * * * *") that executes:
+--     DELETE FROM public.pending_signups WHERE created_at < now() - interval '1 hour'
+--   via the service role key. See Validation §Prerequisites for the full procedure.
 SELECT cron.schedule(
   'cleanup_pending_signups',
   '*/15 * * * *',
@@ -205,7 +228,7 @@ SELECT cron.schedule(
 );
 ```
 
-**Note**: verify `pg_cron` is enabled on the self-hosted Supabase before relying on it. The migration includes `CREATE EXTENSION IF NOT EXISTS pg_cron` (safe if already enabled). If `pg_cron` is unavailable, use a Supabase scheduled edge function instead. The `expires_at` check in `exchange-owui-token` is the functional safety net — cron is just housekeeping.
+**Note**: `pg_cron` is not referenced anywhere in this repo's `supabase/` directory (no `config.toml` entry, no migration, no init script), so its availability on the self-hosted instance must be confirmed before running the migration — see the prerequisite in the migration comment above and Validation §Prerequisites. The migration includes `CREATE EXTENSION IF NOT EXISTS pg_cron` (safe if already enabled, errors if `pg_cron` is not in `shared_preload_libraries`). If `pg_cron` is unavailable, either (i) enable it in the Supabase postgres config and restart, or (ii) replace the pg_cron job with the `cleanup-pending-signups` scheduled edge function described above. The `expires_at` check in `exchange-owui-token` is the functional safety net — cron is just housekeeping.
 
 #### 4. Callback page (`landing/src/pages/auth/callback.astro`)
 
@@ -340,7 +363,7 @@ The root `.env.example` already has `WEBUI_ADMIN_EMAIL` / `WEBUI_ADMIN_PASSWORD`
 | **CSRF on edge functions** | Both functions use POST with JSON body. `verify_jwt = false` is safe because: `auth-magic-link` is idempotent (sends an email, doesn't change auth state), `exchange-owui-token` requires a valid GoTrue OTP (single-use, time-limited). |
 | **`?q=` injection** | The message is URL-encoded by the callback page and decoded by OWUI. The sed patch sets it as the prompt text (not as code). OWUI's prompt input is a contenteditable div — no HTML injection risk. |
 | **Admin JWT leakage** | The edge function obtains the admin JWT per-invocation and does not log it or return it. Only the user's JWT is returned to the callback. |
-| **Existing user password reset** | First magic-link login for an existing password-user resets their password to a random value. They can still log in via magic link but not via their old password. This is intentional (passwordless-first) and documented in the UX. |
+| **Existing user password reset** | First magic-link login for an existing password-user resets their password to a random value. They can still log in via magic link but not via their old password. This is intentional (passwordless-first). In-product notice is deferred to a follow-up issue (see Risk #2); v1 resets silently. |
 
 ### Migration path to final target (issue #169)
 
@@ -356,12 +379,12 @@ This intermediate target is designed to migrate cleanly:
 | # | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
 | 1 | **sed patch for `?q=` auto-submit breaks on OWUI version bump** | Medium | High — chat page won't auto-submit, user sees a prefilled but unsent message | grep guard + WARNING on skip (same as existing patches). Test after every OWUI version bump. Fallback: user manually presses Enter. |
-| 2 | **Existing user can't log in with old password after magic-link login** | High (by design) | Medium — user confusion if they try their old password | Document in the UX ("magic link is now your login method"). Acceptable for passwordless-first. Resolved fully when OIDC (#169) lands. |
+| 2 | **Existing user can't log in with old password after magic-link login** | High (by design) | Medium — user confusion if they try their old password | Deferred to a follow-up issue — existing users are notified via email on first magic-link login (the `auth-magic-link` edge function can include a notice in the OTP email template, or a follow-up adds a one-time post-login banner via `{jwt, message, password_reset: true}` from `exchange-owui-token`). v1 does not surface an in-product notice; the password-reset is silent. Acceptable for passwordless-first. Resolved fully when OIDC (#169) lands. |
 | 3 | **`/users/search` fallback path (search → update → signin) is complex** | Medium | Medium — 3 API calls instead of 1, more failure modes | Only triggered for existing users with a password on first magic-link login. After that, the random password is stable and `signin` succeeds directly. Order: try `signin` first, then `add`, then `search+update+signin` as last resort. |
 | 4 | **GoTrue `email_sent = 2/hour` is too tight** | Low | Low — user waits up to 30 min for reset | Acceptable for auth. If needed, raise via Supabase env config (out-of-tree). |
 | 5 | **Edge function can't reach `open-webui:8080` on Docker network** | Low | High — entire flow fails | The `open-webui` container is on `supabase_default` (external network, `docker-compose.yml:244, 298`). Verify network connectivity during implementation with a test edge function. Fallback: call OWUI via `https://m3llm.cafe` (through Caddy) — but then `/users/search` is blocked and the 3-step fallback path is unavailable. |
 | 6 | **SMTP not configured in local dev** | Certain | Low — local dev uses GoTrue dev mailer (inbucket on port 54324) | Document that magic-link only works end-to-end in prod (or with inbucket running locally). |
-| 7 | **`pg_cron` not enabled on self-hosted Supabase** | Low | Low — pending rows accumulate (small table) | Migration includes `CREATE EXTENSION IF NOT EXISTS pg_cron`. If it fails, rows are cleaned by the `expires_at` check (they just linger). Add a manual cleanup script as fallback. |
+| 7 | **`pg_cron` not enabled on self-hosted Supabase** | Low | Low — pending rows accumulate (small table) | Confirm via `SHOW shared_preload_libraries;` (see Validation §Prerequisites). If `pg_cron` is unavailable, deploy the `cleanup-pending-signups` scheduled edge function (every 15 min) as fallback. Rows are also cleaned by the `expires_at` check (they just linger until then). |
 | 8 | **Caddy `@static` list grows unwieldy** | Low | Low — maintenance burden | Acceptable. The list is already long; adding 4 entries is incremental. |
 | 9 | **`?q=` message is lost if user opens the magic link in a different browser** | Medium | Medium — user lands in chat with no message | The message is stored in `pending_signups` and returned by `exchange-owui-token`, so it survives cross-device. The redirect to `/auth?token=...&q=...` carries it. If the user switches browsers mid-flow, the cookie/token won't be there but the message is in the URL. |
 | 10 | **Race condition: two magic links for the same email** | Low | Low — second OTP supersedes the first | `pending_signups` row is updated (not duplicated) — `message` + `expires_at` are refreshed. The first OTP becomes unusable (GoTrue single-use). |
@@ -370,6 +393,12 @@ This intermediate target is designed to migrate cleanly:
 ---
 
 ## Validation
+
+### Prerequisites (confirm before implementation begins)
+
+1. **OWUI `/auth?token=` handling** — clone the OWUI fork at the pinned `TAG` (`v0.10.2`, see `scripts/build_openwebui.sh:10`) and confirm the `/auth` route consumes a `?token=` query param (expected in `src/routes/auth/+page.svelte` via `searchParams.get('token')` → sets `token` cookie + `localStorage.token` → redirects to `/`). If present, the callback page redirects to `/auth?token=<jwt>&q=<message>` and OWUI handles the rest. If absent, the callback page (`landing/src/pages/auth/callback.astro`) must set the `token` cookie + `localStorage.token` itself before redirecting to `/?q=<message>`; the sed patch then only handles `?q=` auto-submit. This gates Decision #5 and acceptance criterion #3.
+
+2. **`pg_cron` availability** — on the self-hosted Supabase, run `SHOW shared_preload_libraries;`. It must include `pg_cron`. If it does, the migration's `CREATE EXTENSION IF NOT EXISTS pg_cron` + `cron.schedule(...)` will succeed. If it does not, either (i) enable `pg_cron` in the Supabase postgres config (`shared_preload_libraries = 'pg_cron'`) and restart Postgres, or (ii) skip the `cron.schedule(...)` block in the migration and deploy a Supabase scheduled edge function named `cleanup-pending-signups` (schedule `*/15 * * * *`) that executes `DELETE FROM public.pending_signups WHERE created_at < now() - interval '1 hour'` via the service role key. The `expires_at` check in `exchange-owui-token` is the functional safety net; cron is housekeeping only.
 
 ### Acceptance criteria
 
