@@ -10,13 +10,17 @@
 //   3. Admin sign in to OWUI, list users, find the one matching the email.
 //        - if missing: create a new OWUI user with a random password
 //        - if present: rotate the password, then sign in
-//   4. Mark the pending_signups row as `consumed` and store the OWUI JWT.
+//   4. Mark the pending_signups row as `consumed`.
 //   5. Return {token, message} to the caller (the /auth/callback page).
 //
 // Env vars:
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY
 //   OWUI_URL                e.g. https://m3llm.cafe
-//   OWUI_ADMIN_EMAIL, OWUI_ADMIN_PASSWORD
+//
+// OWUI admin credentials (OWUI_ADMIN_EMAIL, OWUI_ADMIN_PASSWORD) are stored in
+// the Supabase vault by the deploy workflow and read at runtime via the
+// public.get_vault_secret RPC — they are NOT available as Deno env vars in the
+// self-hosted edge-runtime container.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
@@ -24,11 +28,9 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const OWUI_URL = (Deno.env.get("OWUI_URL") ?? "https://m3llm.cafe").replace(/\/+$/, "");
-const OWUI_ADMIN_EMAIL = Deno.env.get("OWUI_ADMIN_EMAIL") ?? "";
-const OWUI_ADMIN_PASSWORD = Deno.env.get("OWUI_ADMIN_PASSWORD") ?? "";
 
 const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://m3llm.cafe",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Access-Control-Max-Age": "86400",
@@ -57,6 +59,28 @@ function generateRandomPassword(): string {
   let bin = "";
   for (const b of buf) bin += String.fromCharCode(b);
   return btoa(bin);
+}
+
+async function getVaultSecret(name: string): Promise<string> {
+  // The deploy workflow writes OWUI admin credentials to the Supabase vault
+  // (vault.secrets), which are NOT exposed as Deno env vars in the self-hosted
+  // edge-runtime. Read them at runtime via the public.get_vault_secret RPC
+  // using the service_role key.
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_vault_secret`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "apikey": SUPABASE_SERVICE_ROLE_KEY,
+      "Authorization": `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+    },
+    body: JSON.stringify({ secret_name: name }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`vault secret "${name}" lookup failed (${res.status}): ${text}`);
+  }
+  const value = await res.json() as string | null;
+  return value ?? "";
 }
 
 async function verifySupabaseOtp(
@@ -109,9 +133,15 @@ async function fetchPendingSignup(email: string): Promise<PendingRow | null> {
 
 async function markPendingSignupConsumed(
   id: string,
-  owuiToken: string,
 ): Promise<void> {
-  const url = `${SUPABASE_URL}/rest/v1/pending_signups?id=eq.${encodeURIComponent(id)}`;
+  // Filter by both id AND status=pending so two concurrent requests for the
+  // same email cannot both consume the same row (defense-in-depth on top of
+  // the single-use OTP verification that already prevents the race in
+  // practice).
+  const url =
+    `${SUPABASE_URL}/rest/v1/pending_signups`
+    + `?id=eq.${encodeURIComponent(id)}`
+    + `&status=eq.pending`;
   const res = await fetch(url, {
     method: "PATCH",
     headers: {
@@ -120,7 +150,7 @@ async function markPendingSignupConsumed(
       "Authorization": `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
       "Prefer": "return=minimal",
     },
-    body: JSON.stringify({ status: "consumed", owui_token: owuiToken }),
+    body: JSON.stringify({ status: "consumed" }),
   });
   if (!res.ok) {
     const text = await res.text();
@@ -131,12 +161,25 @@ async function markPendingSignupConsumed(
 interface OwuiAdminToken { token: string }
 
 async function owuiAdminSignIn(): Promise<string> {
+  // Admin credentials live in the Supabase vault, not in env vars — fetch them
+  // at runtime on every request (cheap RPC, and avoids caching secrets in
+  // module scope across worker invocations).
+  const [adminEmail, adminPassword] = await Promise.all([
+    getVaultSecret("owui_admin_email"),
+    getVaultSecret("owui_admin_password"),
+  ]);
+  if (!adminEmail || !adminPassword) {
+    throw Object.assign(
+      new Error("OWUI admin credentials not found in vault"),
+      { status: 500 },
+    );
+  }
   const res = await fetch(`${OWUI_URL}/api/v1/auths/signin`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      email: OWUI_ADMIN_EMAIL,
-      password: OWUI_ADMIN_PASSWORD,
+      email: adminEmail,
+      password: adminPassword,
     }),
   });
   if (!res.ok) {
@@ -244,8 +287,7 @@ serve(async (req) => {
   }
 
   if (
-    !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SUPABASE_ANON_KEY ||
-    !OWUI_ADMIN_EMAIL || !OWUI_ADMIN_PASSWORD
+    !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SUPABASE_ANON_KEY
   ) {
     return jsonResponse({ error: "missing configuration" }, 500);
   }
@@ -291,8 +333,10 @@ serve(async (req) => {
       userJwt = created.token;
     }
 
-    // 4. Persist the consumed row + token.
-    await markPendingSignupConsumed(row.id, userJwt);
+    // 4. Mark the pending_signups row as consumed. The OWUI JWT is returned
+    //    to the callback page via the HTTP response and is NOT persisted in
+    //    the database (no bearer-token retention).
+    await markPendingSignupConsumed(row.id);
 
     // 5. Hand the JWT + the original message back to the callback page.
     return jsonResponse({ token: userJwt, message: row.message }, 200);

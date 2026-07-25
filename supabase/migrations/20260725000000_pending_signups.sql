@@ -7,7 +7,6 @@ CREATE TABLE IF NOT EXISTS public.pending_signups (
     email text NOT NULL,
     message text NOT NULL,
     status text NOT NULL DEFAULT 'pending',
-    owui_token text,
     created_at timestamptz NOT NULL DEFAULT now(),
     expires_at timestamptz NOT NULL
 );
