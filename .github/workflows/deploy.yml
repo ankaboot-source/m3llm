@@ -15,7 +15,6 @@ on:
       - 'Dockerfile*'
       - 'caddy/**'
       - 'fail2ban/**'
-      - 'landing/**'
       - '.env.example'
       - 'scripts/generate_env.sh'
       - 'scripts/build_openwebui.sh'
