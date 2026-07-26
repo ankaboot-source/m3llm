@@ -368,7 +368,7 @@ router_settings:
   timeout: 600
   retry_after: 1
   cooldown_time: 60
-  # --- 400-cooldown fix v2 (2026-07-26) ---
+  # --- 400-cooldown fix v3 (2026-07-26) ---
   # Problem: Cloudflare Workers AI free-plan quota exhaustion returns HTTP 400
   # "Model access denied". LiteLLM's Cloudflare exception mapper
   # (litellm_core_utils/exception_mapping_utils.py _map_cloudflare_exception)
@@ -382,17 +382,30 @@ router_settings:
   # lowest-latency (Cloudflare) deployment, all 3 retries hit the same dead
   # deployment, then fallbacks jump straight to cross-group (m3llm-reasoning /
   # m3llm-vision) — skipping the 6 healthy deployments in this group.
-  # Fix: lower the GLOBAL allowed_fails from 3 to 1. This is exception-type
-  # agnostic (counts any fail), so a single Cloudflare 400 (classified as
-  # APIError) cools down the deployment immediately, and the next retry
-  # rotates to a healthy deployment (OpenRouter / Mistral) in the same group.
-  # The per-error-type policies from ada670b are kept as a secondary layer for
-  # the day LiteLLM fixes the Cloudflare mapper, but the global allowed_fails=1
-  # is what actually fixes the user-facing cascade today.
+  #
+  # Cooldown path (lib-2 source audit, cooldown_handlers.py:195-200):
+  #   Because allowed_fails_policy is set, the v1 counter path runs
+  #   (should_cooldown_based_on_allowed_fails_policy, lines 398-430):
+  #     allowed_fails = get_allowed_fails_from_policy(exc) or self.allowed_fails
+  #     updated_fails = (failed_calls.get_cache(deployment) or 0) + 1
+  #     if updated_fails > allowed_fails: cooldown  # OFF-BY-ONE: strict >
+  #   For APIError (Cloudflare, not in isinstance list), get_allowed_fails_from_policy
+  #   returns None, so `None or self.allowed_fails` = self.allowed_fails (the global).
+  #   For BadRequestError (if mapper were fixed), `0 or self.allowed_fails` = self.allowed_fails
+  #   (issue #32425: `or` treats 0 as falsy — but neutralized here because we
+  #   set the global to 0 too, so `0 or 0` = 0).
+  #   For RateLimitError: `3 or self.allowed_fails` = 3 (per-exception override wins).
+  #
+  # Fix v1 (9856343) set allowed_fails=1, but `1 > 1` is False — needs 2 fails
+  # before cooldown. With latency-based-routing both fails hit the same dead
+  # Cloudflare deployment, wasting 2 of 3 retries. Fix v2 sets allowed_fails=0:
+  #   `1 > 0` = True → cooldown on the FIRST fail. Each retry rotates to a new
+  #   deployment, reaching healthy OpenRouter/Mistral deployments within the
+  #   retry budget.
   # Refs: github.com/BerriAI/litellm/issues/19216 (400 retried 3× bug)
   #       github.com/BerriAI/litellm/issues/27362 (same dead host retried)
   #       github.com/BerriAI/litellm/issues/32425 (AllowedFails=0 ignored bug)
-  allowed_fails: 1
+  allowed_fails: 0
   allowed_fails_policy:
     BadRequestErrorAllowedFails: 0       # cooldown on the very first 400 (secondary layer)
     RateLimitErrorAllowedFails: 3
