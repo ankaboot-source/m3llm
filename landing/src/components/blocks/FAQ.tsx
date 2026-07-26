@@ -32,25 +32,32 @@ export default function FAQ({ lang }: { lang: Lang }) {
     setOpenIndex((prev) => (prev === i ? null : i));
   };
 
+  // Plain-text emails that appear in FAQ answers and must be replaced with the
+  // JS-encoded ObfuscatedEmail component so the address never appears in the
+  // pre-rendered HTML. Order does not matter; longest-first avoids partial
+  // overlaps, but these two share no common substring.
+  const OBFUSCATED_EMAILS = ['aslema@m3llm.cafe', 'contact@ankaboot.io'];
+
   const renderAnswer = (text: string) => {
-    // The FAQ answer in content.ts contains aslema@m3llm.cafe in plain text.
-    // Replace it with the JS-encoded ObfuscatedEmail component so the email
-    // address never appears in the pre-rendered HTML.
-    const emailPlain = 'aslema@m3llm.cafe';
-    if (!text.includes(emailPlain)) {
+    const present = OBFUSCATED_EMAILS.filter((e) => text.includes(e));
+    if (present.length === 0) {
       return <p className="text-sm md:text-base text-muted-foreground leading-relaxed">{text}</p>;
     }
-    const parts = text.split(emailPlain);
+    const regex = new RegExp(`(${present.map((e) => e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g');
+    const parts = text.split(regex);
     return (
       <p className="text-sm md:text-base text-muted-foreground leading-relaxed">
-        {parts.map((part, idx) => (
-          <span key={idx}>
-            {part}
-            {idx < parts.length - 1 && (
-              <ObfuscatedEmail className="text-foreground underline decoration-primary/50 hover:decoration-primary" />
-            )}
-          </span>
-        ))}
+        {parts.map((part, idx) =>
+          present.includes(part) ? (
+            <ObfuscatedEmail
+              key={idx}
+              email={part}
+              className="text-foreground underline decoration-primary/50 hover:decoration-primary"
+            />
+          ) : (
+            <span key={idx}>{part}</span>
+          )
+        )}
       </p>
     );
   };
