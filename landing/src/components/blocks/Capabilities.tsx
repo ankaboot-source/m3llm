@@ -58,7 +58,7 @@ function M3llmAvatar({ lang }: { lang: Lang }) {
   );
 }
 
-type ChatLine = { role: 'user' | 'm3llm'; text: string };
+type ChatLine = { role: 'user' | 'm3llm'; text: string; image?: string; imageAlt?: string };
 
 function ChatPlayer({ chat, lang, playKey }: { chat: ChatLine[]; lang: Lang; playKey: string }) {
   const [visibleCount, setVisibleCount] = useState(0);
@@ -107,7 +107,17 @@ function ChatPlayer({ chat, lang, playKey }: { chat: ChatLine[]; lang: Lang; pla
         ) : (
           <div key={idx} className="chat-bubble">
             <M3llmAvatar lang={lang} />
-            <span className="chat-text">{line.text}</span>
+            <div className="chat-bubble-content">
+              <span className="chat-text">{line.text}</span>
+              {line.image && (
+                <img
+                  src={line.image}
+                  alt={line.imageAlt ?? ''}
+                  className="chat-image"
+                  loading="lazy"
+                />
+              )}
+            </div>
           </div>
         )
       )}

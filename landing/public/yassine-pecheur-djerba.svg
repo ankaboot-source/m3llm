@@ -1,0 +1,108 @@
+<svg width="480" height="300" viewBox="0 0 480 300" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Yassine le pêcheur de Djerba au lever du soleil, avec une tortue marine">
+  <!-- Sky gradient: dawn over Djerba -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff8ed"/>
+      <stop offset="45%" stop-color="#f5efe6"/>
+      <stop offset="75%" stop-color="#e8c9a0"/>
+      <stop offset="100%" stop-color="#d4a574"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7ec4d6"/>
+      <stop offset="60%" stop-color="#4a8fa8"/>
+      <stop offset="100%" stop-color="#2d5a6e"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#fff3d6"/>
+      <stop offset="60%" stop-color="#f0c878"/>
+      <stop offset="100%" stop-color="#e8a850" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="boat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4a3a30"/>
+      <stop offset="100%" stop-color="#3d2b20"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Sky -->
+  <rect width="480" height="180" fill="url(#sky)"/>
+
+  <!-- Sun rising -->
+  <circle cx="340" cy="150" r="55" fill="url(#sun)"/>
+  <circle cx="340" cy="155" r="28" fill="#fff3d6" opacity="0.95"/>
+
+  <!-- Djerba island silhouette on the horizon -->
+  <path d="M 0 175 Q 60 168 120 172 Q 180 165 240 170 Q 300 168 360 173 Q 420 169 480 174 L 480 180 L 0 180 Z" fill="#4a3a30" opacity="0.35"/>
+  <!-- Djerba landmark: a small minaret silhouette -->
+  <rect x="200" y="158" width="4" height="14" fill="#4a3a30" opacity="0.4"/>
+  <path d="M 200 158 L 202 152 L 204 158 Z" fill="#4a3a30" opacity="0.4"/>
+
+  <!-- Sea -->
+  <rect y="180" width="480" height="120" fill="url(#sea)"/>
+
+  <!-- Sun reflection on water -->
+  <ellipse cx="340" cy="185" rx="40" ry="4" fill="#fff3d6" opacity="0.5"/>
+  <ellipse cx="340" cy="195" rx="30" ry="3" fill="#fff3d6" opacity="0.35"/>
+  <ellipse cx="340" cy="205" rx="22" ry="2.5" fill="#fff3d6" opacity="0.25"/>
+
+  <!-- Gentle waves -->
+  <path d="M 0 210 Q 40 207 80 210 Q 120 213 160 210 Q 200 207 240 210 Q 280 213 320 210 Q 360 207 400 210 Q 440 213 480 210" stroke="#fff8ed" stroke-width="1" fill="none" opacity="0.3"/>
+  <path d="M 0 235 Q 50 232 100 235 Q 150 238 200 235 Q 250 232 300 235 Q 350 238 400 235 Q 450 232 480 235" stroke="#fff8ed" stroke-width="1" fill="none" opacity="0.25"/>
+  <path d="M 0 265 Q 60 262 120 265 Q 180 268 240 265 Q 300 262 360 265 Q 420 268 480 265" stroke="#fff8ed" stroke-width="1" fill="none" opacity="0.2"/>
+
+  <!-- The boat (centered, small wooden fishing boat) -->
+  <g transform="translate(180, 195)">
+    <!-- Boat hull -->
+    <path d="M 0 30 Q 60 45 120 30 L 110 18 Q 60 12 10 18 Z" fill="url(#boat)"/>
+    <!-- Boat rim highlight -->
+    <path d="M 10 18 Q 60 12 110 18" stroke="#6b5347" stroke-width="1.5" fill="none"/>
+    <!-- Mast -->
+    <line x1="60" y1="18" x2="60" y2="-15" stroke="#4a3a30" stroke-width="2"/>
+    <!-- Small sail (folded, dawn light) -->
+    <path d="M 60 -12 Q 78 -5 75 8 L 60 8 Z" fill="#fff8ed" opacity="0.9" stroke="#d4c4b4" stroke-width="0.8"/>
+  </g>
+
+  <!-- Yassine (small boy on the boat) -->
+  <g transform="translate(232, 188)">
+    <!-- Body -->
+    <rect x="0" y="8" width="10" height="14" rx="3" fill="#c97b4a"/>
+    <!-- Head -->
+    <circle cx="5" cy="5" r="5.5" fill="#e0a878"/>
+    <!-- Hair -->
+    <path d="M -0.5 3 Q 5 -2 10.5 3 Q 10 1 5 0 Q 0 1 -0.5 3 Z" fill="#3d2b20"/>
+    <!-- Cap (chechia-style, small red cap) -->
+    <path d="M -1 2 Q 5 -1 11 2 L 10 4 Q 5 2 0 4 Z" fill="#952328"/>
+    <!-- Arm pointing toward turtle -->
+    <line x1="9" y1="12" x2="16" y2="9" stroke="#e0a878" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Turtle swimming near the boat (right side) -->
+  <g transform="translate(340, 225)">
+    <!-- Shell -->
+    <ellipse cx="0" cy="0" rx="16" ry="11" fill="#5a7a4a"/>
+    <!-- Shell pattern -->
+    <path d="M -8 -3 L 0 -6 L 8 -3 M -8 3 L 0 6 L 8 3 M 0 -6 L 0 6" stroke="#3d5a2e" stroke-width="1" fill="none" opacity="0.6"/>
+    <ellipse cx="0" cy="0" rx="16" ry="11" stroke="#3d5a2e" stroke-width="1" fill="none"/>
+    <!-- Head -->
+    <ellipse cx="18" cy="-2" rx="5" ry="4" fill="#6b8a5a"/>
+    <!-- Eye -->
+    <circle cx="20" cy="-3" r="1" fill="#1a1a1a"/>
+    <!-- Flippers -->
+    <ellipse cx="-10" cy="-9" rx="6" ry="3" fill="#6b8a5a" transform="rotate(-25 -10 -9)"/>
+    <ellipse cx="10" cy="-9" rx="6" ry="3" fill="#6b8a5a" transform="rotate(25 10 -9)"/>
+    <ellipse cx="-10" cy="9" rx="6" ry="3" fill="#6b8a5a" transform="rotate(25 -10 9)"/>
+    <ellipse cx="10" cy="9" rx="6" ry="3" fill="#6b8a5a" transform="rotate(-25 10 9)"/>
+  </g>
+
+  <!-- Small fish near turtle for life -->
+  <g transform="translate(390, 250)" opacity="0.7">
+    <ellipse cx="0" cy="0" rx="5" ry="2.5" fill="#e8c9a0"/>
+    <path d="M -5 0 L -9 -3 L -9 3 Z" fill="#e8c9a0"/>
+  </g>
+  <g transform="translate(120, 255)" opacity="0.6">
+    <ellipse cx="0" cy="0" rx="4" ry="2" fill="#d4c4b4"/>
+    <path d="M -4 0 L -7 -2.5 L -7 2.5 Z" fill="#d4c4b4"/>
+  </g>
+
+  <!-- Soft dawn glow overlay -->
+  <rect width="480" height="300" fill="url(#sun)" opacity="0.08"/>
+</svg>
