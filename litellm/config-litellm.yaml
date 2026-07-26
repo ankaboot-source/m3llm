@@ -368,27 +368,38 @@ router_settings:
   timeout: 600
   retry_after: 1
   cooldown_time: 60
-  allowed_fails: 3
-  # --- 400-cooldown fix (2026-07-26) ---
+  # --- 400-cooldown fix v2 (2026-07-26) ---
   # Problem: Cloudflare Workers AI free-plan quota exhaustion returns HTTP 400
-  # "Model access denied". LiteLLM does NOT cooldown on 400 by default (only
-  # 429/401/408/404 trigger cooldown — see litellm/router_utils/cooldown_handlers.py
-  # _is_cooldown_required). With latency-based-routing always re-picking the
+  # "Model access denied". LiteLLM's Cloudflare exception mapper
+  # (litellm_core_utils/exception_mapping_utils.py _map_cloudflare_exception)
+  # only maps "Authentication error" and "must have required property" to
+  # BadRequestError — "Model access denied" falls through to the catch-all
+  # which raises APIError/APIConnectionError, NOT BadRequestError. So the
+  # per-error-type policies (allowed_fails_policy.BadRequestErrorAllowedFails
+  # and retry_policy.BadRequestErrorRetries) added in ada670b are silently
+  # bypassed (isinstance check fails), and the global allowed_fails/num_retries
+  # are used instead. With latency-based-routing always re-picking the
   # lowest-latency (Cloudflare) deployment, all 3 retries hit the same dead
   # deployment, then fallbacks jump straight to cross-group (m3llm-reasoning /
   # m3llm-vision) — skipping the 6 healthy deployments in this group.
-  # Fix: make 400 cooldown-eligible (cooldown on first 400) and cap 400 retries
-  # at 1. Result: 400 → Cloudflare deployment cooled down 60s → next retry picks
-  # a different healthy deployment (OpenRouter / Mistral) in the same group.
+  # Fix: lower the GLOBAL allowed_fails from 3 to 1. This is exception-type
+  # agnostic (counts any fail), so a single Cloudflare 400 (classified as
+  # APIError) cools down the deployment immediately, and the next retry
+  # rotates to a healthy deployment (OpenRouter / Mistral) in the same group.
+  # The per-error-type policies from ada670b are kept as a secondary layer for
+  # the day LiteLLM fixes the Cloudflare mapper, but the global allowed_fails=1
+  # is what actually fixes the user-facing cascade today.
   # Refs: github.com/BerriAI/litellm/issues/19216 (400 retried 3× bug)
   #       github.com/BerriAI/litellm/issues/27362 (same dead host retried)
+  #       github.com/BerriAI/litellm/issues/32425 (AllowedFails=0 ignored bug)
+  allowed_fails: 1
   allowed_fails_policy:
-    BadRequestErrorAllowedFails: 0       # cooldown on the very first 400
+    BadRequestErrorAllowedFails: 0       # cooldown on the very first 400 (secondary layer)
     RateLimitErrorAllowedFails: 3
     TimeoutErrorAllowedFails: 3
     InternalServerErrorAllowedFails: 3
   retry_policy:
-    BadRequestErrorRetries: 1           # at most 1 retry on 400, then failover
+    BadRequestErrorRetries: 1           # at most 1 retry on 400, then failover (secondary layer)
     RateLimitErrorRetries: 3
     TimeoutErrorRetries: 2
   # Global default max_tokens for all models. Per-model litellm_params.max_tokens
