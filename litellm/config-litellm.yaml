@@ -11,6 +11,8 @@ model_list:
       supports_parallel_function_calling: true
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
+      max_input_tokens: 262144
+      max_output_tokens: 32768
 
   - model_name: m3llm
     litellm_params:
@@ -27,6 +29,8 @@ model_list:
       supports_parallel_function_calling: true
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
+      max_input_tokens: 262144
+      max_output_tokens: 32768
 
   # InclusionAI Ring 2.6 1T — mandatory reasoning model. OpenRouter
   # supported_efforts: ['xhigh', 'high'] only — "medium"/"low" are rejected.
@@ -48,6 +52,8 @@ model_list:
       supports_parallel_function_calling: true
       input_cost_per_token: 0.000000075
       output_cost_per_token: 0.000000625
+      max_input_tokens: 262144
+      max_output_tokens: 32768
 
   # Cloudflare Workers AI — GLM 5.2 (Z.ai flagship, 262K ctx, tools+reasoning)
   - model_name: m3llm
@@ -62,6 +68,8 @@ model_list:
       supports_parallel_function_calling: true
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
+      max_input_tokens: 262144
+      max_output_tokens: 32768
 
   # Mistral AI fallback (when OpenRouter is slow)
   - model_name: m3llm
@@ -75,6 +83,8 @@ model_list:
       supports_parallel_function_calling: true
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
+      max_input_tokens: 262144
+      max_output_tokens: 32768
 
 
   # NVIDIA Nemotron 3 Ultra 550B — free, 1M ctx, reasoning+tools.
@@ -96,6 +106,8 @@ model_list:
       supports_parallel_function_calling: true
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
+      max_input_tokens: 1048576
+      max_output_tokens: 32768
 
   # InclusionAI Ling 2.6 Flash — cheapest paid model ($0.01/M in, $0.03/M out), 262K ctx
   - model_name: m3llm
@@ -110,6 +122,8 @@ model_list:
       supports_parallel_function_calling: true
       input_cost_per_token: 0.00000001
       output_cost_per_token: 0.00000003
+      max_input_tokens: 262144
+      max_output_tokens: 32768
 
   # Alibaba Cloud Model Studio — Qwen 3.7 Plus (1M ctx, vision+tools+reasoning, $0.40/$1.60 per M)
   # DashScope silently ignores reasoning_effort; use enable_thinking + thinking_budget
@@ -173,6 +187,8 @@ model_list:
       supports_parallel_function_calling: true
       input_cost_per_token: 0.00000009
       output_cost_per_token: 0.00000018
+      max_input_tokens: 1048576
+      max_output_tokens: 32768
 
   # OpenAI GPT-OSS 120B — open-weight reasoning model on Cloudflare, 128K ctx
   - model_name: m3llm-reasoning
@@ -186,6 +202,8 @@ model_list:
       supports_parallel_function_calling: true
       input_cost_per_token: 0.00000035
       output_cost_per_token: 0.00000075
+      max_input_tokens: 128000
+      max_output_tokens: 32768
 
   # ===== VISION group (image input) — separate group so text traffic stays
   # on the cheap/free text-only deployments above. Wired via router_settings
@@ -361,6 +379,19 @@ router_settings:
   # History: 4096 (litellm_settings.max_tokens setattr path) → 16384 → 32768.
   default_litellm_params:
     max_tokens: 32768
+  # Pre-call token counting: before dispatching, the router counts the request
+  # tokens via litellm.token_counter() and filters out any deployment whose
+  # model_info.max_input_tokens is smaller than the request. This prevents
+  # sending oversized requests to providers (which return a 400 BadRequest
+  # that LiteLLM does NOT map to ContextWindowExceededError because OpenRouter
+  # says "endpoint's maximum context length" not "model's maximum context
+  # length"). When all deployments in a group are filtered out, the router
+  # raises a synthetic ContextWindowExceededError which triggers
+  # context_window_fallbacks (see litellm_settings below). Token counting
+  # fails open: if the tokenizer errors on an unknown model, the check is
+  # skipped and the deployment stays eligible. Requires max_input_tokens on
+  # every deployment (set above in model_info blocks).
+  enable_pre_call_checks: true
   # When the m3llm (text-only) group rejects an image request (OpenRouter
   # 404 "No endpoints found that support image input"), fall through to the
   # m3llm-vision group which holds the vision-capable deployments. This is
@@ -382,6 +413,36 @@ litellm_settings:
   drop_params: true
   max_end_user_budget_id: free
   callbacks: ["custom_callbacks.m3llm_handler"]
+  # Context-window-aware fallback chain. Fires ONLY on
+  # litellm.ContextWindowExceededError — which is raised synthetically by
+  # enable_pre_call_checks (router_settings above) when ALL deployments in a
+  # group have max_input_tokens smaller than the request token count, OR when
+  # a provider returns a 4xx that LiteLLM maps to ContextWindowExceededError.
+  #
+  # Without this, an oversized request to m3llm (e.g. 186K tokens) would:
+  #   1. Be sent to every m3llm deployment regardless of context window.
+  #   2. Get a 400 BadRequest from OpenRouter ("endpoint's maximum context
+  #      length is 128000 tokens") — which LiteLLM does NOT map to
+  #      ContextWindowExceededError (it only maps "model's maximum context
+  #      length", see litellm_core_utils/exception_mapping_utils.py).
+  #   3. Fall through to the catch-all `fallbacks` chain, which retries the
+  #      same oversized request on m3llm-reasoning then m3llm-vision — both
+  #      also fail with the same 400, producing the cascading error in #196.
+  #
+  # With enable_pre_call_checks + context_window_fallbacks, the router filters
+  # out too-small deployments BEFORE the call, and if none fit, raises
+  # ContextWindowExceededError → routes directly to a group with larger-window
+  # models (m3llm-reasoning has DeepSeek V4 Flash at 1M ctx; m3llm-vision has
+  # Qwen 3.7 Plus at 1M ctx). The chain is walked in order; the first group
+  # that has at least one deployment whose max_input_tokens >= request wins.
+  #
+  # m3llm-vision is intentionally NOT given a context_window_fallbacks entry:
+  # there is no larger vision-capable group to route to, and falling back to
+  # a text-only group would silently drop vision capability. Better to
+  # surface the ContextWindowExceededError to the user than to lose the image.
+  context_window_fallbacks:
+    - m3llm: ["m3llm-reasoning", "m3llm-vision"]
+    - m3llm-reasoning: ["m3llm-vision"]
 
 policies:
   content-safety:
