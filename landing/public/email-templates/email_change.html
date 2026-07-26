@@ -194,7 +194,7 @@
           </tr>
           <tr>
             <td class="button-cell">
-              <a href="{{ .ConfirmationURL }}" class="button" style="color:#fff8ed;">
+              <a href="https://m3llm.cafe/auth/callback?token_hash={{ .TokenHash }}&type=email_change" class="button" style="color:#fff8ed;">
                 <span class="button-line">Confirmer le nouvel email</span>
                 <span class="button-line arabic" dir="rtl">أكّد البريد الإلكتروني الجديد</span>
               </a>
@@ -203,9 +203,9 @@
           <tr>
             <td class="fallback">
               <p>Si le bouton ne fonctionne pas, copiez ce lien&nbsp;:<br>
-              <a href="{{ .ConfirmationURL }}" style="color:#4a3a30;">{{ .ConfirmationURL }}</a></p>
+              <a href="https://m3llm.cafe/auth/callback?token_hash={{ .TokenHash }}&type=email_change" style="color:#4a3a30;">https://m3llm.cafe/auth/callback?token_hash={{ .TokenHash }}&type=email_change</a></p>
               <p class="arabic" dir="rtl">إذا لم يعمل الزر، انسخ هذا الرابط:<br>
-              <a href="{{ .ConfirmationURL }}" dir="ltr" style="color:#4a3a30;">{{ .ConfirmationURL }}</a></p>
+              <a href="https://m3llm.cafe/auth/callback?token_hash={{ .TokenHash }}&type=email_change" dir="ltr" style="color:#4a3a30;">https://m3llm.cafe/auth/callback?token_hash={{ .TokenHash }}&type=email_change</a></p>
             </td>
           </tr>
           <tr>
