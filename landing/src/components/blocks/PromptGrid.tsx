@@ -22,7 +22,7 @@ export default function PromptGrid({ lang }: { lang: Lang }) {
             <p className="text-sm text-muted-foreground line-clamp-2">
               {lang === 'ar' ? card.teaserAr : card.teaserFr}
             </p>
-            <span className="text-xs text-muted-foreground mt-2 block">{t('cardHint')}</span>
+            <span className={`text-muted-foreground mt-2 block ${lang === 'ar' ? 'text-sm' : 'text-xs'}`}>{t('cardHint')}</span>
           </a>
         ))}
       </div>

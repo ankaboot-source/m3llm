@@ -176,7 +176,7 @@ export default function Capabilities({ lang }: { lang: Lang }) {
               <div key={promise.id} className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-2 px-1.5 pb-1">
                   <span aria-hidden="true" className="text-xs opacity-70">{promise.icon}</span>
-                  <span className="text-xs font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                  <span className={`text-xs font-medium text-muted-foreground ${lang !== 'ar' ? 'uppercase tracking-[0.09em]' : ''}`}>
                     {lang === 'ar' ? promise.titleAr : promise.titleFr}
                   </span>
                   <span className="flex-1 h-px bg-border/60" aria-hidden="true" />
@@ -193,7 +193,7 @@ export default function Capabilities({ lang }: { lang: Lang }) {
                       type="button"
                       onClick={() => setSelected(i)}
                       aria-pressed={isActive}
-                      className={`capability-card relative w-full text-left flex items-center gap-2.5 px-3.5 py-3 rounded-xl border text-lg leading-tight transition ${
+                      className={`capability-card relative w-full text-start flex items-center gap-2.5 px-3.5 py-3 rounded-xl border text-lg leading-tight transition ${
                         isActive
                           ? 'border-border bg-primary/10 font-semibold'
                           : 'border-border/50 hover:border-border hover:bg-primary/5'
