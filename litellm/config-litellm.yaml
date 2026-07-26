@@ -406,11 +406,21 @@ router_settings:
   #       github.com/BerriAI/litellm/issues/27362 (same dead host retried)
   #       github.com/BerriAI/litellm/issues/32425 (AllowedFails=0 ignored bug)
   allowed_fails: 0
+  # All per-exception allowed_fails set to 0 (fix v4, 2026-07-26).
+  # The v1 cooldown path (should_cooldown_based_on_allowed_fails_policy,
+  # cooldown_handlers.py:398-430) computes:
+  #   allowed_fails = get_allowed_fails_from_policy(exc) or self.allowed_fails
+  # For RateLimitError, get_allowed_fails_from_policy returns the per-exception
+  # value (3), and `3 or 0` = 3 — so the global allowed_fails=0 was OVERRIDDEN
+  # for 429 errors. With `1 > 3` False, the router retried the same dead Cloudflare
+  # deployment 3 times (num_retries=3), never cooling it down, then cascaded to
+  # m3llm-reasoning → m3llm-vision (both also 429). Setting all to 0 ensures
+  # `0 or 0` = 0 for every exception type → `1 > 0` True → cooldown on first fail.
   allowed_fails_policy:
-    BadRequestErrorAllowedFails: 0       # cooldown on the very first 400 (secondary layer)
-    RateLimitErrorAllowedFails: 3
-    TimeoutErrorAllowedFails: 3
-    InternalServerErrorAllowedFails: 3
+    BadRequestErrorAllowedFails: 0
+    RateLimitErrorAllowedFails: 0
+    TimeoutErrorAllowedFails: 0
+    InternalServerErrorAllowedFails: 0
   retry_policy:
     BadRequestErrorRetries: 1           # at most 1 retry on 400, then failover (secondary layer)
     RateLimitErrorRetries: 3
