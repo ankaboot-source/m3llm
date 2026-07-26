@@ -87,16 +87,19 @@ async function insertPendingSignup(
 }
 
 async function sendMagicLinkOtp(email: string): Promise<void> {
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/otp`, {
+  // GoTrue reads redirect_to from query params, NOT from the JSON body.
+  // OtpParams / MagicLinkParams / SignupParams structs have no redirect_to field,
+  // so putting it in the body is silently dropped. The Supabase JS client
+  // sends it as a query param automatically; our raw fetch must do the same.
+  const url = new URL(`${SUPABASE_URL}/auth/v1/otp`);
+  url.searchParams.set("redirect_to", AUTH_CALLBACK_URL);
+  const res = await fetch(url.toString(), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "apikey": SUPABASE_ANON_KEY,
     },
-    body: JSON.stringify({
-      email,
-      options: { redirect_to: AUTH_CALLBACK_URL },
-    }),
+    body: JSON.stringify({ email }),
   });
   if (!res.ok) {
     const text = await res.text();
