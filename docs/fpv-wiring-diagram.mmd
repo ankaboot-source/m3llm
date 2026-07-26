@@ -1,0 +1,49 @@
+---
+title: 🔌 Schéma de câblage - Drone FPV 5 pouces
+---
+graph TB
+    subgraph "⚡ ALIMENTATION (Power)"
+        B[("🔋 Batterie LiPo 4S\n1300-1500mAh")] -->|XT60| PDB["🟦 PDU / ESC 4-en-1\n(Boitier d'alimentation)"]
+    end
+
+    subgraph "🧠 CONTRÔLEUR DE VOL (Flight Controller)"
+        FC["🟩 Flight Controller\n(F4/F7 - Betaflight)"]
+    end
+
+    subgraph "🔧 MOTEURS (Motors)"
+        M1["⚙️ Moteur 1\n(2207 - Avant Droit)"]
+        M2["⚙️ Moteur 2\n(2207 - Arrière Gauche)"]
+        M3["⚙️ Moteur 3\n(2207 - Avant Gauche)"]
+        M4["⚙️ Moteur 4\n(2207 - Arrière Droit)"]
+    end
+
+    subgraph "📡 RÉCEPTEUR (RX)"
+        RX["📻 Récepteur ELRS\n(ExpressLRS / FrSky)"]
+    end
+
+    subgraph "🎥 SYSTÈME FPV"
+        CAM["📷 Caméra FPV\n(Caddx / RunCam)"]
+        VTX["📡 VTX 5.8GHz\n(400-800mW)"]
+        ANT["📶 Antenne\n(Lollipop/Pagoda)"]
+    end
+
+    PDB -->|"+5V / GND"| FC
+    PDB -->|"+5V / GND"| CAM
+    PDB -->|"VBAT + GND"| VTX
+    PDB -->|"+5V / GND"| RX
+
+    FC -->|"Signal M1"| M1
+    FC -->|"Signal M2"| M2
+    FC -->|"Signal M3"| M3
+    FC -->|"Signal M4"| M4
+
+    PDB -->|"Puissance M1"| M1
+    PDB -->|"Puissance M2"| M2
+    PDB -->|"Puissance M3"| M3
+    PDB -->|"Puissance M4"| M4
+
+    RX -->|"UART TX/RX"| FC
+    CAM -->|"Vidéo (CVBS)"| VTX
+    VTX -->|"RF"| ANT
+
+    FC -->|"SmartAudio/IRC"| VTX
