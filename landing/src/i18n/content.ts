@@ -362,13 +362,13 @@ export const capabilities: {
     chatFr: [
       { role: 'user', text: 'Je cherche un emploi : dis-moi quel poste, quelle ville et quel type de contrat tu vises, et je cherche immédiatement des offres sur les sites tunisiens (TanitJobs, Keejob, Farojob, ANETI, TunisieTravail, EmploiTunisie, Tunisie-Emploi). Tu me présentes les plus pertinentes. Si tu as un CV, partage-le en texte brut pour affiner la recherche. Une fois que tu choisis une offre (ou que tu en colles une autre), je te pose des questions ciblées sur ton profil pour générer le CV et la lettre de motivation les plus ajustés possible à l\'offre, en PDF.' },
       { role: 'm3llm', text: 'Asslema 🌿 J’ai bien reçu ta demande. Pour que je puisse lancer la recherche et te trouver les meilleures offres, j’ai besoin de quelques précisions – dis-moi en **un seul message** :…' },
-      { role: 'user', text: 'Je cherche un poste de développeur web à Tunis, CDI. Voici mon CV en texte brut : , développeur full-stack, 3 ans d\'expérience, React, Node.js, Python.' },
+      { role: 'user', text: 'Je cherche un poste de développeur web à Tunis, CDI. Voici mon CV en texte brut : développeur full-stack, 3 ans d\'expérience, React, Node.js, Python.' },
       { role: 'm3llm', text: 'Parfait, merci ! Je lance immédiatement la recherche sur les sites tunisiens. *[Recherche en cours...]* Voici les offres les plus pertinentes trouvées (triées par score) :…' },
     ],
     chatAr: [
       { role: 'user', text: 'نقلب على خدمة: قوللي أي بوسط، أي مدينة وأي نوع عقد تحب، ونعا نقلب فورا على عروض في المواقع التونسية (TanitJobs، Keejob، Farojob، ANETI، TunisieTravail، EmploiTunisie، Tunisie-Emploi). تعرضلي الأكثر مناسبة. كان عندك CV، شاركو كنص باش نضبطو البحث. منين تختار عرض (أو تحط وحدوخر)، نسقسك أسئلة دقيقة على بروفايلك باش ننتجلك CV وخطاب ترشح الأكثر مناسبة للعرض، في PDF.' },
       { role: 'm3llm', text: 'أهلا بيك! كـ بـ عملك نخدمك على قدّ ما نقدر. نحتاج منك المعلومـات التالية باش نبدا نقلبلك على العروض في المواقع التونسية (TanitJobs، Keejob، Farojob، ANETI، TunisieTravail، EmploiTunisie، Tunisie-Emploi):…' },
-      { role: 'user', text: 'نقلب على بوسط مطور ويب في تونس، CDI. هاو CV متاعي كنص: ، مطور full-stack، 3 سنين خبرة، React، Node.js، Python.' },
+      { role: 'user', text: 'نقلب على بوسط مطور ويب في تونس، CDI. هاو CV متاعي كنص: مطور full-stack، 3 سنين خبرة، React، Node.js، Python.' },
       { role: 'm3llm', text: 'وفقاً للإرشادات، نبدأ بالبحث في قاعدة المعرفة المحلية ثم نوسّع البحث للمواقع التونسية. نلقاولك عروض شغل مطور ويب CDI في تونس ونعرضلك الأكثر مناسبة لـ CV متاعك.' },
     ],
   },
@@ -391,7 +391,7 @@ export const capabilities: {
       { role: 'user', text: 'Recherche les articles scientifiques les plus récents sur l\'agronomie, en valorisant en priorité la recherche tunisienne, puis synthétise l\'état actuel du savoir à partir des résultats pertinents — avancées, débats, pistes de recherche — et propose-moi les références téléchargeables.' },
       { role: 'm3llm', text: 'Asslema ! Même si le café est calme en ce moment, je te prépare une petite synthèse des dernières avancées en agronomie, avec un coup de projecteur sur les chercheurs tunisiens. Voici une mise à jour des travaux les plus pertinents des dernières années, issus de revues scientifiques de premier plan. --- ## 🧪 **Synthèse de l\'état de l\'art en agronomie**…' },
       { role: 'user', text: 'Télécharge-moi le premier article le plus pertinent.' },
-      { role: 'm3llm', text: '**Première Réponse de l\'Agent IA :** "Je ne peux pas télécharger directement des fichiers ou accéder à des bases de données externes pour télécharger des articles. Cependant, je peux te guider vers les meilleurs outils et méthodes pour trouver et télécharger le premier article le plus pertinent sur ton sujet d\'intérêt. Voici une méthode étape par étape pour y parvenir :…' },
+      { role: 'm3llm', text: 'Tout de suite, pour trouver les derniers articles scientifiques tunisiens en agronomie, notamment ceux ayant un impact important ou des résultats nouveaux, je vais utiliser l\'outil `scisearch` et trier les résultats par nombre de citations (`cited_by_count`) et par année (`year_from=2023`). --- ### **Recherche des derniers articles scientifiques en agronomie tunisienne** **Sujet :** évolutions de l\'agriculture tunisienne, défis environnementaux, innovations agricoles, gestion des ressources en eau, changements climatiques et leur impact sur la production agricole.…' },
     ],
     chatAr: [
       { role: 'user', text: 'قلب على أحدث المقالات العلمية على الفلاحة، مع تقديم البحث التونسي أولا، منين لخمّ الحالة الحالية للمعرفة من النتائج المناسبة — تطورات، نقاشات، مسارات بحث — واقترحلي المراجع المتاحة للتحميل.' },
@@ -417,9 +417,9 @@ export const capabilities: {
     ctaAr: 'رسّم معلوماتي',
     chatFr: [
       { role: 'user', text: 'Génère-moi un graphique en barres : Q1=12000, Q2=18000, Q3=15000, Q4=21000 TND.' },
-      { role: 'm3llm', text: 'Salut ! 😊 Malheureusement, je n\'ai pas d\'outil dédié pour générer un graphique en barres précis à partir de données chiffrées. Mais voici ce que je peux te proposer : --- ### 📊 Représentation textuelle — Évolution testrielle (TND)…' },
+      { role: 'm3llm', text: 'Voici le graphique en barres que tu as demandé 😊 Voici le résultat :…' },
       { role: 'user', text: 'Ajoute un titre et des labels aux axes.' },
-      { role: 'm3llm', text: 'Salut ! 😊 Je ne peux pas tracer directement un graphique ici, mais voici comment améliorer ton tableau avec un titre et des labels clairs — prêt à coller dans Excel, Google Sheets ou tout outil de visusation : --- 🎯 **Titre** : **Chiffre d\'affaires testriel – 2024 (TND)** 📊 **Axes** : - **Axe des X (horizontal)** : Testre (Q1, Q2, Q3, Q4) - **Axe des Y (vertical)** : Montant (en milliers de TDT) --- 📋 **Tableau structuré**…' },
+      { role: 'm3llm', text: 'Voici le graphique avec les titres ajoutés : ![Graphique en barres des ventes trimestrielles](https://quickchart.io/chart?c={ type: \'bar\', data: { labels: [\'Q1\', \'Q2\', \'Q3\', \'Q4\'], datasets: [{ label: \'Chiffre d\'affaires (TND)\', data: [12000, 18000, 15000, 21000], backgroundColor: [ \'rgba(255, 99, 132, 0.7)\', \'rgba(54, 162, 235, 0.7)\', \'rgba(255, 206, 86, 0.7)\', \'rgba(75, 192, 192, 0.7)\' ], borderColor: [ \'rgba(2…' },
     ],
     chatAr: [
       { role: 'user', text: 'نتجلي رسم بياني بالأعمدة: Q1=12000، Q2=18000، Q3=15000، Q4=21000 دينار.' },
@@ -454,6 +454,7 @@ export const capabilities: {
       { role: 'user', text: 'اقترحلي نصيحة ولا علاج وقائي بسيط وطبيعي على قدر الفصل الحالي ووقت اليوم (مثلا تيلة ضد البرد في الشتاء، شرب الماء في الصيف، الهضم بعد العشا، طاقة وقت الفطور…). تجنّب العلاجات الطبية الثقيلة؛ قدّم الرفاهية اليومية والوقاية' },
       { role: 'm3llm', text: '﴿مَرْحَبًا! إليك نصيحة وقائية بسيطة تناسب فصل الصيف ووقت الصباح لتزيد من نشاطك وتدعم صحتك العامة. **العلاج الوقائي:** ☕️ **شاي الزنجبيل مع العسل والليمون** - **المكوّنات:** ½ ملعقة صغيرة من الزنجبيل الطازج المبشور، ملعقة صغيرة عسل طبيعي، عصير نصف ليمونة، كوب ماء ساخن. - **طريقة التحضير:** ضع الزنجبيل في الماء الساخن، اتركه يتخمر 5‑7 دقائق، ثم أضف العسل والليمون. اشربه دافئًا قبل الفطور أو بعد الصباح مباشرة.…' },
       { role: 'user', text: 'أعطيني تيلة للهضم بعد العشا.' },
+      { role: 'm3llm', text: 'أهلا بيك! 🌿 تيلة للهضم بعد العشا، فكرة ممتازة — خاصة بعد أكلة تونسية بنينة (كيما عصيدة، ملوخية ولا كسكسي!). باش نراجعو **دليل العلاج بالنباتات التونسي** باش نقترحلك وصفة **أصيلة، بسيطة ومفعولة**، بنباتات نلقاوها بسهولة في تونس. ![[قلبة في قاعدة المعرفة...]]()…' },
     ],
   },
   {
@@ -472,7 +473,7 @@ export const capabilities: {
     ctaFr: 'Cultiver mon jardin',
     ctaAr: 'ازرع بستاني',
     chatFr: [
-      { role: 'user', text: 'Donne-moi des conseils de jardinage précis pour un potager adaptés à ma locsation actuelle, à la météo du jour et au mois en cours, avec un calendrier d\'arrosage et de fertilisation.' },
+      { role: 'user', text: 'Donne-moi des conseils de jardinage précis pour un potager adaptés à ma localisation actuelle, à la météo du jour et au mois en cours, avec un calendrier d\'arrosage et de fertilisation.' },
       { role: 'm3llm', text: 'Bonjour ! 🌱 Pour vous proposer un calendrier d’arrosage et de fertilisation parfaitement adapté, j’ai besoin de connaître votre ville ou région en Tunisie. Pouvez‑vous me préciser où se situe votre potager ?' },
       { role: 'user', text: 'Quelles variétés de tomates planter ce mois-ci ?' },
       { role: 'm3llm', text: 'Quelles sont la ville ou la région de Tunisie où se trouve votre potager ? Cela me permettra d’ajuster les variétés et le calendrier d’arrosage / fertilisation à votre climat local.' },
@@ -500,8 +501,8 @@ export const capabilities: {
     ctaFr: 'Vivre ma spiritualité',
     ctaAr: 'عيش روحانيتي',
     chatFr: [
-      { role: 'user', text: 'Donne-moi les horaires de prières exacts pour aujourd\'hui à ma locsation actuelle, un verset du Coran avec son explication, et un Hadith authentique (sahih) du jour avec sa source. Évite toute pratique superstitieuse ou innovée (bid\'a)' },
-      { role: 'm3llm', text: 'Asslema. Pour te donner les horaires de prière précis ainsi qu’un verset et un hadith authentiques avec leurs sources, j’ai besoin de ta locsation actuelle (ville ou coordonnées proches).…' },
+      { role: 'user', text: 'Donne-moi les horaires de prières exacts pour aujourd\'hui à ma localisation actuelle, un verset du Coran avec son explication, et un Hadith authentique (sahih) du jour avec sa source. Évite toute pratique superstitieuse ou innovée (bid\'a)' },
+      { role: 'm3llm', text: 'Asslema. Pour te donner les horaires de prière précis ainsi qu’un verset et un hadith authentiques avec leurs sources, j’ai besoin de ta localisation actuelle (ville ou coordonnées proches).…' },
       { role: 'user', text: 'Récite-moi la sourate Al-Fatiha avec son explication.' },
       { role: 'm3llm', text: '﴿الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ﴾ « Louange à Allah, Seigneur de l’univers. » ﴿الرَّحْمَـٰنِ الرَّحِيمِ﴾ « Le Tout‑Miséricordieux, le Très‑Miséricordieux. » ﴿مَالِكِ يَوْمِ الدِّينِ﴾ « Maître du Jour du Jugement. » ﴿إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ﴾ « C’est Toi que nous adorons, et c’est Toi dont nous demandons secours. » ﴿اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ﴾ « Guide-nous dans le droit chemin, »…' },
     ],
@@ -562,10 +563,10 @@ export const capabilities: {
       { role: 'm3llm', text: 'Pour un trajet **Kasserine → Haouaria** **le plus économique**, voici les options classées par coût (du moins cher au plus cher), avec leurs avantages et inconvénients : --- ### 🚍 **1. Bus interurbains (SNCFT + Sociétés privées) – ~10-15 TND** **Le moins cher**, mais le plus long (5h30-7h selon les correspondances).…' },
     ],
     chatAr: [
-      { role: 'user', text: 'كيفاش نروح من القصرين إلى الحوامدية؟ الطريق، المسافة، المدة.' },
-      { role: 'm3llm', text: 'سأبحث لك عن الطريق بين القصرين والحوامدية باستخدام الخرائط.' },
+      { role: 'user', text: 'كيفاش نروح من القصرين إلى الحوّارية؟ الطريق، المسافة، المدة.' },
+      { role: 'm3llm', text: 'سأبحث لك عن الطريق بين القصرين والحوّارية باستخدام الخرائط.' },
       { role: 'user', text: 'أش من وسيلة النقل الأكثر اقتصاد؟' },
-      { role: 'm3llm', text: 'وعلاش، خويا. على حساب الـ OpenStreetMap، المسافة بين القصرين والحوامدية تقريباً **260 كلم**، والمدة بالسيارة حوالي **3 س ونص** (إذا الطريق مفتوحة وما فيش زحمة). بالنسبة لأقتصد وسيلة نقل:…' },
+      { role: 'm3llm', text: 'وعلاش، خويا. على حساب الـ OpenStreetMap، المسافة بين القصرين والحوّارية تقريباً **245 كلم**، والمدة بالسيارة حوالي **3 س و15 دقيقة** (إذا الطريق مفتوحة وما فيش زحمة). بالنسبة لأقتصد وسيلة نقل:…' },
     ],
   },
   // === Culture & Loisirs ===
@@ -586,7 +587,7 @@ export const capabilities: {
     ctaAr: 'طبخ تونسي',
     photo: '/slata-mechouia.jpg',
     chatFr: [
-      { role: 'user', text: 'Je veux cuisiner tunisien. Pose-moi les bonnes questions (nombre de personnes, moment de la journée, ingrédients disponibles, type de repas, contraintes altaires) puis propose-moi une recette authentique adaptée.' },
+      { role: 'user', text: 'Je veux cuisiner tunisien. Pose-moi les bonnes questions (nombre de personnes, moment de la journée, ingrédients disponibles, type de repas, contraintes alimentaires) puis propose-moi une recette authentique adaptée.' },
       { role: 'm3llm', text: 'Asslema ! 🌞 Avant de te proposer une vraie recette authentique, laisse-moi te poser les questions qu\'il faut :…' },
       { role: 'user', text: 'Pour 4 personnes, le soir, j\'ai des tomates, poivrons, oignons, ail, huile d\'olive, thon. Propose-moi une recette.' },
       { role: 'm3llm', text: 'Parfait ! Avec ces ingrédients, je te propose une **Ojja au thon** (ou Chakchouka tunisienne au thon) – un plat du soir rapide, savoureux et authentique. Je vais d\'abord vérifier la recette dans nos archives du terroir. **Recherche dans la base de connaissances...** J\'ai trouvé une fiche sur la **chakchouka** (الشكشوكة) qui correspond parfaitement. Voici la recette adaptée à 4 personnes. --- ## 🍳 Ojja au thon – شكشوكة بالتون…' },
@@ -597,6 +598,7 @@ export const capabilities: {
       { role: 'user', text: 'نبغي نطبخ تونسي. سقسني الأسئلة المناسبة (عدد الأشخاص، وقت اليوم، المقادير المتوفرة، نوع الوجبة، القيود الغذائية) منين اقترحلي وصفة أصيلة مناسبة.' },
       { role: 'm3llm', text: 'السلام كم! 👋 بغيا نجهّزلك وصفة تونسية أصيلة، فلازم نتعرف على شوية تفاصيل باش نختار لك الأنسب. **سؤالات الشخصية اللي هديرلك يومها كلنا مرة وحدة:**…' },
       { role: 'user', text: 'لـ 4 أشخاص، العشا، عندي طماطم، فلفل، بصل، ثوم، زيت زيتون، تونة. اقترحلي وصفة.' },
+      { role: 'm3llm', text: 'باهي! بهالمقادير، نقترحلك **عجة بالتونة** (ولا شكشوكة تونسية بالتونة) – أكلة عشا خفيفة، بنينة وأصيلة. نبدا نلقى الوصفة في أرشيفاتنا التراثية. **قلبة في قاعدة المعرفة...** لقيت كرت على **الشكشوكة** (الشكشوكة) اللي يناسب مليح. هاو الوصفة مكيّفة لـ 4 أشخاص. --- ## 🍳 عجة بالتونة – شكشوكة بالتون…' },
       { role: 'user', text: 'قلبلي على رسمة توضيحية حرة الحقوق باش نوضح بها هذا الطبق باستعمال أداة illustration.' },
       { role: 'm3llm', text: 'أحب الفكرة! هعمل شرح بصري واضح للطبق باستعمال illustration. هقوم بطلب رسم توضيحي حر بحيث نقدر نوضح لك الطبق النهائي.', image: '/slata-mechouia.jpg', imageAlt: 'Slata mechouia tunisienne' },
     ],
@@ -617,9 +619,9 @@ export const capabilities: {
     ctaFr: 'M\u2019informer',
     ctaAr: 'اطّلع',
     chatFr: [
-      { role: 'user', text: 'Donne-moi les actutés principales par catégorie : toutes. Commence par celles de la Tunisie, puis les faits marquants internationaux qui concernent la Tunisie ou le monde arabe.' },
-      { role: 'm3llm', text: 'Asslema ! Je vais te chercher les actutés tunisiennes et internationales qui touchent la Tunisie et le monde arabe. Un instant, je consulte mes sources. **Actutés tunisiennes :**…' },
-      { role: 'user', text: 'Donne-moi plus de détails sur la première actuté tunisienne.' },
+      { role: 'user', text: 'Donne-moi les actualités principales par catégorie : toutes. Commence par celles de la Tunisie, puis les faits marquants internationaux qui concernent la Tunisie ou le monde arabe.' },
+      { role: 'm3llm', text: 'Asslema ! Je vais te chercher les actualités tunisiennes et internationales qui touchent la Tunisie et le monde arabe. Un instant, je consulte mes sources. **Actualités tunisiennes :**…' },
+      { role: 'user', text: 'Donne-moi plus de détails sur la première actualité tunisienne.' },
       { role: 'm3llm', text: '**Remaniement ministériel partiel – Détails complets** Le remaniement annoncé par le Chef du Gouvernement **Kamel Maddouri** le 14 février 2025 concerne **7 départements** :…' },
     ],
     chatAr: [
@@ -648,6 +650,7 @@ export const capabilities: {
       { role: 'user', text: 'Propose-moi un puzzle d\'échecs. Au choix : (1) un puzzle aléatoire de niveau intermédiaire de type mat en 3 coups, ou (2) un puzzle tiré d\'une partie célèbre ou d\'un grand maître (ex: Morphy, Anderssen, Capablanca, Lasker, Tal, Fischer, Kasparov…) — précise le nom du joueur ou de la partie si tu l\'as. Ensuite, commente mon raisonnement coup par coup.' },
       { role: 'm3llm', text: 'Asslema ! Je vais te proposer un puzzle tiré d\'une partie célèbre — c\'est un **mat en 2 coups** joué par **Paul Morphy**, l\'un des plus grands génies des échecs du XIXe siècle. Ce puzzle est connu sous le nom de **"Mat de l\'Opéra"** (Opera Mate), car il a été joué lors d\'une soirée à l\'opéra de Paris en 1858. Voici la position (aux **Noirs** de jouer) :…' },
       { role: 'user', text: 'Je pense à 1. Dh5. C\'est juste ?' },
+      { role: 'm3llm', text: 'Désolé, j\'ai fait une erreur dans ma réponse précédente — je t\'ai proposé un puzzle de ma propre initiative sans utiliser l\'outil dédié. Reprenons sur de bonnes bases. Pour générer le puzzle, j\'utilise l\'outil **chitranj** — ou préfères-tu un autre type ? Je vois que tu aimerais un puzzle aléatoire **mat en 3** de niveau intermédiaire — c\'est parti. **Confirmation du choix** : - Type : **puzzle aléatoire** - Niveau : **intermédiaire (3/5)** - Mat : **en 3 coups** On y va ?' },
     ],
     chatAr: [
       { role: 'user', text: 'اقترحلي لغز شطرنج. على الاختيار: (1) لغز عشوائي مستوى متوسط نوع مات في 3 خطوات، ولا (2) لغز من مباراة مشهورة ولا أستاذ كبير (مثلا: Morphy، Anderssen، Capablanca، Lasker، Tal، Fischer، Kasparov…) — حدد اسم اللاعب ولا المباراة كان عندك. منين علق على تفكيري خطوة بخطوة.' },
@@ -698,7 +701,7 @@ export const capabilities: {
     ctaFr: 'Trouver ma bonne affaire',
     ctaAr: 'لقّي صفقتي',
     chatFr: [
-      { role: 'user', text: 'Trouve-moi une bonne affaire de téléphone près de ma locsation actuelle en Tunisie, avec un budget de 800 TND. Compare les prix réstes du marché actuel, neuf comme occasion, à partir des plateformes locales disponibles.' },
+      { role: 'user', text: 'Trouve-moi une bonne affaire de téléphone près de ma localisation actuelle en Tunisie, avec un budget de 800 TND. Compare les prix réalistes du marché actuel, neuf comme occasion, à partir des plateformes locales disponibles.' },
       { role: 'm3llm', text: 'Asslema ! Je te cherche ça tout de suite. Je vais lancer la recherche sur le neuf et l\'occasion pour les téléphones disponibles en Tunisie. Première recherche : les téléphones neufs disponibles, avec ton budget. Parallèlement, je regarde aussi le marché de l\'occasion pour comparer. Bon, j\'ai les résultats. Voici ce qui se dégage pour un budget de **800 TND** en Tunisie, en comparant neuf et occasion. --- ### 📱 Résultats de la recherche…' },
       { role: 'user', text: 'Montre-moi les annonces d\'occasion les moins chères.' },
       { role: 'm3llm', text: 'Voici les annonces d\'occasion les moins chères pour des téléphones dans ton budget de **800 TND** (ou moins), trouvées sur les plateformes locales tunisiennes. --- ### 📱 **Annonces d\'occasion les moins chères** (≤ 800 TND)…' },
