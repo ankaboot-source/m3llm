@@ -202,7 +202,9 @@ async function owuiListUsers(adminJwt: string): Promise<OwuiUser[]> {
     const text = await res.text();
     throw new Error(`OWUI list users failed (${res.status}): ${text}`);
   }
-  return await res.json() as OwuiUser[];
+  // OWUI /api/v1/users/ returns { users: [...], total: N }, not a bare array.
+  const data = await res.json() as { users?: OwuiUser[] } | OwuiUser[];
+  return Array.isArray(data) ? data : (data.users ?? []);
 }
 
 async function owuiCreateUser(
