@@ -18,13 +18,13 @@
 /* Reusable jasmine-hover class: adds ::after pseudo with bloom animation on hover */
 .jasmine-hover {
   position: relative;
-  padding-right: 2.4rem;
+  padding-inline-end: 2.4rem;
 }
 .jasmine-hover::after {
   content: '';
   position: absolute;
   top: 50%;
-  right: 0.6rem;
+  inset-inline-end: 0.6rem;
   width: 1.5rem;
   height: 1.5rem;
   transform: translateY(-50%);
@@ -832,7 +832,7 @@ section[id] {
 
 .promise-card-accent {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 0;
   bottom: 0;
   width: 4px;
@@ -1001,7 +1001,7 @@ section[id] {
   line-height: 1.45;
   padding: 0.55rem 0.85rem;
   border-radius: 0.9rem;
-  border-bottom-right-radius: 0.25rem;
+  border-end-end-radius: 0.25rem;
   background: var(--muted);
   color: var(--foreground);
   max-width: min(100%, 66%);
@@ -1023,8 +1023,8 @@ section[id] {
 .chat-bubble-user .chat-text {
   background: var(--primary);
   color: var(--primary-foreground);
-  border-bottom-right-radius: 0.9rem;
-  border-bottom-left-radius: 0.25rem;
+  border-end-end-radius: 0.9rem;
+  border-end-start-radius: 0.25rem;
 }
 
 /* Chat bubble content wrapper (text + optional image) */
@@ -1122,7 +1122,7 @@ section[id] {
 
 .promise-value-jasmine {
   position: absolute;
-  left: 0.75rem;
+  inset-inline-start: 0.75rem;
   top: 50%;
   transform: translateY(-50%);
   color: var(--primary);
@@ -1538,7 +1538,7 @@ section[id] {
   transform: scale(0.7) rotate(-20deg);
   transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
   position: absolute;
-  right: 1.05rem;
+  inset-inline-end: 1.05rem;
 }
 
 .voice-cta-button:hover .voice-cta-icon {
@@ -1790,4 +1790,57 @@ section[id] {
   .voice-modal-card {
     padding: 2.5rem;
   }
+}
+
+/* === Arabic (RTL) typography overrides ===
+   Arabic script needs ~15-20% larger sizes than Latin for equivalent
+   readability. These selectors target the exact classes used on the landing
+   page and scale them from their LTR defaults. */
+[dir="rtl"] .motto {
+  font-size: clamp(2rem, 5.5vw, 3.4rem);
+}
+[dir="rtl"] .section-heading {
+  font-size: clamp(1.45rem, 3.2vw, 2rem);
+}
+[dir="rtl"] .hero-tagline {
+  font-size: clamp(1.15rem, 2.4vw, 1.4rem);
+}
+[dir="rtl"] .promise-title {
+  font-size: clamp(1.25rem, 2.8vw, 1.6rem);
+}
+[dir="rtl"] .promise-card-title {
+  font-size: 1.15rem;
+}
+[dir="rtl"] .promise-card-hook {
+  font-size: 0.95rem;
+}
+[dir="rtl"] .promise-story {
+  font-size: 1.05rem;
+}
+[dir="rtl"] .promise-value {
+  font-size: 1.05rem;
+}
+[dir="rtl"] .promise-cta {
+  font-size: 1.05rem;
+}
+[dir="rtl"] .chat-text {
+  font-size: 1rem;
+}
+[dir="rtl"] .value-pillar-title {
+  font-size: 1.2rem;
+}
+[dir="rtl"] .value-pillar-desc {
+  font-size: 1rem;
+}
+[dir="rtl"] .voice-cta-button {
+  font-size: 1.2rem;
+}
+[dir="rtl"] .lang-link {
+  font-size: 1.05rem;
+}
+[dir="rtl"] .faq-question {
+  font-size: 1.1rem;
+}
+[dir="rtl"] .faq-answer {
+  font-size: 1rem;
 }

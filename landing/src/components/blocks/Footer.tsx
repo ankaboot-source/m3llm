@@ -59,7 +59,7 @@ export default function Footer({ lang }: { lang: Lang }) {
               <button
                 type="button"
                 onClick={() => openLegal('terms')}
-                className="text-sm text-muted-foreground hover:text-foreground transition text-left"
+                className="text-sm text-muted-foreground hover:text-foreground transition text-start"
               >
                 {t('footerTerms')}
               </button>
@@ -68,7 +68,7 @@ export default function Footer({ lang }: { lang: Lang }) {
               <button
                 type="button"
                 onClick={() => openLegal('privacy')}
-                className="text-sm text-muted-foreground hover:text-foreground transition text-left"
+                className="text-sm text-muted-foreground hover:text-foreground transition text-start"
               >
                 {t('footerPrivacy')}
               </button>

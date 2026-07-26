@@ -91,7 +91,7 @@ export default function FAQ({ lang }: { lang: Lang }) {
             return (
               <div key={i} className={`faq-item ${isOpen ? 'open' : ''}`}>
                 <button
-                  className="w-full flex items-center justify-between gap-4 py-5 text-left faq-question"
+                  className="w-full flex items-center justify-between gap-4 py-5 text-start faq-question"
                   onClick={() => toggle(i)}
                   aria-expanded={isOpen}
                 >
