@@ -49,13 +49,10 @@ export default function Hero({ lang }: { lang: Lang }) {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Previous behavior restored: clicking the input / pressing Enter on the
-  // message phase redirects to the signup page instead of entering the
-  // magic-link email phase. The magic-link flow (submitEmail / email phase /
-  // auth-magic-link Edge Function) is kept intact below but bypassed until
-  // the Supabase Auth redirect + email template issues are resolved.
   const submitMessage = () => {
-    window.location.href = signupUrl;
+    const trimmed = message.trim();
+    if (!trimmed) return;
+    setPhase('email');
   };
 
   const submitEmail = async () => {
