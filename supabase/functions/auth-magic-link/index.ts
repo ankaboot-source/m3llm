@@ -95,7 +95,7 @@ async function sendMagicLinkOtp(email: string): Promise<void> {
     },
     body: JSON.stringify({
       email,
-      options: { email_redirect_to: AUTH_CALLBACK_URL },
+      options: { redirect_to: AUTH_CALLBACK_URL },
     }),
   });
   if (!res.ok) {
