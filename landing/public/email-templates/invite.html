@@ -151,7 +151,7 @@
         <table role="presentation" cellspacing="0" cellpadding="0" border="0" class="card">
           <tr>
             <td>
-              <img src="https://m3llm.cafe/m3llm-avatar.png" alt="m3llm" width="64" height="64" class="avatar" />
+              <img src="{{ .SiteURL }}/m3llm-avatar.png" alt="m3llm" width="64" height="64" class="avatar" />
               <a href="{{ .SiteURL }}" class="logo" style="color:#3d2b20;">m3llm</a>
               <div class="tagline">Votre assistant IA tunisien<br><span class="arabic">مساعدك الذكي التونسي</span></div>
             </td>
@@ -166,7 +166,7 @@
           </tr>
           <tr>
             <td class="button-cell">
-              <a href="https://m3llm.cafe/auth/callback?token_hash={{ .TokenHash }}&type=invite" class="button" style="color:#fff8ed;">
+              <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite" class="button" style="color:#fff8ed;">
                 <span class="button-line">Accepter l'invitation</span>
                 <span class="button-line arabic" dir="rtl">اقبل الدعوة</span>
               </a>
@@ -175,14 +175,14 @@
           <tr>
             <td class="fallback">
               <p>Si le bouton ne fonctionne pas, copiez ce lien&nbsp;:<br>
-              <a href="https://m3llm.cafe/auth/callback?token_hash={{ .TokenHash }}&type=invite" style="color:#4a3a30;">https://m3llm.cafe/auth/callback?token_hash={{ .TokenHash }}&type=invite</a></p>
+              <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite" style="color:#4a3a30;">{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite</a></p>
               <p class="arabic" dir="rtl">إذا لم يعمل الزر، انسخ هذا الرابط:<br>
-              <a href="https://m3llm.cafe/auth/callback?token_hash={{ .TokenHash }}&type=invite" dir="ltr" style="color:#4a3a30;">https://m3llm.cafe/auth/callback?token_hash={{ .TokenHash }}&type=invite</a></p>
+              <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite" dir="ltr" style="color:#4a3a30;">{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite</a></p>
             </td>
           </tr>
           <tr>
             <td class="footer">
-              <div class="footer-brand">m3llm — m3llm.cafe</div>
+              <div class="footer-brand">m3llm — {{ .SiteURL }}</div>
               <div class="footer-note">
                 Si vous n'attendiez pas cette invitation, vous pouvez ignorer cet email.<br>
                 <span class="arabic">إذا لم تكن تتوقع هذه الدعوة، يمكنك تجاهل هذا البريد.</span>
