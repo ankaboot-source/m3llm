@@ -2356,7 +2356,6 @@ class TestEnrichedEntriesPhase4:
         ('هاد', 'هذي'),
         ('سمحلي', 'سامحني'),
         ('سير', 'امشي'),
-        ('عربية', 'كرهبة'),
         ('هنايا', 'هوني'),
         ('أعتقد', 'نتصور'),
         ('اخد', 'ناخو'),
@@ -2477,7 +2476,6 @@ class TestEnrichedEntriesPhase4:
         'MA_هاد_to_هذي',
         'MA_سمحلي_to_سامحني',
         'MA_سير_to_امشي',
-        'EG_عربية_to_كرهبة',
         'MA_هنايا_to_هوني',
         'EG_أعتقد_to_نتصور',
         'EG_اخد_to_ناخو',
@@ -2816,3 +2814,41 @@ class TestProtectionStreaming:
         # Buffer should be reset — next content is fresh
         r = await self.f.stream({"content": "كثير" + " جداً" * 20})
         assert "بَرْشَا" in r.get("content", "")
+
+
+class TestArabicLanguageNotCarRegression:
+    """Regression for issue #201: the MSA words "عربية" (Arabic language)
+    and "العربية" (the Arabic language / Arabness) must NOT be translated
+    to "كرهبة"/"الكرهبة" (car). In MSA, car = "سيارة". The buggy dict
+    entries corrupted every conversation about Arabic language or Arab
+    countries (e.g. "البلدان العربية" → "البلدان الكرهبة" = Arab car countries)."""
+
+    def test_arabiyya_not_translated_to_car(self):
+        # "عربية" = Arabic language in MSA — must pass through untouched
+        assert replace_exact_words("عربية") == "عربية"
+
+    def test_al_arabiyya_not_translated_to_car(self):
+        # "العربية" = the Arabic language — must pass through untouched
+        assert replace_exact_words("العربية") == "العربية"
+
+    def test_bi_al_arabiyya_not_corrupted(self):
+        # "بالعربية" = in Arabic — prefix "ب" + "العربية"; must NOT become "بالكرهبة"
+        assert replace_exact_words("بالعربية") == "بالعربية"
+
+    def test_al_bilad_al_arabiyya_not_corrupted(self):
+        # The political-neutrality disclaimer phrase must stay intact
+        result = replace_exact_words("البلدان العربية والإفريقية")
+        assert "العربية" in result
+        assert "الكرهبة" not in result
+
+    def test_sayyara_still_translates_to_car(self):
+        # MSA "سيارة" (car) must still correctly → "كرهبة"
+        assert replace_exact_words("سيارة") == "كرهبة"
+
+    def test_al_sayyara_still_translates_to_car(self):
+        # MSA "السيارة" (the car) must still correctly → "الكرهبة"
+        assert replace_exact_words("السيارة") == "الكرهبة"
+
+    def test_bi_al_sayyara_still_translates_to_car(self):
+        # "بالسيارة" (by the car) → "بالكرهبة"
+        assert replace_exact_words("بالسيارة") == "بالكرهبة"
