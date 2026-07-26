@@ -9,6 +9,7 @@ version: 0.1.0
 import base64
 import io
 import json
+import os
 import threading
 import time
 from typing import List, Optional, Tuple, Union
@@ -74,6 +75,12 @@ class Tools:
 
     def __init__(self):
         self.valves = self.Valves()
+        # Populate valves from environment variables (EPO_OPS_KEY /
+        # EPO_OPS_SECRET) so production deploys work without manual valve
+        # configuration. Mirrors the gardener tool's load_from_env() pattern.
+        # EPO OPS has NO anonymous quota on the search endpoint — without a
+        # valid OAuth2 bearer token every search returns HTTP 403 (issue #210).
+        self.valves.load_from_env()
         # Sync session for the OAuth2 token exchange (small, blocking request).
         self.session = Session(impersonate="chrome120")
         self.session.headers.update({"User-Agent": "M3LLM-Engineer/0.1"})
@@ -83,11 +90,11 @@ class Tools:
     class Valves(BaseModel):
         epo_consumer_key: str = Field(
             default="",
-            description="EPO OPS consumer key (OAuth2 client id). Register at developers.epo.org. Empty => anonymous (very low quota).",
+            description="EPO OPS consumer key (OAuth2 client id). Register at developers.epo.org. Falls back to EPO_OPS_KEY env var. A valid key+secret is REQUIRED — EPO OPS has no anonymous quota on the search endpoint.",
         )
         epo_consumer_secret: str = Field(
             default="",
-            description="EPO OPS consumer secret (OAuth2 client secret). Pair with epo_consumer_key.",
+            description="EPO OPS consumer secret (OAuth2 client secret). Falls back to EPO_OPS_SECRET env var. Pair with epo_consumer_key.",
         )
         default_max_results: int = Field(
             default=10,
@@ -106,6 +113,21 @@ class Tools:
             description="HTTP timeout (seconds) for EPO OPS calls.",
         )
 
+        def load_from_env(self) -> None:
+            """Populate empty valves from environment variables.
+
+            EPO_OPS_KEY / EPO_OPS_SECRET are the canonical env var names for
+            the OAuth2 client_credentials flow. Existing non-empty valve
+            values (set via the OpenWebUI admin panel) take precedence over
+            the environment, so explicit per-instance configuration wins.
+            """
+            env_key = os.environ.get("EPO_OPS_KEY", "").strip()
+            if env_key and not self.epo_consumer_key:
+                self.epo_consumer_key = env_key
+            env_secret = os.environ.get("EPO_OPS_SECRET", "").strip()
+            if env_secret and not self.epo_consumer_secret:
+                self.epo_consumer_secret = env_secret
+
     # ------------------------------------------------------------------
     # Session + OAuth2
     # ------------------------------------------------------------------
@@ -120,16 +142,28 @@ class Tools:
     def _get_token(self) -> Optional[str]:
         """Obtain (and cache) an EPO OPS bearer token via client_credentials.
 
-        Returns None when no credentials are configured (anonymous mode — EPO
-        allows a small anonymous quota, but some endpoints require a token).
+        Returns the cached/refreshed bearer token, or None when no
+        credentials are configured. EPO OPS has NO anonymous quota on the
+        search endpoint — without a valid token every search returns HTTP
+        403 (issue #210).
 
         The refresh path is guarded by a module-level lock so concurrent
         coroutines/threads don't each POST to the token endpoint and burn EPO
         token-issuance quota when a single cached token is still valid.
+
+        Token-exchange failures are recorded in ``self._token_error`` so the
+        caller can surface a clear auth error instead of silently falling
+        back to anonymous mode (which would mask the real cause behind a
+        confusing 403 on the subsequent search call).
         """
+        self._token_error: Optional[str] = None
         key = self.valves.epo_consumer_key
         secret = self.valves.epo_consumer_secret
         if not key or not secret:
+            self._token_error = (
+                "EPO OPS credentials missing (EPO_OPS_KEY / EPO_OPS_SECRET). "
+                "EPO OPS requires OAuth2 — the search endpoint has no anonymous quota."
+            )
             return None
 
         cache_key = key
@@ -148,20 +182,30 @@ class Tools:
             if cached and cached[1] - 60 > now:
                 return cached[0]
             try:
+                # EPO OPS requires Content-Type: application/x-www-form-urlencoded
+                # for the token exchange — without it the endpoint returns 400
+                # "Content type or grant_type payload improperly formed".
                 resp = self.session.post(
                     OPS_TOKEN_URL,
                     data={"grant_type": "client_credentials"},
                     auth=(key, secret),
+                    headers={"Content-Type": "application/x-www-form-urlencoded"},
                     timeout=self.valves.request_timeout,
                 )
                 resp.raise_for_status()
                 data = resp.json()
                 token = data.get("access_token")
-                expires_in = int(data.get("expires_in", 3600))
+                if not token:
+                    self._token_error = "EPO OPS token response missing access_token."
+                    return None
+                expires_in = int(data.get("expires_in", 1200))
                 _token_cache[cache_key] = (token, now + expires_in)
                 return token
-            except Exception:
-                # Anonymous fallback: caller proceeds without Authorization header.
+            except Exception as e:
+                # Record the real auth failure so the caller can report it
+                # instead of silently degrading to anonymous (which produces a
+                # confusing 403 on the subsequent search call).
+                self._token_error = f"EPO OPS token exchange failed: {e}"
                 return None
 
     def _auth_headers(self) -> dict:
@@ -291,6 +335,13 @@ class Tools:
         params = {"q": cql, "Range": f"1-{limit}"}
         headers = self._auth_headers()
         headers["Accept"] = "application/json"
+
+        # If credentials were configured but the token exchange failed, surface
+        # the real auth error instead of letting the search 403 with an empty
+        # reason (issue #210). _get_token() sets _token_error on failure.
+        token_err = getattr(self, "_token_error", None)
+        if token_err and "Authorization" not in headers:
+            return self._err(f"search_patents: {token_err}")
 
         try:
             session = self._get_async_session()

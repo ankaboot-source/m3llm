@@ -7,6 +7,7 @@ and the Mermaid text/embed fallback behavior.
 """
 
 import json
+import time
 import pytest
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
@@ -101,6 +102,74 @@ class TestTokenHandling:
             # Token endpoint called only once (cached).
             assert m.call_count == 1
 
+    def test_get_token_sets_content_type_header(self):
+        # Regression for issue #210: EPO OPS requires
+        # Content-Type: application/x-www-form-urlencoded on the token
+        # exchange — without it the endpoint returns 400 "Content type or
+        # grant_type payload improperly formed" and the tool silently fell
+        # back to anonymous, producing a confusing 403 on the search call.
+        t = eng.Tools()
+        t.valves.epo_consumer_key = "k"
+        t.valves.epo_consumer_secret = "s"
+        mock_resp = _mock_response(
+            json_data={"access_token": "abc", "expires_in": 1200}
+        )
+        with patch.object(t.session, "post", return_value=mock_resp) as m:
+            t._get_token()
+            assert m.call_count == 1
+            sent_headers = m.call_args.kwargs.get("headers", {})
+            assert sent_headers.get("Content-Type") == "application/x-www-form-urlencoded"
+
+    def test_get_token_records_error_on_exchange_failure(self):
+        # When credentials are present but the token exchange fails, the
+        # real auth error must be recorded (not silently swallowed) so the
+        # caller can surface it instead of a confusing 403.
+        t = eng.Tools()
+        t.valves.epo_consumer_key = "k"
+        t.valves.epo_consumer_secret = "s"
+        with patch.object(t.session, "post", side_effect=Exception("HTTP 400 bad creds")):
+            tok = t._get_token()
+            assert tok is None
+            assert t._token_error is not None
+            assert "HTTP 400 bad creds" in t._token_error
+
+    def test_get_token_records_error_when_credentials_missing(self):
+        # No credentials => a clear "credentials missing" error is recorded
+        # so search_patents can report it instead of an empty 403.
+        t = eng.Tools()
+        tok = t._get_token()
+        assert tok is None
+        assert t._token_error is not None
+        assert "credentials missing" in t._token_error.lower()
+
+
+class TestLoadFromEnv:
+    """Valves.load_from_env() populates empty valves from EPO_OPS_KEY /
+    EPO_OPS_SECRET. Existing non-empty valve values take precedence."""
+
+    def test_loads_key_and_secret_from_env(self):
+        with patch.dict("os.environ", {"EPO_OPS_KEY": "envkey", "EPO_OPS_SECRET": "envsecret"}):
+            t = eng.Tools()
+            assert t.valves.epo_consumer_key == "envkey"
+            assert t.valves.epo_consumer_secret == "envsecret"
+
+    def test_explicit_valve_takes_precedence_over_env(self):
+        # A valve set explicitly (e.g. via the OpenWebUI admin panel) must
+        # NOT be overwritten by an env var of the same name.
+        with patch.dict("os.environ", {"EPO_OPS_KEY": "envkey", "EPO_OPS_SECRET": "envsecret"}):
+            t = eng.Tools()
+            t.valves.epo_consumer_key = "panelkey"
+            t.valves.epo_consumer_secret = "panelsecret"
+            t.valves.load_from_env()
+            assert t.valves.epo_consumer_key == "panelkey"
+            assert t.valves.epo_consumer_secret == "panelsecret"
+
+    def test_no_env_vars_leaves_valves_empty(self):
+        with patch.dict("os.environ", {}, clear=True):
+            t = eng.Tools()
+            assert t.valves.epo_consumer_key == ""
+            assert t.valves.epo_consumer_secret == ""
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -156,6 +225,13 @@ class TestSearchPatents:
     def setup_method(self):
         self.tools = eng.Tools()
         self.tools.async_session = MagicMock()
+        # Provide credentials + a pre-cached token so the success-path tests
+        # don't hit the token endpoint. EPO OPS has no anonymous quota (issue
+        # #210), so search_patents now requires a valid token. Tests that
+        # exercise the no-credentials / token-failure paths override these.
+        self.tools.valves.epo_consumer_key = "testkey"
+        self.tools.valves.epo_consumer_secret = "testsecret"
+        eng._token_cache["testkey"] = ("cachedtoken", time.time() + 3600)
 
     @pytest.mark.asyncio
     async def test_search_requires_at_least_one_param(self):
@@ -254,6 +330,37 @@ class TestSearchPatents:
         self.tools.async_session.get = AsyncMock(return_value=resp)
         await self.tools.search_patents("x", max_results=500)
         assert self.tools.async_session.get.call_args.kwargs["params"]["Range"] == "1-100"
+
+    @pytest.mark.asyncio
+    async def test_search_surfaces_missing_credentials_error(self):
+        # Regression for issue #210: when no EPO OPS credentials are
+        # configured, search_patents must return a clear "credentials
+        # missing" error instead of letting the request 403 with an empty
+        # reason. EPO OPS has no anonymous quota on the search endpoint.
+        self.tools.valves.epo_consumer_key = ""
+        self.tools.valves.epo_consumer_secret = ""
+        out = await self.tools.search_patents("coffee")
+        data = json.loads(out)
+        assert "error" in data
+        assert "credentials missing" in data["error"].lower()
+        # The async session must NOT have been called (no point sending a
+        # request we know will 403).
+        assert not self.tools.async_session.get.called
+
+    @pytest.mark.asyncio
+    async def test_search_surfaces_token_exchange_failure(self):
+        # Regression for issue #210: when credentials are present but the
+        # token exchange fails, search_patents must surface the real auth
+        # error instead of a confusing empty 403.
+        self.tools.valves.epo_consumer_key = "k"
+        self.tools.valves.epo_consumer_secret = "s"
+        with patch.object(self.tools.session, "post", side_effect=Exception("HTTP 401 invalid_client")):
+            out = await self.tools.search_patents("coffee")
+        data = json.loads(out)
+        assert "error" in data
+        assert "token exchange failed" in data["error"].lower()
+        assert "invalid_client" in data["error"]
+        assert not self.tools.async_session.get.called
 
 
 # ---------------------------------------------------------------------------
