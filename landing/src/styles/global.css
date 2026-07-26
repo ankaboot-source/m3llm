@@ -1051,6 +1051,11 @@ section[id] {
   display: block;
 }
 
+/* SVG illustrations must keep their full frame (no cropping) */
+.chat-image[src$=".svg"] {
+  object-fit: contain;
+}
+
 /* Jasmine spinner typing indicator */
 .chat-typing {
   display: flex;
