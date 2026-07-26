@@ -1027,6 +1027,30 @@ section[id] {
   border-bottom-left-radius: 0.25rem;
 }
 
+/* Chat bubble content wrapper (text + optional image) */
+.chat-bubble-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: min(100%, 66%);
+  width: fit-content;
+}
+
+.chat-bubble-content .chat-text {
+  max-width: 100%;
+}
+
+/* Image inside m3llm chat bubble */
+.chat-image {
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  object-fit: cover;
+  display: block;
+}
+
 /* Jasmine spinner typing indicator */
 .chat-typing {
   display: flex;
