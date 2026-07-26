@@ -369,6 +369,28 @@ router_settings:
   retry_after: 1
   cooldown_time: 60
   allowed_fails: 3
+  # --- 400-cooldown fix (2026-07-26) ---
+  # Problem: Cloudflare Workers AI free-plan quota exhaustion returns HTTP 400
+  # "Model access denied". LiteLLM does NOT cooldown on 400 by default (only
+  # 429/401/408/404 trigger cooldown — see litellm/router_utils/cooldown_handlers.py
+  # _is_cooldown_required). With latency-based-routing always re-picking the
+  # lowest-latency (Cloudflare) deployment, all 3 retries hit the same dead
+  # deployment, then fallbacks jump straight to cross-group (m3llm-reasoning /
+  # m3llm-vision) — skipping the 6 healthy deployments in this group.
+  # Fix: make 400 cooldown-eligible (cooldown on first 400) and cap 400 retries
+  # at 1. Result: 400 → Cloudflare deployment cooled down 60s → next retry picks
+  # a different healthy deployment (OpenRouter / Mistral) in the same group.
+  # Refs: github.com/BerriAI/litellm/issues/19216 (400 retried 3× bug)
+  #       github.com/BerriAI/litellm/issues/27362 (same dead host retried)
+  allowed_fails_policy:
+    BadRequestErrorAllowedFails: 0       # cooldown on the very first 400
+    RateLimitErrorAllowedFails: 3
+    TimeoutErrorAllowedFails: 3
+    InternalServerErrorAllowedFails: 3
+  retry_policy:
+    BadRequestErrorRetries: 1           # at most 1 retry on 400, then failover
+    RateLimitErrorRetries: 3
+    TimeoutErrorRetries: 2
   # Global default max_tokens for all models. Per-model litellm_params.max_tokens
   # (if set) overrides this. 32768 accommodates reasoning models where the budget
   # counts hidden reasoning tokens + visible output together. With OpenRouter
