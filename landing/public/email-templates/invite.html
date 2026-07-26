@@ -166,7 +166,7 @@
           </tr>
           <tr>
             <td class="button-cell">
-              <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite" class="button" style="color:#fff8ed;">
+              <a href="{{ .ConfirmationURL }}" class="button" style="color:#fff8ed;">
                 <span class="button-line">Accepter l'invitation</span>
                 <span class="button-line arabic" dir="rtl">اقبل الدعوة</span>
               </a>
@@ -175,9 +175,9 @@
           <tr>
             <td class="fallback">
               <p>Si le bouton ne fonctionne pas, copiez ce lien&nbsp;:<br>
-              <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite" style="color:#4a3a30;">{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite</a></p>
+              <a href="{{ .ConfirmationURL }}" style="color:#4a3a30;">{{ .ConfirmationURL }}</a></p>
               <p class="arabic" dir="rtl">إذا لم يعمل الزر، انسخ هذا الرابط:<br>
-              <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite" dir="ltr" style="color:#4a3a30;">{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=invite</a></p>
+              <a href="{{ .ConfirmationURL }}" dir="ltr" style="color:#4a3a30;">{{ .ConfirmationURL }}</a></p>
             </td>
           </tr>
           <tr>

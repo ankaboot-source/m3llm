@@ -1,11 +1,11 @@
 // exchange-owui-token — exchanged the Supabase magic-link token for a
 // passwordless OWUI session.
 //
-// POST {token_hash, type} -> {token, message} | {error}
+// POST {access_token} -> {token, message} | {error}
 // OPTIONS -> CORS preflight (204)
 //
 // Flow:
-//   1. Verify the Supabase OTP (token_hash + type) and read back the email.
+//   1. Call Supabase /auth/v1/user with the access_token to get the email.
 //   2. Look up the most recent non-expired pending_signups row for that email.
 //   3. Admin sign in to OWUI, list users, find the one matching the email.
 //        - if missing: create a new OWUI user with a random password
@@ -83,30 +83,29 @@ async function getVaultSecret(name: string): Promise<string> {
   return value ?? "";
 }
 
-async function verifySupabaseOtp(
-  tokenHash: string,
-  type: string,
-): Promise<{ email: string; accessToken: string }> {
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
-    method: "POST",
+async function getUserFromAccessToken(
+  accessToken: string,
+): Promise<{ email: string }> {
+  // GoTrue's GET /auth/v1/verify already consumed the token and redirected
+  // to /auth/callback#access_token=... — we use the access_token to fetch
+  // the user's email via /auth/v1/user.
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: {
-      "Content-Type": "application/json",
       "apikey": SUPABASE_ANON_KEY,
+      "Authorization": `Bearer ${accessToken}`,
     },
-    body: JSON.stringify({ token_hash: tokenHash, type }),
   });
   if (!res.ok) {
-    throw Object.assign(new Error("invalid or expired token"), { status: 401 });
+    throw Object.assign(new Error("invalid or expired access token"), { status: 401 });
   }
   const data = await res.json() as {
-    access_token?: string;
-    user?: { email?: string | null };
+    email?: string | null;
   };
-  const email = data.user?.email;
-  if (!email || !data.access_token) {
-    throw Object.assign(new Error("invalid or expired token"), { status: 401 });
+  const email = data.email;
+  if (!email) {
+    throw Object.assign(new Error("no email found in user record"), { status: 401 });
   }
-  return { email, accessToken: data.access_token };
+  return { email };
 }
 
 async function fetchPendingSignup(email: string): Promise<PendingRow | null> {
@@ -292,22 +291,21 @@ serve(async (req) => {
     return jsonResponse({ error: "missing configuration" }, 500);
   }
 
-  let payload: { token_hash?: unknown; type?: unknown };
+  let payload: { access_token?: unknown };
   try {
     payload = await req.json();
   } catch {
     return jsonResponse({ error: "invalid JSON body" }, 400);
   }
 
-  const tokenHash = typeof payload.token_hash === "string" ? payload.token_hash : "";
-  const type = typeof payload.type === "string" ? payload.type : "";
-  if (!tokenHash || !type) {
-    return jsonResponse({ error: "token_hash and type are required" }, 400);
+  const accessToken = typeof payload.access_token === "string" ? payload.access_token : "";
+  if (!accessToken) {
+    return jsonResponse({ error: "access_token is required" }, 400);
   }
 
   try {
-    // 1. Verify the OTP and recover the email.
-    const { email } = await verifySupabaseOtp(tokenHash, type);
+    // 1. Get the user's email from the access token.
+    const { email } = await getUserFromAccessToken(accessToken);
 
     // 2. Find the pending_signups row for this email.
     const row = await fetchPendingSignup(email);

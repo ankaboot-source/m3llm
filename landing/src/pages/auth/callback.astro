@@ -11,9 +11,12 @@ import Base from '../../layouts/Base.astro';
 
   <script>
     (async function () {
-      const url = new URL(window.location.href);
-      const tokenHash = url.searchParams.get('token_hash');
-      const type = url.searchParams.get('type') || 'magiclink';
+      // GoTrue's GET /auth/v1/verify consumes the token and redirects to
+      // /auth/callback#access_token=...&refresh_token=...&expires_in=...
+      // The access_token is in the hash fragment (not query params).
+      const hash = window.location.hash.slice(1);
+      const params = new URLSearchParams(hash);
+      const accessToken = params.get('access_token');
 
       function showError(msg: string) {
         const el = document.getElementById('callback-status');
@@ -35,7 +38,7 @@ import Base from '../../layouts/Base.astro';
           .replace(/'/g, '&#39;');
       }
 
-      if (!tokenHash) {
+      if (!accessToken) {
         showError('No token found in URL');
         return;
       }
@@ -44,7 +47,7 @@ import Base from '../../layouts/Base.astro';
         const response = await fetch('/functions/v1/exchange-owui-token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token_hash: tokenHash, type: type }),
+          body: JSON.stringify({ access_token: accessToken }),
         });
 
         if (response.ok) {
