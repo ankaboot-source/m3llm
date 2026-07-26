@@ -1072,7 +1072,7 @@ section[id] {
   width: 44px;
   height: 32px;
   border-radius: 0.9rem;
-  border-bottom-left-radius: 0.25rem;
+  border-end-start-radius: 0.25rem;
   background: var(--muted);
   color: var(--primary);
 }
@@ -1801,27 +1801,6 @@ section[id] {
 }
 [dir="rtl"] .section-heading {
   font-size: clamp(1.45rem, 3.2vw, 2rem);
-}
-[dir="rtl"] .hero-tagline {
-  font-size: clamp(1.15rem, 2.4vw, 1.4rem);
-}
-[dir="rtl"] .promise-title {
-  font-size: clamp(1.25rem, 2.8vw, 1.6rem);
-}
-[dir="rtl"] .promise-card-title {
-  font-size: 1.15rem;
-}
-[dir="rtl"] .promise-card-hook {
-  font-size: 0.95rem;
-}
-[dir="rtl"] .promise-story {
-  font-size: 1.05rem;
-}
-[dir="rtl"] .promise-value {
-  font-size: 1.05rem;
-}
-[dir="rtl"] .promise-cta {
-  font-size: 1.05rem;
 }
 [dir="rtl"] .chat-text {
   font-size: 1rem;
