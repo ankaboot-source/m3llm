@@ -8,7 +8,6 @@
 
 	const dispatch = createEventDispatcher();
 
-	import { getChatList } from '$lib/apis/chats';
 	import { updateFolderById } from '$lib/apis/folders';
 
 	import {
@@ -16,10 +15,9 @@
 		user,
 		models as _models,
 		temporaryChatEnabled,
-		selectedFolder,
-		chats,
-		currentChatPage
+		selectedFolder
 	} from '$lib/stores';
+	import { refreshChatList } from '$lib/stores/chatList';
 	import { sanitizeResponseContent, extractCurlyBraceWords } from '$lib/utils';
 	import { WEBUI_API_BASE_URL, WEBUI_BASE_URL } from '$lib/constants';
 
@@ -95,16 +93,14 @@
 			{#if $selectedFolder}
 				<FolderTitle
 					folder={$selectedFolder}
-					onUpdate={async (folder) => {
-						await chats.set(await getChatList(localStorage.token, $currentChatPage));
-						currentChatPage.set(1);
-					}}
-					onDelete={async () => {
-						await chats.set(await getChatList(localStorage.token, $currentChatPage));
-						currentChatPage.set(1);
+				onUpdate={async (folder) => {
+					await refreshChatList(localStorage.token);
+				}}
+				onDelete={async () => {
+					await refreshChatList(localStorage.token);
 
-						selectedFolder.set(null);
-					}}
+					selectedFolder.set(null);
+				}}
 				/>
 			{:else}
 				<div class="flex flex-col justify-center gap-2.5 @sm:gap-3 w-fit px-5 max-w-xl">
