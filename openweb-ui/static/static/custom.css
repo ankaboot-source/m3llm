@@ -1152,10 +1152,13 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
 	z-index:10;
 }
 /* Mobile : pas de sidebar, le viewport = chat pane.
-   position:relative place le ::after dans le flux normal, sous les
-   prompt suggestions (au lieu de position:fixed qui le collait au bas
-   du viewport et le superposait aux suggestions quand le contenu
-   déborde). */
+   #chat-pane est display:flex; flex-direction:column, donc le ::after
+   est un flex item. margin-top:auto absorbe l'espace restant et pousse
+   le watermark en bas du conteneur flex (sous les suggestions, pas en
+   surimpression). text-align:center le centre horizontalement (le
+   centrage left:50%+translateX(-50%) du desktop ne s'applique pas en
+   position:relative). Quand le contenu déborde (scroll), le ::after
+   suit naturellement à la fin du flux. */
 @media (max-width: 767px){
 	#chat-pane:has(> .flex.items-center.h-full)::after{
 		position: relative;
@@ -1163,8 +1166,9 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
 		bottom: auto;
 		left: auto;
 		transform: none;
-		margin-top: 0.5rem;
+		margin-top: auto;
 		margin-bottom: 0.75rem;
+		text-align: center;
 	}
 }
 
