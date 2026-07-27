@@ -2425,9 +2425,13 @@ RESPONSE REQUIREMENTS:
         """
         Delegate a task to a sub-agent for autonomous completion.
 
-        MANDATORY: If a task requires 3+ steps of investigation or complex analysis,
-        you MUST NOT perform it yourself. Delegate to this tool immediately.
-        Only handle simple 1-2 tool call tasks yourself. When in doubt, delegate.
+        This is an OPTIONAL tool, not the default. Answer the user directly and
+        concisely whenever you can. Reserve this tool for genuinely long,
+        tool-heavy tasks (several successive tool calls, deep multi-step
+        research) that would otherwise clutter the main conversation — not for
+        anything that merely looks like 3+ steps. A broad request (e.g. a
+        synthesis across subjects) is NOT a reason to delegate; answer it
+        yourself in one concise response.
 
         The sub-agent runs in a fresh context with NO access to the current
         conversation history — include all necessary context in the prompt.
@@ -2617,7 +2621,16 @@ RESPONSE REQUIREMENTS:
         Run multiple independent sub-agent tasks in parallel (concurrently).
 
         Use this instead of calling run_sub_agent multiple times when you have
-        2 or more tasks that do NOT depend on each other's results.
+        2 or more genuinely independent, long, tool-heavy tasks that do NOT
+        depend on each other's results.
+
+        ANTI-PATTERN — do NOT fan out one agent per matière / discipline /
+        subject for a broad request (e.g. "synthèse du programme par matière").
+        That kind of request should be answered directly, in one concise
+        response. Parallel sub-agents are for tasks that are each too long or
+        tool-heavy to do inline AND that cannot be merged into a single
+        sub-agent prompt. When in doubt, do not fan out — answer yourself.
+
         All tasks share the same model and tools but each runs in a fresh
         context with NO access to the conversation history, so include all
         necessary context in each prompt. They execute simultaneously and
