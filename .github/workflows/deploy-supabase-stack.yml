@@ -120,7 +120,6 @@ jobs:
 
             mv ./env/supabase-custom.yml ./env/supabase.yml
 
-
             # inject env vars into functions service
             sed -i '/VERIFY_JWT:/a\
                   LITELLM_PROXY_URL: '${LITELLM_PROXY_URL}'\
@@ -151,6 +150,15 @@ jobs:
               shared-net:
                 external: true
             EOF
+
+            # Overwrite generic supabase mailer subjects with m3llm customs
+            sed -i \
+              -e 's|^MAILER_SUBJECTS_INVITE=.*|MAILER_SUBJECTS_INVITE="Aslema — Votre invitation à m3llm"|' \
+              -e 's|^MAILER_SUBJECTS_CONFIRMATION=.*|MAILER_SUBJECTS_CONFIRMATION="Aslema — Confirmez votre email"|' \
+              -e 's|^MAILER_SUBJECTS_RECOVERY=.*|MAILER_SUBJECTS_RECOVERY="Aslema — Réinitialisez votre mot de passe"|' \
+              -e 's|^MAILER_SUBJECTS_EMAIL_CHANGE=.*|MAILER_SUBJECTS_EMAIL_CHANGE="Aslema — Confirmez votre nouvel email"|' \
+              -e 's|^MAILER_SUBJECTS_MAGIC_LINK=.*|MAILER_SUBJECTS_MAGIC_LINK="Aslema — Votre lien de connexion"|' \
+              ./roles/supabase/templates/env-supabase.j2
 
             # Monitor vars injection
 
