@@ -408,12 +408,12 @@ The `caddy_data` volume contains all TLS certificates issued by Let's Encrypt / 
 ### ⚠️ CSS Overrides — `custom.css` only, never `app.css`
 All M3LLM UI customization (colors, fonts, layout tweaks, hiding buttons, brand overrides) must go in `openweb-ui/static/static/custom.css`. This file is volume-mounted into the container at runtime and served as `/static/custom.css` via a `<link>` in `app.html` — **no rebuild needed** when it changes.
 
-**Never** add M3LLM-specific CSS overrides to `openweb-ui/src/app.css`. That file must stay **identical to upstream** so OpenWebUI upgrades never trigger a rebuild or conflict. `app.css` is baked into the SvelteKit bundle at build time; any m3llm override there leaks into the build and breaks the "vanilla app.css" invariant (see `openweb-ui/README.md` §2).
+**Never** add M3LLM-specific CSS overrides to `openweb-ui/src/app.css`. That file must stay **identical to upstream** so OpenWebUI upgrades never trigger a rebuild or conflict. `app.css` is baked into the SvelteKit bundle at build time; any m3llm override there leaks into the build and breaks the "vanilla app.css" invariant (see `openweb-ui/README.md` §2). In practice, `openweb-ui/src/app.css` is **deleted** — the build script's `cp -r ./openweb-ui/*` copies nothing for that path, so upstream's app.css is used verbatim. No maintenance, no diff check, no drift risk.
 
 | File | Purpose | Rebuild needed? |
 |---|---|---|
 | `openweb-ui/static/static/custom.css` | M3LLM overrides (colors, fonts, layout, hidden buttons) | **No** — runtime-mounted |
-| `openweb-ui/src/app.css` | Upstream vanilla — keep identical to open-webui main | **Yes** (avoid edits) |
+| `openweb-ui/src/app.css` | **Deleted** — upstream's app.css is used verbatim (no override file exists) | N/A |
 | `openweb-ui/src/app.html` | Structural patches only (custom.css `<link>`, loader) | **Yes** |
 
 ### Source-level sed patches (build-time)

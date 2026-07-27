@@ -16,7 +16,7 @@ openweb-ui/static/static/custom.css  ──►  mounted into container  ──�
 ```
 
 - `custom.css` contains **only** M3LLM-specific overrides (font, colors, layout tweaks).
-- `src/app.css` is kept **identical to upstream** so it never triggers a rebuild during OpenWebUI upgrades.
+- `src/app.css` is **not overridden** — no `openweb-ui/src/app.css` file exists, so the build uses upstream's app.css verbatim. This guarantees zero drift and no rebuild on upgrades.
 - `docker-compose.yml` mounts `custom.css` read-only into the container (see `open-webui` service volumes).
 
 ### What to Do After a CSS Change
@@ -99,23 +99,18 @@ The upstream IIFE defaults `localStorage.theme` to `'system'` and registers a `m
 - The `prefersDarkTheme` variable is removed (no longer referenced).
 
 > **Why:** Users found the UI flipping between dark/light when their OS theme changed, which clashed with the M3LLM mocha palette. The OpenWebUI settings theme selector remains the only way to switch themes.
-> **Note:** `src/app.css` still contains one harmless `@media (prefers-color-scheme: dark)` rule (ProseMirror placeholder colour). It is cosmetic and left as-is to keep `app.css` vanilla.
 
 ---
 
-### 2. `src/app.css` — Keep It Vanilla
+### 2. `src/app.css` — Not Overridden
 
-`app.css` must remain **as close as possible to upstream**.
+There is **no** `openweb-ui/src/app.css` file. The build script's `cp -r ./openweb-ui/*` copies nothing for that path, so upstream's `src/app.css` is used verbatim. This guarantees:
 
-- **Do NOT** add `@import` for Google Fonts here — that lives in `custom.css`.
-- **Do NOT** add M3LLM colour overrides here — that lives in `custom.css`.
-- **Only** keep structural patches that upstream does not provide (e.g. if a new release breaks a layout we need to fix at source level).
+- Zero drift between m3llm and upstream app.css.
+- No rebuild triggered by app.css changes (because we don't have one).
+- No diff check needed after upgrades.
 
-After each upgrade, run a diff against the upstream `src/app.css` to confirm no accidental overrides leaked back in:
-
-```bash
-diff /tmp/open-webui-src/src/app.css openweb-ui/src/app.css
-```
+All M3LLM CSS overrides live in `static/static/custom.css` (loaded at runtime via `<link>` in `app.html`).
 
 ---
 
@@ -166,7 +161,7 @@ sed -i 's#const isSameOrigin = event.origin === window.origin;#const isSameOrigi
 1. [ ] Bump `TAG` in `scripts/build_openwebui.sh`.
 2. [ ] Run `scripts/build_openwebui.sh` on a staging machine.
 3. [ ] Verify `src/app.html` still contains the **5 patches** listed in section 1 above.
-4. [ ] Verify `src/app.css` has **no M3LLM overrides** leaked back in (diff against upstream).
+4. [ ] Verify `src/app.css` is **still not overridden** (no `openweb-ui/src/app.css` file should exist).
 5. [ ] Verify `static/static/custom.css` is still loaded via `<link>` in `app.html`.
 6. [ ] Verify each **sed patch** in section 4 still matches the upstream source (grep for the original line in the cloned repo). If a patch no longer matches, check whether upstream fixed the issue (and remove the patch) or renamed the variable (and update the sed pattern).
 7. [ ] Run smoke tests (login, chat, splash screen, dark mode).
