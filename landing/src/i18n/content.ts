@@ -419,13 +419,13 @@ export const capabilities: {
       { role: 'user', text: 'Génère-moi un graphique en barres : Q1=12000, Q2=18000, Q3=15000, Q4=21000 TND.' },
       { role: 'm3llm', text: 'Voici le graphique en barres que tu as demandé 😊 Voici le résultat :…' },
       { role: 'user', text: 'Ajoute un titre et des labels aux axes.' },
-      { role: 'm3llm', text: 'Voici le graphique avec les titres ajoutés : \', data: [12000, 18000, 15000, 21000], backgroundColor: [ \'rgba(255, 99, 132, 0.7)\', \'rgba(54, 162, 235, 0.7)\', \'rgba(255, 206, 86, 0.7)\', \'rgba(75, 192, 192, 0.7)\' ], borderColor: [ \'rgba(2…' },
+      { role: 'm3llm', text: 'Voici le graphique avec les titres ajoutés 😊 Titre : « Chiffre d’affaires trimestriel 2024 », axes : X = trimestres (Q1–Q4), Y = montant en TND. Voici le résultat :…' },
     ],
     chatAr: [
       { role: 'user', text: 'نتجلي رسم بياني بالأعمدة: Q1=12000، Q2=18000، Q3=15000، Q4=21000 دينار.' },
       { role: 'm3llm', text: 'عنديلك الرسم البياني بالأعمدة لي طلبتي ه 😊 هنا النتيجة:…' },
       { role: 'user', text: 'زيد عنوان و عناوين للمحاور.' },
-      { role: 'm3llm', text: 'هنا الرسم البياني مع العناوين المضافة: \', data: [12000, 18000, 15000, 21000], backgroundColor: [ \'rgba(255, 99, 132, 0.7)\', \'rgba(54, 162, 235, 0.7)\', \'rgba(255, 206, 86, 0.7)\', \'rgba(75, 192, 192, 0.7)\' ], borderColor: [ \'rgba(2…' },
+      { role: 'm3llm', text: 'هنا الرسم البياني مع العناوين المضافة 😊 العنوان: «المبيعات الفصلية 2024»، المحاور: X = الفصول (الربع الأول–الربع الرابع)، Y = المبلغ بالدينار. هنا النتيجة:…' },
     ],
   },
   // === Vie quotidienne ===
@@ -532,7 +532,7 @@ export const capabilities: {
       { role: 'user', text: 'Je veux réussir une démarche administrative tunisienne sans prise de tête. Demande-moi quelle procédure (ex : extrait de naissance, passeport, visa Schengen, affiliation CNSS, permis de conduire, immatriculation véhicule, création d\'entreprise…) et dans quelle ville, puis accompagne-moi pas à pas : pièces requises, délais, frais, bureau le plus proche avec itinéraire, checklist, conseils de bon sens et pièges à éviter.' },
       { role: 'm3llm', text: 'Asslema ! Quelle démarche administrative souhaites‑tu accomplir (ex. : extrait de naissance, passeport, visa Schengen, affiliation CNSS, permis de conduire, immatriculation véhicule, création d’entreprise, etc.) et dans quelle ville ? ​ (Je préparerai ensuite, pas à pas, les pièces requises, les délais, les frais, le bureau le plus proche avec itinéraire, une checklist détaillée ainsi que les bons conseils et les pièges à éviter.)' },
       { role: 'user', text: 'Je veux faire un passeport à Tunis.' },
-      { role: 'm3llm', text: 'Procédure : Passeport tunisien Organisme : Direction Générale de la Police Nationale – Service des Passeports Source officielle : ﴿https://idaraty.tn/fr/procedures/passeport﴾ (collectée le 2024‑06‑01) ---…' },
+      { role: 'm3llm', text: 'Procédure : Passeport tunisien. Organisme : Direction Générale de la Police Nationale – Service des Passeports. Source officielle : ﴿https://idaraty.tn/fr/procedures/passeport﴾ (collectée le 2024‑06‑01). Voici les étapes, pièces requises, délais et frais…' },
     ],
     chatAr: [
       { role: 'user', text: 'نبغي ننجح إجراء إداري تونسي بلا تعب. سقسني أي إجراء (مثلا: بطاقة ولادة، جواز سفر، فيزا شينغن، انتساب CNSS، رخصة قيادة، معاينة عربية، خلق شركة…) وفي أي مدينة، منين رافقني خطوة بخطوة: الوثائق المطلوبة، الآجال، المصاريف، أقرب مكتب مع الطريق، checklist، نصائح وفخاخ لتجنبها.' },
