@@ -1176,3 +1176,100 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
 .absolute.bottom-8.right-8.z-50:has(a[href="https://github.com/open-webui/open-webui/releases"]) {
   display: none !important;
 }
+
+/* === Migrated from app.css (do not duplicate) === */
+
+/* Move input box closer to prompts.
+   Migrated from app.css — the `:not(:has(#confirm-recording-button))`
+   variant was more conservative than the current custom.css rule above,
+   and removing the voice-recording wrapper from this selector was an
+   intentional app.css-only decision. Kept here for behavior parity. */
+#chat-pane .flex.items-center.h-full:not(:has(#confirm-recording-button)) {
+	align-items: flex-start !important;
+	padding-top: 0 !important;
+	margin-top: -3rem !important;
+}
+
+/* Voice mode button: hidden (literal English-locale selector).
+   Migrated from app.css — the custom.css rule above uses a locale-independent
+   selector (`button:has(svg path[...])`) that supersedes this one. Kept here
+   as a fallback for browsers without :has() support. */
+button[aria-label="Voice mode"] {
+  display: none !important;
+}
+
+/* Dark-mode secondary icon buttons (new-chat +, tool selectors, mic, etc.).
+   Migrated from app.css — custom.css lines 152-171 use a more comprehensive
+   selector list and a different dark-mode color (#4A3A30 Deep Mocha). Kept
+   here for behavior parity with the legacy neutral-gray dark variant. */
+.dark button.bg-black:not(#send-message-button):not([aria-label="Voice mode"]),
+.dark button.bg-gray-900:not(#send-message-button),
+.dark button.bg-gray-800:not(#send-message-button) {
+	background-color: rgba(255, 255, 255, 0.08) !important;
+	color: #e5e5e5 !important;
+}
+.dark button.bg-black:not(#send-message-button):not([aria-label="Voice mode"]):hover,
+.dark button.bg-gray-900:not(#send-message-button):hover,
+.dark button.bg-gray-800:not(#send-message-button):hover {
+	background-color: rgba(255, 255, 255, 0.15) !important;
+}
+
+/* Dark-mode readability fixes for home suggestion cards (long description text).
+   Migrated from app.css — custom.css line 262 covers hover state with a
+   different background. Kept here for forced text-color on the cards
+   themselves and their descendants. */
+.dark .waterfall.flex.flex-col.flex-1.shrink-0,
+.dark .waterfall.flex.flex-col.flex-1.shrink-0 * {
+	color: #e5e5e5 !important;
+}
+.dark .waterfall.flex.flex-col.flex-1.shrink-0 button,
+.dark .waterfall.flex.flex-col.flex-1.shrink-0 a {
+	color: #d4c4b4 !important; /* Pale Oak accent for interactive bits */
+}
+
+/* Home greeting text ("3asslema ... tfadhel"): ensure light, readable in dark.
+   Migrated from app.css — no equivalent coverage in custom.css. */
+.dark #chat-container .text-3xl,
+.dark #chat-container .text-2xl,
+.dark #chat-container .text-xl,
+.dark #chat-container h1,
+.dark #chat-container h2 {
+	color: #f5efe6 !important; /* Linen */
+}
+
+/* Settings panel: tabs/headers stay neutral in dark, never mocha.
+   Migrated from app.css — custom.css covers hover state with a different
+   background color. Kept here for the transparent-bg base and Pale Oak
+   active-tab accent. */
+.dark [id^='settings-'] button:not(#send-message-button),
+.dark [aria-controls^='tab-'] {
+	background-color: transparent !important;
+	color: #e5e5e5 !important;
+}
+.dark [id^='settings-'] button:not(#send-message-button):hover,
+.dark [aria-controls^='tab-']:hover {
+	background-color: rgba(255, 255, 255, 0.08) !important;
+}
+.dark [id^='settings-'] button[aria-selected='true'],
+.dark [aria-controls^='tab-'][aria-selected='true'] {
+	color: #d4c4b4 !important; /* Pale Oak accent for active tab */
+}
+
+/* Fix assistant avatar: remove forced width and rounded clipping.
+   Migrated from app.css — no equivalent coverage in custom.css. */
+.assistant-message-profile-image {
+	width: unset !important;
+	border-radius: 0 !important;
+}
+
+/* Hide leaked Mermaid temp containers if render cleanup misses.
+   Use visibility:hidden (not display:none) so mermaid can still
+   measure the SVG layout before extracting its HTML.
+   Migrated from app.css — no equivalent coverage in custom.css. */
+body > div[id^='dmermaid-'],
+body > iframe[id^='imermaid-'] {
+	position: fixed !important;
+	visibility: hidden !important;
+	height: 0 !important;
+	overflow: hidden !important;
+}

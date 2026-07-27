@@ -306,8 +306,8 @@ The m3llm brand uses a warm cream/mocha palette (lightest → darkest):
 - **Dead variable:** `AUDIO_STT_MODEL` is read into a `PersistentConfig` but never imported by `audio.py` for the local engine. STT is driven by `WHISPER_MODEL` only. Do not reintroduce it.
 
 ## OpenWebUI Customization
-- The project uses a **custom fork** of OpenWebUI: `https://github.com/ankaboot-source/open-webui.git#main`.
-- Source-level patches are applied at build time via `openweb-ui/` overrides and `scripts/build_openwebui.sh` (clones fork, copies overrides, builds image). Place files mirroring the fork's repo structure in `openweb-ui/` to patch anything — frontend CSS (`src/app.css` for upstream-identical styles only; M3LLM overrides go in `static/static/custom.css`), static assets (`static/static/`), backend code (`backend/`), etc.
+- The project customizes **upstream** OpenWebUI (`https://github.com/open-webui/open-webui.git`, pinned via `TAG` in `scripts/build_openwebui.sh`) — there is no git fork. Customization is achieved by overlaying `openweb-ui/*` on top of a shallow clone of upstream, then applying sed patches, before `docker build`. Place files mirroring upstream's repo structure in `openweb-ui/` to patch anything — frontend CSS (`src/app.css` must stay identical to upstream; M3LLM overrides go in `static/static/custom.css`), static assets (`static/static/`), backend code (`backend/`), Svelte component overrides (`src/lib/components/...`), etc.
+- Source-level patches are applied at build time via `openweb-ui/` overrides and `scripts/build_openwebui.sh` (clones upstream at the pinned `TAG`, copies `openweb-ui/*` over it, runs sed patches, builds image).
 - Runtime customizations are injected after deploy via `scripts/sync_plugins.py` (triggered by the `plugin-sync` service in `docker-compose.yml`).
 
 ### Customization layers — system prompt → prompt suggestions → skills → tools / functions
@@ -422,10 +422,16 @@ All M3LLM UI customization (colors, fonts, layout tweaks, hiding buttons, brand 
 
 #### Active sed patches
 
-| File | Patch | Why | Upstream issue |
-|---|---|---|---|
-| `src/lib/components/chat/Chat.svelte` | `const isSameOrigin = event.origin === window.origin;` → add `\|\| event.origin === "null"` | OWUI's own `srcdoc` tool-result iframes have opaque origin (`"null"`), so the `onMessageHandler` gate (added by GHSA-3vv5-8xxp-4f55 / PR #22908) silently drops ALL `input:prompt:submit` postMessages from Rich UI embeds (flashcards, openui, etc.). Treating `"null"` as trusted restores the bridge. | [open-webui/open-webui#26912](https://github.com/open-webui/open-webui/issues/26912) |
-| `backend/open_webui/config.py` + `backend/open_webui/routers/audio.py` | Add `WHISPER_BEAM_SIZE`, `WHISPER_CPU_THREADS`, `WHISPER_NUM_WORKERS` env vars; pass `cpu_threads`/`num_workers` to `WhisperModel()`; replace hardcoded `beam_size=5` with env var | faster-whisper on CPU is slow with beam_size=5 and default thread settings. Exposing these as env vars allows tuning STT speed without code changes. | None — upstream has no PR for this yet |
+There are **6 guarded sed patches** in `scripts/build_openwebui.sh`, each guarded by `grep -q` so it silently no-ops if the upstream source line changes. After every OpenWebUI version bump, verify each `grep -q` pattern still matches the new upstream source (see the upgrade checklist in `openweb-ui/README.md`).
+
+| # | File | Patch | Why | Upstream issue |
+|---|---|---|---|---|
+| A | `Dockerfile` | Insert `ENV NODE_OPTIONS=--dns-result-order=ipv4first` before `RUN npm run build` | Force IPv4-first DNS resolution during the frontend build (avoids intermittent npm registry failures on IPv6-broken hosts). | None — build-env workaround |
+| B | `backend/open_webui/env.py` | Delete the two lines that append `' (Open WebUI)'` to `WEBUI_NAME` | Strip upstream branding suffix from the app name so `WEBUI_NAME=m3llm` renders cleanly. | None — intentional rebrand |
+| C | `src/app.html` | `s|<title>Open WebUI</title>|<title>m3llm</title>|` | Pre-hydration browser-tab title (before the Svelte app loads and sets it). | None — intentional rebrand |
+| D | `src/lib/components/chat/Chat.svelte` | `const isSameOrigin = event.origin === window.origin;` → add `\|\| event.origin === "null"` | OWUI's own `srcdoc` tool-result iframes have opaque origin (`"null"`), so the `onMessageHandler` gate (added by GHSA-3vv5-8xxp-4f55 / PR #22908) silently drops ALL `input:prompt:submit` postMessages from Rich UI embeds (flashcards, openui, etc.). Treating `"null"` as trusted restores the bridge. | [open-webui/open-webui#26912](https://github.com/open-webui/open-webui/issues/26912) |
+| E | `backend/open_webui/config.py` | Insert `WHISPER_BEAM_SIZE`, `WHISPER_CPU_THREADS`, `WHISPER_NUM_WORKERS` env-var reads after `WHISPER_LANGUAGE` | Expose faster-whisper tuning knobs as env vars so STT speed can be tuned without code changes. | None — upstream has no PR for this yet |
+| F | `backend/open_webui/routers/audio.py` | (3 sub-patches) Add the 3 new vars to the `WHISPER_*` import block; pass `cpu_threads`/`num_workers` kwargs to `WhisperModel()`; replace hardcoded `beam_size=5` with `beam_size=WHISPER_BEAM_SIZE` | Wire the env vars from patch E into the actual `WhisperModel()` call. faster-whisper on CPU is slow with `beam_size=5` and default thread settings. | None — upstream has no PR for this yet |
 
 **When to remove the patch:** close / remove the sed patch once upstream issue #26912 is resolved (either by accepting the proposed `trustedContentWindows` Set fix or another approach that restores the postMessage bridge for `srcdoc` embeds). After removing it, bump `TAG` in `scripts/build_openwebui.sh` to the fixed release and verify the bridge still works in a browser E2E test.
 
