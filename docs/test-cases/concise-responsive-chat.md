@@ -23,6 +23,7 @@ No network, no OpenWebUI runtime.
 | TC-CONCISE-004 | `TestSystemPromptConcision` | Prompt stays ≤120 lines (concision rules must not bloat context) |
 | TC-CONCISE-005 | `TestRunSubAgentDocstring` | `run_sub_agent` docstring drops `MANDATORY`, `you MUST NOT`, `When in doubt, delegate` |
 | TC-CONCISE-006 | `TestRunSubAgentDocstring` | `run_sub_agent` docstring frames delegation as optional / reserved for long tool-heavy tasks |
+| TC-CONCISE-006b | `TestRunSubAgentDocstring` | `run_sub_agent` docstring STILL tells the model to delegate genuinely long tool-heavy tasks (anti over-correction guard) |
 | TC-CONCISE-007 | `TestRunParallelSubAgentsDocstring` | `run_parallel_sub_agents` docstring warns against one-agent-per-discipline fan-out |
 | TC-CONCISE-008 | `TestPluginSurface` | `Tools` class still exposes both `run_sub_agent` and `run_parallel_sub_agents` as async methods |
 

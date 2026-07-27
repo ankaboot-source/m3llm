@@ -73,18 +73,18 @@ class TestSystemPromptConcision:
 
     def test_warns_against_sub_agent_fan_out(self, prompt_text):
         # TC-CONCISE-003: prompt warns against spawning one sub-agent per
-        # discipline for broad requests.
+        # discipline for broad requests. Assert the anti-pattern phrase is
+        # present AND negated — not just that the word "matière" exists.
         lowered = prompt_text.lower()
         assert "sub_agent" in lowered or "sub-agent" in lowered, (
             "Prompt must mention sub_agent in the concision/anti-fan-out rule"
         )
-        # Anti-pattern must be named: one agent per matière/discipline/subject.
+        # The anti-pattern must be named and negated: "par matière" / "par
+        # discipline" co-occurring with a negation token ("pas" / "ne ").
         assert (
-            "matière" in lowered
-            or "discipline" in lowered
-            or "par sujet" in lowered
-            or "per subject" in lowered
-        ), "Prompt must name the one-agent-per-discipline anti-pattern"
+            ("par matière" in lowered or "par discipline" in lowered)
+            and ("pas" in lowered or "ne " in lowered or "jamais" in lowered)
+        ), "Prompt must name and negate the one-agent-per-discipline anti-pattern"
 
     def test_prompt_length_bounded(self, prompt_text):
         # TC-CONCISE-004: the prompt stays under 120 lines so concision rules
@@ -120,18 +120,32 @@ class TestRunSubAgentDocstring:
     def test_delegation_is_optional(self, tools_class):
         # TC-CONCISE-006: delegation is framed as optional, reserved for
         # genuinely long tool-heavy tasks — not as the default for anything
-        # that looks like 3+ steps.
+        # that looks like 3+ steps. Require a reservation/optional signal,
+        # not just the generic word "long" which appears in many contexts.
         doc = tools_class.run_sub_agent.__doc__ or ""
         lowered = doc.lower()
         assert (
             "option" in lowered
             or "reserve" in lowered
-            or "long" in lowered
-            or "heavy" in lowered
             or "only when" in lowered
+            or "otherwise" in lowered
         ), (
             "run_sub_agent docstring must frame delegation as optional / reserved "
             "for long tool-heavy tasks, not the default"
+        )
+
+    def test_preserves_positive_delegation_criterion(self, tools_class):
+        # TC-CONCISE-006b: guard against over-correction — the docstring must
+        # STILL tell the model to delegate genuinely long tool-heavy tasks.
+        # If a future edit removes the positive criterion, this fails.
+        doc = tools_class.run_sub_agent.__doc__ or ""
+        lowered = doc.lower()
+        assert (
+            ("long" in lowered or "deep" in lowered)
+            and ("tool" in lowered or "outil" in lowered)
+        ), (
+            "run_sub_agent docstring must keep a positive criterion for "
+            "delegating genuinely long tool-heavy tasks (anti over-correction)"
         )
 
 

@@ -2425,11 +2425,10 @@ RESPONSE REQUIREMENTS:
         """
         Delegate a task to a sub-agent for autonomous completion.
 
-        This is an OPTIONAL tool, not the default. Answer the user directly and
-        concisely whenever you can. Reserve this tool for genuinely long,
-        tool-heavy tasks (several successive tool calls, deep multi-step
-        research) that would otherwise clutter the main conversation — not for
-        anything that merely looks like 3+ steps. A broad request (e.g. a
+        Use this tool for genuinely long, tool-heavy tasks (several successive
+        tool calls, deep multi-step research) that would otherwise clutter the
+        main conversation. Otherwise answer the user directly and concisely —
+        this is an OPTIONAL tool, not the default. A broad request (e.g. a
         synthesis across subjects) is NOT a reason to delegate; answer it
         yourself in one concise response.
 
