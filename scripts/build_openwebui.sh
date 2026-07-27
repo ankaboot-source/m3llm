@@ -60,6 +60,19 @@ if grep -q "RUN npm run build" "$SRC/Dockerfile"; then
   sed -i '/RUN npm run build/i ENV NODE_OPTIONS=--dns-result-order=ipv4first' "$SRC/Dockerfile"
 fi
 
+# Patch package.json to skip Pyodide download during build.
+# v0.11.0 added `npm run pyodide:fetch` as a build prerequisite that downloads
+# Pyodide + 18 Python packages from Fastly CDN (cdn.jsdelivr.net). The build
+# server can't reach the CDN (ETIMEDOUT/ENETUNREACH on IPv4 and IPv6). m3llm
+# doesn't use the in-browser code interpreter, so we skip the download and let
+# vite build proceed directly. The code interpreter UI will fail at runtime if
+# a user tries to run Python in a code block, but the main chat UI is unaffected.
+PACKAGE_JSON="$SRC/package.json"
+if grep -q '"build": "npm run pyodide:fetch && vite build"' "$PACKAGE_JSON"; then
+  sed -i 's#"build": "npm run pyodide:fetch && vite build"#"build": "vite build"#' "$PACKAGE_JSON"
+  echo "  Skipped Pyodide download in build script (m3llm doesn't use code interpreter)"
+fi
+
 # Strip upstream branding enforcement: env.py appends " (Open WebUI)" to any
 # custom WEBUI_NAME. Remove the two lines so WEBUI_NAME stays as configured.
 ENV_PY="$SRC/backend/open_webui/env.py"
