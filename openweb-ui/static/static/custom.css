@@ -105,8 +105,11 @@ p,
 	padding-bottom: 1rem !important;
 }
 
-/* Voice mode button: hidden */
-button[aria-label="Voice mode"] {
+/* Voice mode button: hidden.
+   The upstream button uses aria-label={$i18n.t('Voice mode')} which is
+   i18n-translated, so the literal attribute selector only matches the
+   English locale. Target the Voice icon SVG path instead — locale-independent. */
+button:has(svg path[d="M12 4L12 20"]) {
 	display: none !important;
 }
 
@@ -1149,13 +1152,18 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
 	z-index:10;
 }
 /* Mobile : pas de sidebar, le viewport = chat pane.
-   position:fixed reste collé au bas du viewport même si le contenu déborde
-   (sinon position:absolute place le ::after au-dessus des prompt cards). */
+   position:relative place le ::after dans le flux normal, sous les
+   prompt suggestions (au lieu de position:fixed qui le collait au bas
+   du viewport et le superposait aux suggestions quand le contenu
+   déborde). */
 @media (max-width: 767px){
 	#chat-pane:has(> .flex.items-center.h-full)::after{
-		position:fixed;
-		bottom:0.75rem;
-		left:50%;
-		transform:translateX(-50%);
+		position: relative;
+		display: block;
+		bottom: auto;
+		left: auto;
+		transform: none;
+		margin-top: 0.5rem;
+		margin-bottom: 0.75rem;
 	}
 }
