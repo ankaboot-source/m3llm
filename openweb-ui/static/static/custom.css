@@ -1167,3 +1167,10 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
 		margin-bottom: 0.75rem;
 	}
 }
+
+/* hide OpenWebUI "new version available" banner (admin-only toast).
+   Scoped via the unique release-notes anchor so the generic Tailwind
+   utility combo can't accidentally hide other bottom-right overlays. */
+.absolute.bottom-8.right-8.z-50:has(> div > a[href="https://github.com/open-webui/open-webui/releases"]) {
+  display: none !important;
+}
