@@ -1158,8 +1158,27 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
    surimpression). text-align:center le centre horizontalement (le
    centrage left:50%+translateX(-50%) du desktop ne s'applique pas en
    position:relative). Quand le contenu déborde (scroll), le ::after
-   suit naturellement à la fin du flux. */
+   suit naturellement à la fin du flux.
+
+   BUGFIX (issue #226) : sur mobile, le watermark chevauchait les prompt
+   suggestions au lieu de se caler dessous. Deux causes :
+   1) Le z-index:10 du desktop (position:absolute) fuit dans le media
+      query car seule `position` était resetée, pas `z-index` — le
+      watermark restait au-dessus du contenu en stacking.
+   2) La règle globale (ligne 1093) neutralise déjà h-full → height:auto
+      !important, mais laisse flex-shrink:1 + min-height:0. Sur un viewport
+      mobile court, le wrapper peut donc rétrécir sous la taille de son
+      contenu et consommer l'espace libre, empêchant margin-top:auto du
+      ::after de le pousser plus bas.
+   Fix : flex:0 0 auto (no grow, no shrink) garantit que le wrapper reste
+   calé sur son contenu et laisse l'espace libre à ::after pour
+   margin-top:auto. z-index:auto élimine la superposition.
+   Note : height:auto est redondant ici (déjà !important à la ligne 1093),
+   on ne le répète pas. */
 @media (max-width: 767px){
+	#chat-pane:has(> .flex.items-center.h-full) > .flex.items-center.h-full{
+		flex: 0 0 auto;
+	}
 	#chat-pane:has(> .flex.items-center.h-full)::after{
 		position: relative;
 		display: block;
@@ -1169,6 +1188,7 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
 		margin-top: auto;
 		margin-bottom: 0.75rem;
 		text-align: center;
+		z-index: auto;
 	}
 }
 
