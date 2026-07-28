@@ -1190,6 +1190,14 @@ div[role="dialog"]:has(.flex.max-h-\[58vh\].flex-col) {
   display: none !important;
 }
 
+/* Hide the model selector button (top-left dropdown showing "m3llm").
+   m3llm only has one model, so the selector is redundant UI.
+   ID is stable: source pattern is `model-selector-{id}-button`
+   (Selector.svelte:735). */
+#model-selector-model-button {
+  display: none !important;
+}
+
 /* === Migrated from app.css (do not duplicate) === */
 
 /* Move input box closer to prompts.
