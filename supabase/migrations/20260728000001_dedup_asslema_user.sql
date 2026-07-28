@@ -90,10 +90,15 @@ BEGIN
     -- auth table uses `id` (mirrors User.id), not user_id — delete duplicate's auth row
     DELETE FROM auth WHERE id = dup_id;
 
+    -- tag has composite PK pk_id_user_id(id, user_id) — dedup first
+    DELETE FROM tag
+    WHERE user_id = dup_id
+      AND id IN (SELECT id FROM tag WHERE user_id = keeper_id);
+    UPDATE tag SET user_id = keeper_id WHERE user_id = dup_id;
+
     -- All other user_id-bearing tables: simple reassign (no uniqueness risk)
     UPDATE api_key                  SET user_id = keeper_id WHERE user_id = dup_id;
     UPDATE feedback                 SET user_id = keeper_id WHERE user_id = dup_id;
-    UPDATE tag                      SET user_id = keeper_id WHERE user_id = dup_id;
     UPDATE prompt                   SET user_id = keeper_id WHERE user_id = dup_id;
     UPDATE prompt_history           SET user_id = keeper_id WHERE user_id = dup_id;
     UPDATE "function"               SET user_id = keeper_id WHERE user_id = dup_id;
