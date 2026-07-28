@@ -1158,8 +1158,23 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
    surimpression). text-align:center le centre horizontalement (le
    centrage left:50%+translateX(-50%) du desktop ne s'applique pas en
    position:relative). Quand le contenu déborde (scroll), le ::after
-   suit naturellement à la fin du flux. */
+   suit naturellement à la fin du flux.
+
+   BUGFIX : le wrapper .flex.items-center.h-full a height:100% (Tailwind
+   h-full), ce qui consomme tout l'espace vertical de #chat-pane (flex
+   column). margin-top:auto du ::after résout donc à 0 (pas d'espace
+   libre à absorber) — le watermark ne descend pas sous le wrapper.
+   De plus, le z-index:10 du desktop (position:absolute) fuit dans le
+   media query car seule `position` est resetée, pas `z-index` — le
+   watermark reste au-dessus du contenu en stacking.
+   Fix : on override h-full → height:auto + flex:0 0 auto pour que le
+   wrapper se cale sur son contenu et laisse l'espace libre à ::after.
+   On reset aussi z-index:auto pour éliminer toute superposition. */
 @media (max-width: 767px){
+	#chat-pane:has(> .flex.items-center.h-full) > .flex.items-center.h-full{
+		height: auto;
+		flex: 0 0 auto;
+	}
 	#chat-pane:has(> .flex.items-center.h-full)::after{
 		position: relative;
 		display: block;
@@ -1169,6 +1184,7 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
 		margin-top: auto;
 		margin-bottom: 0.75rem;
 		text-align: center;
+		z-index: auto;
 	}
 }
 
