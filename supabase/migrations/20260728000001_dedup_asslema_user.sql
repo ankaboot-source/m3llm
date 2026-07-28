@@ -79,11 +79,11 @@ BEGIN
       AND message_id IN (SELECT message_id FROM message_reaction WHERE user_id = keeper_id);
     UPDATE message_reaction SET user_id = keeper_id WHERE user_id = dup_id;
 
-    -- calendar_event_attendee(event_id, user_id) — potential unique
+    -- calendar_event_attendee(event_id, user_id) — unique constraint uq_event_attendee
     DELETE FROM calendar_event_attendee
     WHERE user_id = dup_id
-      AND calendar_event_id IN (
-        SELECT calendar_event_id FROM calendar_event_attendee WHERE user_id = keeper_id
+      AND event_id IN (
+        SELECT event_id FROM calendar_event_attendee WHERE user_id = keeper_id
       );
     UPDATE calendar_event_attendee SET user_id = keeper_id WHERE user_id = dup_id;
 
