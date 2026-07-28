@@ -87,8 +87,10 @@ BEGIN
       );
     UPDATE calendar_event_attendee SET user_id = keeper_id WHERE user_id = dup_id;
 
+    -- auth table uses `id` (mirrors User.id), not user_id — delete duplicate's auth row
+    DELETE FROM auth WHERE id = dup_id;
+
     -- All other user_id-bearing tables: simple reassign (no uniqueness risk)
-    UPDATE auth                     SET user_id = keeper_id WHERE user_id = dup_id;
     UPDATE api_key                  SET user_id = keeper_id WHERE user_id = dup_id;
     UPDATE feedback                 SET user_id = keeper_id WHERE user_id = dup_id;
     UPDATE tag                      SET user_id = keeper_id WHERE user_id = dup_id;
