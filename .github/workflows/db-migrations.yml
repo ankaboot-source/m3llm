@@ -39,5 +39,12 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
 
+            # Stop open-webui to avoid deadlocks between its Alembic migrations
+            # and our Supabase migrations (especially during crash-loop scenarios)
+            docker stop m3llm-prod 2>/dev/null || true
+
             # Run Migrations
             supabase db push --include-all --db-url "$SH_SUPABASE_LOCAL_DB_URL" --debug
+
+            # Restart open-webui so it picks up the migrated DB
+            docker start m3llm-prod 2>/dev/null || true
