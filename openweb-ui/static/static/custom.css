@@ -1181,6 +1181,15 @@ svg.size-4:has(> path[d^="M9 12.75 11.25 15 15 9.75"]){
   display: none !important;
 }
 
+/* Hide the "What's New" / Changelog modal that auto-pops after version upgrades.
+   The `flex max-h-[58vh] flex-col` div is the changelog content inside
+   ChangelogModal.svelte. Target the modal backdrop (role=dialog) that contains
+   it so the entire modal + backdrop disappears, not just the inner content
+   (which would leave an empty shell + dimmed overlay). */
+div[role="dialog"]:has(.flex.max-h-\[58vh\].flex-col) {
+  display: none !important;
+}
+
 /* === Migrated from app.css (do not duplicate) === */
 
 /* Move input box closer to prompts.
