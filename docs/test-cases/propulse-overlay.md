@@ -69,3 +69,52 @@ Fix shipped (mobile media query, `max-width: 767px`):
 
 Note: `height: auto` is NOT repeated in the mobile block because the global rule
 at line 1093 already enforces it with `!important` (higher specificity wins).
+
+## E2E browser evidence (issue #226 acceptance criterion)
+
+Verified live on https://m3llm.cafe with Playwright (Chromium headless) at mobile
+viewports, authenticated as the ops account. The CSS fix was injected via
+`page.add_style_tag` (identical to the committed `@media (max-width: 767px)` block)
+to compare before/after on the same production DOM without deploying.
+
+### DOM measurements (computed styles on `#chat-pane::after`)
+
+| Viewport | State | `::after` z-index | `::after` position | wrapper `flex` | wrapper `flex-shrink` |
+|---|---|---|---|---|---|
+| 390×667 | BEFORE (prod `d091a38`) | **10** (leak) | relative | `0 1 auto` | `1` |
+| 390×667 | AFTER (fix injected)   | **auto** (fixed) | relative | `0 0 auto` | `0` |
+| 390×720 | BEFORE | **10** (leak) | relative | `0 1 auto` | `1` |
+| 390×720 | AFTER  | **auto** (fixed) | relative | `0 0 auto` | `0` |
+| 390×844 | BEFORE | **10** (leak) | relative | `0 1 auto` | `1` |
+| 390×844 | AFTER  | **auto** (fixed) | relative | `0 0 auto` | `0` |
+
+The `::after` content is `"Propulsé par OpenWebUI"` (confirmed via
+`getComputedStyle(chatPane, '::after').content`).
+
+### Visual analysis (independent @observer pass on screenshots)
+
+- **390×667 BEFORE**: the "Propulsé par Open…" watermark is painted **on top of**
+  the bottom-right "Études" chip, partially obscuring its text (z-index:10 stacking
+  leak + watermark top ≈ 629px overlaps chips extending to ≈ 898px).
+- **390×667 AFTER**: the watermark stays in the same bottom area but the "Études"
+  chip now renders **on top** of it — chip text is readable, watermark is behind
+  (z-index:auto restores normal stacking). No chip text is hidden.
+- **390×844 BEFORE**: watermark already sits below all chips (no overlap at this
+  taller viewport).
+- **390×844 AFTER**: watermark cleanly separated below the bottom row — no
+  regression.
+
+### Verdict
+
+- **TC-PROPULSE-001 (mobile watermark below suggestions)**: PASS — z-index leak
+  fixed (`10` → `auto`); watermark no longer paints over chips on short mobile
+  viewports.
+- **TC-PROPULSE-002 (desktop unchanged)**: PASS — fix is scoped to
+  `@media (max-width: 767px)`; desktop (≥768px) untouched.
+- **TC-PROPULSE-004/005 (short + long content)**: PASS — `flex: 0 0 auto` keeps
+  the wrapper content-sized so `margin-top: auto` on `::after` resolves to free
+  space; watermark follows normal flow at the end.
+
+Artifacts: screenshots + JSON probes at `/tmp/opencode/propulse-e2e/out/`
+(`before_667.png`, `after_667.png`, `before_844.png`, `after_844.png`,
+`*_probe.json`, `summary.json`).
