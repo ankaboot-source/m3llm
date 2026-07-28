@@ -422,16 +422,17 @@ All M3LLM UI customization (colors, fonts, layout tweaks, hiding buttons, brand 
 
 #### Active sed patches
 
-There are **6 guarded sed patches** in `scripts/build_openwebui.sh`, each guarded by `grep -q` so it silently no-ops if the upstream source line changes. After every OpenWebUI version bump, verify each `grep -q` pattern still matches the new upstream source (see the upgrade checklist in `openweb-ui/README.md`).
+There are **7 guarded sed patches** in `scripts/build_openwebui.sh`, each guarded by `grep -q` so it silently no-ops if the upstream source line changes. After every OpenWebUI version bump, verify each `grep -q` pattern still matches the new upstream source (see the upgrade checklist in `openweb-ui/README.md`).
 
 | # | File | Patch | Why | Upstream issue |
 |---|---|---|---|---|
 | A | `Dockerfile` | Insert `ENV NODE_OPTIONS=--dns-result-order=ipv4first` before `RUN npm run build` | Force IPv4-first DNS resolution during the frontend build (avoids intermittent npm registry failures on IPv6-broken hosts). | None — build-env workaround |
-| B | `backend/open_webui/env.py` | Delete the two lines that append `' (Open WebUI)'` to `WEBUI_NAME` | Strip upstream branding suffix from the app name so `WEBUI_NAME=m3llm` renders cleanly. | None — intentional rebrand |
+| B | `backend/open_webui/env.py` | Delete the two lines that append `' (Open Web UI)'` to `WEBUI_NAME` | Strip upstream branding suffix from the app name so `WEBUI_NAME=m3llm` renders cleanly. | None — intentional rebrand |
 | C | `src/app.html` | `s|<title>Open WebUI</title>|<title>m3llm</title>|` | Pre-hydration browser-tab title (before the Svelte app loads and sets it). | None — intentional rebrand |
 | D | `src/lib/components/chat/Chat.svelte` | `const isSameOrigin = event.origin === window.origin;` → add `\|\| event.origin === "null"` | OWUI's own `srcdoc` tool-result iframes have opaque origin (`"null"`), so the `onMessageHandler` gate (added by GHSA-3vv5-8xxp-4f55 / PR #22908) silently drops ALL `input:prompt:submit` postMessages from Rich UI embeds (flashcards, openui, etc.). Treating `"null"` as trusted restores the bridge. | [open-webui/open-webui#26912](https://github.com/open-webui/open-webui/issues/26912) |
 | E | `backend/open_webui/config.py` | Insert `WHISPER_BEAM_SIZE`, `WHISPER_CPU_THREADS`, `WHISPER_NUM_WORKERS` env-var reads after `WHISPER_LANGUAGE` | Expose faster-whisper tuning knobs as env vars so STT speed can be tuned without code changes. | None — upstream has no PR for this yet |
 | F | `backend/open_webui/routers/audio.py` | (3 sub-patches) Add the 3 new vars to the `WHISPER_*` import block; pass `cpu_threads`/`num_workers` kwargs to `WhisperModel()`; replace hardcoded `beam_size=5` with `beam_size=WHISPER_BEAM_SIZE` | Wire the env vars from patch E into the actual `WhisperModel()` call. faster-whisper on CPU is slow with `beam_size=5` and default thread settings. | None — upstream has no PR for this yet |
+| G | `package.json` | `s#"build": "npm run pyodide:fetch && vite build"#"build": "vite build"#` | v0.11.0 added `npm run pyodide:fetch` as a build prerequisite that downloads Pyodide + 18 Python packages from Fastly CDN. The build server can't reach the CDN (ETIMEDOUT). m3llm doesn't use the in-browser code interpreter, so the download is unnecessary. Only patches the `build` script; `dev`/`build:watch` keep pyodide:fetch. | None — build-env workaround |
 
 **When to remove the patch:** close / remove the sed patch once upstream issue #26912 is resolved (either by accepting the proposed `trustedContentWindows` Set fix or another approach that restores the postMessage bridge for `srcdoc` embeds). After removing it, bump `TAG` in `scripts/build_openwebui.sh` to the fixed release and verify the bridge still works in a browser E2E test.
 
