@@ -1198,6 +1198,14 @@ div[role="dialog"]:has(.flex.max-h-\[58vh\].flex-col) {
   display: none !important;
 }
 
+/* Hide the "Suggested" label above prompt suggestion chips.
+   The label div (Suggestions.svelte:67) has no stable ID and only
+   generic Tailwind classes. Target it via the Bolt icon's unique SVG
+   path (Bolt.svelte) — stable across rebuilds unlike the svelte-* hash. */
+.mb-1.flex.gap-1.text-xs:has(svg path[d="m3.75 13.5 10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75Z"]) {
+  display: none !important;
+}
+
 /* === Migrated from app.css (do not duplicate) === */
 
 /* Move input box closer to prompts.
