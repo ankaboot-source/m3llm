@@ -1206,6 +1206,13 @@ div[role="dialog"]:has(.flex.max-h-\[58vh\].flex-col) {
   display: none !important;
 }
 
+/* Hide the "Generate Image" button in the conversation input toolbar.
+   Injected by the generate_image action plugin (not in core source).
+   aria-label is stable and locale-independent. */
+button[aria-label="Generate Image"] {
+  display: none !important;
+}
+
 /* === Migrated from app.css (do not duplicate) === */
 
 /* Move input box closer to prompts.
