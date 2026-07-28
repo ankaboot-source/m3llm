@@ -44,21 +44,28 @@ CSS-only fix in `openweb-ui/static/static/custom.css` for the
 - **Verify**: Watermark is reachable by scrolling, not fixed/sticky over suggestions.
 
 ## Implementation note
-The bug: on mobile, the sibling `div.flex.items-center.h-full` has `height: 100%`,
-consuming all vertical space inside `#chat-pane` (flex column). The `::after` with
-`margin-top: auto` therefore resolves to 0 (no free space), so the watermark does
-not get pushed below — combined with the desktop `z-index: 10` leaking, it overlays
-the suggestions.
+The bug: on mobile, the "Propulsé par Open WebUI" watermark (`::after` on
+`#chat-pane`) overlapped the prompt suggestions instead of sitting below them.
+Two causes identified:
 
-Fix approach: on mobile, ensure the watermark is in normal flow BELOW the
-`.flex.items-center.h-full` wrapper. Options:
-1. Reduce the wrapper height so `margin-top: auto` has space — risky, changes layout.
-2. Make the `::after` a real flex item that follows the wrapper by giving the wrapper
-   `flex: 0 0 auto` (not `h-full`) on mobile, so free space exists for `margin-top: auto`.
-3. Position the watermark with `position: relative` + explicit `margin-top` after the
-   wrapper, and ensure the wrapper does not consume 100% height on mobile.
+1. **z-index leak**: the desktop rule sets `z-index: 10` (needed for
+   `position: absolute`). The pre-existing mobile media query reset `position`
+   to `relative` but NOT `z-index`, so the watermark kept a stacking context on
+   mobile and painted above the suggestions.
+2. **No free space for `margin-top: auto`**: the global rule at custom.css line 1093
+   (`html #chat-pane .flex.items-center.h-full { height: auto !important;
+   min-height: 0 !important; }`) already neutralizes Tailwind `h-full` to
+   `height: auto`, but leaves `flex-shrink: 1` + `min-height: 0`. On a short
+   mobile viewport the wrapper can therefore shrink below its content size and
+   consume the free space that `margin-top: auto` on the `::after` needs to push
+   the watermark down.
 
-Chosen: Option 2/3 hybrid — on mobile, override the wrapper's `h-full` to
-`min-height: 100%` (fill available but allow growth) and keep `::after` as a flex
-item with `margin-top: auto`. This guarantees the watermark sits below the wrapper
-in flow with free space to push it down.
+Fix shipped (mobile media query, `max-width: 767px`):
+- `#chat-pane:has(> .flex.items-center.h-full) > .flex.items-center.h-full { flex: 0 0 auto; }`
+  — no grow, no shrink: the wrapper stays content-sized and leaves free space
+  below for `margin-top: auto` on the `::after`.
+- `#chat-pane:has(> .flex.items-center.h-full)::after { ...; z-index: auto; }`
+  — resets the desktop `z-index: 10` leak so the watermark is in normal stacking.
+
+Note: `height: auto` is NOT repeated in the mobile block because the global rule
+at line 1093 already enforces it with `!important` (higher specificity wins).
