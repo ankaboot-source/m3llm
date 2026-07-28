@@ -120,7 +120,7 @@ BEGIN
     UPDATE calendar_event           SET user_id = keeper_id WHERE user_id = dup_id;
     UPDATE message                  SET user_id = keeper_id WHERE user_id = dup_id;
     UPDATE automation               SET user_id = keeper_id WHERE user_id = dup_id;
-    UPDATE automation_run           SET user_id = keeper_id WHERE user_id = dup_id;
+    -- automation_run has NO user_id column (uses automation_id, not user_id)
     UPDATE oauth_session            SET user_id = keeper_id WHERE user_id = dup_id;
     UPDATE shared_chat              SET user_id = keeper_id WHERE user_id = dup_id;
 
