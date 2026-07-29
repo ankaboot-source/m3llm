@@ -466,11 +466,11 @@ class TestResponseLogging:
         end = start + timedelta(seconds=1.5)
         kwargs = {
             "model": "m3llm",
-            "litellm_params": {"model": "openrouter/poolside/laguna-m.1:free", "custom_llm_provider": "openrouter"},
+            "litellm_params": {"model": "openrouter/nvidia/nemotron-3-super-120b-a12b:free", "custom_llm_provider": "openrouter"},
             "user": "user-123",
         }
         response = FakeResponse(
-            model="openrouter/poolside/laguna-m.1:free",
+            model="openrouter/nvidia/nemotron-3-super-120b-a12b:free",
             usage=FakeUsage(prompt=20, completion=80, total=100),
             hidden_params={"model_id": "model-id-1", "custom_llm_provider": "openrouter"},
         )
@@ -484,7 +484,7 @@ class TestResponseLogging:
         assert payload["event"] == "litellm.response"
         assert payload["status"] == "success"
         assert payload["requested_model"] == "m3llm"
-        assert payload["actual_model"] == "openrouter/poolside/laguna-m.1:free"
+        assert payload["actual_model"] == "openrouter/nvidia/nemotron-3-super-120b-a12b:free"
         assert payload["provider"] == "openrouter"
         assert payload["finish_reason"] == "stop"
         assert payload["usage"]["completion_tokens"] == 80
