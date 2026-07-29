@@ -148,6 +148,27 @@ else
   echo "  WARNING: audio.py beam_size=5 pattern not found — patch skipped!"
 fi
 
+# Patch headers.py: guard user.name / user.email with getattr() in
+# include_user_info_headers(). Upstream v0.11.0 builtin tools
+# (query_knowledge_files, query_knowledge_bases) construct a minimal
+# UserModel via `UserModel.model_construct(id=..., role=...)` without
+# setting name/email, then pass it to the embedding function. With an
+# external embedding engine (RAG_EMBEDDING_ENGINE=openai/ollama/azure_openai)
+# AND ENABLE_FORWARD_USER_INFO_HEADERS=True, the embedding path calls
+# include_user_info_headers() which accesses user.name.strip() / user.email.strip()
+# → AttributeError: 'UserModel' object has no attribute 'name'. Guarding with
+# getattr(user, 'name', '') / getattr(user, 'email', '') protects ALL callers
+# (not just the two known builtin tools) and is a minimal, version-stable diff.
+# See upstream discussion #26676 (no issue/PR filed yet as of v0.11.0).
+HEADERS_PY="$SRC/backend/open_webui/utils/headers.py"
+if grep -q "FORWARD_USER_INFO_HEADER_USER_NAME: quote(user.name.strip()" "$HEADERS_PY" && ! grep -q "getattr(user, 'name'" "$HEADERS_PY"; then
+  sed -i "s#FORWARD_USER_INFO_HEADER_USER_NAME: quote(user.name.strip(), safe=' ')#FORWARD_USER_INFO_HEADER_USER_NAME: quote(getattr(user, 'name', '').strip(), safe=' ')#" "$HEADERS_PY"
+  sed -i "s#FORWARD_USER_INFO_HEADER_USER_EMAIL: user.email.strip(),#FORWARD_USER_INFO_HEADER_USER_EMAIL: getattr(user, 'email', '').strip(),#" "$HEADERS_PY"
+  echo "  Guarded user.name/user.email with getattr in headers.py include_user_info_headers"
+else
+  echo "  WARNING: headers.py user.name.strip() pattern not found or getattr guard already present — patch skipped!"
+fi
+
 # --no-cache-filter=build forces only the frontend build stage to rebuild,
 # avoiding a full cache bust (backend layers stay cached).
 docker build --network=host --no-cache-filter=build -t m3llm-prod-open-webui "$SRC"
