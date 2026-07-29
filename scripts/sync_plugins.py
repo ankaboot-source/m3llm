@@ -1645,6 +1645,7 @@ M3LLM_REQUIRED_TOOL_IDS = [
 ]
 
 M3LLM_REQUIRED_FILTER_IDS = [
+    "vision_router",
     "tunisian_holiday_filter",
     "msa_tunisien_filter",
     "error_handler",
