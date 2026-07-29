@@ -601,8 +601,16 @@ button[id^="speak-button"]:hover {
 	display: none !important;
 }
 
-/* Garder toutes les suggestions visibles */
-#chat-pane .h-70.w-full {
+/* Garder toutes les suggestions visibles.
+   The upstream suggestions container uses .h-36 (height: 9rem = 144px) which
+   clips the 14 suggestion chips (~500px of content). overflow: visible lets
+   chips spill beyond the box, but the box height stays 144px — so the
+   #chat-pane ::after watermark (positioned by flex layout after the wrapper
+   box) overlaps the overflowing chips. Setting height:auto makes the box
+   grow to fit all chips, pushing the watermark below them.
+   .h-70.w-full kept for backward compat with older upstream versions. */
+#chat-pane .h-70.w-full,
+#chat-pane .h-36.w-full {
 	height: auto !important;
 	max-height: none !important;
 	overflow: visible !important;
