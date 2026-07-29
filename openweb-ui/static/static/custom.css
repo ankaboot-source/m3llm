@@ -1103,6 +1103,11 @@ html #chat-pane .flex.items-center.h-full {
 	height: auto !important;
 	min-height: 0 !important;
 	padding-top: 2rem !important;
+	/* Compensate for translate-y-6 (1.5rem) on the inner content div:
+	   the transform shifts chips 24px below the wrapper's layout box,
+	   causing the ::after watermark to overlap the last row of chips.
+	   padding-bottom extends the layout box to cover the visual content. */
+	padding-bottom: 1.5rem !important;
 	margin-top: 0 !important;
 }
 /* Garde-fou petits écrans : ne pas couper le haut du contenu */
