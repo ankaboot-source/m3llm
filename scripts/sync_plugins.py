@@ -1668,6 +1668,12 @@ M3LLM_REQUIRED_SKILL_IDS = [
     "demarches-tunisie",
 ]
 
+# Auxiliary models that exist in LiteLLM but need a DB row in OpenWebUI to be
+# discoverable after filter rewrites (e.g. vision_router rewrites body["model"]
+# to "m3llm-vision"; if that model has no DB row with is_active=True, OWUI's
+# model registry omits it and chat.py:196 raises "Model not found").
+M3LLM_AUXILIARY_MODELS = ["m3llm-vision", "m3llm-reasoning"]
+
 
 def sync_model_config(token):
     target_model_id = M3LLM_MODEL_ID
@@ -1764,6 +1770,104 @@ def sync_model_config(token):
         log(f"[WARN] Model update endpoint not available (405) — skipping config update for '{target_model_id}'")
         return True
     log(f"[ERROR] Failed to update model '{target_model_id}': {status2} {body2}")
+    return False
+
+
+def sync_auxiliary_model(token, model_id):
+    """Ensure an auxiliary model (m3llm-vision, m3llm-reasoning) has a DB row
+    with is_active=True and the same filters/tools/skills/capabilities as m3llm.
+
+    These models are discovered from LiteLLM but have no OpenWebUI DB row, so
+    they are absent from request.app.state.MODELS (is_active=None is falsy at
+    utils/models.py:163). When a filter (e.g. vision_router) rewrites
+    body["model"] to one of them, chat.py:196 raises "Model not found".
+
+    We reuse the m3llm base model as a template (same meta, params, filters,
+    tools, skills) and only override the id/name. The model must already exist
+    as a LiteLLM-discovered proxy (returned by /api/v1/models) — we just ensure
+    it has a DB row with is_active=True.
+    """
+    # Fetch the LiteLLM-discovered proxy model (has the id but no DB config).
+    discovered = get_model_by_id_with_retry(token, model_id, max_retries=2, delay=2)
+    if not discovered:
+        log(f"[WARN] Auxiliary model '{model_id}' not found in LiteLLM discovery — skipping")
+        return False
+
+    # Check if a DB base-model row already exists with the right config.
+    base_models = get_base_models(token)
+    existing = None
+    if base_models:
+        for bm in base_models:
+            if isinstance(bm, dict) and bm.get("id") == model_id:
+                existing = bm
+                break
+
+    meta = (existing or discovered).get("meta") or {}
+    capabilities = meta.get("capabilities") or {}
+    needs_capability_fix = any(
+        capabilities.get(k) != v for k, v in M3LLM_REQUIRED_CAPABILITIES.items()
+    )
+    current_tool_ids = meta.get("toolIds") or []
+    needs_tool_fix = sorted(current_tool_ids) != sorted(M3LLM_REQUIRED_TOOL_IDS)
+    current_filter_ids = meta.get("defaultFilterIds") or []
+    needs_filter_fix = sorted(current_filter_ids) != sorted(M3LLM_REQUIRED_FILTER_IDS)
+    current_skill_ids = meta.get("skillIds") or []
+    needs_skill_fix = sorted(current_skill_ids) != sorted(M3LLM_REQUIRED_SKILL_IDS)
+    is_active = (existing or discovered).get("is_active", False)
+    needs_active = not is_active
+
+    if (not needs_active and not needs_capability_fix and not needs_tool_fix
+            and not needs_filter_fix and not needs_skill_fix):
+        log(f"[OK] Auxiliary model '{model_id}' config already up-to-date")
+        return True
+
+    # Build payload from the discovered model, apply m3llm's full config.
+    payload = _full_model_payload(existing or discovered)
+    meta["capabilities"] = {**capabilities, **M3LLM_REQUIRED_CAPABILITIES}
+    meta["profile_image_url"] = M3LLM_ICON_PATH
+    meta["toolIds"] = M3LLM_REQUIRED_TOOL_IDS
+    meta["defaultFilterIds"] = M3LLM_REQUIRED_FILTER_IDS
+    meta["skillIds"] = M3LLM_REQUIRED_SKILL_IDS
+    payload["meta"] = meta
+    payload["is_active"] = True
+    payload["access_control"] = None  # public
+
+    status, body = update_model(token, model_id, payload)
+    if 200 <= status < 300:
+        changes = []
+        if needs_active:
+            changes.append("is_active")
+        if needs_capability_fix:
+            changes.append("capabilities")
+        if needs_tool_fix:
+            changes.append("toolIds")
+        if needs_filter_fix:
+            changes.append("defaultFilterIds")
+        if needs_skill_fix:
+            changes.append("skillIds")
+        log(f"[OK] Auxiliary model '{model_id}' updated: {', '.join(changes)}")
+        return True
+    if status == 401:
+        # Model has no DB row yet — create it via /api/v1/models/create.
+        create_payload = {
+            "id": model_id,
+            "name": model_id,
+            "meta": payload["meta"],
+            "params": payload.get("params", {}),
+            "base_model_id": model_id,
+            "is_active": True,
+        }
+        create_url = f"{OPENWEBUI_URL}/api/v1/models/create"
+        s3, b3 = api_request(create_url, "POST", token, create_payload)
+        if 200 <= s3 < 300:
+            log(f"[OK] Auxiliary model '{model_id}' created with full config")
+            return True
+        log(f"[ERROR] Failed to create auxiliary model '{model_id}': {s3} {b3}")
+        return False
+    if status == 405:
+        log(f"[WARN] Model update endpoint not available (405) — skipping '{model_id}'")
+        return True
+    log(f"[ERROR] Failed to update auxiliary model '{model_id}': {status} {body}")
     return False
 
 
@@ -2267,6 +2371,15 @@ def main():
     log("\n--- Model Config ---")
     if not sync_model_config(token):
         errors += 1
+
+    # Register auxiliary models (m3llm-vision, m3llm-reasoning) as DB rows
+    # with is_active=True + full config. Without this, vision_router's rewrite
+    # of body["model"] to "m3llm-vision" hits "Model not found" at chat.py:196
+    # because the model is absent from request.app.state.MODELS.
+    log("\n--- Auxiliary Models (vision/reasoning) ---")
+    for aux_id in M3LLM_AUXILIARY_MODELS:
+        if not sync_auxiliary_model(token, aux_id):
+            errors += 1
 
     # Ensure the model avatar is the chechia — runs LAST (after all other
     # model updates) and verifies the DB actually persisted profile_image_url.

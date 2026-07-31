@@ -236,22 +236,10 @@ model_list:
       max_input_tokens: 262144
       max_output_tokens: 262144
 
-  # Moonshot Kimi K2.7 Code — code-specialized, 262K ctx, vision+tools (Cloudflare)
-  - model_name: m3llm-vision
-    litellm_params:
-      model: openai/@cf/moonshotai/kimi-k2.7-code
-      api_base: os.environ/CLOUDFLARE_API_BASE
-      api_key: os.environ/CLOUDFLARE_AUTH_TOKEN
-      rpm: 50
-    model_info:
-      supports_vision: true
-      supports_function_calling: true
-      supports_tool_choice: true
-      supports_parallel_function_calling: true
-      input_cost_per_token: 0.00000019
-      output_cost_per_token: 0.000004
-      max_input_tokens: 262144
-      max_output_tokens: 262144
+  # NOTE: kimi-k2.7-code removed from m3llm-vision group — returns 403 on the
+  # Cloudflare Workers Free plan and the error is non-retryable, so LiteLLM's
+  # self-fallback (m3llm-vision: ["m3llm-vision"]) just re-hits the same 403
+  # and blocks the whole vision group. Re-add once on a paid plan.
 
   # Mistral Small 3.2 — vision+tools, 128K ctx (OpenRouter safety net)
   - model_name: m3llm-vision
