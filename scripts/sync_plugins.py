@@ -1782,27 +1782,39 @@ def sync_auxiliary_model(token, model_id):
     utils/models.py:163). When a filter (e.g. vision_router) rewrites
     body["model"] to one of them, chat.py:196 raises "Model not found".
 
-    We reuse the m3llm base model as a template (same meta, params, filters,
-    tools, skills) and only override the id/name. The model must already exist
-    as a LiteLLM-discovered proxy (returned by /api/v1/models) — we just ensure
-    it has a DB row with is_active=True.
+    We use m3llm's base model as a template (same meta, params, filters, tools,
+    skills) and create a DB row for the auxiliary model with is_active=True.
+    The model must already exist as a LiteLLM-discovered proxy (returned by
+    /api/v1/models) — we just ensure it has a DB row with is_active=True.
+
+    Uses get_base_models (which queries /api/v1/models/base and works) rather
+    than get_model_by_id_with_retry (which queries /api/v1/models/list —
+    workspace models only — and returns None for LiteLLM-discovered proxies).
     """
-    # Fetch the LiteLLM-discovered proxy model (has the id but no DB config).
-    discovered = get_model_by_id_with_retry(token, model_id, max_retries=2, delay=2)
-    if not discovered:
-        log(f"[WARN] Auxiliary model '{model_id}' not found in LiteLLM discovery — skipping")
+    base_models = get_base_models(token)
+    if base_models is None:
+        log(f"[ERROR] Failed to list base models — skipping auxiliary model '{model_id}'")
         return False
 
-    # Check if a DB base-model row already exists with the right config.
-    base_models = get_base_models(token)
-    existing = None
-    if base_models:
-        for bm in base_models:
-            if isinstance(bm, dict) and bm.get("id") == model_id:
-                existing = bm
-                break
+    # Find m3llm as the template (it has the full config we want to copy).
+    m3llm_template = None
+    for bm in base_models:
+        if isinstance(bm, dict) and bm.get("id") == M3LLM_MODEL_ID:
+            m3llm_template = bm
+            break
+    if not m3llm_template:
+        log(f"[WARN] m3llm base model not found — cannot template auxiliary model '{model_id}'")
+        return False
 
-    meta = (existing or discovered).get("meta") or {}
+    # Check if the auxiliary model already has a DB row.
+    existing = None
+    for bm in base_models:
+        if isinstance(bm, dict) and bm.get("id") == model_id:
+            existing = bm
+            break
+
+    # Determine if config needs updating.
+    meta = (existing or m3llm_template).get("meta") or {}
     capabilities = meta.get("capabilities") or {}
     needs_capability_fix = any(
         capabilities.get(k) != v for k, v in M3LLM_REQUIRED_CAPABILITIES.items()
@@ -1813,61 +1825,75 @@ def sync_auxiliary_model(token, model_id):
     needs_filter_fix = sorted(current_filter_ids) != sorted(M3LLM_REQUIRED_FILTER_IDS)
     current_skill_ids = meta.get("skillIds") or []
     needs_skill_fix = sorted(current_skill_ids) != sorted(M3LLM_REQUIRED_SKILL_IDS)
-    is_active = (existing or discovered).get("is_active", False)
+    is_active = (existing or {}).get("is_active", False)
     needs_active = not is_active
 
-    if (not needs_active and not needs_capability_fix and not needs_tool_fix
+    if existing and (not needs_active and not needs_capability_fix and not needs_tool_fix
             and not needs_filter_fix and not needs_skill_fix):
         log(f"[OK] Auxiliary model '{model_id}' config already up-to-date")
         return True
 
-    # Build payload from the discovered model, apply m3llm's full config.
-    payload = _full_model_payload(existing or discovered)
-    meta["capabilities"] = {**capabilities, **M3LLM_REQUIRED_CAPABILITIES}
-    meta["profile_image_url"] = M3LLM_ICON_PATH
-    meta["toolIds"] = M3LLM_REQUIRED_TOOL_IDS
-    meta["defaultFilterIds"] = M3LLM_REQUIRED_FILTER_IDS
-    meta["skillIds"] = M3LLM_REQUIRED_SKILL_IDS
-    payload["meta"] = meta
-    payload["is_active"] = True
-    payload["access_control"] = None  # public
+    # Build the meta from m3llm's template config.
+    new_meta = (m3llm_template.get("meta") or {}).copy()
+    new_meta["capabilities"] = {**capabilities, **M3LLM_REQUIRED_CAPABILITIES}
+    new_meta["profile_image_url"] = M3LLM_ICON_PATH
+    new_meta["toolIds"] = M3LLM_REQUIRED_TOOL_IDS
+    new_meta["defaultFilterIds"] = M3LLM_REQUIRED_FILTER_IDS
+    new_meta["skillIds"] = M3LLM_REQUIRED_SKILL_IDS
 
-    status, body = update_model(token, model_id, payload)
-    if 200 <= status < 300:
-        changes = []
-        if needs_active:
-            changes.append("is_active")
-        if needs_capability_fix:
-            changes.append("capabilities")
-        if needs_tool_fix:
-            changes.append("toolIds")
-        if needs_filter_fix:
-            changes.append("defaultFilterIds")
-        if needs_skill_fix:
-            changes.append("skillIds")
-        log(f"[OK] Auxiliary model '{model_id}' updated: {', '.join(changes)}")
-        return True
-    if status == 401:
-        # Model has no DB row yet — create it via /api/v1/models/create.
-        create_payload = {
-            "id": model_id,
-            "name": model_id,
-            "meta": payload["meta"],
-            "params": payload.get("params", {}),
-            "base_model_id": model_id,
-            "is_active": True,
-        }
-        create_url = f"{OPENWEBUI_URL}/api/v1/models/create"
-        s3, b3 = api_request(create_url, "POST", token, create_payload)
-        if 200 <= s3 < 300:
-            log(f"[OK] Auxiliary model '{model_id}' created with full config")
+    if existing:
+        # Update the existing DB row.
+        payload = _full_model_payload(existing)
+        payload["meta"] = new_meta
+        payload["is_active"] = True
+        payload["access_control"] = None  # public
+
+        status, body = update_model(token, model_id, payload)
+        if 200 <= status < 300:
+            changes = []
+            if needs_active:
+                changes.append("is_active")
+            if needs_capability_fix:
+                changes.append("capabilities")
+            if needs_tool_fix:
+                changes.append("toolIds")
+            if needs_filter_fix:
+                changes.append("defaultFilterIds")
+            if needs_skill_fix:
+                changes.append("skillIds")
+            log(f"[OK] Auxiliary model '{model_id}' updated: {', '.join(changes)}")
             return True
-        log(f"[ERROR] Failed to create auxiliary model '{model_id}': {s3} {b3}")
+        if status == 405:
+            log(f"[WARN] Model update endpoint not available (405) — skipping '{model_id}'")
+            return True
+        log(f"[ERROR] Failed to update auxiliary model '{model_id}': {status} {body}")
         return False
-    if status == 405:
-        log(f"[WARN] Model update endpoint not available (405) — skipping '{model_id}'")
+
+    # No DB row exists — create one via /api/v1/models/create.
+    # Use base_model_id=None (base model pattern, same as m3llm) so OpenWebUI
+    # merges this DB row with the LiteLLM-discovered proxy of the same id.
+    create_payload = {
+        "id": model_id,
+        "name": model_id,
+        "base_model_id": None,
+        "meta": new_meta,
+        "params": _model_params(m3llm_template),
+        "is_active": True,
+    }
+    status, body = create_model(token, create_payload)
+    if 200 <= status < 300:
+        log(f"[OK] Auxiliary model '{model_id}' created with full config (is_active=True)")
         return True
-    log(f"[ERROR] Failed to update auxiliary model '{model_id}': {status} {body}")
+    # If base_model_id=None is rejected, try base_model_id=model_id (workspace
+    # model proxying to the LiteLLM-discovered model of the same id).
+    if status in (400, 404, 422):
+        log(f"[INFO] create with base_model_id=None returned {status} — retrying as workspace proxy")
+        create_payload["base_model_id"] = model_id
+        status, body = create_model(token, create_payload)
+        if 200 <= status < 300:
+            log(f"[OK] Auxiliary model '{model_id}' created as workspace proxy with full config")
+            return True
+    log(f"[ERROR] Failed to create auxiliary model '{model_id}': {status} {body}")
     return False
 
 
