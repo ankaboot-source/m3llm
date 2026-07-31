@@ -6,8 +6,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - ".github/workflows/deploy-supabase-stack.yml"
   workflow_dispatch: {}
 
 jobs:
@@ -140,11 +138,21 @@ jobs:
                 networks:\
                   - default\
                   - shared-net' ./roles/monitor/templates/docker-compose-monitor.yml.j2
-            cat << 'EOF' >> ./roles/supabase/templates/docker-compose-supabase.yml.j2
+            # Merge shared-net into the existing networks block. The template now
+            # ships a pinned `default` network (networks:), so appending a second
+            # `networks:` key would be a YAML duplicate. Fall back to appending a
+            # full block when the template predates the pinned network.
+            if grep -q '^networks:' ./roles/supabase/templates/docker-compose-supabase.yml.j2; then
+              sed -i '/^networks:/a\
+              shared-net:\
+                external: true' ./roles/supabase/templates/docker-compose-supabase.yml.j2
+            else
+              cat << 'EOF' >> ./roles/supabase/templates/docker-compose-supabase.yml.j2
             networks:
               shared-net:
                 external: true
             EOF
+            fi
             cat << 'EOF' >> ./roles/monitor/templates/docker-compose-monitor.yml.j2
             networks:
               shared-net:
