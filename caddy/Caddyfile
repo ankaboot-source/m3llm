@@ -43,6 +43,15 @@ https://m3llm.cafe {
         reverse_proxy host.docker.internal:8000
     }
 
+    # Proxy GoTrue auth endpoints (OAuth authorize/callback) same-origin
+    # through m3llm.cafe so the Facebook SSO button on the landing page can
+    # initiate OAuth from /auth/v1/authorize without a cross-origin redirect
+    # to db.m3llm.cafe. GoTrue itself still receives the Facebook callback at
+    # db.m3llm.cafe/auth/v1/callback (registered in the Facebook app).
+    handle /auth/v1/* {
+        reverse_proxy host.docker.internal:8000
+    }
+
     # Redirect root to /aslema if the user hasn't seen the aslema page yet.
     # The ?w=1 marker lets the landing page distinguish "redirected from /"
     # (implicit, should bounce logged-in users to the chat app) from an

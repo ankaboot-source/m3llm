@@ -309,14 +309,12 @@ serve(async (req) => {
     // 1. Get the user's email from the access token.
     const { email } = await getUserFromAccessToken(accessToken);
 
-    // 2. Find the pending_signups row for this email.
+    // 2. Find the pending_signups row for this email. Magic-link signups have
+    //    a row (carrying the user's pre-typed message); OAuth (Facebook) SSO
+    //    signups do NOT — they arrive here without a pending_signups row, so
+    //    we fall back to a default welcome message and skip row consumption.
     const row = await fetchPendingSignup(email);
-    if (!row) {
-      return jsonResponse(
-        { error: "pending signup not found or expired" },
-        410,
-      );
-    }
+    const message = row ? row.message : "Connecté. Pose ta question à m3llm.";
 
     // 3. Admin sign-in to OWUI, then locate (or create) the user.
     const adminJwt = await owuiAdminSignIn();
@@ -333,13 +331,15 @@ serve(async (req) => {
       userJwt = created.token;
     }
 
-    // 4. Mark the pending_signups row as consumed. The OWUI JWT is returned
-    //    to the callback page via the HTTP response and is NOT persisted in
-    //    the database (no bearer-token retention).
-    await markPendingSignupConsumed(row.id);
+    // 4. Mark the pending_signups row as consumed (magic-link flow only).
+    //    The OWUI JWT is returned to the callback page via the HTTP response
+    //    and is NOT persisted in the database (no bearer-token retention).
+    if (row) {
+      await markPendingSignupConsumed(row.id);
+    }
 
-    // 5. Hand the JWT + the original message back to the callback page.
-    return jsonResponse({ token: userJwt, message: row.message }, 200);
+    // 5. Hand the JWT + the message back to the callback page.
+    return jsonResponse({ token: userJwt, message }, 200);
   } catch (err) {
     const status = (err as { status?: number })?.status;
     if (status === 401) {

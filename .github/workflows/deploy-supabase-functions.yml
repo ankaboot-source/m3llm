@@ -80,11 +80,16 @@ jobs:
           OWUI_URL: https://m3llm.cafe
           WEBUI_ADMIN_EMAIL: ${{ vars.WEBUI_ADMIN_EMAIL }}
           WEBUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}
+          # Facebook SSO: GoTrue reads these via env() substitution in
+          # supabase/config.toml (local) or the Supabase docker-compose env
+          # (prod). We write them to the Supabase .env on the server below.
+          FACEBOOK_CLIENT_ID: ${{ secrets.FACEBOOK_CLIENT_ID }}
+          FACEBOOK_CLIENT_SECRET: ${{ secrets.FACEBOOK_CLIENT_SECRET }}
         with:
           host: ${{ vars.SSH_IP_M3LLM }}
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
-          envs: SH_SUPABASE_LOCAL_DB_URL,SH_SUPABASE_SERVICE_ROLE_KEY,SH_SUPABASE_PROJECT_URL,OWUI_URL,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD
+          envs: SH_SUPABASE_LOCAL_DB_URL,SH_SUPABASE_SERVICE_ROLE_KEY,SH_SUPABASE_PROJECT_URL,OWUI_URL,WEBUI_ADMIN_EMAIL,WEBUI_ADMIN_PASSWORD,FACEBOOK_CLIENT_ID,FACEBOOK_CLIENT_SECRET
           script: |
             supabase_functions_path="$HOME/supabase/docker/volumes/functions/"
             m3llm_path="$HOME/m3llm-prod"
@@ -142,6 +147,18 @@ jobs:
                 PERFORM vault.create_secret('$WEBUI_ADMIN_PASSWORD', 'owui_admin_password');
               END IF;
             END \$\$;"
+            # Inject Facebook OAuth env vars into the Supabase .env so GoTrue
+            # picks them up on the next restart. The .env lives alongside the
+            # docker-compose-supabase.yml in ~/supabase/docker/.
+            supabase_env_file="$HOME/supabase/docker/.env"
+            touch "$supabase_env_file"
+            # Remove any stale Facebook entries, then append the current ones.
+            sed -i '/^SUPABASE_AUTH_EXTERNAL_FACEBOOK_/d' "$supabase_env_file"
+            {
+              echo "SUPABASE_AUTH_EXTERNAL_FACEBOOK_ENABLED=true"
+              echo "SUPABASE_AUTH_EXTERNAL_FACEBOOK_CLIENT_ID=$FACEBOOK_CLIENT_ID"
+              echo "SUPABASE_AUTH_EXTERNAL_FACEBOOK_SECRET=$FACEBOOK_CLIENT_SECRET"
+            } >> "$supabase_env_file"
             # Restart supabase
             docker compose -f "$supabase_compose_file" down
             docker compose -f "$supabase_compose_file" up -d --force-recreate
