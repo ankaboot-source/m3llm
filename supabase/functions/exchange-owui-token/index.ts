@@ -278,7 +278,9 @@ async function owuiSignInAsUser(
   return data.token;
 }
 
-serve(async (req) => {
+// Exported for unit tests (test_unit.ts). The handler contains all request
+// processing logic; `serve()` below wires it to the edge-runtime HTTP server.
+export async function handler(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
@@ -349,4 +351,13 @@ serve(async (req) => {
     const message = err instanceof Error ? err.message : "internal error";
     return jsonResponse({ error: message }, 500);
   }
-});
+}
+
+// Only start the HTTP server when NOT imported by a test. The Supabase edge
+// runtime loads this module as the function entry point and expects `serve()`
+// to register the handler. In Deno tests, DENO_TESTING=1 is set before the
+// dynamic import (see test_unit.ts), so `serve()` is skipped and tests can
+// call `handler()` directly with mock Request objects.
+if (Deno.env.get("DENO_TESTING") !== "1") {
+  serve(async (req) => handler(req));
+}
