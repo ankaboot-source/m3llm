@@ -14,6 +14,8 @@ export const content: Record<Lang, Record<string, string>> = {
     linkSentError: 'Erreur. Réessaie ou utilise les boutons ci-dessous.',
     ctaPrimary: 'Créer un compte',
     ctaSecondary: 'Se connecter',
+    facebookButton: 'Continuer avec Facebook',
+    orDivider: 'ou',
     // Quick nav menu
     navCapabilities: 'Compétences',
     navFaq: 'FAQ',
@@ -124,6 +126,8 @@ En cas de litige, vous pouvez saisir l'INPDP (https://www.inpdp.tn).`,
     linkSentError: 'خطأ. أعد المحاولة أو استخدم الأزرار أدناه.',
     ctaPrimary: 'إشترك الآن',
     ctaSecondary: 'تسجيل الدخول',
+    facebookButton: 'أكمل مع Facebook',
+    orDivider: 'أو',
     // Quick nav menu
     navCapabilities: 'مهارات',
     navFaq: 'الأسئلة الشائعة',
