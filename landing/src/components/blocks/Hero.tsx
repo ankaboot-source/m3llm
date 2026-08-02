@@ -194,7 +194,7 @@ export default function Hero({ lang }: { lang: Lang }) {
           </div>
 
           {phase === 'email' && (
-            <>
+            <div className="flex items-center gap-3 shrink-0">
               <span aria-hidden="true" className="self-center text-xs text-muted-foreground uppercase tracking-wider">{t('orDivider')}</span>
               <a
                 href="/auth/v1/authorize?provider=google&redirect_to=https://m3llm.cafe/auth/callback"
@@ -210,7 +210,7 @@ export default function Hero({ lang }: { lang: Lang }) {
                 </svg>
                 {t('googleButton')}
               </a>
-            </>
+            </div>
           )}
         </div>
 
