@@ -63,9 +63,15 @@ import Base from '../../layouts/Base.astro';
           } catch (e) {
             // localStorage may be unavailable (private mode) — continue anyway
           }
-          // Redirect to /?q=<message> — OWUI auto-fills and auto-submits ?q=
-          const msg = data.message || 'Connecté. Pose ta question à m3llm.';
-          window.location.href = '/?q=' + encodeURIComponent(msg);
+          // Redirect: if a pending message was stored before OAuth (Hero phase 'email' → Google),
+          // use it as ?q=<message>; otherwise land on / with no query.
+          const pending = sessionStorage.getItem('pendingMessage');
+          if (pending) {
+            sessionStorage.removeItem('pendingMessage');
+            window.location.href = '/?q=' + encodeURIComponent(pending);
+          } else {
+            window.location.href = '/';
+          }
         } else {
           const err = await response.json().catch(() => ({}));
           showError(err.error || 'Authentication failed');
