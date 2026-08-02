@@ -1542,7 +1542,7 @@ def sync_default_user_permissions(token):
         "features": {
             "api_keys": False, "notes": True, "channels": True, "folders": True,
             "direct_tool_servers": False, "web_search": True,
-            "image_generation": True, "code_interpreter": True,
+            "image_generation": True, "code_interpreter": False,
             "memories": True, "automations": False, "calendar": True,
             "webhooks": False,
         },
