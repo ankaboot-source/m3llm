@@ -122,7 +122,7 @@ export default function Hero({ lang }: { lang: Lang }) {
 
         <div className="flex flex-wrap items-stretch justify-center gap-3 w-full max-w-2xl mx-auto mb-3">
           <div
-            className="hero-input-premium hero-input-entrance flex flex-col flex-1 min-w-[260px] rounded-2xl border border-border bg-card px-5 py-3.5 cursor-text"
+            className="hero-input-premium hero-input-entrance flex flex-col flex-1 min-w-[390px] rounded-2xl border border-border bg-card px-5 py-3.5 cursor-text"
           >
             <div className="flex items-center gap-3 w-full">
               {phase === 'success' ? (
