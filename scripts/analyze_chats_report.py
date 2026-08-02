@@ -15,6 +15,9 @@ Workflow
 5. Write a compact index (<workdir>/index.json) + a human README.
 6. Invoke ``opencode run --auto`` in headless mode, attaching the index and
    a prompt that asks it to analyze the chats and open a GitHub issue.
+7. After opencode finishes: delete the opencode session (so nothing is
+   persisted in its BDD — privacy) and remove the fetched chat JSONs +
+   index (use --keep-data to preserve them).
 
 Usage
 -----
@@ -26,6 +29,9 @@ Usage
 
     # Custom output dir + dry-run (no opencode call)
     python scripts/analyze_chats_report.py --workdir /tmp/m3llm-report --dry-run
+
+    # Keep fetched data on disk after opencode runs (default: deleted)
+    python scripts/analyze_chats_report.py --keep-data
 
 Requirements: curl_cffi (HTTP). Date parsing uses stdlib datetime only.
 """
@@ -217,6 +223,7 @@ def run(
     until: Optional[str],
     workdir: Path,
     dry_run: bool,
+    keep_data: bool,
     opencode_args: list[str],
 ) -> int:
     since_ts = parse_date_arg(since, DEFAULT_SINCE_DAYS)
@@ -294,7 +301,33 @@ def run(
         print(f"[analyze] dry-run — data in {workdir}. Skipping opencode.")
         return 0
 
-    return invoke_opencode(workdir, index_path, opencode_args)
+    rc = invoke_opencode(workdir, index_path, opencode_args)
+
+    if not keep_data:
+        cleanup_data(workdir)
+    return rc
+
+
+# ---------------------------------------------------------------------------
+# Cleanup — delete fetched chats + index after analysis
+# ---------------------------------------------------------------------------
+
+def cleanup_data(workdir: Path) -> None:
+    """Remove the fetched chat JSONs and index after opencode has run.
+
+    Keeps the workdir itself (and README) so the run is still visible in logs.
+    """
+    chats_dir = workdir / "chats"
+    index_path = workdir / "index.json"
+    removed = 0
+    if chats_dir.exists():
+        for f in chats_dir.glob("*.json"):
+            f.unlink()
+            removed += 1
+        chats_dir.rmdir()
+    if index_path.exists():
+        index_path.unlink()
+    print(f"[analyze] cleaned up {removed} chat files + index (use --keep-data to preserve)")
 
 
 # ---------------------------------------------------------------------------
@@ -317,11 +350,11 @@ def invoke_opencode(
         "N'inclus JAMAIS le contenu privé des utilisateurs dans l'issue — "
         "seulement des agrégats et statistiques."
     )
+    session_title = f"m3llm chat report {datetime.now(timezone.utc).date()}"
     cmd = [
         OPENCODE_BIN, "run",
         "--auto",
-        "--format", "json",
-        "--title", f"m3llm chat report {datetime.now(timezone.utc).date()}",
+        "--title", session_title,
         "--dir", str(workdir),
         "-f", str(index_path),
         *extra_args,
@@ -329,7 +362,77 @@ def invoke_opencode(
     ]
     print(f"[analyze] invoking: {' '.join(cmd[:6])} ...")
     result = subprocess.run(cmd, cwd=str(workdir))
+    # Delete the opencode session so nothing is persisted in its BDD
+    # (privacy: user chat content was attached to the prompt). We find the
+    # session by the title we set, since --format json output is unreliable
+    # in headless mode.
+    delete_opencode_session_by_title(session_title)
     return result.returncode
+
+
+def delete_opencode_session_by_title(title: str) -> None:
+    """Find the most recent opencode session matching ``title`` and delete it.
+
+    Falls back to extracting a session id from JSON stdout if provided via
+    the OPENCODE_SESSION_ID env var (for advanced users).
+    """
+    env_sid = os.environ.get("OPENCODE_SESSION_ID")
+    if env_sid:
+        _delete_one_session(env_sid)
+        return
+    try:
+        r = subprocess.run(
+            [OPENCODE_BIN, "session", "list"],
+            capture_output=True, text=True, timeout=30,
+        )
+        if r.returncode != 0:
+            print(f"[analyze] opencode session list failed: {r.stderr.strip()}")
+            return
+        sid = _find_session_id_by_title(r.stdout, title)
+        if sid:
+            _delete_one_session(sid)
+        else:
+            print(f"[analyze] no opencode session found with title '{title}' to delete")
+    except Exception as e:
+        print(f"[analyze] opencode session cleanup failed: {e}")
+
+
+def _find_session_id_by_title(list_stdout: str, title: str) -> Optional[str]:
+    """Parse `opencode session list` table output for a session matching title.
+
+    The table has a header row then rows like:
+        ses_xxx  <title>  <updated>
+    We match the first row whose title column equals ``title``.
+    """
+    for line in list_stdout.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("Session ID") or stripped.startswith("─"):
+            continue
+        # Session ids look like ses_xxxxxxxxxxxx
+        if not stripped.startswith("ses_"):
+            continue
+        parts = stripped.split(None, 2)
+        if len(parts) < 2:
+            continue
+        sid = parts[0]
+        row_title = parts[1]
+        if row_title == title:
+            return sid
+    return None
+
+
+def _delete_one_session(session_id: str) -> None:
+    try:
+        r = subprocess.run(
+            [OPENCODE_BIN, "session", "delete", session_id],
+            capture_output=True, text=True, timeout=30,
+        )
+        if r.returncode == 0:
+            print(f"[analyze] deleted opencode session {session_id} (no BDD persistence)")
+        else:
+            print(f"[analyze] could not delete opencode session {session_id}: {r.stderr.strip()}")
+    except Exception as e:
+        print(f"[analyze] opencode session delete failed: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -383,6 +486,11 @@ def main() -> int:
         help="Fetch chats but do not invoke opencode.",
     )
     p.add_argument(
+        "--keep-data",
+        action="store_true",
+        help="Keep fetched chat JSONs + index after opencode runs (default: delete them).",
+    )
+    p.add_argument(
         "--opencode-arg",
         action="append",
         default=[],
@@ -395,6 +503,7 @@ def main() -> int:
         until=args.until,
         workdir=Path(args.workdir),
         dry_run=args.dry_run,
+        keep_data=args.keep_data,
         opencode_args=args.opencode_args,
     )
 
