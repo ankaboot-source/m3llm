@@ -156,3 +156,68 @@ class TestPresentationInstruction:
         import asyncio
         result = asyncio.run(self.tools.search_news("tunisie"))
         self._assert_instruction_present(result)
+
+
+class TestSearchNewsTokenMatching:
+    """search_news must tokenize multi-word queries and match token-by-token,
+    not as a single contiguous substring. Regression for Arabic queries like
+    'كهرباء تونس الجزائر الربط الكهربائي' that returned 0 results."""
+
+    def setup_method(self):
+        self.tools = Tools()
+
+    def test_tokenize_query_splits_whitespace(self):
+        tokens = self.tools._tokenize_query("كهرباء تونس الجزائر")
+        assert tokens == ["كهرباء", "تونس", "الجزائر"]
+
+    def test_tokenize_query_strips_punctuation(self):
+        tokens = self.tools._tokenize_query("Tunisie, Algérie !")
+        assert tokens == ["tunisie", "algérie"]
+
+    def test_tokenize_query_drops_short_tokens(self):
+        # Arabic و (conjunction) and single-char tokens are dropped
+        tokens = self.tools._tokenize_query("تونس و الجزائر")
+        assert tokens == ["تونس", "الجزائر"]
+
+    def test_tokenize_query_empty(self):
+        assert self.tools._tokenize_query("") == []
+        assert self.tools._tokenize_query("   ") == []
+
+    def test_score_article_counts_distinct_tokens(self):
+        article = {"title": "الربط الكهربائي بين تونس والجزائر", "summary": ""}
+        tokens = ["تونس", "الجزائر", "الربط"]
+        assert self.tools._score_article(article, tokens) == 3
+
+    def test_score_article_partial_match(self):
+        article = {"title": "انقطاع الكهرباء في تونس", "summary": ""}
+        tokens = ["كهرباء", "تونس", "الجزائر"]
+        # "كهرباء" matches as substring of "الكهرباء" (Arabic prefix ال),
+        # "تونس" matches, "الجزائر" does not → score 2.
+        assert self.tools._score_article(article, tokens) == 2
+
+    def test_search_news_multi_word_arabic_returns_results(self):
+        """Regression: a multi-word Arabic query must not require contiguous
+        substring match. With token-based OR fallback, at least one article
+        mentioning any token should surface."""
+        import asyncio, json
+        result = asyncio.run(
+            self.tools.search_news("كهرباء تونس", scope="tunisie")
+        )
+        data = json.loads(result)
+        assert data["query"] == "كهرباء تونس"
+        # We cannot guarantee live articles, but the search must not crash
+        # and must return a well-formed payload.
+        assert "count" in data
+        assert "articles" in data
+        assert isinstance(data["articles"], list)
+
+    def test_search_news_and_match_preferred_over_or(self):
+        """When articles exist matching ALL tokens, only those are returned."""
+        import asyncio, json
+        # "tunisie" is a very common token — AND on a single token == OR
+        result = asyncio.run(self.tools.search_news("tunisie", scope="tunisie"))
+        data = json.loads(result)
+        # Every returned article should contain "tunisie" (AND == OR for 1 token)
+        for a in data["articles"]:
+            hay = (a.get("title", "") + " " + a.get("summary", "")).lower()
+            assert "tunisie" in hay

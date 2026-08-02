@@ -1059,6 +1059,31 @@ class Tools:
             "_instruction": PRESENTATION_INSTRUCTION
         }, indent=2, ensure_ascii=False)
 
+    @staticmethod
+    def _tokenize_query(query: str) -> List[str]:
+        """Split a search query into normalized keyword tokens.
+
+        Splits on whitespace, strips surrounding punctuation, drops tokens
+        shorter than 2 chars (e.g. Arabic و / French de). Lowercasing is a
+        no-op for Arabic but normalizes Latin queries.
+        """
+        import re
+        raw = re.split(r"\s+", (query or "").strip())
+        tokens = []
+        for tok in raw:
+            tok = tok.strip(".,،؛:!؟()[]{}\"'«»-—–…\u060c\u061b\u061f")
+            tok = tok.lower()
+            if len(tok) >= 2:
+                tokens.append(tok)
+        return tokens
+
+    def _score_article(self, article: Dict, tokens: List[str]) -> int:
+        """Return how many distinct query tokens appear in title+summary."""
+        haystack = (
+            article.get("title", "") + " " + article.get("summary", "")
+        ).lower()
+        return sum(1 for t in tokens if t and t in haystack)
+
     async def search_news(
         self,
         query: str,
@@ -1068,6 +1093,12 @@ class Tools:
         older_than: Optional[str] = None
     ) -> str:
         """Search news by keyword.
+
+        Multi-word queries are tokenized and matched token-by-token (not as a
+        single contiguous phrase). Articles containing ALL tokens are returned
+        first (AND); if none match, articles containing ANY token are returned,
+        ranked by how many tokens matched (OR). This handles Arabic morphology
+        (كهرباء vs الكهربائي) and word-order differences gracefully.
 
         Args:
             query: Keyword or phrase to search in titles and summaries.
@@ -1081,7 +1112,7 @@ class Tools:
         """
         result = await self.get_news(
             scope=scope,
-            max_articles=50,
+            max_articles=80,
             include_categories=include_categories,
             exclude_categories=exclude_categories,
             older_than=older_than
@@ -1089,12 +1120,38 @@ class Tools:
         try:
             data = json.loads(result)
             articles = data.get("articles", [])
-            query_lower = query.lower()
-            filtered = [
-                a for a in articles 
-                if query_lower in a.get("title", "").lower() or 
-                   query_lower in a.get("summary", "").lower()
-            ]
+            tokens = self._tokenize_query(query)
+
+            if not tokens:
+                # Empty / single-char query — fall back to raw substring
+                query_lower = (query or "").lower()
+                filtered = [
+                    a for a in articles
+                    if query_lower in a.get("title", "").lower() or
+                       query_lower in a.get("summary", "").lower()
+                ]
+            else:
+                # AND: all tokens present
+                and_matches = [
+                    a for a in articles
+                    if self._score_article(a, tokens) == len(tokens)
+                ]
+                if and_matches:
+                    filtered = and_matches
+                else:
+                    # OR fallback: any token, ranked by match count
+                    scored = [
+                        (self._score_article(a, tokens), a)
+                        for a in articles
+                    ]
+                    filtered = [
+                        a for (score, a) in scored if score >= 1
+                    ]
+                    filtered.sort(
+                        key=lambda a: self._score_article(a, tokens),
+                        reverse=True,
+                    )
+
             return json.dumps({
                 "query": query,
                 "count": len(filtered),
