@@ -207,6 +207,42 @@ async function owuiListUsers(adminJwt: string): Promise<OwuiUser[]> {
   return Array.isArray(data) ? data : (data.users ?? []);
 }
 
+/**
+ * Paginate through ALL OWUI users to find one by email.
+ *
+ * /api/v1/users/ is paginated (default page size ~50). A plain list+find
+ * misses users on later pages, causing the handler to try createUser on an
+ * email that already exists → 400 "already registered". This walks every
+ * page until the email is found or the list is exhausted.
+ *
+ * Email comparison is case-insensitive (Google may return a different case
+ * than the one stored by OWUI's email/password signup).
+ */
+async function owuiFindUserByEmail(
+  adminJwt: string,
+  email: string,
+): Promise<OwuiUser | null> {
+  const pageSize = 100;
+  const target = email.toLowerCase();
+  let page = 1;
+  while (true) {
+    const res = await fetch(
+      `${OWUI_URL}/api/v1/users/?page=${page}&limit=${pageSize}`,
+      { headers: { "Authorization": `Bearer ${adminJwt}` } },
+    );
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`OWUI list users failed (${res.status}): ${text}`);
+    }
+    const data = await res.json() as { users?: OwuiUser[] } | OwuiUser[];
+    const users = Array.isArray(data) ? data : (data.users ?? []);
+    const found = users.find((u) => u.email?.toLowerCase() === target);
+    if (found) return found;
+    if (users.length < pageSize) return null; // last page exhausted
+    page++;
+  }
+}
+
 async function owuiCreateUser(
   adminJwt: string,
   email: string,
@@ -320,8 +356,7 @@ export async function handler(req: Request): Promise<Response> {
 
     // 3. Admin sign-in to OWUI, then locate (or create) the user.
     const adminJwt = await owuiAdminSignIn();
-    const users = await owuiListUsers(adminJwt);
-    const existing = users.find((u) => u.email === email);
+    const existing = await owuiFindUserByEmail(adminJwt, email);
 
     const randomPassword = generateRandomPassword();
     let userJwt: string;
@@ -329,8 +364,27 @@ export async function handler(req: Request): Promise<Response> {
       await owuiUpdateUserPassword(adminJwt, existing.id, randomPassword);
       userJwt = await owuiSignInAsUser(email, randomPassword);
     } else {
-      const created = await owuiCreateUser(adminJwt, email, randomPassword);
-      userJwt = created.token;
+      try {
+        const created = await owuiCreateUser(adminJwt, email, randomPassword);
+        userJwt = created.token;
+      } catch (createErr) {
+        // Race / pagination miss: the email is already registered but was not
+        // returned by the paginated list (e.g. created concurrently, or the
+        // list endpoint is eventually consistent). Recover by re-searching and
+        // falling back to the update-password + sign-in path.
+        const msg = createErr instanceof Error ? createErr.message : String(createErr);
+        if (/already registered/i.test(msg)) {
+          const existingNow = await owuiFindUserByEmail(adminJwt, email);
+          if (existingNow) {
+            await owuiUpdateUserPassword(adminJwt, existingNow.id, randomPassword);
+            userJwt = await owuiSignInAsUser(email, randomPassword);
+          } else {
+            throw createErr;
+          }
+        } else {
+          throw createErr;
+        }
+      }
     }
 
     // 4. Mark the pending_signups row as consumed (magic-link flow only).
