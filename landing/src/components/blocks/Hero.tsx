@@ -213,7 +213,7 @@ export default function Hero({ lang }: { lang: Lang }) {
         {/* OAuth shortcut: Continue with Facebook — re-enabled (issue #235 fixed: GoTrue wiring + FB app published). */}
         <div className="hero-ctas-entrance flex flex-col items-center gap-3 mb-4">
           <a
-            href="/auth/v1/authorize?provider=facebook&redirect_to=https://m3llm.cafe/auth/callback"
+            href="/auth/v1/authorize?provider=facebook"
             className="cta-shimmer jasmine-hover inline-flex items-center justify-center gap-2.5 rounded-xl px-8 py-3.5 font-semibold hover:opacity-95 transition shadow-xl"
             style={{ backgroundColor: '#1877F2', color: '#ffffff' }}
           >

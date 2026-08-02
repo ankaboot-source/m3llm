@@ -19,7 +19,7 @@ Edge Function no longer rejects requests that have no `pending_signups` row.
 **When** the Hero section renders
 **Then** a "Continuer avec Facebook" button is visible above the existing
 "Créer un compte" / "Se connecter" CTAs, with an "ou" divider between them.
-**And** the button links to `/auth/v1/authorize?provider=facebook&redirect_to=https://m3llm.cafe/auth/callback`.
+**And** the button links to `/auth/v1/authorize?provider=facebook`.
 
 ### TC-FB-002 — Facebook button renders on landing page (ar, RTL)
 **Given** the landing page at `/aslema` with Arabic locale (`?lang=ar`)
