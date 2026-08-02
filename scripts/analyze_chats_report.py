@@ -77,6 +77,12 @@ EXCLUDE_EMAILS = {
 OPENCODE_BIN = os.environ.get("OPENCODE_BIN", "opencode")
 DEFAULT_SINCE_DAYS = 7
 
+# GitHub issue configuration.
+GH_REPO = "ankaboot-source/m3llm"
+DEFAULT_ASSIGNEE = "baderdean"
+# Title prefix used to search for the previous report issue.
+REPORT_TITLE_PREFIX = "Analyse des chats utilisateurs m3llm.cafe"
+
 
 # ---------------------------------------------------------------------------
 # .env parsing (cannot `source` because line 16 has an unquoted `}`)
@@ -215,6 +221,55 @@ def in_window(updated_at: int, since_ts: int, until_ts: int) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Previous report retrieval (GitHub issue)
+# ---------------------------------------------------------------------------
+
+def fetch_previous_report(workdir: Path) -> Optional[Path]:
+    """Fetch the body of the most recent previous report issue.
+
+    Searches GitHub issues for a title starting with REPORT_TITLE_PREFIX,
+    saves the body to <workdir>/previous_report.md, returns its path.
+    Returns None if no previous report is found (first run).
+    """
+    search = f"{REPORT_TITLE_PREFIX} in:title"
+    try:
+        r = subprocess.run(
+            [
+                "gh", "issue", "list",
+                "--repo", GH_REPO,
+                "--search", search,
+                "--state", "all",
+                "--limit", "1",
+                "--json", "number,body,title",
+            ],
+            capture_output=True, text=True, timeout=30,
+        )
+        if r.returncode != 0:
+            print(f"[analyze] gh issue list failed: {r.stderr.strip()}")
+            return None
+        import json as _json
+        issues = _json.loads(r.stdout) if r.stdout.strip() else []
+        if not issues:
+            print("[analyze] no previous report issue found (first run)")
+            return None
+        prev = issues[0]
+        body = prev.get("body") or ""
+        if not body.strip():
+            print(f"[analyze] previous report #{prev.get('number')} has empty body")
+            return None
+        out = workdir / "previous_report.md"
+        out.write_text(
+            f"<!-- Previous report: #{prev.get('number')} — {prev.get('title')} -->\n\n"
+            f"{body}\n"
+        )
+        print(f"[analyze] loaded previous report #{prev.get('number')} ({len(body)} chars)")
+        return out
+    except Exception as e:
+        print(f"[analyze] fetch_previous_report failed: {e}")
+        return None
+
+
+# ---------------------------------------------------------------------------
 # Main pipeline
 # ---------------------------------------------------------------------------
 
@@ -224,6 +279,7 @@ def run(
     workdir: Path,
     dry_run: bool,
     keep_data: bool,
+    assignee: str,
     opencode_args: list[str],
 ) -> int:
     since_ts = parse_date_arg(since, DEFAULT_SINCE_DAYS)
@@ -301,7 +357,8 @@ def run(
         print(f"[analyze] dry-run — data in {workdir}. Skipping opencode.")
         return 0
 
-    rc = invoke_opencode(workdir, index_path, opencode_args)
+    prev_report = fetch_previous_report(workdir)
+    rc = invoke_opencode(workdir, index_path, assignee, prev_report, opencode_args)
 
     if not keep_data:
         cleanup_data(workdir)
@@ -335,8 +392,21 @@ def cleanup_data(workdir: Path) -> None:
 # ---------------------------------------------------------------------------
 
 def invoke_opencode(
-    workdir: Path, index_path: Path, extra_args: list[str]
+    workdir: Path,
+    index_path: Path,
+    assignee: str,
+    prev_report: Optional[Path],
+    extra_args: list[str],
 ) -> int:
+    prev_clause = ""
+    if prev_report and prev_report.exists():
+        prev_clause = (
+            f" Un fichier previous_report.md est attaché : il contient le "
+            f"rapport précédent. Compare les nouvelles observations avec ce "
+            f"rapport — identifie ce qui a été corrigé depuis, ce qui "
+            f"persiste, et les nouvelles tendances. Mentionne explicitement "
+            f"l'évolution par rapport au rapport précédent dans ton issue."
+        )
     prompt = (
         "Tu es l'orchestrateur du projet m3llm. Analyse les chats utilisateurs "
         "récents (fichiers JSON dans le dossier chats/ attaché, index dans "
@@ -344,23 +414,28 @@ def invoke_opencode(
         "produit m3llm.cafe : bugs récurrents, outils sous-utilisés, sujets "
         "mal couverts, comportements du modèle à corriger, suggestions de "
         "prompt, etc. Ensuite, crée une issue GitHub sur le dépôt "
-        "ankaboot-source/m3llm avec un rapport structuré (titre, résumé, "
+        f"{GH_REPO} avec un rapport structuré (titre, résumé, "
         "conclusions numérotées, données chiffrées, questions ouvertes). "
+        f"Assigne cette issue à l'utilisateur GitHub @{assignee} via "
+        f"`gh issue create --assignee {assignee}`. "
         "Travaille en autonomie, ne pose pas de questions dans le tchat. "
         "N'inclus JAMAIS le contenu privé des utilisateurs dans l'issue — "
-        "seulement des agrégats et statistiques."
+        f"seulement des agrégats et statistiques.{prev_clause}"
     )
     session_title = f"m3llm chat report {datetime.now(timezone.utc).date()}"
+    files = [str(index_path)]
+    if prev_report and prev_report.exists():
+        files.append(str(prev_report))
     cmd = [
         OPENCODE_BIN, "run",
         "--auto",
         "--title", session_title,
         "--dir", str(workdir),
-        "-f", str(index_path),
+        *sum([["-f", f] for f in files], []),
         *extra_args,
         prompt,
     ]
-    print(f"[analyze] invoking: {' '.join(cmd[:6])} ...")
+    print(f"[analyze] invoking opencode with {len(files)} file(s) attached ...")
     result = subprocess.run(cmd, cwd=str(workdir))
     # Delete the opencode session so nothing is persisted in its BDD
     # (privacy: user chat content was attached to the prompt). We find the
@@ -491,6 +566,11 @@ def main() -> int:
         help="Keep fetched chat JSONs + index after opencode runs (default: delete them).",
     )
     p.add_argument(
+        "--assignee",
+        default=DEFAULT_ASSIGNEE,
+        help=f"GitHub username to assign the created issue to (default: {DEFAULT_ASSIGNEE}).",
+    )
+    p.add_argument(
         "--opencode-arg",
         action="append",
         default=[],
@@ -504,6 +584,7 @@ def main() -> int:
         workdir=Path(args.workdir),
         dry_run=args.dry_run,
         keep_data=args.keep_data,
+        assignee=args.assignee,
         opencode_args=args.opencode_args,
     )
 
