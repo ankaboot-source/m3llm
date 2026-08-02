@@ -132,6 +132,9 @@ jobs:
             # Google/Azure stay disabled per m3llm's anti-GAFAM stance).
             sed -i "s|^facebook_enabled:.*|facebook_enabled: true|" env/supabase.yml
 
+            # Enable Google OAuth provider (reuses OWUI's Google OAuth client).
+            sed -i "s|^google_enabled:.*|google_enabled: true|" env/supabase.yml
+
             # inject env vars into functions service
             sed -i '/VERIFY_JWT:/a\
                   LITELLM_PROXY_URL: '${LITELLM_PROXY_URL}'\
