@@ -210,7 +210,8 @@ export default function Hero({ lang }: { lang: Lang }) {
           <div className="mb-5" />
         )}
 
-        {/* OAuth shortcut: Continue with Facebook — re-enabled (issue #235 fixed: deploy-supabase-stack.yml + ansible-supabase templates now carry GOTRUE_EXTERNAL_FACEBOOK_*). */}
+        {/* OAuth shortcut: Continue with Facebook — hidden again (issue #235: Facebook app business verification pending ~2 days; GoTrue wiring is correct but FB App Domains + Redirect URIs can't be finalized until verification completes). */}
+        {false && (
         <div className="hero-ctas-entrance flex flex-col items-center gap-3 mb-4">
           <a
             href="/auth/v1/authorize?provider=facebook&redirect_to=https://m3llm.cafe/auth/callback"
@@ -224,6 +225,7 @@ export default function Hero({ lang }: { lang: Lang }) {
           </a>
           <span className="text-xs text-muted-foreground uppercase tracking-wider">{t('orDivider')}</span>
         </div>
+        )}
 
         <div className="hero-ctas-entrance flex flex-wrap items-center justify-center gap-4">
           <a
