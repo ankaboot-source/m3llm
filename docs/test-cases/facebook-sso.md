@@ -29,7 +29,7 @@ Edge Function no longer rejects requests that have no `pending_signups` row.
 
 ### TC-FB-003 — Facebook OAuth initiation (authorize redirect)
 **Given** a user clicks the "Continue with Facebook" button
-**When** the browser requests `/auth/v1/authorize?provider=facebook&redirect_to=https://m3llm.cafe/auth/callback`
+**When** the browser requests `/auth/v1/authorize?provider=facebook`
 **Then** Caddy proxies the request to GoTrue (`host.docker.internal:8000`).
 **And** GoTrue responds with a 302 redirect to Facebook's OAuth dialog.
 
