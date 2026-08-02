@@ -210,7 +210,10 @@ export default function Hero({ lang }: { lang: Lang }) {
           <div className="mb-5" />
         )}
 
-        {/* OAuth shortcut: Continue with Facebook — re-enabled (issue #235 fixed: GoTrue wiring + FB app published). */}
+        {/* OAuth shortcut: Continue with Facebook — TEMPORARILY DISABLED
+            (Facebook App Dashboard UI bug prevents saving Valid OAuth Redirect URIs).
+            Re-enable once a working callback domain/URI solution is found. */}
+        {/*
         <div className="hero-ctas-entrance flex flex-col items-center gap-3 mb-4">
           <a
             href="/auth/v1/authorize?provider=facebook"
@@ -224,6 +227,7 @@ export default function Hero({ lang }: { lang: Lang }) {
           </a>
           <span className="text-xs text-muted-foreground uppercase tracking-wider">{t('orDivider')}</span>
         </div>
+        */}
 
         <div className="hero-ctas-entrance flex flex-wrap items-center justify-center gap-4">
           <a

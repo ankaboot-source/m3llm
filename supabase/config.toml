@@ -334,7 +334,9 @@ email_optional = false
 # browser to https://m3llm.cafe/auth/callback (in additional_redirect_urls)
 # with the access_token in the URL hash, reusing the magic-link callback page.
 [auth.external.facebook]
-enabled = true
+# TEMPORARILY DISABLED: Facebook App Dashboard UI bug prevents saving
+# Valid OAuth Redirect URIs, causing a domain-not-registered error.
+enabled = false
 client_id = "env(SUPABASE_AUTH_EXTERNAL_FACEBOOK_CLIENT_ID)"
 secret = "env(SUPABASE_AUTH_EXTERNAL_FACEBOOK_SECRET)"
 redirect_uri = ""
