@@ -15,6 +15,7 @@ export const content: Record<Lang, Record<string, string>> = {
     ctaPrimary: 'Créer un compte',
     ctaSecondary: 'Se connecter',
     facebookButton: 'Continuer avec Facebook',
+    googleButton: 'Continuer avec Google',
     orDivider: 'ou',
     // Quick nav menu
     navCapabilities: 'Compétences',
@@ -127,6 +128,7 @@ En cas de litige, vous pouvez saisir l'INPDP (https://www.inpdp.tn).`,
     ctaPrimary: 'إشترك الآن',
     ctaSecondary: 'تسجيل الدخول',
     facebookButton: 'أكمل مع Facebook',
+    googleButton: 'أكمل مع Google',
     orDivider: 'أو',
     // Quick nav menu
     navCapabilities: 'مهارات',
