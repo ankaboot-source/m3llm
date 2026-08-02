@@ -213,7 +213,7 @@ export default function Hero({ lang }: { lang: Lang }) {
         {/* OAuth shortcut: Continue with Google */}
         <div className="hero-ctas-entrance flex flex-col items-center gap-3 mb-4">
           <a
-            href="/auth/v1/authorize?provider=google"
+            href="/auth/v1/authorize?provider=google&redirect_to=https://m3llm.cafe/auth/callback"
             className="cta-shimmer jasmine-hover inline-flex items-center justify-center gap-2.5 rounded-xl px-8 py-3.5 font-semibold hover:opacity-95 transition shadow-xl"
             style={{ backgroundColor: '#ffffff', color: '#3c4043', border: '1px solid #dadce0' }}
           >
