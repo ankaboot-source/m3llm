@@ -46,8 +46,8 @@ https://m3llm.cafe {
     # Proxy GoTrue auth endpoints (OAuth authorize/callback) same-origin
     # through m3llm.cafe so the Facebook SSO button on the landing page can
     # initiate OAuth from /auth/v1/authorize without a cross-origin redirect
-    # to db.m3llm.cafe. GoTrue itself still receives the Facebook callback at
-    # db.m3llm.cafe/auth/v1/callback (registered in the Facebook app).
+    # to db.m3llm.cafe. GoTrue's API_EXTERNAL_URL is set to https://m3llm.cafe,
+    # so the Facebook callback is registered as m3llm.cafe/auth/v1/callback.
     handle /auth/v1/* {
         reverse_proxy host.docker.internal:8000
     }

@@ -329,8 +329,8 @@ email_optional = false
 
 # Facebook OAuth — used for "Continue with Facebook" SSO on the landing page.
 # The Facebook app's OAuth redirect URI must be set to
-# https://db.m3llm.cafe/auth/v1/callback (GoTrue's callback, proxied via the
-# db.m3llm.cafe Caddy block). After the code exchange, GoTrue redirects the
+# https://m3llm.cafe/auth/v1/callback (GoTrue's callback, proxied via the
+# m3llm.cafe Caddy block). After the code exchange, GoTrue redirects the
 # browser to https://m3llm.cafe/auth/callback (in additional_redirect_urls)
 # with the access_token in the URL hash, reusing the magic-link callback page.
 [auth.external.facebook]

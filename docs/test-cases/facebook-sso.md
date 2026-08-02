@@ -34,7 +34,7 @@ Edge Function no longer rejects requests that have no `pending_signups` row.
 **And** GoTrue responds with a 302 redirect to Facebook's OAuth dialog.
 
 ### TC-FB-004 — Facebook callback → GoTrue → m3llm callback
-**Given** Facebook completes the OAuth flow and redirects to `https://db.m3llm.cafe/auth/v1/callback?code=...`
+**Given** Facebook completes the OAuth flow and redirects to `https://m3llm.cafe/auth/v1/callback?code=...`
 **When** GoTrue exchanges the code and mints a Supabase access_token
 **Then** GoTrue redirects the browser to `https://m3llm.cafe/auth/callback#access_token=...`.
 
@@ -120,7 +120,7 @@ message fallback is the new contract for all "no row" cases.
 **And** no duplicate OWUI user is created.
 
 ### TC-EDGE-003 — Facebook OAuth app misconfigured (wrong redirect URI)
-**Given** the Facebook app's OAuth redirect URI is NOT `https://db.m3llm.cafe/auth/v1/callback`
+**Given** the Facebook app's OAuth redirect URI is NOT `https://m3llm.cafe/auth/v1/callback`
 **When** Facebook completes OAuth
 **Then** Facebook shows an error page (redirect URI mismatch). No m3llm-side error.
 
