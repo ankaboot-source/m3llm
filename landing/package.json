@@ -17,7 +17,7 @@
   "dependencies": {
     "@astrojs/mdx": "^7.0.3",
     "@astrojs/react": "^5.0.0",
-    "@astrojs/rss": "^4.0.12",
+    "@astrojs/rss": "^4.0.19",
     "@astrojs/sitemap": "^3.6.0",
     "@hookform/resolvers": "^5.2.2",
     "@nobie-org/tailwindcss-animate": "^1.0.9",
