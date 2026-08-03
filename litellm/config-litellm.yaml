@@ -388,18 +388,29 @@ router_settings:
     BadRequestErrorRetries: 1           # at most 1 retry on 400, then failover (secondary layer)
     RateLimitErrorRetries: 3
     TimeoutErrorRetries: 2
-  # Per-model-group retry override for m3llm-vision. The vision group has 6
-  # deployments, 3 of which are on Cloudflare Workers AI free plan (quota
-  # exhaustion returns 400 "Model access denied"). The global num_retries=3
-  # is not enough to cycle past the dead Cloudflare deployments AND reach
-  # the healthy OpenRouter (Mistral Small 3.2) and Alibaba (Qwen 3.7 Plus,
-  # Qwen 3.6 35B-A3B) deployments. Setting 6 retries for m3llm-vision gives
-  # the router enough budget to cooldown the 3 Cloudflare deployments and
+  # Per-model-group retry override for m3llm-vision. The vision group has 4
+  # deployments, 1 of which (nemotron-nano-12b-v2:free, rpm: 20) frequently
+  # rate-limits. The global num_retries=3 is not enough to cycle past rate-limited
+  # deployments AND reach the healthy OpenRouter (Mistral Small 3.2) and Alibaba
+  # (Qwen 3.7 Plus, Qwen 3.6 35B-A3B) deployments. Setting 6 retries for
+  # m3llm-vision gives the router enough budget to cooldown dead deployments and
   # still have retries left for the healthy ones. With allowed_fails=0 each
-  # failed deployment is cooled down on the first fail, so 6 retries can
-  # cover all 6 deployments in the worst case.
+  # failed deployment is cooled down on the first fail.
+  #
+  # FORMAT NOTE (2026-08-03): each value MUST be a RetryPolicy dict, NOT a bare
+  # int. Unlike the top-level `retry_policy` above (whose values are coerced
+  # dict→RetryPolicy in Router.__init__), `model_group_retry_policy` values are
+  # stored verbatim. A bare int causes AttributeError at retry time in
+  # get_retry_from_policy.py ("'int' object has no attribute
+  # RateLimitErrorRetries"), surfacing as HTTP 400 and breaking every image
+  # request that needs a retry. This was the root cause of image-understanding
+  # failures on m3llm.cafe.
   model_group_retry_policy:
-    m3llm-vision: 6
+    m3llm-vision:
+      BadRequestErrorRetries: 6
+      RateLimitErrorRetries: 6
+      TimeoutErrorRetries: 6
+      InternalServerErrorRetries: 6
   # Global default max_tokens for all models. Per-model litellm_params.max_tokens
   # (if set) overrides this. 32768 accommodates reasoning models where the budget
   # counts hidden reasoning tokens + visible output together. With OpenRouter
