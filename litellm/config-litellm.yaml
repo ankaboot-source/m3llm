@@ -242,47 +242,32 @@ model_list:
       max_input_tokens: 128000
       max_output_tokens: 128000
 
-  # Alibaba Cloud — Qwen 3.7 Plus (1M ctx, vision+tools+reasoning, $0.40/$1.60 per M)
-  # DashScope silently ignores reasoning_effort; use thinking_budget to cap reasoning.
-  - model_name: m3llm-vision
-    litellm_params:
-      model: openai/qwen3.7-plus
-      api_base: os.environ/ALIBABACLOUD_API_BASE
-      api_key: os.environ/ALIBABACLOUD_API_TOKEN
-      rpm: 100
-      extra_body:
-        enable_thinking: true
-        thinking_budget: 4096
-    model_info:
-      supports_vision: true
-      supports_function_calling: true
-      supports_tool_choice: true
-      supports_parallel_function_calling: true
-      input_cost_per_token: 0.0000004
-      output_cost_per_token: 0.0000016
-      max_input_tokens: 1000000
-      max_output_tokens: 64000
-
-  # Alibaba Cloud — Qwen 3.6 35B-A3B (open-weights MoE, vision+tools+thinking, 262K ctx, $0.248/$1.485 per M)
-  # DashScope silently ignores reasoning_effort; use thinking_budget to cap reasoning.
-  - model_name: m3llm-vision
-    litellm_params:
-      model: openai/qwen3.6-35b-a3b
-      api_base: os.environ/ALIBABACLOUD_API_BASE
-      api_key: os.environ/ALIBABACLOUD_API_TOKEN
-      rpm: 100
-      extra_body:
-        enable_thinking: true
-        thinking_budget: 4096
-    model_info:
-      supports_vision: true
-      supports_function_calling: true
-      supports_tool_choice: true
-      supports_parallel_function_calling: true
-      input_cost_per_token: 0.000000248
-      output_cost_per_token: 0.000001485
-      max_input_tokens: 262144
-      max_output_tokens: 64000
+  # NOTE (2026-08-03): DashScope Qwen 3.7 Plus + Qwen 3.6 35B-A3B were removed
+  # from the m3llm-vision group. Root cause: the workspace-scoped eu-central-1
+  # MAAS endpoint (https://ws-1mz9qusuue4kjf1q.eu-central-1.maas.aliyuncs.com/
+  # compatible-mode/v1) returns HTTP 403 "Model access denied" (DashScope error
+  # code Model.AccessDenied) for image input, while text-only calls succeed.
+  # The eu-central-1 MAAS region is NOT in the officially documented region
+  # list (only cn-beijing, ap-southeast-1, and dashscope-us are documented as
+  # of 2026-07-13) — it appears to be a beta/preview region whose authorization
+  # database does not grant the sub-workspace API key permission to invoke
+  # multimodal models, even though text-only invocation is authorized.
+  #
+  # LiteLLM v1.92.0 misclassifies this 403 as generic APIError (not
+  # BadRequestError) because the error string "Model access denied" matches no
+  # branch in _map_openai_exception. This bypasses the per-error-type
+  # retry/cooldown policies (allowed_fails_policy, retry_policy), so all 3
+  # retries hit the same dead DashScope deployment instead of rotating to the
+  # healthy OpenRouter vision models. The error string "Model access denied" is
+  # uniquely DashScope's (403-Model.AccessDenied) — OpenRouter does not use it.
+  #
+  # The DashScope deployments REMAIN in the m3llm (text-only) group above,
+  # where text-only calls work fine. They can be re-added to m3llm-vision once
+  # the workspace multimodal authorization is fixed in the Alibaba Cloud console
+  # (Model Studio → Model Calling Authorization → grant the sub-workspace key
+  # permission to call multimodal standard models) OR the api_base is switched
+  # to a documented region (dashscope-intl.aliyuncs.com or
+  # {WorkspaceId}.ap-southeast-1.maas.aliyuncs.com).
 
 
   - model_name: kharbech
@@ -474,17 +459,21 @@ litellm_settings:
   # With enable_pre_call_checks + context_window_fallbacks, the router filters
   # out too-small deployments BEFORE the call, and if none fit, raises
   # ContextWindowExceededError → routes directly to a group with larger-window
-  # models (m3llm-reasoning has DeepSeek V4 Flash at 1M ctx; m3llm-vision has
-  # Qwen 3.7 Plus at 1M ctx). The chain is walked in order; the first group
-  # that has at least one deployment whose max_input_tokens >= request wins.
+  # models (m3llm-reasoning has DeepSeek V4 Flash at 1M ctx). The chain is
+  # walked in order; the first group that has at least one deployment whose
+  # max_input_tokens >= request wins.
   #
   # m3llm-vision is intentionally NOT given a context_window_fallbacks entry:
-  # there is no larger vision-capable group to route to, and falling back to
-  # a text-only group would silently drop vision capability. Better to
-  # surface the ContextWindowExceededError to the user than to lose the image.
+  # after removing the DashScope 1M/262K deployments (2026-08-03, see model_list
+  # NOTE above), the group's largest window is 128K — not a useful fallback
+  # target for oversized requests. Falling back to a text-only group would
+  # silently drop vision capability, so it is better to surface the error.
+  # m3llm-reasoning (DeepSeek V4 Flash, 1M ctx) falls back to m3llm (which has
+  # nemotron-3-ultra-550b at 1M + qwen3.7-plus at 1M) if its own 1M deployment
+  # is cooled down and only the 128K GPT-OSS remains.
   context_window_fallbacks:
-    - m3llm: ["m3llm-reasoning", "m3llm-vision"]
-    - m3llm-reasoning: ["m3llm-vision"]
+    - m3llm: ["m3llm-reasoning"]
+    - m3llm-reasoning: ["m3llm"]
 
 policies:
   content-safety:
