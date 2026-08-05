@@ -359,7 +359,7 @@ When the model misroutes (wrong tool, ignores KB, falls back to `search_web`), t
 - LiteLLM also has patches for OpenWebUI streaming compatibility: `litellm/fixes/streaming_handler.py` and `litellm/fixes/transformation.py`.
 
 ## Git Ignore Rules
-- `doc/` folder contains implementation plans — never commit or push it. It's gitignored.
+- `doc/` folder is gitignored except for `doc/migration/` which is whitelisted (see `.gitignore`). Never commit other files under `doc/`.
 
 ## CI/CD
 ### deploy.yml — Deploy to Production
