@@ -40,12 +40,14 @@ So any plugin dropped under `plugins/tools/<name>/` or `plugins/functions/<name>
 
 ## Tools catalog
 
-### `plugins/tools/` — 17 tools
+### `plugins/tools/` — 19 tools
 
 | Plugin | Purpose |
 |---|---|
-| **career_tunisia** | Tunisia career assistant — CV PDF + cover-letter DOCX uploaded to Supabase Storage. |
+| **career_tunisia** | Tunisia career assistant — scrapes 7 Tunisian job boards (tanitjobs, keejob, farojob, aneti, tunisietravail, emploitunisie, tunisie-emploi) via `curl_cffi`; generates CV + cover-letter DOCX locally via `json2docx`. |
 | **chitranj** | Play chess against Stockfish (with Sunfish fallback); SVG board rendering. Needs `stockfish` service in docker-compose. |
+| **diagrams** | Render Mermaid diagrams from model-provided source via Mermaid CDN. Pure generator, no fetch. |
+| **docx2pdf** | Convert DOCX → PDF locally via `pdfitdown` (Rust `office2pdf` + `typst`); downloads DOCX from / uploads PDF to Supabase Storage. |
 | **flashcards** | Multiple-choice flashcard sessions — self-contained HTML iframe with brand-consistent 3D-flip UI. |
 | **football_tunisia** | Tunisian football data — standings, fixtures, team/player stats, club history. |
 | **gardener** | Gardening assistant for Tunisia / Maghreb — Trefle + Open-Meteo APIs. |
@@ -67,8 +69,10 @@ So any plugin dropped under `plugins/tools/<name>/` or `plugins/functions/<name>
 | Plugin | Purpose |
 |---|---|
 | **error_handler** | Converts API errors to bilingual (Arabic/French) user messages. Route every user-facing error through it. |
+| **memory_filter** | Extracts memories from conversations via LiteLLM and stores them. Only filter with in-process `open_webui` ORM imports (`Users`, `Memories`); highest-risk filter to port. |
 | **msa_tunisien_filter** | Translates Modern Standard Arabic to Tunisian dialect via exact word matches (no partial regex). |
 | **tunisian_holiday_filter** | Holiday greetings on Tunisian civil + Islamic holidays. |
+| **vision_router** | Routes messages containing images to the `m3llm-vision` model by rewriting `body["model"]`. Smallest filter (~64 lines); business logic is a pure dict-walker. |
 
 ## json2docx — reusable DOCX generator
 
