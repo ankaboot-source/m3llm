@@ -105,14 +105,7 @@ export default function Hero({ lang }: { lang: Lang }) {
             alt="m3llm"
             width={128}
             height={128}
-            className="dark:hidden mx-auto"
-          />
-          <img
-            src="/m3llm-avatar-dark.png"
-            alt="m3llm"
-            width={128}
-            height={128}
-            className="hidden dark:block mx-auto"
+            className="mx-auto"
           />
         </div>
 

@@ -121,14 +121,7 @@ export default function GlobalModals({ lang }: { lang: Lang }) {
               <img
                 src="/m3llm-avatar.png"
                 alt="m3llm"
-                className="voice-avatar block dark:hidden"
-                width="96"
-                height="96"
-              />
-              <img
-                src="/m3llm-avatar-dark.png"
-                alt="m3llm"
-                className="voice-avatar hidden dark:block"
+                className="voice-avatar"
                 width="96"
                 height="96"
               />
