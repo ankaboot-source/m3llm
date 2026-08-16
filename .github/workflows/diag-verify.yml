@@ -1,0 +1,26 @@
+name: diag-verify
+on:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check deployed LiteLLM config
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          command_timeout: 3m
+          script: |
+            set -e
+            cd ~/m3llm-prod
+            echo "=== deployed config HEAD ==="
+            git log --oneline -1
+            echo "=== ling-2.6-flash occurrences in deployed config ==="
+            grep -c "ling-2.6-flash" litellm/config-litellm.yaml || echo "0 (absent)"
+            echo "=== m3llm upstreams in deployed config ==="
+            grep -A1 "model_name: m3llm" litellm/config-litellm.yaml | grep "model:" | sed 's/^ *//'
+            echo "=== litellm container status ==="
+            docker ps --filter name=litellm-proxy --format '{{.Names}} {{.Status}}'
