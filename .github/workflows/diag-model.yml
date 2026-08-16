@@ -19,6 +19,6 @@ jobs:
             echo "=== LiteLLM_SpendLogs for chat 1d6b8be3 ==="
             docker exec litellm-db psql -U "${LITELLM_DB_USER:-llmproxy}" -d "${LITELLM_DB_NAME:-litellm}" -c \
               "SELECT model, model_group, \"startTime\", total_tokens, prompt_tokens, completion_tokens, metadata FROM \"LiteLLM_SpendLogs\" WHERE metadata::text LIKE '%1d6b8be3-b037-4aeb-9f28-e43f0f9c147d%' ORDER BY \"startTime\";"
-            echo "=== recent m3llm requests (last 20) ==="
+            echo "=== requests 2026-08-15 10:52:40 - 10:54:40 UTC ==="
             docker exec litellm-db psql -U "${LITELLM_DB_USER:-llmproxy}" -d "${LITELLM_DB_NAME:-litellm}" -c \
-              "SELECT model, model_group, \"startTime\", total_tokens FROM \"LiteLLM_SpendLogs\" WHERE model_group='m3llm' ORDER BY \"startTime\" DESC LIMIT 20;"
+              "SELECT model, model_group, \"startTime\", total_tokens, prompt_tokens, completion_tokens, user, metadata FROM \"LiteLLM_SpendLogs\" WHERE \"startTime\" BETWEEN '2026-08-15 10:52:40' AND '2026-08-15 10:54:40' ORDER BY \"startTime\";"
