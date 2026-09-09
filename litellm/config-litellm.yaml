@@ -190,16 +190,38 @@ model_list:
   # same-group rotation, so mistral-small-3.2 was never tried and EVERY image request
   # routed to this group failed. Do NOT re-add a model without live endpoints.
   #
-  # CANARY 2 (2026-09-09): thinkingmachines/inkling-small:free tested IN
-  # ISOLATION — group temporarily reduced to this single deployment.
-  # nex-n2.5-pro:free verdict (canary 1): quality EXCELLENT (correct Tunisian
-  # Arabic fruit name, accurate description/count), latency SLOW (19-29s),
-  # 3/3 success. See companion commits.
-  # input_modalities: text+image+video, ctx 1M, $0 (free), 1 live endpoint
-  # (uptime 99.8%/30m at time of writing).
+  # Qwen 3.7 Flash — vision+video, 1M ctx, $0.03/$0.13 per M. PRIMARY vision
+  # deployment: cheapest paid non-Google vision with live endpoints, and the
+  # fastest (4.5-8.8s vs 19-29s for nex free) so latency-based-routing keeps
+  # it as the default pick.
   - model_name: m3llm-vision
     litellm_params:
-      model: openrouter/thinkingmachines/inkling-small:free
+      model: openrouter/qwen/qwen3.7-flash
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 100
+    model_info:
+      supports_vision: true
+      supports_function_calling: true
+      supports_tool_choice: true
+      supports_parallel_function_calling: true
+      input_cost_per_token: 0.00000003
+      output_cost_per_token: 0.00000013
+      max_input_tokens: 1000000
+      max_output_tokens: 64000
+
+  # nex-agi N2.5 Pro — FREE overflow capacity (canary-validated 2026-09-09:
+  # quality excellent — correct Tunisian Arabic fruit naming, accurate
+  # description/count; 3/3 success; latency SLOW 19-29s, ~31K input tokens
+  # per 1024px image, so latency-based-routing only routes to it when the
+  # paid deployments are rate-limited — exactly the free-capacity role).
+  # inkling-small:free was tested and REJECTED: OpenRouter 403 "only available
+  # on agentic harnesses" (restricted to coding agents, not API proxies).
+  # ROLLBACK: if "No endpoints found for nex-agi/nex-n2.5-pro:free" appears in
+  # errors (bug #21377 short-circuits rotation on 404), prune this block.
+  - model_name: m3llm-vision
+    litellm_params:
+      model: openrouter/nex-agi/nex-n2.5-pro:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
       rpm: 100
@@ -210,7 +232,7 @@ model_list:
       supports_parallel_function_calling: true
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
-      max_input_tokens: 1000000
+      max_input_tokens: 262144
       max_output_tokens: 64000
 
   # NOTE: kimi-k2.6 and kimi-k2.7-code removed from m3llm-vision group — both
@@ -219,23 +241,22 @@ model_list:
   # just re-hits the same 403 and blocks the whole vision group. Re-add once
   # on a paid plan.
 
-  # CANARY 1: mistral-small-3.2 temporarily COMMENTED OUT for strict isolation
-  # testing of nex-n2.5-pro:free. Restored (or removed) after the verdict.
-  # - model_name: m3llm-vision
-  #   litellm_params:
-  #     model: openrouter/mistralai/mistral-small-3.2-24b-instruct
-  #     api_base: os.environ/OPENROUTER_UPSTREAM_URL
-  #     api_key: os.environ/OPENROUTER_API_KEY
-  #     rpm: 60
-  #   model_info:
-  #     supports_vision: true
-  #     supports_function_calling: true
-  #     supports_tool_choice: true
-  #     supports_parallel_function_calling: true
-  #     input_cost_per_token: 0.000000075
-  #     output_cost_per_token: 0.0000002
-  #     max_input_tokens: 128000
-  #     max_output_tokens: 128000
+  # Mistral Small 3.2 — vision+tools, 128K ctx (OpenRouter safety net)
+  - model_name: m3llm-vision
+    litellm_params:
+      model: openrouter/mistralai/mistral-small-3.2-24b-instruct
+      api_base: os.environ/OPENROUTER_UPSTREAM_URL
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 60
+    model_info:
+      supports_vision: true
+      supports_function_calling: true
+      supports_tool_choice: true
+      supports_parallel_function_calling: true
+      input_cost_per_token: 0.000000075
+      output_cost_per_token: 0.0000002
+      max_input_tokens: 128000
+      max_output_tokens: 128000
 
   # NOTE (2026-08-03): DashScope Qwen 3.7 Plus + Qwen 3.6 35B-A3B were removed
   # from the m3llm-vision group. Root cause: the workspace-scoped eu-central-1
