@@ -190,11 +190,15 @@ model_list:
   # same-group rotation, so mistral-small-3.2 was never tried and EVERY image request
   # routed to this group failed. Do NOT re-add a model without live endpoints.
   #
-  # Qwen 3.7 Flash — vision+video, 1M ctx, $0.03/$0.13 per M (cheapest paid vision
-  # on OpenRouter with live endpoints; verified in the catalog 2026-09-09).
+  # CANARY 1 (2026-09-09): nex-agi/nex-n2.5-pro:free tested IN ISOLATION —
+  # the group is temporarily reduced to this single deployment so routing
+  # cannot mask it behind qwen3.7-flash/mistral-small. qwen3.7-flash and
+  # mistral-small-3.2 are restored (or dropped) after the canary verdict.
+  # input_modalities: text+image, ctx 262144, $0 (free), 1 live endpoint
+  # (uptime 99.6%/30m at time of writing).
   - model_name: m3llm-vision
     litellm_params:
-      model: openrouter/qwen/qwen3.7-flash
+      model: openrouter/nex-agi/nex-n2.5-pro:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
       rpm: 100
@@ -203,9 +207,9 @@ model_list:
       supports_function_calling: true
       supports_tool_choice: true
       supports_parallel_function_calling: true
-      input_cost_per_token: 0.00000003
-      output_cost_per_token: 0.00000013
-      max_input_tokens: 1000000
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+      max_input_tokens: 262144
       max_output_tokens: 64000
 
   # NOTE: kimi-k2.6 and kimi-k2.7-code removed from m3llm-vision group — both
@@ -214,22 +218,23 @@ model_list:
   # just re-hits the same 403 and blocks the whole vision group. Re-add once
   # on a paid plan.
 
-  # Mistral Small 3.2 — vision+tools, 128K ctx (OpenRouter safety net)
-  - model_name: m3llm-vision
-    litellm_params:
-      model: openrouter/mistralai/mistral-small-3.2-24b-instruct
-      api_base: os.environ/OPENROUTER_UPSTREAM_URL
-      api_key: os.environ/OPENROUTER_API_KEY
-      rpm: 60
-    model_info:
-      supports_vision: true
-      supports_function_calling: true
-      supports_tool_choice: true
-      supports_parallel_function_calling: true
-      input_cost_per_token: 0.000000075
-      output_cost_per_token: 0.0000002
-      max_input_tokens: 128000
-      max_output_tokens: 128000
+  # CANARY 1: mistral-small-3.2 temporarily COMMENTED OUT for strict isolation
+  # testing of nex-n2.5-pro:free. Restored (or removed) after the verdict.
+  # - model_name: m3llm-vision
+  #   litellm_params:
+  #     model: openrouter/mistralai/mistral-small-3.2-24b-instruct
+  #     api_base: os.environ/OPENROUTER_UPSTREAM_URL
+  #     api_key: os.environ/OPENROUTER_API_KEY
+  #     rpm: 60
+  #   model_info:
+  #     supports_vision: true
+  #     supports_function_calling: true
+  #     supports_tool_choice: true
+  #     supports_parallel_function_calling: true
+  #     input_cost_per_token: 0.000000075
+  #     output_cost_per_token: 0.0000002
+  #     max_input_tokens: 128000
+  #     max_output_tokens: 128000
 
   # NOTE (2026-08-03): DashScope Qwen 3.7 Plus + Qwen 3.6 35B-A3B were removed
   # from the m3llm-vision group. Root cause: the workspace-scoped eu-central-1
