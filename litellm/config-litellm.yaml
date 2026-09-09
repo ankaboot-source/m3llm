@@ -190,15 +190,16 @@ model_list:
   # same-group rotation, so mistral-small-3.2 was never tried and EVERY image request
   # routed to this group failed. Do NOT re-add a model without live endpoints.
   #
-  # CANARY 1 (2026-09-09): nex-agi/nex-n2.5-pro:free tested IN ISOLATION —
-  # the group is temporarily reduced to this single deployment so routing
-  # cannot mask it behind qwen3.7-flash/mistral-small. qwen3.7-flash and
-  # mistral-small-3.2 are restored (or dropped) after the canary verdict.
-  # input_modalities: text+image, ctx 262144, $0 (free), 1 live endpoint
-  # (uptime 99.6%/30m at time of writing).
+  # CANARY 2 (2026-09-09): thinkingmachines/inkling-small:free tested IN
+  # ISOLATION — group temporarily reduced to this single deployment.
+  # nex-n2.5-pro:free verdict (canary 1): quality EXCELLENT (correct Tunisian
+  # Arabic fruit name, accurate description/count), latency SLOW (19-29s),
+  # 3/3 success. See companion commits.
+  # input_modalities: text+image+video, ctx 1M, $0 (free), 1 live endpoint
+  # (uptime 99.8%/30m at time of writing).
   - model_name: m3llm-vision
     litellm_params:
-      model: openrouter/nex-agi/nex-n2.5-pro:free
+      model: openrouter/thinkingmachines/inkling-small:free
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
       rpm: 100
@@ -209,7 +210,7 @@ model_list:
       supports_parallel_function_calling: true
       input_cost_per_token: 0.0
       output_cost_per_token: 0.0
-      max_input_tokens: 262144
+      max_input_tokens: 1000000
       max_output_tokens: 64000
 
   # NOTE: kimi-k2.6 and kimi-k2.7-code removed from m3llm-vision group — both
