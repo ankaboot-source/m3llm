@@ -187,21 +187,31 @@ model_list:
   # image input"; LiteLLM then falls through to this m3llm-vision group.
   #
   # Use cases: washing-machine how-to, Tunisian place recognition, CV portrait review.
+  #
+  # NOTE (2026-09-09): nvidia/nemotron-nano-12b-v2-vl:free was REMOVED — OpenRouter
+  # currently returns 404 "No endpoints found for nvidia/nemotron-nano-12b-v2-vl:free"
+  # (model has no routable providers). A 404 NotFoundError triggers LiteLLM v1.92.0
+  # bug #21377: should_retry_this_error short-circuits on NotFoundError, bypassing
+  # same-group rotation, so mistral-small-3.2 was never tried and EVERY image request
+  # routed to this group failed. Do NOT re-add a model without live endpoints.
+  #
+  # Qwen 3.7 Flash — vision+video, 1M ctx, $0.03/$0.13 per M (cheapest paid vision
+  # on OpenRouter with live endpoints; verified in the catalog 2026-09-09).
   - model_name: m3llm-vision
     litellm_params:
-      model: openrouter/nvidia/nemotron-nano-12b-v2-vl:free
+      model: openrouter/qwen/qwen3.7-flash
       api_base: os.environ/OPENROUTER_UPSTREAM_URL
       api_key: os.environ/OPENROUTER_API_KEY
-      rpm: 20
+      rpm: 100
     model_info:
       supports_vision: true
       supports_function_calling: true
       supports_tool_choice: true
       supports_parallel_function_calling: true
-      input_cost_per_token: 0.0
-      output_cost_per_token: 0.0
-      max_input_tokens: 128000
-      max_output_tokens: 128000
+      input_cost_per_token: 0.00000003
+      output_cost_per_token: 0.00000013
+      max_input_tokens: 1000000
+      max_output_tokens: 64000
 
   # NOTE: kimi-k2.6 and kimi-k2.7-code removed from m3llm-vision group — both
   # return 403 on the Cloudflare Workers Free plan and the error is
@@ -357,14 +367,12 @@ router_settings:
     BadRequestErrorRetries: 1           # at most 1 retry on 400, then failover (secondary layer)
     RateLimitErrorRetries: 3
     TimeoutErrorRetries: 2
-  # Per-model-group retry override for m3llm-vision. The vision group has 4
-  # deployments, 1 of which (nemotron-nano-12b-v2:free, rpm: 20) frequently
-  # rate-limits. The global num_retries=3 is not enough to cycle past rate-limited
-  # deployments AND reach the healthy OpenRouter (Mistral Small 3.2) and Alibaba
-  # (Qwen 3.7 Plus, Qwen 3.6 35B-A3B) deployments. Setting 6 retries for
-  # m3llm-vision gives the router enough budget to cooldown dead deployments and
-  # still have retries left for the healthy ones. With allowed_fails=0 each
-  # failed deployment is cooled down on the first fail.
+  # Per-model-group retry override for m3llm-vision. The vision group has 2
+  # deployments (qwen3.7-flash + mistral-small-3.2). The global num_retries=3
+  # is not enough to cycle past a rate-limited deployment AND reach the healthy
+  # one. Setting 6 retries for m3llm-vision gives the router enough budget to
+  # cooldown dead deployments and still have retries left for the healthy ones.
+  # With allowed_fails=0 each failed deployment is cooled down on the first fail.
   #
   # FORMAT NOTE (2026-08-03): each value MUST be a RetryPolicy dict, NOT a bare
   # int. Unlike the top-level `retry_policy` above (whose values are coerced
@@ -448,13 +456,12 @@ litellm_settings:
   # max_input_tokens >= request wins.
   #
   # m3llm-vision is intentionally NOT given a context_window_fallbacks entry:
-  # after removing the DashScope 1M/262K deployments (2026-08-03, see model_list
-  # NOTE above), the group's largest window is 128K — not a useful fallback
-  # target for oversized requests. Falling back to a text-only group would
-  # silently drop vision capability, so it is better to surface the error.
-  # m3llm-reasoning (DeepSeek V4 Flash, 1M ctx) falls back to m3llm (which has
-  # nemotron-3-ultra-550b at 1M + qwen3.7-plus at 1M) if its own 1M deployment
-  # is cooled down and only the 128K GPT-OSS remains.
+  # falling back a text-overflow request to the vision group would waste
+  # vision-priced tokens (qwen3.7-flash at 1M ctx would fit, but there is no
+  # reason to route text-only overflow there while m3llm-reasoning has a 1M
+  # deployment). m3llm-reasoning (DeepSeek V4 Flash, 1M ctx) falls back to
+  # m3llm (which has nemotron-3-ultra-550b at 1M + qwen3.7-plus at 1M) if its
+  # own 1M deployment is cooled down and only the 128K GPT-OSS remains.
   context_window_fallbacks:
     - m3llm: ["m3llm-reasoning"]
     - m3llm-reasoning: ["m3llm"]
