@@ -813,7 +813,9 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
     and speed up routine syncs. Set OIKB_FORCE_RESET=true to wipe the KB first.
 
     Returns:
-        (True, synced_kb_ids) on success, (False, []) on failure.
+        (True, synced_kb_ids) on full success; (False, synced_kb_ids) when any
+        file failed to upload/embed (caller keeps the content hash unsaved so
+        the next sync retries the failed files — do NOT save the hash).
     """
     knowledge_path = Path(knowledge_dir) if knowledge_dir else Path(KNOWLEDGE_DIR)
     if not knowledge_path.is_dir():
@@ -838,6 +840,7 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
 
     synced_files = 0
     skipped = 0
+    failed = 0
     for file_path in files:
         filename = file_path.name
         if filename in existing:
@@ -849,9 +852,11 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
         # returns [] even though the file appears in the KB file list.
         file_id = upload_file(token, str(file_path), knowledge_id=kb_id)
         if not file_id:
+            failed += 1
             print(f"    SKIP {filename} (upload failed)")
             continue
         if not wait_for_file_processing(token, file_id):
+            failed += 1
             print(f"    SKIP {filename} (processing failed/timed out)")
             continue
         # Auto-attach should have linked the file already, but call
@@ -861,7 +866,18 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
         add_file_to_knowledge(token, kb_id, file_id)
         synced_files += 1
 
-    print(f"[OK] Direct knowledge sync: {synced_files} new, {skipped} skipped, {len(files)} total in KB {kb_id}")
+    print(f"Direct knowledge sync: {synced_files} new, {skipped} skipped, {failed} failed, {len(files)} total in KB {kb_id}")
+    if failed > 0:
+        # PARTIAL FAILURE: some files failed to upload or embed. Returning
+        # True here would save the content hash (save_sync_state) and the
+        # next run would short-circuit as "content unchanged — skipping
+        # upload", so the failed files would NEVER be retried (observed in
+        # prod: 13/19 tunisian gazetteers missing after 2 syncs because the
+        # embedding backend rate-limits bursts and each failure ran once).
+        # Returning False keeps the hash unsaved so the next sync retries
+        # only the missing files (existing ones are skipped by filename).
+        print(f"[WARN] {failed} file(s) failed to upload/embed — NOT saving content hash (retried on next sync)")
+        return False, [{"id": kb_id, "name": OIKB_KB_NAME}]
     if synced_files == 0 and skipped == 0 and len(files) > 0:
         return False, []
     return True, [{"id": kb_id, "name": OIKB_KB_NAME}]
