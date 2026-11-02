@@ -1,7 +1,7 @@
 name: ops-rescue
 
-# TEMPORARY diagnostic workflow — inspect how kong renders its config.
-# Delete after use.
+# TEMPORARY diagnostic workflow — find a kong path syntax that parses under
+# _format_version 2.1. Delete after use.
 
 on:
   workflow_dispatch: {}
@@ -10,24 +10,47 @@ jobs:
   rescue:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect kong entrypoint
+      - name: Probe kong path variants
         uses: appleboy/ssh-action@master
         with:
           host: ${{ vars.SSH_IP_M3LLM }}
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
-          command_timeout: 5m
+          command_timeout: 10m
           script_stop: false
           script: |
             set +e
             D=/home/m3llm/supabase/docker
-            echo "----- kong-entrypoint.sh -----"
-            sudo cat "$D/volumes/api/kong-entrypoint.sh"
-            echo "----- host kong.yml, bytes around the route -----"
-            sudo grep -n "rest-v1-openapi-root" -A6 "$D/volumes/api/kong.yml" | cat -A | head -12
-            echo "----- compose command/entrypoint/env for kong -----"
-            sudo docker inspect supabase-kong --format 'ENTRYPOINT={{.Config.Entrypoint}} CMD={{.Config.Cmd}}' 2>&1
-            sudo docker inspect supabase-kong --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | grep -E 'KONG_|SUPABASE_' | sed -E 's/(KEY=).*/\1<redacted>/' | head -20
-            echo "----- try rendering the entrypoint's way, locally -----"
-            sudo sh -c 'cd '"$D"' && envsubst < volumes/api/kong.yml 2>/dev/null | grep -n "rest-v1-openapi-root" -A6' | head -12
+            F=$D/volumes/api/kong.yml
+            echo "----- every route path in the live file -----"
+            sudo python3 - "$F" <<'PY'
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1]))
+print("format:", d.get("_format_version"))
+for i, svc in enumerate(d["services"]):
+    for r in svc.get("routes", []):
+        bad = [p for p in r.get("paths", []) if not (p.startswith("/") or p.startswith("~/"))]
+        print(f'{i+1:2} {svc["name"]:30} {r["name"]:36} paths={r.get("paths")} {"BAD="+str(bad) if bad else ""}')
+PY
+            echo "----- kong config parse on the live file -----"
+            sudo rm -rf /tmp/kgtest && mkdir -p /tmp/kgtest
+            sudo cp "$F" /tmp/kgtest/k.yml
+            sudo docker run --rm --entrypoint kong -v /tmp/kgtest:/tmp/kgtest:ro kong/kong:3.9.1 config parse /tmp/kgtest/k.yml 2>&1 | tail -12
+
+            echo "----- variants -----"
+            for v in "/rest/v1/" "~/rest/v1/\$" "~/rest/v1/\\z" "~^/rest/v1/\$" "~/rest/v1/?\$"; do
+              echo "=== variant: $v ==="
+              sudo python3 - "$F" "$v" <<'PY'
+import sys, yaml, json, shutil
+src, variant = sys.argv[1], sys.argv[2]
+d = yaml.safe_load(open(src))
+for svc in d["services"]:
+    if svc["name"] == "rest-v1-openapi":
+        svc["routes"][0].pop("expression", None)
+        svc["routes"][0]["paths"] = [variant]
+yaml.safe_dump(d, open("/tmp/kgtest/v.yml", "w"), sort_keys=False)
+print("wrote variant:", variant)
+PY
+              sudo docker run --rm --entrypoint kong -v /tmp/kgtest:/tmp/kgtest:ro kong/kong:3.9.1 config parse /tmp/kgtest/v.yml 2>&1 | tail -6
+            done
             echo "===== DONE ====="
