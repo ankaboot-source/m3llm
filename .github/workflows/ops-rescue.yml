@@ -7,13 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "diagnose | start-core | start-all"
+        description: "diagnose | start-core | start-all | sync-core"
         type: choice
         default: diagnose
         options:
           - diagnose
           - start-core
           - start-all
+          - sync-core
 
 jobs:
   rescue:
