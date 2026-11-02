@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "diagnose | start | hard-restart"
+        description: "diagnose | start-core | start-all"
         type: choice
         default: diagnose
         options:
           - diagnose
-          - start
-          - hard-restart
+          - start-core
+          - start-all
 
 jobs:
   rescue:
@@ -27,70 +27,91 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           command_timeout: 20m
           script_stop: false
+          envs: MODE,LITELLM_DB_PASSWORD,LITELLM_MASTER_KEY,INTERNAL_AUTH_TOKEN,ZERO_SSL_API_KEY,SH_SUPABASE_STUDIO_BASICAUTH_USER,SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD,OPENROUTER_UPSTREAM_URL,OPENROUTER_API_KEY,CLOUDFLARE_API_BASE,CLOUDFLARE_AUTH_TOKEN,MISTRAL_API_KEY,NIM_API_BASE,NIM_API_KEY,ALIBABACLOUD_API_BASE,ALIBABACLOUD_API_TOKEN,SEARXNG_SECRET,LITELLM_UI_USERNAME,LITELLM_UI_PASSWORD
           script: |
             set +e
-            MODE="${{ inputs.mode }}"
             echo "===== MODE: $MODE ====="
             echo "----- identity / uptime -----"
             whoami; id; date -u; uptime
-            echo "----- last reboots -----"
-            last reboot 2>/dev/null | head -5
-            echo "----- disk -----"
-            df -h / /var /var/lib/docker 2>/dev/null
-            echo "----- memory -----"
-            free -m
-            echo "----- load / cpu -----"
-            cat /proc/loadavg
-            echo "----- systemd units -----"
-            systemctl is-active docker containerd caddy docker.socket 2>&1
-            systemctl is-enabled docker containerd caddy 2>&1
-            echo "----- docker info -----"
-            docker version 2>&1 | head -20
-            docker info 2>&1 | grep -E "Server Version|Storage Driver|Containers|Running|Paused|Stopped|Images|ERROR" | head -20
+            echo "----- disk -----"; df -h / | tail -2
+            echo "----- memory -----"; free -m | head -2
+            echo "----- units -----"; systemctl is-active docker caddy 2>&1
             echo "----- docker ps -a -----"
-            docker ps -a --format '{{.Names}}\t{{.Status}}\t{{.Image}}' 2>&1 | head -50
-            echo "----- docker system df -----"
-            docker system df 2>&1 | head -10
-            echo "----- prod dir -----"
-            ls -la ~/m3llm-prod 2>&1 | head -20
-            echo "----- compose ps -----"
-            cd ~/m3llm-prod 2>/dev/null && docker compose ps 2>&1 | head -40
-            echo "----- listening sockets -----"
-            ss -tlnp 2>/dev/null | head -30
-            echo "----- docker journal (last 100) -----"
-            sudo journalctl -u docker --no-pager -n 100 2>&1 | tail -60
-            echo "----- all journal, last boot errors -----"
-            sudo journalctl -b -p err --no-pager -n 60 2>&1 | tail -60
-            echo "----- OOM killer -----"
-            sudo dmesg -T 2>/dev/null | grep -iE "oom|killed process|out of memory" | tail -20
-            echo "----- caddy unit -----"
-            systemctl status caddy --no-pager -n 20 2>&1 | head -30
+            docker ps -a --format '{{.Names}}\t{{.Status}}' 2>&1 | grep -E "caddy|litellm|m3llm-prod|kong|promtail" 
+            echo "----- .env key presence (names only) -----"
+            cd ~/m3llm-prod || exit 1
+            for k in LITELLM_MASTER_KEY LITELLM_DB_PASSWORD INTERNAL_AUTH_TOKEN UI_USERNAME UI_PASSWORD; do
+              if grep -q "^${k}=" .env; then
+                v=$(grep "^${k}=" .env | head -1 | cut -d= -f2-)
+                if [ -z "$v" ]; then echo "$k: PRESENT(empty)"; else echo "$k: PRESENT(non-empty,len=${#v})"; fi
+              else echo "$k: MISSING"; fi
+            done
+            echo "----- listening 80/443 before -----"
+            ss -tlnp 2>/dev/null | grep -E ':(80|443)\s' || echo "nothing on 80/443"
 
-            if [ "$MODE" = "start" ]; then
-              echo "===== STARTING STACK ====="
-              cd ~/m3llm-prod || exit 1
-              docker compose up -d 2>&1 | tail -40
-              sleep 15
-              docker compose ps 2>&1 | head -40
+            if [ "$MODE" = "start-core" ]; then
+              echo "===== START CORE (caddy, litellm, db) ====="
+              LITELLM_DB_PASSWORD="$LITELLM_DB_PASSWORD" \
+              LITELLM_MASTER_KEY="$LITELLM_MASTER_KEY" \
+              INTERNAL_AUTH_TOKEN="$INTERNAL_AUTH_TOKEN" \
+              ZERO_SSL_API_KEY="$ZERO_SSL_API_KEY" \
+              SH_SUPABASE_STUDIO_BASICAUTH_USER="$SH_SUPABASE_STUDIO_BASICAUTH_USER" \
+              SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD="$SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD" \
+              OPENROUTER_UPSTREAM_URL="$OPENROUTER_UPSTREAM_URL" \
+              OPENROUTER_API_KEY="$OPENROUTER_API_KEY" \
+              CLOUDFLARE_API_BASE="$CLOUDFLARE_API_BASE" \
+              CLOUDFLARE_AUTH_TOKEN="$CLOUDFLARE_AUTH_TOKEN" \
+              MISTRAL_API_KEY="$MISTRAL_API_KEY" \
+              NIM_API_BASE="$NIM_API_BASE" \
+              NIM_API_KEY="$NIM_API_KEY" \
+              ALIBABACLOUD_API_BASE="$ALIBABACLOUD_API_BASE" \
+              ALIBABACLOUD_API_TOKEN="$ALIBABACLOUD_API_TOKEN" \
+              SEARXNG_SECRET="$SEARXNG_SECRET" \
+              UI_USERNAME="$LITELLM_UI_USERNAME" \
+              UI_PASSWORD="$LITELLM_UI_PASSWORD" \
+              docker compose up -d db litellm caddy 2>&1 | tail -30
+              sleep 20
             fi
 
-            if [ "$MODE" = "hard-restart" ]; then
-              echo "===== HARD RESTART ====="
-              sudo systemctl restart docker 2>&1
-              sleep 10
-              cd ~/m3llm-prod || exit 1
-              docker compose up -d 2>&1 | tail -40
-              sleep 15
-              docker compose ps 2>&1 | head -40
+            if [ "$MODE" = "start-all" ]; then
+              echo "===== START ALL ====="
+              docker compose up -d 2>&1 | tail -30
+              sleep 20
             fi
 
+            echo "----- docker ps after -----"
+            docker ps -a --format '{{.Names}}\t{{.Status}}' 2>&1 | grep -E "caddy|litellm|m3llm-prod|kong|promtail"
+            echo "----- listening 80/443 after -----"
+            ss -tlnp 2>/dev/null | grep -E ':(80|443)\s' || echo "nothing on 80/443"
             echo "----- local probes -----"
-            for u in http://127.0.0.1/ https://127.0.0.1/ http://127.0.0.1:8080/ http://127.0.0.1:4000/health/liveliness; do
+            for u in http://127.0.0.1/ https://127.0.0.1/ http://127.0.0.1:3000/ http://127.0.0.1:4000/health/liveliness; do
               printf '%s -> ' "$u"
               curl -sk -o /dev/null -w '%{http_code}\n' -m 8 "$u" 2>&1 || echo fail
             done
-            echo "----- caddy container logs -----"
-            docker logs caddy-proxy --tail 40 2>&1 | tail -40
-            echo "----- open-webui logs -----"
-            docker logs m3llm-prod --tail 40 2>&1 | tail -40
+            echo "----- caddy logs (tail) -----"
+            docker logs caddy-proxy --tail 15 2>&1
+            echo "----- litellm logs (tail) -----"
+            docker logs litellm-proxy --tail 15 2>&1
+            echo "----- kong (unrelated crash-loop) -----"
+            docker logs supabase-kong --tail 15 2>&1
             echo "===== DONE ====="
+        env:
+          MODE: ${{ inputs.mode }}
+          LITELLM_DB_PASSWORD: ${{ secrets.LITELLM_DB_PASSWORD }}
+          LITELLM_MASTER_KEY: ${{ secrets.LITELLM_MASTER_KEY }}
+          INTERNAL_AUTH_TOKEN: ${{ secrets.INTERNAL_AUTH_TOKEN }}
+          ZERO_SSL_API_KEY: ${{ secrets.ZERO_SSL_API_KEY }}
+          SH_SUPABASE_STUDIO_BASICAUTH_USER: ${{ vars.SH_SUPABASE_STUDIO_BASICAUTH_USER }}
+          SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD: ${{ secrets.SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD }}
+          OPENROUTER_UPSTREAM_URL: ${{ secrets.OPENROUTER_UPSTREAM_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CLOUDFLARE_API_BASE: ${{ vars.CLOUDFLARE_API_BASE }}
+          CLOUDFLARE_AUTH_TOKEN: ${{ secrets.CLOUDFLARE_AUTH_TOKEN }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          NIM_API_BASE: ${{ vars.NIM_API_BASE }}
+          NIM_API_KEY: ${{ secrets.NIM_API_KEY }}
+          ALIBABACLOUD_API_BASE: ${{ vars.ALIBABACLOUD_API_BASE }}
+          ALIBABACLOUD_API_TOKEN: ${{ secrets.ALIBABACLOUD_API_TOKEN }}
+          SEARXNG_SECRET: ${{ secrets.SEARXNG_SECRET }}
+          LITELLM_UI_USERNAME: ${{ secrets.LITELLM_UI_USERNAME }}
+          LITELLM_UI_PASSWORD: ${{ secrets.LITELLM_UI_PASSWORD }}
