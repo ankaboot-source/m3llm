@@ -1,7 +1,6 @@
 name: ops-rescue
 
-# TEMPORARY operational workflow — move the live kong declarative config to
-# format 3.0 (regex path support), validate offline, restart, verify.
+# TEMPORARY operational workflow — check and start the edge runtime.
 # Delete after use.
 
 on:
@@ -11,63 +10,43 @@ jobs:
   rescue:
     runs-on: ubuntu-latest
     steps:
-      - name: Apply format 3.0 to live kong config
+      - name: Check edge functions runtime
         uses: appleboy/ssh-action@master
         with:
           host: ${{ vars.SSH_IP_M3LLM }}
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
-          command_timeout: 15m
+          command_timeout: 10m
           script_stop: false
           script: |
             set +e
-            D=/home/m3llm/supabase/docker
-            F=$D/volumes/api/kong.yml
+            echo "----- supabase containers -----"
+            sudo docker ps -a --format '{{.Names}}  {{.Status}}' | grep -Ei 'supabase|realtime|imgproxy|meta|edge'
 
-            echo "----- sync ansible repo to origin/main -----"
-            cd ~/ansible-supabase 2>/dev/null && {
-              git fetch origin main 2>&1 | tail -1
-              git reset --hard origin/main 2>&1 | tail -1
-              sed -n '1p' roles/supabase/templates/kong-supabase.yml.j2
-            }
-
-            echo "----- patch the rendered file -----"
-            echo 'aW1wb3J0IHN5cywgcmUsIHlhbWwKcCA9IHN5cy5hcmd2WzFdCnMgPSBvcGVuKHApLnJlYWQoKQpuZXcgPSByZS5zdWIociJeX2Zvcm1hdF92ZXJzaW9uOlxzKicyXC4xJ1xzKiQiLCAiX2Zvcm1hdF92ZXJzaW9uOiAnMy4wJyIsIHMsIGNvdW50PTEsIGZsYWdzPXJlLk0pCm5ldyA9IHJlLnN1YihyIl4oXHMqKWV4cHJlc3Npb246ICdodHRwXC5wYXRoID09IFwiL3Jlc3QvdjEvXCInXHMqJCIsCiAgICAgICAgICAgICByIlwxcGF0aHM6XG5cMSAgLSAnfi9yZXN0L3YxLyQnIiwgbmV3LCBmbGFncz1yZS5NKQppZiBuZXcgIT0gczoKICAgIG9wZW4ocCwgJ3cnKS53cml0ZShuZXcpCiAgICBwcmludCgicGF0Y2hlZCIpCmVsc2U6CiAgICBwcmludCgiTk8gQ0hBTkdFIChhbHJlYWR5IGFwcGxpZWQpIikKZCA9IHlhbWwuc2FmZV9sb2FkKG9wZW4ocCkpCnByaW50KCJmb3JtYXQ6IiwgZC5nZXQoIl9mb3JtYXRfdmVyc2lvbiIpKQpmb3Igc3ZjIGluIGRbInNlcnZpY2VzIl06CiAgICBpZiBzdmNbIm5hbWUiXSA9PSAicmVzdC12MS1vcGVuYXBpIjoKICAgICAgICBwcmludCgicm91dGU6Iiwgc3ZjWyJyb3V0ZXMiXVswXSkK' | base64 -d | sudo tee /tmp/patch_fmt.py >/dev/null
-            sudo python3 /tmp/patch_fmt.py "$F"
-            sudo rm -f /tmp/patch_fmt.py
-
-            echo "----- kong offline parse -----"
-            OUT=$(sudo docker run --rm --entrypoint kong -e KONG_DATABASE=off -v "$D/volumes/api":/cfg:ro kong/kong:3.9.1 config parse /cfg/kong.yml 2>&1)
-            echo "$OUT" | grep -v ulimit | tail -4
-
-            if echo "$OUT" | grep -q "parse successful"; then
-              echo "PARSE_OK — restarting supabase-kong"
-              sudo docker restart supabase-kong
-              sleep 20
-              OK=0
-              for i in $(seq 1 15); do
-                C=$(sudo docker inspect -f '{{.State.Health.Status}}' supabase-kong 2>/dev/null)
-                echo "attempt $i health=$C"
-                if [ "$C" = "healthy" ]; then OK=1; break; fi
-                sleep 10
-              done
-              echo "healthy=$OK"
-              sudo docker ps --format '{{.Names}}  {{.Status}}' | grep kong
-              echo "----- kong logs -----"
-              sudo docker logs --since 3m supabase-kong 2>&1 | tail -8
-
-              echo "----- gateway checks -----"
-              KEY=$(sudo docker exec supabase-kong printenv SUPABASE_ANON_KEY 2>/dev/null)
-              if [ -n "$KEY" ]; then
-                printf 'auth  /auth/v1/health   -> '; sudo curl -s -o /dev/null -w '%{http_code}\n' -m 15 http://localhost:8000/auth/v1/health
-                printf 'rest  /rest/v1/ (anon)  -> '; sudo curl -s -o /dev/null -w '%{http_code}\n' -m 15 -H "apikey: $KEY" http://localhost:8000/rest/v1/
-                printf 'storage /storage/v1/    -> '; sudo curl -s -o /dev/null -w '%{http_code}\n' -m 15 -H "apikey: $KEY" http://localhost:8000/storage/v1/
-                printf 'functions /functions/v1/-> '; sudo curl -s -o /dev/null -w '%{http_code}\n' -m 15 -H "apikey: $KEY" http://localhost:8000/functions/v1/
-                printf 'graphql /graphql/v1     -> '; sudo curl -s -o /dev/null -w '%{http_code}\n' -m 15 -H "apikey: $KEY" http://localhost:8000/graphql/v1
-              else
-                echo "SUPABASE_ANON_KEY missing from container env"
+            FN=$(sudo docker ps -a --format '{{.Names}}' | grep -m1 edge-functions)
+            echo "functions container: $FN"
+            if [ -n "$FN" ]; then
+              echo "----- state -----"
+              sudo docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} restart={{.HostConfig.RestartPolicy.Name}}' "$FN" 2>&1
+              echo "----- logs -----"
+              sudo docker logs "$FN" --tail 20 2>&1
+              ST=$(sudo docker inspect -f '{{.State.Status}}' "$FN" 2>/dev/null)
+              if [ "$ST" != "running" ]; then
+                echo "----- starting $FN -----"
+                sudo docker start "$FN" 2>&1
+                sleep 15
               fi
+              sudo docker ps --format '{{.Names}}  {{.Status}}' | grep -E 'functions'
+              echo "----- logs after start -----"
+              sudo docker logs "$FN" --tail 12 2>&1
+            fi
+
+            echo "----- gateway checks -----"
+            KEY=$(sudo docker exec supabase-kong printenv SUPABASE_ANON_KEY 2>/dev/null)
+            if [ -n "$KEY" ]; then
+              printf 'functions /functions/v1/       -> '; sudo curl -s -o /dev/null -w '%{http_code}\n' -m 15 -H "apikey: $KEY" http://localhost:8000/functions/v1/
+              printf 'functions /functions/v1/hello  -> '; sudo curl -s -o /dev/null -w '%{http_code}\n' -m 15 -H "apikey: $KEY" http://localhost:8000/functions/v1/hello
             else
-              echo "PARSE_FAILED — kong NOT restarted"
+              echo "SUPABASE_ANON_KEY missing"
             fi
             echo "===== DONE ====="
