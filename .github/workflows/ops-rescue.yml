@@ -1,7 +1,7 @@
 name: ops-rescue
 
-# TEMPORARY diagnostic workflow — find a kong path syntax that parses under
-# _format_version 2.1. Delete after use.
+# TEMPORARY diagnostic workflow — validate kong declarative formats offline.
+# Delete after use.
 
 on:
   workflow_dispatch: {}
@@ -10,7 +10,7 @@ jobs:
   rescue:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe kong path variants
+      - name: Probe kong formats
         uses: appleboy/ssh-action@master
         with:
           host: ${{ vars.SSH_IP_M3LLM }}
@@ -22,24 +22,24 @@ jobs:
             set +e
             D=/home/m3llm/supabase/docker
             F=$D/volumes/api/kong.yml
-            echo 'aW1wb3J0IHN5cywgeWFtbApkID0geWFtbC5zYWZlX2xvYWQob3BlbihzeXMuYXJndlsxXSkpCnByaW50KCJmb3JtYXQ6IiwgZC5nZXQoIl9mb3JtYXRfdmVyc2lvbiIpKQpmb3IgaSwgc3ZjIGluIGVudW1lcmF0ZShkWyJzZXJ2aWNlcyJdKToKICAgIGZvciByIGluIHN2Yy5nZXQoInJvdXRlcyIsIFtdKToKICAgICAgICBwYXRocyA9IHIuZ2V0KCJwYXRocyIpCiAgICAgICAgYmFkID0gW3AgZm9yIHAgaW4gKHBhdGhzIG9yIFtdKSBpZiBub3QgKHAuc3RhcnRzd2l0aCgiLyIpIG9yIHAuc3RhcnRzd2l0aCgifi8iKSldCiAgICAgICAgZmxhZyA9ICgiQkFEPSIgKyBzdHIoYmFkKSkgaWYgYmFkIGVsc2UgIiIKICAgICAgICBwcmludChmJ3tpKzE6Mn0ge3N2Y1sibmFtZSJdOjMyfSB7clsibmFtZSJdOjM4fSBwYXRocz17cGF0aHN9IHtmbGFnfScpCg==' | base64 -d | sudo tee /tmp/list_routes.py >/dev/null
-            echo 'aW1wb3J0IHN5cywgeWFtbApzcmMsIHZhcmlhbnQsIG91dCA9IHN5cy5hcmd2WzFdLCBzeXMuYXJndlsyXSwgc3lzLmFyZ3ZbM10KZCA9IHlhbWwuc2FmZV9sb2FkKG9wZW4oc3JjKSkKZm9yIHN2YyBpbiBkWyJzZXJ2aWNlcyJdOgogICAgaWYgc3ZjWyJuYW1lIl0gPT0gInJlc3QtdjEtb3BlbmFwaSI6CiAgICAgICAgciA9IHN2Y1sicm91dGVzIl1bMF0KICAgICAgICByLnBvcCgiZXhwcmVzc2lvbiIsIE5vbmUpCiAgICAgICAgclsicGF0aHMiXSA9IFt2YXJpYW50XQp5YW1sLnNhZmVfZHVtcChkLCBvcGVuKG91dCwgInciKSwgc29ydF9rZXlzPUZhbHNlKQpwcmludCgid3JvdGUiLCBvdXQsICJwYXRoPSIsIHJlcHIodmFyaWFudCkpCg==' | base64 -d | sudo tee /tmp/make_variant.py >/dev/null
+            echo 'aW1wb3J0IHN5cywgeWFtbCwgY29weSwgb3MKc3JjID0gc3lzLmFyZ3ZbMV0Kb3V0ZGlyID0gIi90bXAva2d0ZXN0Igpvcy5tYWtlZGlycyhvdXRkaXIsIGV4aXN0X29rPVRydWUpCmJhc2UgPSB5YW1sLnNhZmVfbG9hZChvcGVuKHNyYykpCgpkZWYgc2V0X3JvdXRlKGQsICoqa3cpOgogICAgZm9yIHN2YyBpbiBkWyJzZXJ2aWNlcyJdOgogICAgICAgIGlmIHN2Y1sibmFtZSJdID09ICJyZXN0LXYxLW9wZW5hcGkiOgogICAgICAgICAgICByID0gc3ZjWyJyb3V0ZXMiXVswXQogICAgICAgICAgICByLnBvcCgiZXhwcmVzc2lvbiIsIE5vbmUpCiAgICAgICAgICAgIHIucG9wKCJwYXRocyIsIE5vbmUpCiAgICAgICAgICAgIHIudXBkYXRlKGt3KQoKZGVmIHNhdmUobmFtZSwgZCk6CiAgICB5YW1sLnNhZmVfZHVtcChkLCBvcGVuKG9zLnBhdGguam9pbihvdXRkaXIsIG5hbWUgKyAiLnltbCIpLCAidyIpLCBzb3J0X2tleXM9RmFsc2UpCiAgICBwcmludCgid3JvdGUiLCBuYW1lKQoKZCA9IGNvcHkuZGVlcGNvcHkoYmFzZSk7IGRbIl9mb3JtYXRfdmVyc2lvbiJdID0gIjIuMSI7IHNldF9yb3V0ZShkLCBwYXRocz1bIn4vcmVzdC92MS8kIl0pOyBzYXZlKCJmbXQyMV9yZWdleCIsIGQpCmQgPSBjb3B5LmRlZXBjb3B5KGJhc2UpOyBkWyJfZm9ybWF0X3ZlcnNpb24iXSA9ICIyLjEiOyBzZXRfcm91dGUoZCwgcGF0aHM9WyIvcmVzdC92MS8iXSk7IHNhdmUoImZtdDIxX3BsYWluIiwgZCkKZCA9IGNvcHkuZGVlcGNvcHkoYmFzZSk7IGRbIl9mb3JtYXRfdmVyc2lvbiJdID0gIjIuMSI7IHNldF9yb3V0ZShkLCBwYXRocz1bIn4vcmVzdC92MS8kIl0sIHJlZ2V4X3ByaW9yaXR5PTEwMCk7IHNhdmUoImZtdDIxX3JlZ2V4cHJpbyIsIGQpCmQgPSBjb3B5LmRlZXBjb3B5KGJhc2UpOyBkWyJfZm9ybWF0X3ZlcnNpb24iXSA9ICIzLjAiOyBzZXRfcm91dGUoZCwgZXhwcmVzc2lvbj0naHR0cC5wYXRoID09ICIvcmVzdC92MS8iJyk7IHNhdmUoImZtdDMwX2V4cHIiLCBkKQpkID0gY29weS5kZWVwY29weShiYXNlKTsgZFsiX2Zvcm1hdF92ZXJzaW9uIl0gPSAiMy4wIjsgc2V0X3JvdXRlKGQsIHBhdGhzPVsifi9yZXN0L3YxLyQiXSk7IHNhdmUoImZtdDMwX3JlZ2V4IiwgZCkKZCA9IGNvcHkuZGVlcGNvcHkoYmFzZSk7IGRbIl9mb3JtYXRfdmVyc2lvbiJdID0gIjMuMCI7IHNldF9yb3V0ZShkLCBwYXRocz1bIi9yZXN0L3YxLyJdKTsgc2F2ZSgiZm10MzBfcGxhaW4iLCBkKQpwcmludCgiRE9ORSIpCg==' | base64 -d | sudo tee /tmp/probe.py >/dev/null
 
-            echo "----- every route path in the live file -----"
-            sudo python3 /tmp/list_routes.py "$F"
+            echo "----- image in use -----"
+            sudo docker inspect supabase-kong --format '{{.Config.Image}}'
+            sudo docker run --rm --entrypoint kong kong/kong:3.9.1 version 2>&1 | tail -2
 
-            echo "----- kong config parse on the live file -----"
+            echo "----- build variants -----"
             sudo rm -rf /tmp/kgtest
-            mkdir -p /tmp/kgtest
-            sudo cp "$F" /tmp/kgtest/k.yml
-            sudo docker run --rm --entrypoint kong -v /tmp/kgtest:/tmp/kgtest:ro kong/kong:3.9.1 config parse /tmp/kgtest/k.yml 2>&1 | tail -12
+            sudo python3 /tmp/probe.py "$F"
 
-            echo "----- variants -----"
-            for v in "/rest/v1/" "~/rest/v1/\$" "~/rest/v1/\\z" "~^/rest/v1/\$" "~/rest/v1/?\$"; do
-              echo "=== variant: $v ==="
-              sudo python3 /tmp/make_variant.py "$F" "$v" /tmp/kgtest/v.yml
-              sudo docker run --rm --entrypoint kong -v /tmp/kgtest:/tmp/kgtest:ro kong/kong:3.9.1 config parse /tmp/kgtest/v.yml 2>&1 | tail -6
+            echo "----- parse matrix -----"
+            for f in /tmp/kgtest/fmt*.yml; do
+              echo "=== $(basename "$f") ==="
+              sudo docker run --rm --entrypoint kong -e KONG_DATABASE=off -v /tmp/kgtest:/tmp/kgtest:ro kong/kong:3.9.1 config parse "$f" 2>&1 | grep -v ulimit | tail -6
             done
 
-            sudo rm -f /tmp/list_routes.py /tmp/make_variant.py
+            echo "=== fmt30_expr + KONG_ROUTER_FLAVOR=expressions ==="
+            sudo docker run --rm --entrypoint kong -e KONG_DATABASE=off -e KONG_ROUTER_FLAVOR=expressions -v /tmp/kgtest:/tmp/kgtest:ro kong/kong:3.9.1 config parse /tmp/kgtest/fmt30_expr.yml 2>&1 | grep -v ulimit | tail -6
+
+            sudo rm -f /tmp/probe.py
             echo "===== DONE ====="
