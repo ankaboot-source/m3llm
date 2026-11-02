@@ -79,6 +79,32 @@ jobs:
               sleep 20
             fi
 
+            if [ "$MODE" = "sync-core" ]; then
+              echo "===== SYNC REPO + RECREATE CORE ====="
+              git fetch origin main 2>&1 | tail -2
+              git reset --hard origin/main 2>&1 | tail -2
+              LITELLM_DB_PASSWORD="$LITELLM_DB_PASSWORD" \
+              LITELLM_MASTER_KEY="$LITELLM_MASTER_KEY" \
+              INTERNAL_AUTH_TOKEN="$INTERNAL_AUTH_TOKEN" \
+              ZERO_SSL_API_KEY="$ZERO_SSL_API_KEY" \
+              SH_SUPABASE_STUDIO_BASICAUTH_USER="$SH_SUPABASE_STUDIO_BASICAUTH_USER" \
+              SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD="$SH_SUPABASE_STUDIO_BASICAUTH_PASSWORD" \
+              OPENROUTER_UPSTREAM_URL="$OPENROUTER_UPSTREAM_URL" \
+              OPENROUTER_API_KEY="$OPENROUTER_API_KEY" \
+              CLOUDFLARE_API_BASE="$CLOUDFLARE_API_BASE" \
+              CLOUDFLARE_AUTH_TOKEN="$CLOUDFLARE_AUTH_TOKEN" \
+              MISTRAL_API_KEY="$MISTRAL_API_KEY" \
+              NIM_API_BASE="$NIM_API_BASE" \
+              NIM_API_KEY="$NIM_API_KEY" \
+              ALIBABACLOUD_API_BASE="$ALIBABACLOUD_API_BASE" \
+              ALIBABACLOUD_API_TOKEN="$ALIBABACLOUD_API_TOKEN" \
+              SEARXNG_SECRET="$SEARXNG_SECRET" \
+              UI_USERNAME="$LITELLM_UI_USERNAME" \
+              UI_PASSWORD="$LITELLM_UI_PASSWORD" \
+              docker compose up -d db litellm caddy 2>&1 | tail -30
+              sleep 15
+            fi
+
             echo "----- litellm --"
             curl -s -o /dev/null -w 'liveliness %{http_code}\n' -m 10 http://127.0.0.1:4000/health/liveliness
             curl -s -m 20 -H "Authorization: Bearer $LITELLM_MASTER_KEY" -o /tmp/models.json -w 'v1/models %{http_code}\n' http://127.0.0.1:4000/v1/models
