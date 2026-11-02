@@ -1,0 +1,46 @@
+# ============================================================================
+# UNVALIDATED — P2.3 skeleton; the image build is NOT validated in this
+# increment (AC-17 / first `docker compose up` owns that).
+# ============================================================================
+# m3llm-tools: single deployment unit for the tool layer (issue #244 P2.3).
+# Carries BOTH entrypoints over one shared core (CLI Printing Press doctrine):
+#   - m3llm-mcp   — streamable-http MCP server on :8010/mcp (LibreChat)
+#   - m3llmctl    — agent-native CLI (ops / shell agents via `docker exec`)
+#
+# Python 3.14: the repo .python-version is 3.14 and the bootstrap venv
+# (3.14.7) installed ALL core+tools+opt deps including mcp 2.3.0, curl_cffi,
+# pdfitdown, scimesh, mcp-ui-server — see decision D12 in
+# doc/migration/decisions-p1-core.md. If a dependency ever falls back to an
+# sdist without cp314 wheels, the slim base lacks compilers; add
+# `apt-get install -y --no-install-recommends build-essential` (or a
+# multi-stage builder) rather than downgrading Python.
+# ============================================================================
+FROM python:3.14-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    M3LLM_STORE_DIR=/data
+
+WORKDIR /app
+
+# Copy the whole repo: the build context is the repo root (see
+# docker-compose.librechat.yml) because the editable install needs
+# pyproject.toml + m3llm_tools/ + plugins/ (wrap-in-place adapters import
+# tool modules from plugins/tools/ — decision D5).
+COPY . /app
+
+# Editable install per plan pin: core deps + `tools` (curl_cffi, bs4,
+# feedparser, python-docx, python-chess, openrouteservice, hijridate, ...)
+# + `opt` (scimesh, pdfitdown, mcp-ui-server). `dev` is deliberately NOT
+# installed in the runtime image.
+RUN pip install -e ".[tools,opt]"
+
+# Rung-3 SQLite+FTS5 stores live on the m3llm-stores volume (mounted at
+# /data by compose; M3LLM_STORE_DIR points store_dir() there).
+RUN mkdir -p /data
+
+EXPOSE 8010
+
+# streamable-http, endpoint /mcp (m3llm_tools/mcp_server.py contract).
+CMD ["m3llm-mcp", "--host", "0.0.0.0", "--port", "8010"]
