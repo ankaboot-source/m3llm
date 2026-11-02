@@ -574,3 +574,41 @@ def test_sync_oikb_knowledge_force_reset_bypasses_hash(monkeypatch, tmp_path):
     result = sync_plugins.sync_oikb_knowledge("token")
     assert result[0] is True
     assert sync_called == ["kb-1"]  # sync ran despite matching hash
+
+def test_sync_knowledge_files_directly_fails_on_partial_failure(monkeypatch, tmp_path):
+    """REGRESSION (2026-09-09, prod: 13/19 gazetteers never retried).
+
+    Bug: an upload/embedding failure was treated as a silent SKIP, so the
+    function returned (True, ...) whenever synced_files > 0, and the caller
+    saved the content hash — the next run short-circuited as 'content
+    unchanged' and the failed files were NEVER retried. With any failure,
+    the sync must return False so the caller keeps the hash unsaved and
+    retries only the missing files on the next run.
+    """
+    import sync_plugins
+
+    (tmp_path / "ok.md").write_text("# ok")
+    (tmp_path / "fail1.txt").write_text("a")
+    (tmp_path / "fail2.txt").write_text("b")
+
+    def fake_upload(token, file_path, **kwargs):
+        if "fail" in str(file_path):
+            return None  # upload/embed failure
+        return f"f-{Path(file_path).name}"
+
+    monkeypatch.setattr(sync_plugins, "upload_file", fake_upload)
+    monkeypatch.setattr(sync_plugins, "wait_for_file_processing", lambda token, file_id, **k: True)
+    monkeypatch.setattr(sync_plugins, "add_file_to_knowledge", lambda token, kb_id, file_id: True)
+    monkeypatch.setattr(sync_plugins, "dedup_kb_files", lambda token, kb_id: 0)
+    monkeypatch.setattr(sync_plugins, "get_kb_filenames", lambda token, kb_id: set())
+
+    ok, kb_ids = sync_plugins.sync_knowledge_files_directly(
+        "token", "kb-1", knowledge_dir=tmp_path
+    )
+
+    assert ok is False, (
+        "partial failure must return False so the content hash is NOT saved "
+        "— otherwise the next sync short-circuits as 'content unchanged' and "
+        "failed files are never retried (prod: 13/19 gazetteers stuck)."
+    )
+    assert kb_ids == [{"id": "kb-1", "name": sync_plugins.OIKB_KB_NAME}]

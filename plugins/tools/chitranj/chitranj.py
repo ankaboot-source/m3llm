@@ -3200,10 +3200,12 @@ class Tools:
     # -- Puzzle tools --------------------------------------------------------
 
     def start_chess_puzzle(self, mate_in: int = 2, difficulty: int = 1, theme: str = ""):
-        """Start a mate puzzle. mate_in: 1, 2, or 3. difficulty: 1-5 (filtering level).
-
-        If Supabase is configured, fetches a puzzle from the DB (optionally filtered
-        by theme). Otherwise falls back to the local PUZZLE_LIBRARY.
+        """Start a chess puzzle (mate in 1, 2, or 3 moves). Use for ANY chess-puzzle
+        request: "puzzle d'échecs", "échec et mat", "mat en N", "propose un puzzle",
+        "tactique", "partie célèbre", "شطرنج", "لغز", "كش مات", chess puzzle, mate
+        problem, tactical training. mate_in: 1, 2, or 3. difficulty: 1-5 (filtering
+        level). If Supabase is configured, fetches a puzzle from the DB (optionally
+        filtered by theme). Otherwise falls back to the local PUZZLE_LIBRARY.
         """
         if mate_in not in (1, 2, 3):
             mate_in = 2

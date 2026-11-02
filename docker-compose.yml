@@ -24,6 +24,8 @@ services:
   caddy:
     image: caddy:2-alpine
     container_name: caddy-proxy
+    # Public entrypoint: MUST come back after a host reboot or daemon restart.
+    restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
@@ -48,6 +50,8 @@ services:
   db:
     image: postgres:16-alpine
     container_name: litellm-db
+    # Litellm's datastore: MUST survive a host reboot with the proxy.
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${LITELLM_DB_USER:-llmproxy}
       POSTGRES_PASSWORD: ${LITELLM_DB_PASSWORD}
@@ -86,6 +90,8 @@ services:
   litellm:
     image: litellm:v1.92.0-patched
     container_name: litellm-proxy
+    # Model gateway: MUST survive a host reboot — every chat request depends on it.
+    restart: unless-stopped
     ports:
       - "127.0.0.1:4000:4000"
     volumes:

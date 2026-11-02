@@ -170,11 +170,22 @@ jobs:
                 external: true
             EOF
             fi
-            cat << 'EOF' >> ./roles/monitor/templates/docker-compose-monitor.yml.j2
+            # Merge shared-net into the monitor template's networks block. The
+            # template now ships a pinned `default` network (networks:), so
+            # appending a second `networks:` key would be a YAML duplicate.
+            # Fall back to appending a full block when the template predates
+            # the pinned network.
+            if grep -q '^networks:' ./roles/monitor/templates/docker-compose-monitor.yml.j2; then
+              sed -i '/^networks:/a\
+              shared-net:\
+                external: true' ./roles/monitor/templates/docker-compose-monitor.yml.j2
+            else
+              cat << 'EOF' >> ./roles/monitor/templates/docker-compose-monitor.yml.j2
             networks:
               shared-net:
                 external: true
             EOF
+            fi
 
             # Overwrite generic supabase mailer subjects with m3llm customs
             sed -i \
@@ -207,6 +218,8 @@ jobs:
               roles:
                 - supabase
                 - monitor
+                - manifest
+                - agent_access
             EOF
 
             # Deploy supabase

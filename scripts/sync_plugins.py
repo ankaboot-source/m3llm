@@ -813,7 +813,9 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
     and speed up routine syncs. Set OIKB_FORCE_RESET=true to wipe the KB first.
 
     Returns:
-        (True, synced_kb_ids) on success, (False, []) on failure.
+        (True, synced_kb_ids) on full success; (False, synced_kb_ids) when any
+        file failed to upload/embed (caller keeps the content hash unsaved so
+        the next sync retries the failed files — do NOT save the hash).
     """
     knowledge_path = Path(knowledge_dir) if knowledge_dir else Path(KNOWLEDGE_DIR)
     if not knowledge_path.is_dir():
@@ -838,6 +840,7 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
 
     synced_files = 0
     skipped = 0
+    failed = 0
     for file_path in files:
         filename = file_path.name
         if filename in existing:
@@ -849,9 +852,11 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
         # returns [] even though the file appears in the KB file list.
         file_id = upload_file(token, str(file_path), knowledge_id=kb_id)
         if not file_id:
+            failed += 1
             print(f"    SKIP {filename} (upload failed)")
             continue
         if not wait_for_file_processing(token, file_id):
+            failed += 1
             print(f"    SKIP {filename} (processing failed/timed out)")
             continue
         # Auto-attach should have linked the file already, but call
@@ -861,7 +866,18 @@ def sync_knowledge_files_directly(token, kb_id, knowledge_dir=None):
         add_file_to_knowledge(token, kb_id, file_id)
         synced_files += 1
 
-    print(f"[OK] Direct knowledge sync: {synced_files} new, {skipped} skipped, {len(files)} total in KB {kb_id}")
+    print(f"Direct knowledge sync: {synced_files} new, {skipped} skipped, {failed} failed, {len(files)} total in KB {kb_id}")
+    if failed > 0:
+        # PARTIAL FAILURE: some files failed to upload or embed. Returning
+        # True here would save the content hash (save_sync_state) and the
+        # next run would short-circuit as "content unchanged — skipping
+        # upload", so the failed files would NEVER be retried (observed in
+        # prod: 13/19 tunisian gazetteers missing after 2 syncs because the
+        # embedding backend rate-limits bursts and each failure ran once).
+        # Returning False keeps the hash unsaved so the next sync retries
+        # only the missing files (existing ones are skipped by filename).
+        print(f"[WARN] {failed} file(s) failed to upload/embed — NOT saving content hash (retried on next sync)")
+        return False, [{"id": kb_id, "name": OIKB_KB_NAME}]
     if synced_files == 0 and skipped == 0 and len(files) > 0:
         return False, []
     return True, [{"id": kb_id, "name": OIKB_KB_NAME}]
@@ -1215,6 +1231,34 @@ def ensure_kb_public(token, kb_id):
         print(f"  PUBLIC   knowledge/{kb_id}")
         return True
     print(f"  ERROR   knowledge/{kb_id}: set public failed ({status}) {body}")
+    return False
+
+
+def ensure_model_public(token, model_id):
+    """Make a workspace model public so ALL users (role=user) can access it.
+
+    OpenWebUI v0.11 replaced the access_control field with the AccessGrants
+    table: access_control=None means PRIVATE TO OWNER, not public. Without a
+    public read grant, check_model_access() raises 'Model not found' for every
+    role=user request — which breaks vision_router's rewrite to m3llm-vision
+    (all user image chats fail with "Model not found").
+
+    Uses the same /access/update endpoint pattern as ensure_kb_public and
+    ensure_tool_access. The endpoint is idempotent: if a public grant already
+    exists it is simply overwritten with the same value.
+    """
+    access_url = f"{OPENWEBUI_URL}/api/v1/models/model/access/update"
+    payload = {
+        "id": model_id,
+        "access_grants": [
+            {"principal_type": "user", "principal_id": "*", "permission": "read"}
+        ],
+    }
+    status, body = api_request(access_url, "POST", token, payload)
+    if 200 <= status < 300:
+        log(f"  PUBLIC   model/{model_id}")
+        return True
+    print(f"  ERROR   model/{model_id}: set public failed ({status}) {body}")
     return False
 
 
@@ -1790,10 +1834,22 @@ def sync_auxiliary_model(token, model_id):
     Uses get_base_models (which queries /api/v1/models/base and works) rather
     than get_model_by_id_with_retry (which queries /api/v1/models/list —
     workspace models only — and returns None for LiteLLM-discovered proxies).
+
+    ALSO ensures the model is PUBLIC via /access/update (see ensure_model_public):
+    without a public read grant, OpenWebUI v0.11's check_model_access() raises
+    "Model not found" for every role=user request routed to this model.
     """
     base_models = get_base_models(token)
     if base_models is None:
         log(f"[ERROR] Failed to list base models — skipping auxiliary model '{model_id}'")
+        return False
+
+    # ALWAYS ensure public access FIRST (idempotent). Runs before the
+    # early-return below so grants are re-asserted even when the config is
+    # already up-to-date. A private auxiliary model breaks ALL user image
+    # chats (vision_router rewrite → check_model_access → "Model not found").
+    if not ensure_model_public(token, model_id):
+        log(f"[ERROR] Auxiliary model '{model_id}' could not be made public — user chats would fail")
         return False
 
     # Find m3llm as the template (it has the full config we want to copy).
@@ -1846,7 +1902,10 @@ def sync_auxiliary_model(token, model_id):
         payload = _full_model_payload(existing)
         payload["meta"] = new_meta
         payload["is_active"] = True
-        payload["access_control"] = None  # public
+        # NOTE: access_control=None means PRIVATE TO OWNER in OpenWebUI v0.11
+        # (AccessGrants system) — it does NOT make the model public. Public
+        # access is granted unconditionally via ensure_model_public() at the
+        # top of this function.
 
         status, body = update_model(token, model_id, payload)
         if 200 <= status < 300:
@@ -2406,6 +2465,14 @@ def main():
     for aux_id in M3LLM_AUXILIARY_MODELS:
         if not sync_auxiliary_model(token, aux_id):
             errors += 1
+
+    # Ensure m3llm itself is PUBLIC (v0.11 AccessGrants system). Its public
+    # grant was historically added by hand (2026-08-29); without re-asserting
+    # it here, a recreated DB row would go private-to-owner and every regular
+    # user would get "Model not found" on ALL chats, not just image ones.
+    log("\n--- Model Public Access ---")
+    if not ensure_model_public(token, M3LLM_MODEL_ID):
+        errors += 1
 
     # Ensure the model avatar is the chechia — runs LAST (after all other
     # model updates) and verifies the DB actually persisted profile_image_url.

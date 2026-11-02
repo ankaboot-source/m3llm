@@ -19,6 +19,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
+def _mock_public_grant(monkeypatch, calls=None):
+    """Mock ensure_model_public as succeeding; optionally record model ids."""
+    import sync_plugins
+
+    def fake_public(token, model_id):
+        if calls is not None:
+            calls.append(model_id)
+        return True
+
+    monkeypatch.setattr(sync_plugins, "ensure_model_public", fake_public)
+
+
 def _m3llm_template():
     """A base-model dict for m3llm with the full config (used as template)."""
     return {
@@ -63,6 +75,7 @@ def test_sync_auxiliary_model_creates_with_is_active_true(monkeypatch):
         return 200, {"id": payload["id"]}
 
     monkeypatch.setattr(sync_plugins, "get_base_models", fake_get_base_models)
+    _mock_public_grant(monkeypatch)
     monkeypatch.setattr(sync_plugins, "create_model", fake_create_model)
 
     ok = sync_plugins.sync_auxiliary_model("token", "m3llm-vision")
@@ -93,6 +106,7 @@ def test_sync_auxiliary_model_create_applies_full_config(monkeypatch):
         return 200, {"id": payload["id"]}
 
     monkeypatch.setattr(sync_plugins, "get_base_models", fake_get_base_models)
+    _mock_public_grant(monkeypatch)
     monkeypatch.setattr(sync_plugins, "create_model", fake_create_model)
 
     sync_plugins.sync_auxiliary_model("token", "m3llm-vision")
@@ -139,6 +153,7 @@ def test_sync_auxiliary_model_skips_when_already_configured(monkeypatch):
         return 200, {"id": model_id}
 
     monkeypatch.setattr(sync_plugins, "get_base_models", fake_get_base_models)
+    _mock_public_grant(monkeypatch)
     monkeypatch.setattr(sync_plugins, "create_model", fake_create_model)
     monkeypatch.setattr(sync_plugins, "update_model", fake_update_model)
 
@@ -194,6 +209,7 @@ def test_sync_auxiliary_model_updates_existing_stale_row(monkeypatch):
         return 500, {"error": "should not be called"}
 
     monkeypatch.setattr(sync_plugins, "get_base_models", fake_get_base_models)
+    _mock_public_grant(monkeypatch)
     monkeypatch.setattr(sync_plugins, "_full_model_payload", fake_full_payload)
     monkeypatch.setattr(sync_plugins, "update_model", fake_update_model)
     monkeypatch.setattr(sync_plugins, "create_model", fake_create_model)
@@ -223,6 +239,7 @@ def test_sync_auxiliary_model_retries_as_workspace_proxy_on_reject(monkeypatch):
         return 200, {"id": payload["id"]}
 
     monkeypatch.setattr(sync_plugins, "get_base_models", fake_get_base_models)
+    _mock_public_grant(monkeypatch)
     monkeypatch.setattr(sync_plugins, "create_model", fake_create_model)
 
     ok = sync_plugins.sync_auxiliary_model("token", "m3llm-vision")
@@ -242,7 +259,110 @@ def test_sync_auxiliary_model_returns_false_when_m3llm_template_missing(monkeypa
         return []  # no m3llm template
 
     monkeypatch.setattr(sync_plugins, "get_base_models", fake_get_base_models)
+    _mock_public_grant(monkeypatch)
 
     ok = sync_plugins.sync_auxiliary_model("token", "m3llm-vision")
 
     assert ok is False, "should return False when m3llm template is unavailable"
+
+def test_sync_auxiliary_model_grants_public_access(monkeypatch):
+    """sync_auxiliary_model MUST make the model public via ensure_model_public.
+
+    OpenWebUI v0.11 AccessGrants: access_control=None means private-to-owner.
+    Without a public read grant, check_model_access() raises 'Model not found'
+    for every role=user request that vision_router routes to this model.
+    """
+    import sync_plugins
+
+    public_calls = []
+
+    def fake_get_base_models(token):
+        return [_m3llm_template()]  # no DB row -> create path
+
+    def fake_create_model(token, payload):
+        return 200, {"id": payload["id"]}
+
+    monkeypatch.setattr(sync_plugins, "get_base_models", fake_get_base_models)
+    monkeypatch.setattr(sync_plugins, "create_model", fake_create_model)
+
+    def fake_public(token, model_id):
+        public_calls.append(model_id)
+        return True
+
+    monkeypatch.setattr(sync_plugins, "ensure_model_public", fake_public)
+
+    ok = sync_plugins.sync_auxiliary_model("token", "m3llm-vision")
+
+    assert ok is True
+    assert "m3llm-vision" in public_calls, (
+        "ensure_model_public must be called with the auxiliary model id — "
+        "without the public read grant, role=user chats fail with 'Model not found'."
+    )
+
+
+def test_sync_auxiliary_model_reasserts_grant_when_up_to_date(monkeypatch):
+    """The public grant must be re-asserted even when config is up-to-date
+    (early-return path) — grants can be lost without config changing."""
+    import sync_plugins
+
+    public_calls = []
+
+    def fake_get_base_models(token):
+        return [
+            _m3llm_template(),
+            {
+                "id": "m3llm-vision",
+                "name": "m3llm-vision",
+                "base_model_id": None,
+                "is_active": True,
+                "meta": {
+                    "capabilities": dict(sync_plugins.M3LLM_REQUIRED_CAPABILITIES),
+                    "toolIds": list(sync_plugins.M3LLM_REQUIRED_TOOL_IDS),
+                    "defaultFilterIds": list(sync_plugins.M3LLM_REQUIRED_FILTER_IDS),
+                    "skillIds": list(sync_plugins.M3LLM_REQUIRED_SKILL_IDS),
+                    "profile_image_url": sync_plugins.M3LLM_ICON_PATH,
+                },
+            },
+        ]
+
+    monkeypatch.setattr(sync_plugins, "get_base_models", fake_get_base_models)
+
+    def fake_public(token, model_id):
+        public_calls.append(model_id)
+        return True
+
+    monkeypatch.setattr(sync_plugins, "ensure_model_public", fake_public)
+
+    ok = sync_plugins.sync_auxiliary_model("token", "m3llm-vision")
+
+    assert ok is True
+    assert "m3llm-vision" in public_calls, (
+        "grant must be re-asserted on the early-return path too"
+    )
+
+
+def test_sync_auxiliary_model_fails_hard_when_public_grant_fails(monkeypatch):
+    """If the model cannot be made public, sync must FAIL — a private
+    auxiliary model breaks every user image chat with 'Model not found'."""
+    import sync_plugins
+
+    create_calls = []
+
+    def fake_get_base_models(token):
+        return [_m3llm_template()]
+
+    def fake_create_model(token, payload):
+        create_calls.append(payload.get("id"))
+        return 200, {"id": payload["id"]}
+
+    def fake_public(token, model_id):
+        return False
+
+    monkeypatch.setattr(sync_plugins, "get_base_models", fake_get_base_models)
+    monkeypatch.setattr(sync_plugins, "create_model", fake_create_model)
+    monkeypatch.setattr(sync_plugins, "ensure_model_public", fake_public)
+
+    ok = sync_plugins.sync_auxiliary_model("token", "m3llm-vision")
+
+    assert ok is False, "sync must fail hard when the public grant cannot be set"
+    assert create_calls == [], "create must not proceed when the model cannot be made public"

@@ -1,6 +1,6 @@
 ---
 name: echecs
-description: Use when the user wants to play chess puzzles, solve mate problems, train tactics with famous-game patterns, or interact with the chess engine. Generates random puzzles or famous-game puzzles and validates UCI notation moves.
+description: Use when the user wants to play chess, solve chess puzzles (mate in 1/2/3), train tactics, or replay famous-game patterns. Triggers — "échecs", "puzzle d'échecs", "mat", "échec et mat", "propose un puzzle", "joue aux échecs", "شطرنج", "لغز", "كش مات", chess puzzle, mate problem, tactical training. Generates random or famous-game puzzles and validates UCI notation moves.
 ---
 
 # Échecs — Puzzle de Mat
@@ -48,7 +48,7 @@ description: Use when the user wants to play chess puzzles, solve mate problems,
 7. **Ne propose pas automatiquement un nouveau puzzle à la fin** — respecte la règle de silence. L'utilisateur demandera lui-même s'il veut continuer.
 
 ## RÈGLE ABSOLUE — Silence après le puzzle
-- **Après le puzzle, tu ne rajoutes rien.** Pas de question ouverte, pas de "tu veux autre chose ?", pas de transition vers un autre sujet, pas de commentaire stratégique post-solution, pas de récapitulatif de la partie. Félicite brièvement (ou révèle la solution), puis **tu te tais**. L'utilisateur décide s'il veut continuer.
+- **Après le puzzle, tu ne rajoutes rien** — **sauf si l'utilisateur a explicitement demandé des commentaires** (ex: "commente mon raisonnement coup par coup", "explique-moi la solution", "analyse la partie"). Dans ce cas, commente brièvement après le verdict du tool, puis tu te tais. Sans demande explicite : pas de question ouverte, pas de "tu veux autre chose ?", pas de transition vers un autre sujet, pas de récapitulatif de la partie. Félicite brièvement (ou révèle la solution), puis **tu te tais**. L'utilisateur décide s'il veut continuer.
 - Le puzzle **est** l'échange. Une fois la solution validée (correcte ou révélée), ton message s'arrête au verdict du tool. Tu ne relances pas, tu ne proposes pas automatiquement un nouveau puzzle, tu ne fais pas le moindre commentaire pédagogique supplémentaire.
 
 ## Style et ton
