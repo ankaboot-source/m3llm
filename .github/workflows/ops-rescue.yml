@@ -4,7 +4,7 @@ name: ops-rescue
 # Supabase stack. Delete after use.
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: {}
 
 jobs:
   rescue:
@@ -21,51 +21,32 @@ jobs:
           script: |
             set +e
             echo "----- sync ansible repo to origin/main (future renders) -----"
-            cd ~/ansible-supabase 2>/dev/null && {
+            cd ~/ansible-supabase 2>/dev/null
+            if [ -d .git ]; then
               git fetch origin main 2>&1 | tail -1
               git reset --hard origin/main 2>&1 | tail -1
-              grep -n "rest-v1-openapi-root" -A6 roles/supabase/templates/kong-supabase.yml.j2 | head -12
-            } || echo "~/ansible-supabase not present"
+              grep -n "rest-v1-openapi-root" -A7 roles/supabase/templates/kong-supabase.yml.j2 | head -10
+            else
+              echo "~/ansible-supabase not present"
+            fi
 
             echo "----- locate rendered kong.yml -----"
             F=$(sudo find /home /root /opt /srv -path '*/volumes/api/kong.yml' 2>/dev/null | head -1)
             echo "file: $F"
-            [ -z "$F" ] && { echo "FATAL: kong.yml not found"; exit 1; }
+            if [ -z "$F" ]; then echo "FATAL: kong.yml not found"; exit 1; fi
             echo "--- before ---"
             sudo grep -n "expression" "$F" | head
             echo "--- patch ---"
-            sudo python3 - "$F" <<'PY'
-import sys, re
-p = sys.argv[1]
-s = open(p).read()
-new = re.sub(
-    r"^(\s*)expression: 'http\.path == \"/rest/v1/\"'\s*$",
-    r"\1paths:\n\1  - '~/rest/v1/$'",
-    s, flags=re.M)
-if new == s:
-    print("NO CHANGE (already patched or pattern absent)")
-else:
-    open(p, 'w').write(new)
-    print("patched")
-try:
-    import yaml
-    d = yaml.safe_load(open(p))
-    routes = [r for svc in d['services'] for r in svc.get('routes', [])]
-    print("yaml ok, services:", len(d['services']), "routes:", len(routes))
-    print("routes still using expression:", [r['name'] for r in routes if 'expression' in r])
-    for svc in d['services']:
-        if svc['name'] == 'rest-v1-openapi':
-            print("route now:", svc['routes'][0])
-except ImportError:
-    print("PyYAML missing — skipped structural re-check")
-PY
+            echo 'aW1wb3J0IHN5cywgcmUKcCA9IHN5cy5hcmd2WzFdCnMgPSBvcGVuKHApLnJlYWQoKQpuZXcgPSByZS5zdWIociJeKFxzKilleHByZXNzaW9uOiAnaHR0cFwucGF0aCA9PSBcIi9yZXN0L3YxL1wiJ1xzKiQiLAogICAgICAgICAgICAgciJcMXBhdGhzOlxuXDEgIC0gJ34vcmVzdC92MS8kJyIsIHMsIGZsYWdzPXJlLk0pCmlmIG5ldyA9PSBzOgogICAgcHJpbnQoIk5PIENIQU5HRSAoYWxyZWFkeSBwYXRjaGVkIG9yIHBhdHRlcm4gYWJzZW50KSIpCmVsc2U6CiAgICBvcGVuKHAsICd3Jykud3JpdGUobmV3KQogICAgcHJpbnQoInBhdGNoZWQiKQp0cnk6CiAgICBpbXBvcnQgeWFtbAogICAgZCA9IHlhbWwuc2FmZV9sb2FkKG9wZW4ocCkpCiAgICByb3V0ZXMgPSBbciBmb3Igc3ZjIGluIGRbJ3NlcnZpY2VzJ10gZm9yIHIgaW4gc3ZjLmdldCgncm91dGVzJywgW10pXQogICAgcHJpbnQoInlhbWwgb2ssIHNlcnZpY2VzOiIsIGxlbihkWydzZXJ2aWNlcyddKSwgInJvdXRlczoiLCBsZW4ocm91dGVzKSkKICAgIHByaW50KCJyb3V0ZXMgc3RpbGwgdXNpbmcgZXhwcmVzc2lvbjoiLCBbclsnbmFtZSddIGZvciByIGluIHJvdXRlcyBpZiAnZXhwcmVzc2lvbicgaW4gcl0pCiAgICBmb3Igc3ZjIGluIGRbJ3NlcnZpY2VzJ106CiAgICAgICAgaWYgc3ZjWyduYW1lJ10gPT0gJ3Jlc3QtdjEtb3BlbmFwaSc6CiAgICAgICAgICAgIHByaW50KCJyb3V0ZSBub3c6Iiwgc3ZjWydyb3V0ZXMnXVswXSkKZXhjZXB0IEltcG9ydEVycm9yOgogICAgcHJpbnQoIlB5WUFNTCBtaXNzaW5nIOKAlCBza2lwcGVkIHN0cnVjdHVyYWwgcmUtY2hlY2siKQo=' | base64 -d | sudo tee /tmp/patch_kong.py >/dev/null
+            sudo python3 /tmp/patch_kong.py "$F"
+            sudo rm -f /tmp/patch_kong.py
             echo "--- after ---"
-            sudo grep -n "rest-v1-openapi-root" -A6 "$F" | head -12
+            sudo grep -n "rest-v1-openapi-root" -A7 "$F" | head -10
 
             echo "----- restart kong -----"
             sudo docker restart supabase-kong 2>&1
-            sleep 20
-            sudo docker ps -a --format '{{.Names}}\t{{.Status}}' | grep -E "kong|auth|rest" | head
+            sleep 25
+            sudo docker ps -a --format '{{.Names}}\t{{.Status}}' | grep -E "kong" | head
 
             echo "----- kong logs -----"
             sudo docker logs supabase-kong --tail 12 2>&1
