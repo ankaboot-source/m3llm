@@ -1,0 +1,96 @@
+name: ops-rescue
+
+# TEMPORARY operational workflow — used to diagnose/repair the production host
+# when the public site is unreachable. Delete after use.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "diagnose | start | hard-restart"
+        type: choice
+        default: diagnose
+        options:
+          - diagnose
+          - start
+          - hard-restart
+
+jobs:
+  rescue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remote diagnostics / repair
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          command_timeout: 20m
+          script_stop: false
+          script: |
+            set +e
+            MODE="${{ inputs.mode }}"
+            echo "===== MODE: $MODE ====="
+            echo "----- identity / uptime -----"
+            whoami; id; date -u; uptime
+            echo "----- last reboots -----"
+            last reboot 2>/dev/null | head -5
+            echo "----- disk -----"
+            df -h / /var /var/lib/docker 2>/dev/null
+            echo "----- memory -----"
+            free -m
+            echo "----- load / cpu -----"
+            cat /proc/loadavg
+            echo "----- systemd units -----"
+            systemctl is-active docker containerd caddy docker.socket 2>&1
+            systemctl is-enabled docker containerd caddy 2>&1
+            echo "----- docker info -----"
+            docker version 2>&1 | head -20
+            docker info 2>&1 | grep -E "Server Version|Storage Driver|Containers|Running|Paused|Stopped|Images|ERROR" | head -20
+            echo "----- docker ps -a -----"
+            docker ps -a --format '{{.Names}}\t{{.Status}}\t{{.Image}}' 2>&1 | head -50
+            echo "----- docker system df -----"
+            docker system df 2>&1 | head -10
+            echo "----- prod dir -----"
+            ls -la ~/m3llm-prod 2>&1 | head -20
+            echo "----- compose ps -----"
+            cd ~/m3llm-prod 2>/dev/null && docker compose ps 2>&1 | head -40
+            echo "----- listening sockets -----"
+            ss -tlnp 2>/dev/null | head -30
+            echo "----- docker journal (last 100) -----"
+            sudo journalctl -u docker --no-pager -n 100 2>&1 | tail -60
+            echo "----- all journal, last boot errors -----"
+            sudo journalctl -b -p err --no-pager -n 60 2>&1 | tail -60
+            echo "----- OOM killer -----"
+            sudo dmesg -T 2>/dev/null | grep -iE "oom|killed process|out of memory" | tail -20
+            echo "----- caddy unit -----"
+            systemctl status caddy --no-pager -n 20 2>&1 | head -30
+
+            if [ "$MODE" = "start" ]; then
+              echo "===== STARTING STACK ====="
+              cd ~/m3llm-prod || exit 1
+              docker compose up -d 2>&1 | tail -40
+              sleep 15
+              docker compose ps 2>&1 | head -40
+            fi
+
+            if [ "$MODE" = "hard-restart" ]; then
+              echo "===== HARD RESTART ====="
+              sudo systemctl restart docker 2>&1
+              sleep 10
+              cd ~/m3llm-prod || exit 1
+              docker compose up -d 2>&1 | tail -40
+              sleep 15
+              docker compose ps 2>&1 | head -40
+            fi
+
+            echo "----- local probes -----"
+            for u in http://127.0.0.1/ https://127.0.0.1/ http://127.0.0.1:8080/ http://127.0.0.1:4000/health/liveliness; do
+              printf '%s -> ' "$u"
+              curl -sk -o /dev/null -w '%{http_code}\n' -m 8 "$u" 2>&1 || echo fail
+            done
+            echo "----- caddy container logs -----"
+            docker logs caddy-proxy --tail 40 2>&1 | tail -40
+            echo "----- open-webui logs -----"
+            docker logs m3llm-prod --tail 40 2>&1 | tail -40
+            echo "===== DONE ====="
