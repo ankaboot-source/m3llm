@@ -1,7 +1,7 @@
 name: ops-rescue
 
-# TEMPORARY operational workflow — applies the upstream kong fix to the live
-# Supabase stack. Delete after use.
+# TEMPORARY diagnostic workflow — inspect how kong renders its config.
+# Delete after use.
 
 on:
   workflow_dispatch: {}
@@ -10,60 +10,24 @@ jobs:
   rescue:
     runs-on: ubuntu-latest
     steps:
-      - name: Apply kong route fix
+      - name: Inspect kong entrypoint
         uses: appleboy/ssh-action@master
         with:
           host: ${{ vars.SSH_IP_M3LLM }}
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
-          command_timeout: 15m
+          command_timeout: 5m
           script_stop: false
           script: |
             set +e
-            echo "----- running kong container mounts -----"
-            sudo docker inspect supabase-kong --format '{{range .Mounts}}{{.Source}} => {{.Destination}}{{"\n"}}{{end}}' 2>&1
-            echo "----- every rendered kong.yml on disk -----"
-            sudo find /home /root /opt /srv -path '*/volumes/api/kong.yml' 2>/dev/null
-            echo "----- config the container actually loads -----"
-            sudo docker exec supabase-kong sh -c 'grep -n "expression:" /usr/local/kong/kong.yml | head' 2>&1
-            echo "----- mounted temp.yml -----"
-            sudo docker exec supabase-kong sh -c 'grep -n "expression:" /home/kong/temp.yml | head' 2>&1
-
-            F=$(sudo docker inspect supabase-kong --format '{{range .Mounts}}{{if eq .Destination "/home/kong/temp.yml"}}{{.Source}}{{end}}{{end}}' 2>/dev/null)
-            echo "resolved kong.yml: $F"
-            if [ -z "$F" ]; then echo "FATAL: mount not found"; exit 1; fi
-            echo "--- before (host file) ---"
-            sudo grep -n "expression" "$F" | head
-            echo 'aW1wb3J0IHN5cywgcmUKcCA9IHN5cy5hcmd2WzFdCnMgPSBvcGVuKHApLnJlYWQoKQpuZXcgPSByZS5zdWIociJeKFxzKilleHByZXNzaW9uOiAnaHR0cFwucGF0aCA9PSBcIi9yZXN0L3YxL1wiJ1xzKiQiLAogICAgICAgICAgICAgciJcMXBhdGhzOlxuXDEgIC0gJ34vcmVzdC92MS8kJyIsIHMsIGZsYWdzPXJlLk0pCmlmIG5ldyA9PSBzOgogICAgcHJpbnQoIk5PIENIQU5HRSAoYWxyZWFkeSBwYXRjaGVkIG9yIHBhdHRlcm4gYWJzZW50KSIpCmVsc2U6CiAgICBvcGVuKHAsICd3Jykud3JpdGUobmV3KQogICAgcHJpbnQoInBhdGNoZWQiKQp0cnk6CiAgICBpbXBvcnQgeWFtbAogICAgZCA9IHlhbWwuc2FmZV9sb2FkKG9wZW4ocCkpCiAgICByb3V0ZXMgPSBbciBmb3Igc3ZjIGluIGRbJ3NlcnZpY2VzJ10gZm9yIHIgaW4gc3ZjLmdldCgncm91dGVzJywgW10pXQogICAgcHJpbnQoInlhbWwgb2s7IHNlcnZpY2VzOiIsIGxlbihkWydzZXJ2aWNlcyddKSwgInJvdXRlczoiLCBsZW4ocm91dGVzKSkKICAgIHByaW50KCJyb3V0ZXMgc3RpbGwgdXNpbmcgZXhwcmVzc2lvbjoiLCBbclsnbmFtZSddIGZvciByIGluIHJvdXRlcyBpZiAnZXhwcmVzc2lvbicgaW4gcl0pCiAgICBmb3Igc3ZjIGluIGRbJ3NlcnZpY2VzJ106CiAgICAgICAgaWYgc3ZjWyduYW1lJ10gPT0gJ3Jlc3QtdjEtb3BlbmFwaSc6CiAgICAgICAgICAgIHByaW50KCJyb3V0ZSBub3c6Iiwgc3ZjWydyb3V0ZXMnXVswXSkKZXhjZXB0IEltcG9ydEVycm9yOgogICAgcHJpbnQoIlB5WUFNTCBtaXNzaW5nIOKAlCBza2lwcGVkIHN0cnVjdHVyYWwgcmUtY2hlY2siKQo=' | base64 -d | sudo tee /tmp/patch_kong.py >/dev/null
-            sudo python3 /tmp/patch_kong.py "$F"
-            sudo rm -f /tmp/patch_kong.py
-            echo "--- after (host file) ---"
-            sudo grep -n "expression" "$F" | head
-            sudo grep -n "rest-v1-openapi-root" -A6 "$F" | head -10
-
-            echo "----- restart kong -----"
-            sudo docker restart supabase-kong 2>&1
-            sleep 30
-            sudo docker ps -a --format '{{.Names}}\t{{.Status}}' | grep kong | head
-            echo "--- kong logs since restart ---"
-            sudo docker logs --since 2m supabase-kong 2>&1 | tail -14
-
-            echo "----- wait for health -----"
-            READY=0
-            for i in $(seq 1 12); do
-              C=$(sudo docker inspect -f '{{.State.Health.Status}}' supabase-kong 2>/dev/null)
-              echo "attempt $i health=$C"
-              if [ "$C" = "healthy" ]; then READY=1; break; fi
-              sleep 10
-            done
-            echo "----- gateway checks -----"
-            KEY=$(sudo docker exec supabase-kong printenv SUPABASE_ANON_KEY 2>/dev/null)
-            if [ -n "$KEY" ]; then
-              printf 'rest /rest/v1/ -> '; sudo curl -s -o /dev/null -w '%{http_code}\n' -m 15 -H "apikey: $KEY" http://localhost:8000/rest/v1/
-              printf 'auth /auth/v1/health -> '; sudo curl -s -o /dev/null -w '%{http_code}\n' -m 15 http://localhost:8000/auth/v1/health
-              printf 'storage /storage/v1/status -> '; sudo curl -s -o /dev/null -w '%{http_code}\n' -m 15 -H "apikey: $KEY" http://localhost:8000/storage/v1/status
-            else
-              echo "SUPABASE_ANON_KEY not found in container env"
-            fi
-            echo "health_state=$READY"
+            D=/home/m3llm/supabase/docker
+            echo "----- kong-entrypoint.sh -----"
+            sudo cat "$D/volumes/api/kong-entrypoint.sh"
+            echo "----- host kong.yml, bytes around the route -----"
+            sudo grep -n "rest-v1-openapi-root" -A6 "$D/volumes/api/kong.yml" | cat -A | head -12
+            echo "----- compose command/entrypoint/env for kong -----"
+            sudo docker inspect supabase-kong --format 'ENTRYPOINT={{.Config.Entrypoint}} CMD={{.Config.Cmd}}' 2>&1
+            sudo docker inspect supabase-kong --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | grep -E 'KONG_|SUPABASE_' | sed -E 's/(KEY=).*/\1<redacted>/' | head -20
+            echo "----- try rendering the entrypoint's way, locally -----"
+            sudo sh -c 'cd '"$D"' && envsubst < volumes/api/kong.yml 2>/dev/null | grep -n "rest-v1-openapi-root" -A6' | head -12
             echo "===== DONE ====="
