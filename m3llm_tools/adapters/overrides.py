@@ -19,8 +19,13 @@ class ToolMeta:
     # method name → timeout override in seconds (default: manifest.DEFAULT_TIMEOUT_S)
     timeouts: dict[str, int] = field(default_factory=dict)
     exclude_methods: tuple[str, ...] = ()
-    # method name → full MethodSpec-dict; lets the manifest build without importing
+    # method name → full MethodSpec-dict; lets the manifest build without
+    # importing, and (Task 2) overrides individual methods' input_schema even
+    # when the module imports fine (openstreetmap.show_map's List[OsmPOI]).
     static_schemas: dict[str, dict] = field(default_factory=dict)
+    # method name → description override (Contract ext; fills the 22 methods
+    # that carry no docstring in plugins/tools/)
+    descriptions: dict[str, str] = field(default_factory=dict)
     notes: str = ""
 
 
@@ -59,6 +64,106 @@ _VISUALS_HTML = _ui_html(
     "render_timeline",
     "render_tree",
 )
+
+# openstreetmap.show_map takes List[OsmPOI] (pydantic model) — the generic
+# unsupported→object rule would erase the POI shape, so the array-of-object
+# schema is hand-written here (mirrors the OsmPOI/POICategory/NWR definitions
+# in plugins/tools/openstreetmap/openstreetmap.py exactly).
+_SHOW_MAP_STATIC_SCHEMA: dict = {
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "category": {
+                "type": "string",
+                "enum": [
+                    "Groceries",
+                    "Recreation",
+                    "Restaurants & Bars",
+                    "Travel & Tourism",
+                    "Healthcare",
+                    "Education & Schools",
+                    "Fuel & EV Charging",
+                    "Religious Locations",
+                ],
+                "description": "Results category searched for.",
+            },
+            "results": {
+                "type": "array",
+                "description": (
+                    "Point of Interest (POI) results from a previous "
+                    "search function call."
+                ),
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "description": "Name of the Point of Interest.",
+                        },
+                        "address": {
+                            "type": ["string", "null"],
+                            "description": "Address of the Point of Interest.",
+                        },
+                        "description": {
+                            "type": "string",
+                            "description": (
+                                "Useful one sentence description of the Point "
+                                "of Interest, containing important or unique "
+                                "information. Do not put distance here."
+                            ),
+                        },
+                        "distance": {
+                            "type": "number",
+                            "description": (
+                                "Distance in km or miles from the search "
+                                "location."
+                            ),
+                        },
+                        "distance_unit": {
+                            "type": "string",
+                            "enum": ["km", "mi", "kilometers", "miles"],
+                            "description": "Unit of distance.",
+                        },
+                        "lat": {
+                            "type": "number",
+                            "description": "Latitude of the Point of Interest.",
+                        },
+                        "lon": {
+                            "type": "number",
+                            "description": "Longitude of the Point of Interest.",
+                        },
+                        "osm_id": {
+                            "type": "string",
+                            "description": (
+                                "OpenStreetMap ID of the Point of Interest."
+                            ),
+                        },
+                        "osm_type": {
+                            "type": "string",
+                            "enum": ["node", "way", "relation"],
+                            "description": (
+                                "OpenStreetMap entity type of the Point of "
+                                "Interest."
+                            ),
+                        },
+                    },
+                    "required": [
+                        "name",
+                        "address",
+                        "description",
+                        "distance",
+                        "distance_unit",
+                        "lat",
+                        "lon",
+                        "osm_id",
+                        "osm_type",
+                    ],
+                },
+            },
+        },
+        "required": ["category", "results"],
+    },
+}
 
 TOOL_META: dict[str, ToolMeta] = {
     "career_tunisia": ToolMeta(
@@ -132,12 +237,15 @@ TOOL_META: dict[str, ToolMeta] = {
     "openstreetmap": ToolMeta(
         rung=1,
         output_kind_defaults=_ui_html("show_map"),
+        static_schemas={"show_map": _SHOW_MAP_STATIC_SCHEMA},
         notes=(
-            "show_map takes List[OsmPOI] (pydantic) + POICategory (Literal "
-            "type alias) — kept on the LLM surface; Task 2 adds a "
-            "static_schema with the array-of-object param. Uses __user__; "
-            "Task 2 removes the required_open_webui_version frontmatter line "
-            "(AC-2)."
+            "15 methods. show_map takes List[OsmPOI] (pydantic) — kept on the "
+            "LLM surface with a hand-written array-of-object static_schema; "
+            "POICategory/UrbanSetting Literal aliases map to string enums. "
+            "__user__ is injected as {} (UserValves read behind a 'valves' "
+            "key guard). OsmEventEmitter seam left intact — it wraps the "
+            "adapter's __event_emitter__ shim. The "
+            "required_open_webui_version frontmatter line was removed (AC-2)."
         ),
     ),
     "openui": ToolMeta(
@@ -145,8 +253,11 @@ TOOL_META: dict[str, ToolMeta] = {
         output_kind_defaults=_ui_html("render_openui"),
         notes=(
             "Single method — MethodSpec.id is 'openui'. Uses __event_call__ "
-            "for theme fetching — the deny-shim (assume_yes=False) returns "
-            "{'action': False}; Task 2 verifies the tool tolerates it."
+            "for theme fetching — verified tolerant of the deny-shim "
+            "({'action': False} → _normalize_theme falls back to 'light', "
+            "and the whole fetch is wrapped in try/except). Returns "
+            "(HTMLResponse, str): HTML → ui-html content, the model "
+            "instruction string → meta['json_payload']."
         ),
     ),
     "scisearch": ToolMeta(
@@ -159,15 +270,84 @@ TOOL_META: dict[str, ToolMeta] = {
     ),
     "tunisian_ads": ToolMeta(
         rung=3,
+        descriptions={
+            "search_by_category": (
+                "Search all enabled Tunisian classifieds portals by category "
+                "(shortcut for search_ads)."
+            ),
+            "search_emploi": (
+                "Search Tunisian job listings (category 'emploi'), optionally "
+                "restricted to a publication date (YYYY-MM-DD)."
+            ),
+            "search_immobilier": (
+                "Search Tunisian real-estate listings (category "
+                "'immobilier'), optionally restricted to a publication date "
+                "(YYYY-MM-DD)."
+            ),
+            "search_multimedia": (
+                "Search Tunisian multimedia listings (category 'multimédia'), "
+                "optionally restricted to a publication date (YYYY-MM-DD)."
+            ),
+            "search_vehicules": (
+                "Search Tunisian vehicle listings (category 'véhicules'), "
+                "optionally restricted to a publication date (YYYY-MM-DD)."
+            ),
+        },
         notes="16 classifieds portals; store deferred past P1 (framework + career_tunisia exemplar only).",
     ),
     "tunisian_devoirs": ToolMeta(
         rung=3,
+        descriptions={
+            "search_bac": (
+                "Shortcut searching baccalauréat exam subjects and devoirs, "
+                "optionally filtered by subject and year."
+            ),
+            "search_by_level": (
+                "Shortcut for search_devoirs filtered by study level "
+                "(optionally by subject and classe)."
+            ),
+            "search_college": (
+                "Shortcut searching collège-level devoirs by level "
+                "(optionally by subject and classe)."
+            ),
+            "search_devoirs": (
+                "Search Tunisian education sites for devoirs, séries, cours "
+                "and exam subjects by level, subject, document type, "
+                "trimester, section and year."
+            ),
+            "search_secondaire": (
+                "Shortcut searching secondaire-level devoirs by level and "
+                "optional subject."
+            ),
+        },
         notes="6 education sites; store deferred past P1.",
     ),
     "tunisian_islamic_tools": ToolMeta(
         rung=1,
         output_kind_defaults=_ui_html("get_prayer_times"),
+        descriptions={
+            "get_hadith": (
+                "Fetch a single hadith by collection and number (Arabic or "
+                "French edition) as JSON."
+            ),
+            "get_prayer_times": (
+                "Prayer times for a Tunisian city via the Aladhan API; the "
+                "rich HTML card is emitted through __event_emitter__ when "
+                "rich_ui is enabled."
+            ),
+            "get_quran_audio": (
+                "Build the EveryAyah.com MP3 recitation URL for a surah or "
+                "surah:ayah with the chosen reciter (no network call)."
+            ),
+            "get_quran_verse": (
+                "Fetch a Quran verse (surah 1-114, ayah) in Arabic via the "
+                "AlQuran CDN API as JSON."
+            ),
+            "search_hadith": (
+                "Keyword-search the hadith collections (tashkeel-"
+                "insensitive), returning up to 20 matches as JSON."
+            ),
+        },
         notes="get_prayer_times returns an HTML card string when rich_ui=True.",
     ),
     "tunisian_news": ToolMeta(
@@ -177,10 +357,38 @@ TOOL_META: dict[str, ToolMeta] = {
     "visuals_core": ToolMeta(
         rung=0,
         output_kind_defaults=_VISUALS_HTML,
+        descriptions={
+            "render_bar_chart": (
+                "Render an ASCII bar chart from x labels and y values."
+            ),
+            "render_chart": (
+                "Render a single-series chart (bar, line or scatter) as "
+                "text/ASCII or an embeddable Plotly HTML page."
+            ),
+            "render_comparison_table": (
+                "Render a comparison table scoring items against criteria, "
+                "optionally highlighting the best values."
+            ),
+            "render_heatmap": (
+                "Render a heatmap of a 2D matrix with row/column labels, as "
+                "text or an embeddable HTML page."
+            ),
+            "render_line_chart": (
+                "Render an ASCII line chart from x and y values."
+            ),
+            "render_multi_chart": (
+                "Render a multi-series chart as text/ASCII or an embeddable "
+                "Plotly HTML page."
+            ),
+            "render_table": (
+                "Render a list of row objects as a Markdown/text table or an "
+                "embeddable HTML table."
+            ),
+        },
         notes=(
             "All render_* methods are embed-capable (HTMLResponse when "
-            "allow_external_cdn, else text) — declared ui-html. Task 2 "
-            "removes the required_open_webui_version frontmatter line (AC-2)."
+            "allow_external_cdn, else text) — declared ui-html. The "
+            "required_open_webui_version frontmatter line was removed (AC-2)."
         ),
     ),
     "weather": ToolMeta(

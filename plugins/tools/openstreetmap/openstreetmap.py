@@ -4,7 +4,6 @@ author: projectmoon
 author_url: https://git.agnos.is/projectmoon/open-webui-filters
 version: 4.1.3
 license: AGPL-3.0+
-required_open_webui_version: 0.6.31
 requirements: openrouteservice, pygments
 """
 import asyncio

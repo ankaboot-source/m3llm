@@ -814,10 +814,10 @@ footer {{
     // Inline code first so its content is not processed by bold/italic.
     t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
     // Bold: **text** or __text__
-    t = t.replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>');
+    t = t.replace(/\\*\\*([^*]+?)\\*\\*/g, '<strong>$1</strong>');
     t = t.replace(/__([^_]+?)__/g, '<strong>$1</strong>');
     // Italic: *text* or _text_ (single markers, not double)
-    t = t.replace(/\*([^*]+?)\*/g, '<em>$1</em>');
+    t = t.replace(/\\*([^*]+?)\\*/g, '<em>$1</em>');
     t = t.replace(/_([^_]+?)_/g, '<em>$1</em>');
     return t;
   }}
@@ -980,8 +980,8 @@ footer {{
       // the ✗ Incorrect badge. Strip leading verdict prefixes so the
       // explanation stays neutral; the badge already carries the verdict.
       var backText = String(c.back)
-        .replace(/^\s*(✅\s*Exact\s*!?\s*|✓\s*Correct\s*!?\s*|Correct\s*!?\s*|Exact\s*!?\s*)+/i, '')
-        .replace(/^\s*❌\s*Incorrect\s*!?\s*|Incorrect\s*!?\s*/i, '')
+        .replace(/^\\s*(✅\\s*Exact\\s*!?\\s*|✓\\s*Correct\\s*!?\\s*|Correct\\s*!?\\s*|Exact\\s*!?\\s*)+/i, '')
+        .replace(/^\\s*❌\\s*Incorrect\\s*!?\\s*|Incorrect\\s*!?\\s*/i, '')
         .trim();
       if (backText) {{
         expl.innerHTML = sanitizeHtml(mdToHtml(backText));

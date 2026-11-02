@@ -14,9 +14,9 @@ engine guide and MUST NOT carry project inventory (decision D2 in
 
 ## 1. Tools — 19 (18 portable + `sub_agent` excluded)
 
-Method counts from the explorer census (public methods of each `Tools` class —
+Method counts from `tools/manifest.json` (public methods of each `Tools` class —
 the units OWUI exposes as individual callable tools; see D15). Total public
-methods across the 18 portable tools: **98**.
+methods across the 18 portable tools: **99**.
 
 | # | Tool | Public methods | Rung | Portable? | Notes |
 |---|---|---:|---|---|---|
@@ -29,7 +29,7 @@ methods across the 18 portable tools: **98**.
 | 7 | `gardener` | 4 | 2 | yes | trefle/open-meteo/nominatim; imports `replace_exact_words` from the msa shell |
 | 8 | `illustration` | 1 | 2 | yes | 9-provider hotlink aggregation |
 | 9 | `json2docx` | 2 | 1 | yes | python-docx generator; optional Supabase Storage upload |
-| 10 | `openstreetmap` | 14 | 1 | yes | nominatim + 3 Overpass mirrors + openrouteservice; `show_map` static schema |
+| 10 | `openstreetmap` | 15 | 1 | yes | nominatim + 3 Overpass mirrors + openrouteservice; `show_map` static schema |
 | 11 | `openui` | 1 | 0 | yes | `render_openui` → ui-html; `__event_call__` theme fetch |
 | 12 | `scisearch` | 7 | 2 | yes | OpenAlex/arXiv/Semantic Scholar/PubMed + Sci-Hub mirror; parity exemplar (TC-MIG-001) |
 | 13 | `tunisian_ads` | 8 | 3 | yes | 16 classifieds portals; store follow-up |

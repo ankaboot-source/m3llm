@@ -281,11 +281,17 @@ def test_build_manifest_deterministic_bytes():
     ).encode("utf-8") + b"\n"
 
 
-def test_manifest_career_tunisia_rung3_no_store_yet():
+def test_manifest_career_tunisia_rung3_store_flag_tracks_registry():
+    # Task 1 pinned has_store=False while stores/ was pending; Task 5 (Lane D)
+    # landed m3llm_tools.stores.STORE_TOOLS — the flag now tracks it live.
+    try:
+        from m3llm_tools.stores import STORE_TOOLS
+    except ImportError:
+        STORE_TOOLS = ()
     manifest = build_manifest()
     ct = next(t for t in manifest["tools"] if t["id"] == "career_tunisia")
     assert ct["rung"] == 3
-    assert ct["has_store"] is False  # stores/ package lands in Task 5
+    assert ct["has_store"] is ("career_tunisia" in tuple(STORE_TOOLS))
     assert {m["method"] for m in ct["methods"]} == {
         "search_jobs", "generate_cv", "generate_cover_letter"
     }
@@ -393,26 +399,12 @@ def test_exemplar_tools_every_method_has_description():
         assert empty == [], tid
 
 
-# DISCOVERED INCONSISTENCY (Task 1): 22 public methods across 4 tools carry NO
-# docstring at all in plugins/tools/, so their Contract-defined description
-# (first docstring paragraph) is empty. Pinned here so drift is detected;
-# Task 2 must resolve (description overrides in ToolMeta or plugin docstrings)
-# and update this list to empty.
-KNOWN_EMPTY_DESCRIPTIONS = {
-    "tunisian_ads.search_by_category", "tunisian_ads.search_emploi",
-    "tunisian_ads.search_immobilier", "tunisian_ads.search_multimedia",
-    "tunisian_ads.search_vehicules",
-    "tunisian_devoirs.search_bac", "tunisian_devoirs.search_by_level",
-    "tunisian_devoirs.search_college", "tunisian_devoirs.search_devoirs",
-    "tunisian_devoirs.search_secondaire",
-    "tunisian_islamic_tools.get_hadith", "tunisian_islamic_tools.get_prayer_times",
-    "tunisian_islamic_tools.get_quran_audio", "tunisian_islamic_tools.get_quran_verse",
-    "tunisian_islamic_tools.search_hadith",
-    "visuals_core.render_bar_chart", "visuals_core.render_chart",
-    "visuals_core.render_comparison_table", "visuals_core.render_heatmap",
-    "visuals_core.render_line_chart", "visuals_core.render_multi_chart",
-    "visuals_core.render_table",
-}
+# RESOLVED (Task 2): the 22 public methods across 4 tools that carried NO
+# docstring in plugins/tools/ (tunisian_ads ×5, tunisian_devoirs ×5,
+# tunisian_islamic_tools ×5, visuals_core ×7) now get tight one-line
+# descriptions from ToolMeta.descriptions in m3llm_tools/adapters/overrides.py.
+# The manifest must have ZERO empty descriptions — this pin detects drift.
+KNOWN_EMPTY_DESCRIPTIONS: set[str] = set()
 
 
 def test_manifest_empty_description_gap_pinned():

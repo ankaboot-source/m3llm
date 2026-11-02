@@ -273,20 +273,26 @@ _FRONTMATTER_KEY_RE = re.compile(r"^[A-Za-z_][\w-]*:\s*(.*)$")
 
 def _tool_description(module: ModuleType) -> str:
     """Tool description from the OWUI frontmatter (``description:`` key) or,
-    failing that, the first paragraph of the module docstring."""
+    failing that, the frontmatter ``title:`` (openstreetmap has no description
+    key), or the first paragraph of the module docstring."""
     doc = (module.__doc__ or "").strip()
     if not doc:
         return ""
     lines = doc.splitlines()
     looks_like_frontmatter = bool(_FRONTMATTER_KEY_RE.match(lines[0].strip()))
     if looks_like_frontmatter:
-        for line in lines[1:]:
+        title = ""
+        for line in lines:
             m = _FRONTMATTER_KEY_RE.match(line.strip())
             if not m:
                 break
             key = line.strip().split(":", 1)[0]
             if key == "description":
                 return m.group(1).strip()
+            if key == "title" and not title:
+                title = m.group(1).strip()
+        if title:
+            return title
     desc, _ = parse_docstring(doc)
     return desc
 
@@ -381,19 +387,33 @@ def build_tool_spec(tool_id: str, module: ModuleType) -> ToolSpec:
                 schema["default"] = param.default
             properties[pname] = schema
         method_id = tool_id if single else f"{tool_id}.{name}"
+        description = meta.descriptions.get(name) or description
+        input_schema = {
+            "type": "object",
+            "properties": properties,
+            "required": required,
+        }
+        output_kind = meta.output_kind_defaults.get(name, "text")
+        timeout_s = meta.timeouts.get(name, DEFAULT_TIMEOUT_S)
+        override = meta.static_schemas.get(name)
+        if override:
+            # per-method static override — applies even when the module
+            # imports fine (e.g. openstreetmap.show_map's List[OsmPOI]
+            # param, which the generic rules would flatten to object).
+            method_id = override.get("id", method_id)
+            description = override.get("description") or description
+            input_schema = override.get("input_schema", input_schema)
+            output_kind = override.get("output_kind", output_kind)
+            timeout_s = override.get("timeout_s", timeout_s)
         methods.append(
             MethodSpec(
                 id=method_id,
                 tool=tool_id,
                 method=name,
                 description=description,
-                input_schema={
-                    "type": "object",
-                    "properties": properties,
-                    "required": required,
-                },
-                output_kind=meta.output_kind_defaults.get(name, "text"),
-                timeout_s=meta.timeouts.get(name, DEFAULT_TIMEOUT_S),
+                input_schema=input_schema,
+                output_kind=output_kind,
+                timeout_s=timeout_s,
             )
         )
     return ToolSpec(

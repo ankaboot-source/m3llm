@@ -1,0 +1,3807 @@
+{
+  "schema_version": 1,
+  "tools": [
+    {
+      "description": "Tunisia career assistant — job board scraper, CV and cover letter markdown generator",
+      "env": [
+        {
+          "description": "Enable/disable job scraping across Tunisian job boards",
+          "name": "M3LLM_CAREER_TUNISIA_SCRAPE_ENABLED",
+          "required": false
+        },
+        {
+          "description": "Enable scraping from TanitJobs.com",
+          "name": "M3LLM_CAREER_TUNISIA_TANITJOBS_ENABLED",
+          "required": false
+        },
+        {
+          "description": "Enable scraping from Keejob.com",
+          "name": "M3LLM_CAREER_TUNISIA_KEEJOB_ENABLED",
+          "required": false
+        },
+        {
+          "description": "Enable scraping from Farojob.net",
+          "name": "M3LLM_CAREER_TUNISIA_FAROJOB_ENABLED",
+          "required": false
+        },
+        {
+          "description": "Enable scraping from ANETI (emploi.nat.tn)",
+          "name": "M3LLM_CAREER_TUNISIA_ANETI_ENABLED",
+          "required": false
+        },
+        {
+          "description": "Enable scraping from TunisieTravail.net",
+          "name": "M3LLM_CAREER_TUNISIA_TUNISIETRAVAIL_ENABLED",
+          "required": false
+        },
+        {
+          "description": "Enable scraping from EmploiTunisie.com",
+          "name": "M3LLM_CAREER_TUNISIA_EMPLOITUNISIE_ENABLED",
+          "required": false
+        },
+        {
+          "description": "Enable scraping from Tunisie-Emploi.tn (currently a blog, not a job board — disabled by default)",
+          "name": "M3LLM_CAREER_TUNISIA_TUNISIE_EMPLOI_ENABLED",
+          "required": false
+        },
+        {
+          "description": "Maximum number of pages to scrape per site",
+          "name": "M3LLM_CAREER_TUNISIA_MAX_PAGES_PER_SITE",
+          "required": false
+        },
+        {
+          "description": "Delay in seconds between HTTP requests to avoid rate limiting",
+          "name": "M3LLM_CAREER_TUNISIA_REQUEST_DELAY",
+          "required": false
+        },
+        {
+          "description": "Use camoufox for JS-heavy sites (requires camoufox installed)",
+          "name": "M3LLM_CAREER_TUNISIA_USE_CAMOUFOX_FOR_JS",
+          "required": false
+        }
+      ],
+      "has_store": true,
+      "id": "career_tunisia",
+      "methods": [
+        {
+          "description": "Generate a cover letter in Markdown. Language matches the offer (FR or AR).",
+          "id": "career_tunisia.generate_cover_letter",
+          "input_schema": {
+            "properties": {
+              "job_offer": {
+                "type": "object"
+              },
+              "user_profile": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "user_profile",
+              "job_offer"
+            ],
+            "type": "object"
+          },
+          "method": "generate_cover_letter",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "career_tunisia"
+        },
+        {
+          "description": "Generate a tailored CV in Markdown based on user profile and job offer.",
+          "id": "career_tunisia.generate_cv",
+          "input_schema": {
+            "properties": {
+              "job_offer": {
+                "type": "object"
+              },
+              "user_profile": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "user_profile",
+              "job_offer"
+            ],
+            "type": "object"
+          },
+          "method": "generate_cv",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "career_tunisia"
+        },
+        {
+          "description": "Search Tunisian job boards for matching positions.",
+          "id": "career_tunisia.search_jobs",
+          "input_schema": {
+            "properties": {
+              "contract_type": {
+                "default": "",
+                "description": "Contract type filter (CDI, CDD, SIVP, Stage, Freelance)",
+                "type": "string"
+              },
+              "days_old": {
+                "default": 30,
+                "description": "Only include jobs posted within this many days (default 30)",
+                "type": "integer"
+              },
+              "experience_level": {
+                "default": "",
+                "description": "Experience level (junior, mid, senior)",
+                "type": "string"
+              },
+              "keywords": {
+                "default": "",
+                "description": "Job search keywords (e.g., \"développeur python\", \"comptable\")",
+                "type": "string"
+              },
+              "location": {
+                "default": "",
+                "description": "Preferred city/region in Tunisia (e.g., \"Tunis\", \"Sousse\")",
+                "type": "string"
+              },
+              "max_results": {
+                "default": 50,
+                "description": "Maximum number of results to return (3-50, default 50)",
+                "type": "integer"
+              },
+              "min_match_score": {
+                "default": 0.5,
+                "description": "Minimum match score (0.0-1.0) to include a job (default 0.5 = 50%)",
+                "type": "number"
+              },
+              "user_profile": {
+                "default": "",
+                "description": "Optional JSON string of the user profile. Pass \"\" or \"{}\" to search by keywords/location only (job-first flow).",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "search_jobs",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "career_tunisia"
+        }
+      ],
+      "rung": 3,
+      "source": "plugins/tools/career_tunisia/career_tunisia.py"
+    },
+    {
+      "description": "Play chess against Stockfish (with Sunfish fallback) via OpenWEBUI. Pièces : le fou (fou) correspond à l'éléphant (fil / الفيل) des échecs arabo-persans — à l'origine, cette pièce était représentée par un éléphant, d'où son nom arabe « fil » (فيل). Précisez cette nuance à l'utilisateur si besoin pour éviter toute confusion. اللاعب: الفو (fou) هو الفيل (fil) في الشطرنج العربي-الفارسي — كان يُمثَّل أصلاً بفيل، ومنه جاء اسمه. وضّح هذه النقطة للمستخدم عند الحاجة.",
+      "env": [
+        {
+          "description": "Stockfish TCP hostname",
+          "name": "M3LLM_CHITRANJ_STOCKFISH_HOST",
+          "required": false
+        },
+        {
+          "description": "Stockfish TCP port",
+          "name": "M3LLM_CHITRANJ_STOCKFISH_PORT",
+          "required": false
+        },
+        {
+          "description": "Default difficulty (1-20)",
+          "name": "M3LLM_CHITRANJ_DEFAULT_DIFFICULTY",
+          "required": false
+        },
+        {
+          "description": "Max analysis depth",
+          "name": "M3LLM_CHITRANJ_MAX_ANALYSIS_DEPTH",
+          "required": false
+        },
+        {
+          "description": "SVG board size in pixels",
+          "name": "M3LLM_CHITRANJ_BOARD_SIZE",
+          "required": false
+        },
+        {
+          "description": "Supabase project URL",
+          "name": "M3LLM_CHITRANJ_SUPABASE_URL",
+          "required": false
+        },
+        {
+          "description": "Supabase service role key",
+          "name": "M3LLM_CHITRANJ_SUPABASE_SERVICE_ROLE_KEY",
+          "required": false
+        },
+        {
+          "description": "Min Elo for puzzle selection",
+          "name": "M3LLM_CHITRANJ_PUZZLE_ELO_MIN",
+          "required": false
+        },
+        {
+          "description": "Max Elo for puzzle selection",
+          "name": "M3LLM_CHITRANJ_PUZZLE_ELO_MAX",
+          "required": false
+        },
+        {
+          "description": "Min popularity filter (95=very high quality)",
+          "name": "M3LLM_CHITRANJ_PUZZLE_POPULARITY_MIN",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "chitranj",
+      "methods": [
+        {
+          "description": "Analyze a position with the engine.",
+          "id": "chitranj.analyze_position",
+          "input_schema": {
+            "properties": {
+              "depth": {
+                "default": 15,
+                "type": "integer"
+              },
+              "fen": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fen"
+            ],
+            "type": "object"
+          },
+          "method": "analyze_position",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "chitranj"
+        },
+        {
+          "description": "Suggest the best move for the player whose turn it is.",
+          "id": "chitranj.get_hint",
+          "input_schema": {
+            "properties": {
+              "difficulty": {
+                "default": 10,
+                "type": "integer"
+              },
+              "fen": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fen"
+            ],
+            "type": "object"
+          },
+          "method": "get_hint",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "chitranj"
+        },
+        {
+          "description": "Return a lesson exercise for the given (topic, level) at the given index.",
+          "id": "chitranj.get_lesson_exercise",
+          "input_schema": {
+            "properties": {
+              "index": {
+                "default": 0,
+                "type": "integer"
+              },
+              "level": {
+                "type": "integer"
+              },
+              "topic": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "topic",
+              "level"
+            ],
+            "type": "object"
+          },
+          "method": "get_lesson_exercise",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "chitranj"
+        },
+        {
+          "description": "Get the count of available puzzles, optionally filtered by theme and Elo range.",
+          "id": "chitranj.get_puzzle_count",
+          "input_schema": {
+            "properties": {
+              "elo_max": {
+                "default": 9999,
+                "type": "integer"
+              },
+              "elo_min": {
+                "default": 0,
+                "type": "integer"
+              },
+              "theme": {
+                "default": "",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_puzzle_count",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "chitranj"
+        },
+        {
+          "description": "Get progressive hint for a puzzle. Level 1=eval+theme, 2=key piece, 3=best move direction.",
+          "id": "chitranj.get_puzzle_hint",
+          "input_schema": {
+            "properties": {
+              "fen": {
+                "type": "string"
+              },
+              "hint_level": {
+                "default": 1,
+                "type": "integer"
+              },
+              "puzzle_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fen",
+              "puzzle_id"
+            ],
+            "type": "object"
+          },
+          "method": "get_puzzle_hint",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "chitranj"
+        },
+        {
+          "description": "List available puzzle themes in pedagogical order. Optional category filter (tactical, matePattern, mateIn, phase, endgame, attack, special, outcome, source, difficulty). Themes with zero puzzles are omitted from the response but kept in the database.",
+          "id": "chitranj.list_puzzle_themes",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "default": "",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "list_puzzle_themes",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "chitranj"
+        },
+        {
+          "description": "Play user's move and respond with engine move.",
+          "id": "chitranj.make_chess_move",
+          "input_schema": {
+            "properties": {
+              "difficulty": {
+                "default": 10,
+                "type": "integer"
+              },
+              "fen": {
+                "type": "string"
+              },
+              "move": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fen",
+              "move"
+            ],
+            "type": "object"
+          },
+          "method": "make_chess_move",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "chitranj"
+        },
+        {
+          "description": "Reveal the full solution (all moves) for a puzzle.",
+          "id": "chitranj.reveal_puzzle_solution",
+          "input_schema": {
+            "properties": {
+              "puzzle_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "puzzle_id"
+            ],
+            "type": "object"
+          },
+          "method": "reveal_puzzle_solution",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "chitranj"
+        },
+        {
+          "description": "Start a new chess game against the engine.",
+          "id": "chitranj.start_chess_game",
+          "input_schema": {
+            "properties": {
+              "difficulty": {
+                "default": 10,
+                "type": "integer"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "start_chess_game",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "chitranj"
+        },
+        {
+          "description": "Start a chess puzzle (mate in 1, 2, or 3 moves). Use for ANY chess-puzzle request: \"puzzle d'échecs\", \"échec et mat\", \"mat en N\", \"propose un puzzle\", \"tactique\", \"partie célèbre\", \"شطرنج\", \"لغز\", \"كش مات\", chess puzzle, mate problem, tactical training. mate_in: 1, 2, or 3. difficulty: 1-5 (filtering level). If Supabase is configured, fetches a puzzle from the DB (optionally filtered by theme). Otherwise falls back to the local PUZZLE_LIBRARY.",
+          "id": "chitranj.start_chess_puzzle",
+          "input_schema": {
+            "properties": {
+              "difficulty": {
+                "default": 1,
+                "type": "integer"
+              },
+              "mate_in": {
+                "default": 2,
+                "type": "integer"
+              },
+              "theme": {
+                "default": "",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "start_chess_puzzle",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "chitranj"
+        },
+        {
+          "description": "Start a puzzle by theme (e.g. 'fork', 'pin', 'backRankMate', 'mateIn2'). difficulty: 1-5 stars.",
+          "id": "chitranj.start_theme_puzzle",
+          "input_schema": {
+            "properties": {
+              "difficulty": {
+                "default": 1,
+                "type": "integer"
+              },
+              "theme": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "theme"
+            ],
+            "type": "object"
+          },
+          "method": "start_theme_puzzle",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "chitranj"
+        },
+        {
+          "description": "Validate a puzzle solution. Provide all your moves space-separated in UCI (e.g. 'e2e4 e7e5').",
+          "id": "chitranj.try_puzzle_solution",
+          "input_schema": {
+            "properties": {
+              "fen": {
+                "type": "string"
+              },
+              "moves": {
+                "type": "string"
+              },
+              "puzzle_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fen",
+              "moves",
+              "puzzle_id"
+            ],
+            "type": "object"
+          },
+          "method": "try_puzzle_solution",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "chitranj"
+        }
+      ],
+      "rung": 1,
+      "source": "plugins/tools/chitranj/chitranj.py"
+    },
+    {
+      "description": "Mermaid diagram generator. Draw flowcharts, sequence diagrams, class diagrams, state diagrams, architecture schematics, ER diagrams, Gantt charts, and any Mermaid-supported diagram inline in chat. Use this whenever the user asks to draw/draw/generate/visualize a diagram, schema, schematic, flowchart (diagramme de flux, schéma, organigramme, diagramme de séquence, diagramme de classes, diagramme d'état, architecture), or any visual representation of structure, flow, or relationships. The model writes the Mermaid source; this tool renders it.",
+      "env": [
+        {
+          "description": "Allow loading the Mermaid CDN script for embedded schematics. If false, schematics fall back to a markdown code block that OpenWebUI renders natively.",
+          "name": "M3LLM_DIAGRAMS_ALLOW_EXTERNAL_CDN",
+          "required": false
+        },
+        {
+          "description": "Default render mode: 'text' (fenced ```mermaid block, rendered inline by OpenWebUI) or 'embed' (HTML page with Mermaid CDN, sandboxed iframe). 'text' is preferred — it renders natively and is interactive.",
+          "name": "M3LLM_DIAGRAMS_DEFAULT_MODE",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "diagrams",
+      "methods": [
+        {
+          "description": "Render a Mermaid diagram (sequence, flowchart, class, state, etc.).",
+          "id": "diagrams",
+          "input_schema": {
+            "properties": {
+              "mermaid_code": {
+                "description": "Mermaid diagram source, e.g. \"sequenceDiagram\\n A->>B: request\".",
+                "type": "string"
+              },
+              "mode": {
+                "default": "",
+                "description": "\"embed\" (HTML+CDN), \"text\" (markdown code block), or \"auto\" (resolved via valves.default_mode). Empty => use default_mode. \"auto\" is kept for backward compat: it now means \"use valves.default_mode\" (text by default).",
+                "type": "string"
+              },
+              "title": {
+                "default": "Schematic",
+                "description": "Diagram title (shown as a caption).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "mermaid_code"
+            ],
+            "type": "object"
+          },
+          "method": "generate_schematic",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "diagrams"
+        }
+      ],
+      "rung": 0,
+      "source": "plugins/tools/diagrams/diagrams.py"
+    },
+    {
+      "description": "Convert a DOCX file (given its Supabase Storage URL) to PDF via PdfItDown (pure Rust, office2pdf+typst). Downloads the DOCX, converts (~0.8s), uploads the PDF to Supabase Storage, and returns the public PDF URL. Validates that the input URL is a m3llm Supabase URL.",
+      "env": [
+        {
+          "description": "Supabase project URL (e.g. http://kong:8000). Used for Storage API calls (bucket check + upload).",
+          "name": "M3LLM_DOCX2PDF_SUPABASE_URL",
+          "required": false
+        },
+        {
+          "description": "Public base URL of the Supabase project (e.g. https://db.m3llm.cafe). Used to validate input DOCX URLs and to build the output PDF URL. Defaults to supabase_url when empty.",
+          "name": "M3LLM_DOCX2PDF_SUPABASE_PUBLIC_URL",
+          "required": false
+        },
+        {
+          "description": "Supabase service-role key used to authenticate Storage uploads. Required for the tool to work.",
+          "name": "M3LLM_DOCX2PDF_SUPABASE_SERVICE_ROLE_KEY",
+          "required": false
+        },
+        {
+          "description": "Supabase Storage bucket name for generated PDF files. Created if it does not exist.",
+          "name": "M3LLM_DOCX2PDF_BUCKET_NAME",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "docx2pdf",
+      "methods": [
+        {
+          "description": "Convert a DOCX Supabase URL to a PDF Supabase URL.",
+          "id": "docx2pdf.convert_docx_to_pdf",
+          "input_schema": {
+            "properties": {
+              "docx_url": {
+                "description": "Supabase Storage public URL of the source .docx (e.g. ``https://db.m3llm.cafe/storage/v1/object/public/m3llm-docs/fiche_...docx``).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "docx_url"
+            ],
+            "type": "object"
+          },
+          "method": "convert_docx_to_pdf",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "docx2pdf"
+        },
+        {
+          "description": "Convert a DOCX Supabase URL to a PDF Supabase URL.",
+          "id": "docx2pdf.convert_to_pdf",
+          "input_schema": {
+            "properties": {
+              "docx_url": {
+                "description": "Supabase Storage public URL of the source .docx file (typically the URL returned by ``generate_docx``).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "docx_url"
+            ],
+            "type": "object"
+          },
+          "method": "convert_to_pdf",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "docx2pdf"
+        }
+      ],
+      "rung": 1,
+      "source": "plugins/tools/docx2pdf/docx2pdf.py"
+    },
+    {
+      "description": "Interactive multiple-choice flashcard sessions — self-contained HTML iframe with brand-consistent 3D-flip UI. Build a deck of questions with options, flip to reveal the answer, validate understanding, export results.",
+      "env": [
+        {
+          "description": "Tool priority for the LLM (lower runs first).",
+          "name": "M3LLM_FLASHCARDS_PRIORITY",
+          "required": false
+        },
+        {
+          "description": "Maximum cards per session (safety cap; the LLM decides the actual count).",
+          "name": "M3LLM_FLASHCARDS_CARDS_PER_SESSION",
+          "required": false
+        },
+        {
+          "description": "Enable the hint button when a card has a hint.",
+          "name": "M3LLM_FLASHCARDS_SHOW_HINTS",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "flashcards",
+      "methods": [
+        {
+          "description": "Build a self-contained interactive multiple-choice flashcard session.",
+          "id": "flashcards",
+          "input_schema": {
+            "properties": {
+              "deck": {
+                "description": "List of cards. Each card: {\"id\": str, \"front\": str, \"options\": [str, ...], \"correct_index\": int, \"back\": str?, \"hint\": str?}. The LLM constructs this from the concept being validated.",
+                "type": "array"
+              },
+              "title": {
+                "default": "",
+                "description": "Optional session title shown in the header.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "deck"
+            ],
+            "type": "object"
+          },
+          "method": "start_flashcards_session",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "flashcards"
+        }
+      ],
+      "rung": 0,
+      "source": "plugins/tools/flashcards/flashcards.py"
+    },
+    {
+      "description": "Outils de données pour le football tunisien - Classement, résultats, stats équipes/joueurs, historique clubs",
+      "env": [
+        {
+          "description": "Clé API Jina Reader (optionnel, gratuite sans clé)",
+          "name": "M3LLM_FOOTBALL_TUNISIA_JINA_API_KEY",
+          "required": false
+        },
+        {
+          "description": "Timeout requêtes en secondes",
+          "name": "M3LLM_FOOTBALL_TUNISIA_TIMEOUT",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "football_tunisia",
+      "methods": [
+        {
+          "description": "Obtenir les résultats de la Coupe de Tunisie.",
+          "id": "football_tunisia.get_cup_results",
+          "input_schema": {
+            "properties": {},
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_cup_results",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        },
+        {
+          "description": "Obtenir les dernières actualités de la FTF (Fédération Tunisienne de Football).",
+          "id": "football_tunisia.get_ftf_news",
+          "input_schema": {
+            "properties": {},
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_ftf_news",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        },
+        {
+          "description": "Obtenir l'historique des confrontations entre deux équipes.",
+          "id": "football_tunisia.get_head_to_head",
+          "input_schema": {
+            "properties": {
+              "team1": {
+                "description": "Nom de la première équipe",
+                "type": "string"
+              },
+              "team2": {
+                "description": "Nom de la deuxième équipe",
+                "type": "string"
+              }
+            },
+            "required": [
+              "team1",
+              "team2"
+            ],
+            "type": "object"
+          },
+          "method": "get_head_to_head",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        },
+        {
+          "description": "Obtenir les résultats des matchs de Ligue 1.",
+          "id": "football_tunisia.get_ligue1_results",
+          "input_schema": {
+            "properties": {
+              "round_number": {
+                "default": null,
+                "description": "Numéro de journée (1-30). Si vide, retourne la dernière journée disputée.",
+                "type": "integer"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_ligue1_results",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        },
+        {
+          "description": "Obtenir le classement actuel de la Ligue 1 Tunisienne. Retourne le tableau complet avec position, équipe, matchs joués, victoires, nuls, défaites, buts pour/contre, différence de buts et points. IMPORTANT: Après avoir obtenu ce classement, tu DOIS l'analyser pour l'utilisateur: identifies la course au titre, les places européennes, la lutte contre la relégation, les équipes en forme et les surprises. Ne te contente PAS de recopier le classement brut — fournis une analyse qualitative avec tes observations.",
+          "id": "football_tunisia.get_ligue1_standings",
+          "input_schema": {
+            "properties": {},
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_ligue1_standings",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        },
+        {
+          "description": "Obtenir le classement de Ligue 2.",
+          "id": "football_tunisia.get_ligue2_standings",
+          "input_schema": {
+            "properties": {
+              "group": {
+                "default": "A",
+                "description": "Groupe A ou B",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_ligue2_standings",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        },
+        {
+          "description": "Obtenir les informations sur un joueur.",
+          "id": "football_tunisia.get_player_info",
+          "input_schema": {
+            "properties": {
+              "player_name": {
+                "description": "Nom du joueur",
+                "type": "string"
+              }
+            },
+            "required": [
+              "player_name"
+            ],
+            "type": "object"
+          },
+          "method": "get_player_info",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        },
+        {
+          "description": "Obtenir le classement et les résultats d'une saison passée.",
+          "id": "football_tunisia.get_season_history",
+          "input_schema": {
+            "properties": {
+              "season": {
+                "description": "Saison (ex: 2024-2025, 2023-2024)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "season"
+            ],
+            "type": "object"
+          },
+          "method": "get_season_history",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        },
+        {
+          "description": "Obtenir le calendrier complet d'une équipe pour la saison.",
+          "id": "football_tunisia.get_team_calendar",
+          "input_schema": {
+            "properties": {
+              "team_name": {
+                "description": "Nom de l'équipe",
+                "type": "string"
+              }
+            },
+            "required": [
+              "team_name"
+            ],
+            "type": "object"
+          },
+          "method": "get_team_calendar",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        },
+        {
+          "description": "Obtenir les informations détaillées d'une équipe (fiche, effectif, palmarès, stats).",
+          "id": "football_tunisia.get_team_info",
+          "input_schema": {
+            "properties": {
+              "team_name": {
+                "description": "Nom de l'équipe (ex: Espérance de Tunis, Club Africain, Etoile du Sahel)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "team_name"
+            ],
+            "type": "object"
+          },
+          "method": "get_team_info",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        },
+        {
+          "description": "Obtenir le classement des meilleurs buteurs de Ligue 1. IMPORTANT: Après avoir obtenu ce classement, tu DOIS l'analyser: identifies la course au titre de meilleur buteur, les surperformances et déceptions, et mets en perspective les stats avec le classement des équipes. Ne te contente PAS de lister les chiffres — fournis une analyse qualitative.",
+          "id": "football_tunisia.get_top_scorers",
+          "input_schema": {
+            "properties": {},
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_top_scorers",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        },
+        {
+          "description": "Obtenir les matchs à venir (prochaine journée de Ligue 1 et événements à venir). IMPORTANT: Après avoir obtenu ces matchs, tu DOIS appeler get_ligue1_standings pour obtenir le classement, puis fournir des pronostics détaillés pour chaque match: analyses la forme récente, la position au classement, l'avantage du terrain, et prédis les scores probables. Ne te contente PAS de lister les matchs — rédige de vrais pronostics argumentés.",
+          "id": "football_tunisia.get_upcoming_matches",
+          "input_schema": {
+            "properties": {},
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_upcoming_matches",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        },
+        {
+          "description": "Rechercher une équipe par son nom et obtenir un résumé rapide.",
+          "id": "football_tunisia.search_team",
+          "input_schema": {
+            "properties": {
+              "query": {
+                "description": "Nom de l'équipe à rechercher",
+                "type": "string"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "type": "object"
+          },
+          "method": "search_team",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "football_tunisia"
+        }
+      ],
+      "rung": 2,
+      "source": "plugins/tools/football_tunisia/football_tunisia.py"
+    },
+    {
+      "description": "Gardening assistant for Tunisia and Maghreb",
+      "env": [
+        {
+          "description": "Trefle plant API key (get from trefle.io)",
+          "name": "M3LLM_GARDENER_TREFLE_API_KEY",
+          "required": false
+        },
+        {
+          "description": "OpenWeatherMap API key (optional)",
+          "name": "M3LLM_GARDENER_OPENWEATHER_API_KEY",
+          "required": false
+        },
+        {
+          "description": "Use Open-Meteo instead of OpenWeatherMap",
+          "name": "M3LLM_GARDENER_USE_OPEN_METEO",
+          "required": false
+        },
+        {
+          "description": "Weather cache TTL (minutes)",
+          "name": "M3LLM_GARDENER_CACHE_TTL_MINUTES",
+          "required": false
+        },
+        {
+          "description": "Default location for weather queries",
+          "name": "M3LLM_GARDENER_DEFAULT_LOCATION",
+          "required": false
+        },
+        {
+          "description": "Response locale: tun_ar (Tunisian Arabic), fr (French), en (English)",
+          "name": "M3LLM_GARDENER_LOCALE",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "gardener",
+      "methods": [
+        {
+          "description": "Get gardening advice based on weather and season.",
+          "id": "gardener.get_gardening_advice",
+          "input_schema": {
+            "properties": {
+              "goal": {
+                "default": "harvest",
+                "description": "\"harvest\" (vegetables), \"aromatic\" (herbs), \"both\"",
+                "type": "string"
+              },
+              "location": {
+                "default": "",
+                "description": "Tunisia city/governorate (e.g., \"Haouaria\", \"Nabeul\", \"كلبية\"). If empty, auto-detects location via IP geolocation.",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_gardening_advice",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "gardener"
+        },
+        {
+          "description": "Get detailed plant care information.",
+          "id": "gardener.get_plant_info",
+          "input_schema": {
+            "properties": {
+              "plant_id": {
+                "default": null,
+                "description": "Trefle plant ID",
+                "type": "integer"
+              },
+              "plant_name": {
+                "default": null,
+                "description": "Plant name (alternative to plant_id)",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_plant_info",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "gardener"
+        },
+        {
+          "description": "Get current weather and forecast for a Tunisia city/location. Uses Open-Meteo by default (free, no API key needed). Optionally uses OpenWeatherMap if API key provided.",
+          "id": "gardener.get_raw_weather",
+          "input_schema": {
+            "properties": {
+              "location": {
+                "default": "",
+                "description": "City name in Tunisia (e.g., \"Tunis\", \"Sfax\", \"Nabeul\", \"تونس\"). If empty, auto-detects location via IP geolocation.",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_raw_weather",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "gardener"
+        },
+        {
+          "description": "Search plant database for vegetables, fruits, herbs, and other plants. Automatically normalizes Arabic/Arabizi input to proper Arabic before searching.",
+          "id": "gardener.search_plants",
+          "input_schema": {
+            "properties": {
+              "query": {
+                "description": "Plant search term (e.g., \"tomato\", \"basil\", \"olive\", \"tmatem\", \"zitoun\")",
+                "type": "string"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "type": "object"
+          },
+          "method": "search_plants",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "gardener"
+        }
+      ],
+      "rung": 2,
+      "source": "plugins/tools/gardener/gardener.py"
+    },
+    {
+      "description": "Search online illustration/photo databases by keywords (undraw, inkscape gallery, illlustrations.co, libreclipart, iconify, wikimedia, openverse, isorepublic, searxng). Returns direct image URLs with description, collection, content type, license, and author. Used by the pedagogue to encourage learners, illustrate concepts, enrich worksheets, or by m3llm to humanize exchanges. No downloads — direct hotlinks only.",
+      "env": [
+        {
+          "description": "Maximum number of results to return per provider",
+          "name": "M3LLM_ILLUSTRATION_MAX_RESULTS_PER_PROVIDER",
+          "required": false
+        },
+        {
+          "description": "HTTP request timeout in seconds",
+          "name": "M3LLM_ILLUSTRATION_TIMEOUT",
+          "required": false
+        },
+        {
+          "description": "Brand color hex (Deep Mocha) for future URL-color providers",
+          "name": "M3LLM_ILLUSTRATION_BRAND_COLOR",
+          "required": false
+        },
+        {
+          "description": "Base URL of the self-hosted SearXNG instance",
+          "name": "M3LLM_ILLUSTRATION_SEARXNG_URL",
+          "required": false
+        },
+        {
+          "description": "Comma-separated SearXNG image engine names",
+          "name": "M3LLM_ILLUSTRATION_SEARXNG_ENGINES",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "illustration",
+      "methods": [
+        {
+          "description": "Search online illustration/photo databases by keywords. Returns a JSON object: {\"results\": [{url, vector, thumbnail, description, collection, content_type, license, author}], \"_instruction\": \"...\"}. The `_instruction` field tells you HOW to present the images — you MUST display them in your answer as Markdown images, never discard them. On error returns {\"error\": \"...\"}. On too many keywords (>3), a `_keyword_warning` field is added (shorter keywords return more results). content_type: \"all\" (default) | \"illustration\" | \"sticker\" | \"photo\".",
+          "id": "illustration",
+          "input_schema": {
+            "properties": {
+              "content_type": {
+                "default": "all",
+                "type": "string"
+              },
+              "keywords": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "keywords"
+            ],
+            "type": "object"
+          },
+          "method": "search_illustrations",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "illustration"
+        }
+      ],
+      "rung": 2,
+      "source": "plugins/tools/illustration/illustration.py"
+    },
+    {
+      "description": "Generate DOCX files from structured JSON content using named templates (resume, cover_letter). Reusable by other tools/skills. Auto-uploads to Supabase Storage when configured.",
+      "env": [
+        {
+          "description": "Default directory for generated DOCX files when output_path is not provided.",
+          "name": "M3LLM_JSON2DOCX_DEFAULT_OUTPUT_DIR",
+          "required": false
+        },
+        {
+          "description": "Default font family for body text in generated documents.",
+          "name": "M3LLM_JSON2DOCX_DEFAULT_FONT",
+          "required": false
+        },
+        {
+          "description": "Default body-text font size in points.",
+          "name": "M3LLM_JSON2DOCX_DEFAULT_FONT_SIZE_PT",
+          "required": false
+        },
+        {
+          "description": "Supabase project URL (e.g. http://kong:8000). When set together with supabase_service_role_key, generated DOCX files are auto-uploaded to Supabase Storage and the public URL is returned instead of a local path.",
+          "name": "M3LLM_JSON2DOCX_SUPABASE_URL",
+          "required": false
+        },
+        {
+          "description": "Public base URL of the Supabase project (e.g. https://db.m3llm.cafe). Used to build the public download URL. Defaults to supabase_url when empty.",
+          "name": "M3LLM_JSON2DOCX_SUPABASE_PUBLIC_URL",
+          "required": false
+        },
+        {
+          "description": "Supabase service-role key used to authenticate Storage uploads. Required for auto-upload.",
+          "name": "M3LLM_JSON2DOCX_SUPABASE_SERVICE_ROLE_KEY",
+          "required": false
+        },
+        {
+          "description": "Supabase Storage bucket name for generated DOCX files. Created if it does not exist.",
+          "name": "M3LLM_JSON2DOCX_BUCKET_NAME",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "json2docx",
+      "methods": [
+        {
+          "description": "Generate a DOCX file from JSON content using a named template.",
+          "id": "json2docx.generate_docx",
+          "input_schema": {
+            "properties": {
+              "content": {
+                "description": "Either a JSON string or a Python dict describing the document body. When passing a JSON string, it must be a single valid JSON object — no text before or after the object, no trailing commas, no concatenated objects. If the model is unsure the JSON is clean, pass a Python dict instead.",
+                "type": "string"
+              },
+              "output_path": {
+                "default": "",
+                "description": "Absolute path where the DOCX should be written. If empty, a path under ``valves.default_output_dir`` is generated automatically.",
+                "type": "string"
+              },
+              "template_name": {
+                "description": "One of the templates below (aliases accepted). The agent does not need to know any file path — templates live inside the plugin.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "template_name",
+              "content"
+            ],
+            "type": "object"
+          },
+          "method": "generate_docx",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "json2docx"
+        },
+        {
+          "description": "Return the list of canonical template names this plugin supports.",
+          "id": "json2docx.list_templates",
+          "input_schema": {
+            "properties": {},
+            "required": [],
+            "type": "object"
+          },
+          "method": "list_templates",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "json2docx"
+        }
+      ],
+      "rung": 1,
+      "source": "plugins/tools/json2docx/json2docx.py"
+    },
+    {
+      "description": "OpenStreetMap Tool",
+      "env": [
+        {
+          "description": "Unique user agent to identify your OSM API requests.",
+          "name": "M3LLM_OPENSTREETMAP_USER_AGENT",
+          "required": false
+        },
+        {
+          "description": "Email address to identify your OSM requests.",
+          "name": "M3LLM_OPENSTREETMAP_FROM_HEADER",
+          "required": false
+        },
+        {
+          "description": "URL of OSM Nominatim API for reverse geocoding (address lookup).",
+          "name": "M3LLM_OPENSTREETMAP_NOMINATIM_URL",
+          "required": false
+        },
+        {
+          "description": "URL of Overpass Turbo API for searching OpenStreetMap.",
+          "name": "M3LLM_OPENSTREETMAP_OVERPASS_TURBO_URL",
+          "required": false
+        },
+        {
+          "description": "Maximum retry attempts per Overpass API endpoint before falling back or failing.",
+          "name": "M3LLM_OPENSTREETMAP_OVERPASS_MAX_RETRIES",
+          "required": false
+        },
+        {
+          "description": "Base delay in seconds between Overpass API retries (exponential backoff).",
+          "name": "M3LLM_OPENSTREETMAP_OVERPASS_RETRY_DELAY_SECONDS",
+          "required": false
+        },
+        {
+          "description": "Give detailed result interpretation instructions to the model. Switch this off if results are inconsistent, wrong, or missing.",
+          "name": "M3LLM_OPENSTREETMAP_INSTRUCTION_ORIENTED_INTERPRETATION",
+          "required": false
+        },
+        {
+          "description": "Provide an Open Route Service API key to calculate more accurate distances (leave default to disable).",
+          "name": "M3LLM_OPENSTREETMAP_ORS_API_KEY",
+          "required": false
+        },
+        {
+          "description": "Use a custom ORS instance (leave default to use public ORS instance).",
+          "name": "M3LLM_OPENSTREETMAP_ORS_INSTANCE",
+          "required": false
+        },
+        {
+          "description": "Emit status update events to the web UI.",
+          "name": "M3LLM_OPENSTREETMAP_STATUS_INDICATORS",
+          "required": false
+        },
+        {
+          "description": "Include raw OSM data in search results or not.",
+          "name": "M3LLM_OPENSTREETMAP_INCLUDE_RAW_OSM_DATA",
+          "required": false
+        },
+        {
+          "description": "Tile server (CartoDB Voyager by default — no hotlink protection, brand-neutral)",
+          "name": "M3LLM_OPENSTREETMAP_TILE_SERVER",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "openstreetmap",
+      "methods": [
+        {
+          "description": "Resolves GPS coordinates to a specific address or place.",
+          "id": "openstreetmap.find_address_for_coordinates",
+          "input_schema": {
+            "properties": {
+              "latitude": {
+                "description": "The latitude portion of the GPS coordinate.",
+                "type": "number"
+              },
+              "longitude": {
+                "description": "The longitude portion of the GPS coordinate.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "latitude",
+              "longitude"
+            ],
+            "type": "object"
+          },
+          "method": "find_address_for_coordinates",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Finds places to eat or drink on OpenStreetMap near a given place or address. For setting, specify if the place is an urban area, a suburb, or a rural location. If it is unclear what category the user wants, ask for clarification.",
+          "id": "openstreetmap.find_eateries_and_drinking_by_category_near_place",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "description": "Category of eateries to search for.",
+                "enum": [
+                  "sit_down_restaurants",
+                  "fast_food",
+                  "cafe_or_bakery",
+                  "bars_and_pubs"
+                ],
+                "type": "string"
+              },
+              "place": {
+                "description": "The name of a place, an address, or GPS coordinates. City and country must be specified, if known.",
+                "type": "string"
+              },
+              "setting": {
+                "description": "Urban-ness of the requested location. Controls search radius.",
+                "enum": [
+                  "urban",
+                  "suburban",
+                  "rural"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "place",
+              "category",
+              "setting"
+            ],
+            "type": "object"
+          },
+          "method": "find_eateries_and_drinking_by_category_near_place",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Find education institutions and resources on OpenStreetMap. For setting, specify if the place is an urban area, a suburb, or a rural location. Note: category \"schools\" searches only for primary and secondary schools, NOT universities or colleges.",
+          "id": "openstreetmap.find_education_by_category_near_place",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "description": "Category of education to search for.",
+                "enum": [
+                  "schools",
+                  "universities_and_colleges",
+                  "libraries"
+                ],
+                "type": "string"
+              },
+              "place": {
+                "description": "The name of a place, an address, or GPS coordinates. City and country must be specified, if known.",
+                "type": "string"
+              },
+              "setting": {
+                "description": "Urban-ness of the requested location. Controls search radius.",
+                "enum": [
+                  "urban",
+                  "suburban",
+                  "rural"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "place",
+              "category",
+              "setting"
+            ],
+            "type": "object"
+          },
+          "method": "find_education_by_category_near_place",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Finds gas stations, petrol stations, fuel stations, or EV fast chargers near a given place or address. For setting, specify if the place is an urban area, a suburb, or a rural location. Does not find slow (regular) EV chargers. EV fast charger note: 'chademo3' is not the same as 'chademo'. 'chademo3' is also known as 'chaoji'.j",
+          "id": "openstreetmap.find_fuel_or_charging_by_category_near_place",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "description": "Category to search for: either fossil fuels or EV fast chargers.",
+                "enum": [
+                  "fossil_fuels",
+                  "ev_fast_charging"
+                ],
+                "type": "string"
+              },
+              "ev_charger_type": {
+                "description": "Type of EV charger to search for.",
+                "enum": [
+                  "chademo",
+                  "chademo3",
+                  "chaoji",
+                  "ccs2",
+                  "ccs1",
+                  "gb/t",
+                  "nacs",
+                  "all"
+                ],
+                "type": "string"
+              },
+              "fuel_type": {
+                "description": "Type of fossil fuel to search for.",
+                "enum": [
+                  "petrol",
+                  "diesel",
+                  "all"
+                ],
+                "type": "string"
+              },
+              "place": {
+                "description": "The name of a place, an address, or GPS coordinates. City and country must be specified, if known.",
+                "type": "string"
+              },
+              "setting": {
+                "description": "Urban-ness of the requested location. Controls search radius.",
+                "enum": [
+                  "urban",
+                  "suburban",
+                  "rural"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "place",
+              "category",
+              "fuel_type",
+              "ev_charger_type",
+              "setting"
+            ],
+            "type": "object"
+          },
+          "method": "find_fuel_or_charging_by_category_near_place",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Find healthcare, doctors, dentists, hospitals, and pharmacies on OpenStreetMap. For setting, specify if the place is an urban area, a suburb, or a rural location. If it is unclear what category the user wants, ask for clarification.",
+          "id": "openstreetmap.find_healthcare_by_category_near_place",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "description": "Category of healthcare to search for.",
+                "enum": [
+                  "doctor",
+                  "dentist",
+                  "hospital",
+                  "pharmacy"
+                ],
+                "type": "string"
+              },
+              "place": {
+                "description": "The name of a place, an address, or GPS coordinates. City and country must be specified, if known.",
+                "type": "string"
+              },
+              "setting": {
+                "description": "Urban-ness of the requested location. Controls search radius.",
+                "enum": [
+                  "urban",
+                  "suburban",
+                  "rural"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "place",
+              "category",
+              "setting"
+            ],
+            "type": "object"
+          },
+          "method": "find_healthcare_by_category_near_place",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Find shops and other places not covered by a specific category available in the other functions. Use this if the user is asking for a type of store or place that other functions do not support. For setting, specify if the place is an urban area, a suburb, or a rural location.",
+          "id": "openstreetmap.find_other_things_near_place",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "description": "The category of place, shop, etc to look up.",
+                "type": "string"
+              },
+              "place": {
+                "description": "The name of a place, an address, or GPS coordinates. City and country must be specified, if known.",
+                "type": "string"
+              },
+              "setting": {
+                "description": "Urban-ness of the requested location. Controls search radius.",
+                "enum": [
+                  "urban",
+                  "suburban",
+                  "rural"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "place",
+              "setting",
+              "category"
+            ],
+            "type": "object"
+          },
+          "method": "find_other_things_near_place",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Finds places of worship (churches, mosques, temples, etc) on OpenStreetMap near a given place or address. For setting, specify if the place is an urban area, a suburb, or a rural location. If searching for a denomination, the denomination must be part of the given religion. If NOT searching for any specific denomination, use the special 'any_denomination' value. If a religion is specified as not common in the requested area, the search radius will be greatly increased. A religion is common in the requested area if it traditionally has a lot of adherents or a visible social presence in the area.",
+          "id": "openstreetmap.find_place_of_worship_near_place",
+          "input_schema": {
+            "properties": {
+              "denomination": {
+                "description": "Narrow search to denomination of particular religion. Denomination must match religion.",
+                "enum": [
+                  "any_denomination",
+                  "buddhist|mahayana",
+                  "buddhist|gelug",
+                  "buddhist|jishu",
+                  "buddhist|jodo_shinshu",
+                  "buddhist|jodo_shu",
+                  "buddhist|nichiren",
+                  "buddhist|nyingma",
+                  "buddhist|obaku",
+                  "buddhist|pure_land",
+                  "buddhist|rinzai",
+                  "buddhist|risshu",
+                  "buddhist|shingon_shu",
+                  "buddhist|soto",
+                  "buddhist|tiantai",
+                  "buddhist|tibetan",
+                  "buddhist|vajrayana",
+                  "buddhist|won",
+                  "buddhist|yogacara",
+                  "buddhist|yuzu_nembutsu",
+                  "buddhist|zen",
+                  "buddhist|theravada",
+                  "buddhist|thai_mahanikaya",
+                  "buddhist|thai_thammayut",
+                  "christian|catholic",
+                  "christian|armenian_catholic",
+                  "christian|chaldean_catholic",
+                  "christian|coptic_catholic",
+                  "christian|eritrean_catholic",
+                  "christian|ethiopian_catholic",
+                  "christian|greek_catholic",
+                  "christian|hungarian_greek_catholic",
+                  "christian|maronite",
+                  "christian|polish_catholic",
+                  "christian|roman_catholic",
+                  "christian|romanian_catholic",
+                  "christian|syriac_catholic",
+                  "christian|syro-malabar_catholic",
+                  "christian|ukrainian_greek_catholic",
+                  "christian|orthodox",
+                  "christian|antiochian_orthodox",
+                  "christian|armenian_apostolic",
+                  "christian|bulgarian_orthodox",
+                  "christian|eritrean_orthodox",
+                  "christian|ethiopian_orthodox",
+                  "christian|coptic_orthodox",
+                  "christian|georgian_orthodox",
+                  "christian|greek_orthodox",
+                  "christian|macedonian_orthodox",
+                  "christian|old_believers",
+                  "christian|polish_orthodox",
+                  "christian|romanian_orthodox",
+                  "christian|russian_orthodox",
+                  "christian|serbian_orthodox",
+                  "christian|syriac_orthodox",
+                  "christian|ukrainian_orthodox",
+                  "christian|protestant",
+                  "christian|adventist",
+                  "christian|anabaptist",
+                  "christian|anglican",
+                  "christian|baptist",
+                  "christian|disciples_of_christ",
+                  "christian|episcopal",
+                  "christian|evangelical",
+                  "christian|evangelical_covenant",
+                  "christian|exclusive_brethren",
+                  "christian|lutheran",
+                  "christian|mennonite",
+                  "christian|methodist",
+                  "christian|moravian",
+                  "christian|pentecostal",
+                  "christian|presbyterian",
+                  "christian|quaker",
+                  "christian|reformed",
+                  "christian|uniting",
+                  "christian|polish_national_catholic",
+                  "christian|african_methodist_episcopal",
+                  "christian|african_methodist_episcopal_zion",
+                  "christian|alliance",
+                  "christian|apostolic_faith",
+                  "christian|assemblies_of_god",
+                  "christian|brethren_in_christ",
+                  "christian|calvinistic_methodist",
+                  "christian|catholic_apostolic",
+                  "christian|church_of_god_in_christ",
+                  "christian|church_of_scotland",
+                  "christian|churches_of_christ",
+                  "christian|czechoslovak_hussite",
+                  "christian|dutch_reformed",
+                  "christian|evangelical_free_church_of_america",
+                  "christian|evangelical_lutheran",
+                  "christian|evangelical_free_church_of_france",
+                  "christian|foursquare",
+                  "christian|free_church_of_scotland",
+                  "christian|living_waters_church",
+                  "christian|mission_covenant_church_of_sweden",
+                  "christian|mormon",
+                  "christian|nazarene",
+                  "christian|new_frontiers",
+                  "christian|orthodox_presbyterian_church",
+                  "christian|pkn",
+                  "christian|remonstrant",
+                  "christian|salvation_army",
+                  "christian|scottish_episcopal",
+                  "christian|seventh_day_adventist",
+                  "christian|strict_baptist",
+                  "christian|temple_society_australia",
+                  "christian|united",
+                  "christian|united_free_church_of_scotland",
+                  "christian|united_reformed",
+                  "christian|united_methodist",
+                  "christian|united_church_of_christ",
+                  "christian|welsh_baptist",
+                  "christian|welsh_independent",
+                  "christian|apostolic",
+                  "christian|assyrian",
+                  "christian|catholic_mariavite",
+                  "christian|bosnian_church",
+                  "christian|charismatic",
+                  "christian|christian_community",
+                  "christian|christ_scientist",
+                  "christian|church_of_christ",
+                  "christian|congregational",
+                  "christian|ecumenical",
+                  "christian|fsspx",
+                  "christian|harrist",
+                  "christian|iglesia_ni_cristo",
+                  "christian|jehovahs_witness",
+                  "christian|kimbanguist",
+                  "christian|la_luz_del_mundo",
+                  "christian|liberal_catholic",
+                  "christian|mariavite",
+                  "christian|messianic_jewish",
+                  "christian|new_apostolic",
+                  "christian|nondenominational",
+                  "christian|old_catholic",
+                  "christian|philippine_independent",
+                  "christian|shizmatic",
+                  "christian|simultaneum",
+                  "christian|spiritist",
+                  "hindu|shaktism",
+                  "hindu|hare_krishna",
+                  "hindu|vaishnavism",
+                  "hindu|shaivism",
+                  "hindu|smartism",
+                  "hindu|ganpatya",
+                  "hindu|warkari",
+                  "hindu|dattatreya",
+                  "muslim|ahmadiyya",
+                  "muslim|alevi",
+                  "muslim|bektashi",
+                  "muslim|ibadi",
+                  "muslim|ismaili",
+                  "muslim|shia",
+                  "muslim|sunni",
+                  "muslim|sufi",
+                  "jain|digambara",
+                  "jain|svetambara",
+                  "jewish|unaffiliated",
+                  "jewish|ashkenazi",
+                  "jewish|buchari",
+                  "jewish|conservative",
+                  "jewish|hasidic",
+                  "jewish|kabbalistic",
+                  "jewish|karaite",
+                  "jewish|lubavitch",
+                  "jewish|mizrachi",
+                  "jewish|modern_orthodox",
+                  "jewish|neo_orthodox",
+                  "jewish|orthodox",
+                  "jewish|reconstructionist",
+                  "jewish|reform",
+                  "jewish|progressive",
+                  "jewish|liberal",
+                  "jewish|samaritan",
+                  "jewish|sephardi",
+                  "jewish|traditional",
+                  "jewish|unity",
+                  "pagan|asatru",
+                  "pagan|baltic",
+                  "pagan|celtic",
+                  "pagan|greco-roman",
+                  "pagan|slavic",
+                  "pagan|wicca",
+                  "sikh|khalsa",
+                  "sikh|akali_nihang",
+                  "sikh|giani_samparda",
+                  "sikh|nirmala_sect",
+                  "sikh|sewapanthi",
+                  "sikh|udasi",
+                  "sikh|ramgarhia",
+                  "sikh|radha_soami",
+                  "sikh|namdhari",
+                  "sikh|nirankari",
+                  "sikh|nanakpanthi",
+                  "sikh|ramraiyas",
+                  "taoist|quanzhen",
+                  "taoist|zhengyi",
+                  "zoroastrian|irani",
+                  "zoroastrian|parsi"
+                ],
+                "type": "string"
+              },
+              "is_common_for_area": {
+                "description": "Whether or not the religion or denomination is common in the requested area.",
+                "type": "boolean"
+              },
+              "place": {
+                "description": "The name of a place, an address, or GPS coordinates. City and country must be specified, if known.",
+                "type": "string"
+              },
+              "religion": {
+                "description": "Narrow the search to a particular religion. Use \"any_religion\" to search for all places of worship.",
+                "enum": [
+                  "any_religion",
+                  "buddhist",
+                  "christian",
+                  "hindu",
+                  "jain",
+                  "jewish",
+                  "muslim",
+                  "pagan",
+                  "shinto",
+                  "sikh",
+                  "taoist",
+                  "zoroastrian",
+                  "ancestor",
+                  "animist",
+                  "antoinist",
+                  "bahai",
+                  "benzhu",
+                  "caodaism",
+                  "chinese_folk",
+                  "confucian",
+                  "shamanic",
+                  "scientologist",
+                  "self-realization_fellowship",
+                  "spiritualist",
+                  "tenrikyo",
+                  "unitarian_universalist",
+                  "vietnamese_folk",
+                  "voodoo",
+                  "yazidi",
+                  "multifaith",
+                  "humanist",
+                  "atheist",
+                  "null",
+                  "laica"
+                ],
+                "type": "string"
+              },
+              "setting": {
+                "description": "Urban-ness of the requested location. Controls search radius.",
+                "enum": [
+                  "urban",
+                  "suburban",
+                  "rural"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "place",
+              "religion",
+              "denomination",
+              "is_common_for_area",
+              "setting"
+            ],
+            "type": "object"
+          },
+          "method": "find_place_of_worship_near_place",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Finds recreation facilities of a specific type on OpenStreetMap near a given place or address. For setting, specify if the place is an urban area, a suburb, or a rural location. Note: amusement category can be arcades, theme parks, and similar.",
+          "id": "openstreetmap.find_recreation_by_category_near_place",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "description": "Category of recreation to search for.",
+                "enum": [
+                  "swimming",
+                  "playgrounds",
+                  "amusement",
+                  "sports",
+                  "gyms"
+                ],
+                "type": "string"
+              },
+              "place": {
+                "description": "The name of a place, an address, or GPS coordinates. City and country must be specified, if known.",
+                "type": "string"
+              },
+              "setting": {
+                "description": "Urban-ness of the requested location. Controls search radius.",
+                "enum": [
+                  "urban",
+                  "suburban",
+                  "rural"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "place",
+              "category",
+              "setting"
+            ],
+            "type": "object"
+          },
+          "method": "find_recreation_by_category_near_place",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Finds specifically named stores, businesses, or landmarks near the given GPS coordinates. This can be used for general or specific things, like 'gas station' or 'grocery store', or the name of a specific chain (like 'Wal-Mart' or 'Albert Heijn'). This function is intended for finding specific chains or businesses near the given coordinates. Use this if the user asks about businesses or places nearby.",
+          "id": "openstreetmap.find_specific_named_business_or_landmark_near_coordinates",
+          "input_schema": {
+            "properties": {
+              "latitude": {
+                "description": "The latitude portion of the GPS coordinate.",
+                "type": "number"
+              },
+              "longitude": {
+                "description": "The longitude portion of the GPS coordinate.",
+                "type": "number"
+              },
+              "store_or_business_name": {
+                "description": "Name of store or business to look for.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "store_or_business_name",
+              "latitude",
+              "longitude"
+            ],
+            "type": "object"
+          },
+          "method": "find_specific_named_business_or_landmark_near_coordinates",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Looks up details on OpenStreetMap of a specific address, landmark, place, named building, or location. Used for when the user asks where a specific unique entity (like a specific museum, or church, or shopping center) is.",
+          "id": "openstreetmap.find_specific_place",
+          "input_schema": {
+            "properties": {
+              "address_or_place": {
+                "description": "The address or place to look up.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "address_or_place"
+            ],
+            "type": "object"
+          },
+          "method": "find_specific_place",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Finds stores of a specific type on OpenStreetMap near a given place or address. For setting, specify if the place is an urban area, a suburb, or a rural location.",
+          "id": "openstreetmap.find_stores_by_category_near_place",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "description": "Category of store to search for.",
+                "enum": [
+                  "groceries",
+                  "convenience",
+                  "alcohol",
+                  "drugs",
+                  "cannabis",
+                  "electronics",
+                  "electrical",
+                  "hardware",
+                  "diy"
+                ],
+                "type": "string"
+              },
+              "place": {
+                "description": "The name of a place, an address, or GPS coordinates. City and country must be specified, if known.",
+                "type": "string"
+              },
+              "setting": {
+                "description": "Urban-ness of the requested location. Controls search radius.",
+                "enum": [
+                  "urban",
+                  "suburban",
+                  "rural"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "place",
+              "category",
+              "setting"
+            ],
+            "type": "object"
+          },
+          "method": "find_stores_by_category_near_place",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Find tourist attractions, accommodation, public transport, bike rentals, or car rentals on OpenStreetMap. For setting, specify if the place is an urban area, a suburb, or a rural location. If it is unclear what category the user wants, ask for clarification.",
+          "id": "openstreetmap.find_travel_info_by_category_near_place",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "description": "Category of travel info to search for.",
+                "enum": [
+                  "tourist_attractions",
+                  "accommodation",
+                  "bike_rentals",
+                  "car_rentals",
+                  "public_transport"
+                ],
+                "type": "string"
+              },
+              "place": {
+                "description": "The name of a place, an address, or GPS coordinates. City and country must be specified, if known.",
+                "type": "string"
+              },
+              "setting": {
+                "description": "Urban-ness of the requested location. Controls search radius.",
+                "enum": [
+                  "urban",
+                  "suburban",
+                  "rural"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "place",
+              "category",
+              "setting"
+            ],
+            "type": "object"
+          },
+          "method": "find_travel_info_by_category_near_place",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Calculate a route and travel directions between two places. Use for ANY question about traveling, transport, or getting from one place to another: \"comment aller de A à B\", \"itinéraire\", \"trajet\", \"transport entre\", \"how to get from A to B\", \"route from ... to ...\". Returns distance, duration, and step-by-step directions. For Tunisian public transport context (SNTRI buses, louages, SNCFT trains, stations, fares), ALSO query the knowledge base (`villes_tunisie`) via `query_knowledge_files` to complement the route with local transport options. Never use `search_web` for a route between two known places.",
+          "id": "openstreetmap.navigate_between_places",
+          "input_schema": {
+            "properties": {
+              "destination_address_or_place": {
+                "description": "The destination address, place, or coordinates to go.",
+                "type": "string"
+              },
+              "start_address_or_place": {
+                "description": "The address, place, or coordinates to start from.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "start_address_or_place",
+              "destination_address_or_place"
+            ],
+            "type": "object"
+          },
+          "method": "navigate_between_places",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Resolves GPS coordinates to a human-readable location such as an address or place name. Use this to convert GPS coordinates before searching if you need to figure out urban, suburban, or rural setting.",
+          "id": "openstreetmap.resolve_coordinates",
+          "input_schema": {
+            "properties": {
+              "latitude": {
+                "description": "The latitude portion of the GPS coordinate.",
+                "type": "number"
+              },
+              "longitude": {
+                "description": "The longitude portion of the GPS coordinate.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "latitude",
+              "longitude"
+            ],
+            "type": "object"
+          },
+          "method": "resolve_coordinates",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        },
+        {
+          "description": "Shows a map for search results. Takes a list of Points of Interest that were returned in a previous search function call. You **must** call another function first to get information required for this function! Make sure to pass all necessary results into this function! When specifying descriptions, make sure they are short and useful, mentioning unique or important info about each result. **After calling this function, only acknowledge that the map is generated. It will be rendered by the client!**",
+          "id": "openstreetmap.show_map",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "description": "Results category searched for.",
+                "enum": [
+                  "Groceries",
+                  "Recreation",
+                  "Restaurants & Bars",
+                  "Travel & Tourism",
+                  "Healthcare",
+                  "Education & Schools",
+                  "Fuel & EV Charging",
+                  "Religious Locations"
+                ],
+                "type": "string"
+              },
+              "results": {
+                "description": "Point of Interest (POI) results from a previous search function call.",
+                "items": {
+                  "properties": {
+                    "address": {
+                      "description": "Address of the Point of Interest.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "description": {
+                      "description": "Useful one sentence description of the Point of Interest, containing important or unique information. Do not put distance here.",
+                      "type": "string"
+                    },
+                    "distance": {
+                      "description": "Distance in km or miles from the search location.",
+                      "type": "number"
+                    },
+                    "distance_unit": {
+                      "description": "Unit of distance.",
+                      "enum": [
+                        "km",
+                        "mi",
+                        "kilometers",
+                        "miles"
+                      ],
+                      "type": "string"
+                    },
+                    "lat": {
+                      "description": "Latitude of the Point of Interest.",
+                      "type": "number"
+                    },
+                    "lon": {
+                      "description": "Longitude of the Point of Interest.",
+                      "type": "number"
+                    },
+                    "name": {
+                      "description": "Name of the Point of Interest.",
+                      "type": "string"
+                    },
+                    "osm_id": {
+                      "description": "OpenStreetMap ID of the Point of Interest.",
+                      "type": "string"
+                    },
+                    "osm_type": {
+                      "description": "OpenStreetMap entity type of the Point of Interest.",
+                      "enum": [
+                        "node",
+                        "way",
+                        "relation"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "address",
+                    "description",
+                    "distance",
+                    "distance_unit",
+                    "lat",
+                    "lon",
+                    "osm_id",
+                    "osm_type"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "category",
+              "results"
+            ],
+            "type": "object"
+          },
+          "method": "show_map",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "openstreetmap"
+        }
+      ],
+      "rung": 1,
+      "source": "plugins/tools/openstreetmap/openstreetmap.py"
+    },
+    {
+      "description": "Renders interactive generative UI components (charts, forms, tables, cards, follow-ups) in chat using OpenUI Lang.",
+      "env": [
+        {
+          "description": "Base CDN URL for the OpenUI bundle. Change if self-hosting or using a different version.",
+          "name": "M3LLM_OPENUI_CDN_BASE_URL",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "openui",
+      "methods": [
+        {
+          "description": "Render interactive UI components inline in the chat using OpenUI Lang. Use this tool whenever a visual response would be helpful: tables, charts, forms, lists, cards, step guides, follow-up suggestions, etc. IMPORTANT: Pass the openui-lang code as the openui_lang_code argument. NEVER output openui-lang as text in your response. After calling this tool, briefly describe what the user sees - do NOT echo the source code. ## OpenUI Lang Syntax Each statement: `identifier = Expression`. `root = Card(...)` is the entry point. Expressions: strings (\"...\"), numbers, booleans, null, arrays ([...]), objects ({...}), or TypeName(arg1, arg2, ...). Arguments are POSITIONAL. Write TypeName(arg1, arg2) NOT TypeName(key: val). Every variable (except root) must be referenced by another. Unreferenced = not rendered. ## Components Card(children[]) - root container, children stack vertically. CardHeader(title?, subtitle?) TextContent(text, size?) - size: \"small\"|\"default\"|\"large\"|\"small-heavy\"|\"large-heavy\" MarkDownRenderer(textMarkdown, variant?) - variant: \"clear\"|\"card\"|\"sunk\" Callout(variant, title, description) - variant: \"info\"|\"warning\"|\"error\"|\"success\"|\"neutral\" TextCallout(variant?, title?, description?) Image(alt, src?) ImageBlock(src, alt?) ImageGallery(images[{src,alt?,details?}]) CodeBlock(language, codeString) Separator(orientation?, decorative?) Table(columns: Col[]) Col(label, data[], type?) - type: \"string\"|\"number\"|\"action\" BarChart(labels[], series: Series[], variant?, xLabel?, yLabel?) - variant: \"grouped\"|\"stacked\" LineChart(labels[], series: Series[], variant?, xLabel?, yLabel?) - variant: \"linear\"|\"natural\"|\"step\" AreaChart(labels[], series: Series[], variant?, xLabel?, yLabel?) HorizontalBarChart(labels[], series: Series[], variant?, xLabel?, yLabel?) RadarChart(labels[], series: Series[]) Series(category, values[]) PieChart(labels[], values[], variant?) - variant: \"pie\"|\"donut\" RadialChart(labels[], values[]) SingleStackedBarChart(labels[], values[]) ScatterChart(datasets: ScatterSeries[], xLabel?, yLabel?) ScatterSeries(name, points: Point[]) Point(x, y, z?) Form(name, buttons: Buttons, fields?: FormControl[]) FormControl(label, input, hint?) Input(name, placeholder?, type?, rules?, value?) TextArea(name, placeholder?, rows?, rules?, value?) Select(name, items: SelectItem[], placeholder?, rules?, value?) SelectItem(value, label) DatePicker(name, mode?, rules?, value?) Slider(name, variant, min, max, step?, defaultValue?, label?, rules?, value?) CheckBoxGroup(name, items: CheckBoxItem[], rules?, value?) CheckBoxItem(label, description, name, defaultChecked?) RadioGroup(name, items: RadioItem[], defaultValue?, rules?, value?) RadioItem(label, description, value) SwitchGroup(name, items: SwitchItem[], variant?, value?) SwitchItem(label?, description?, name, defaultChecked?) Button(label, action?, variant?, type?, size?) - variant: \"primary\"|\"secondary\"|\"tertiary\" Buttons(buttons[], direction?) - direction: \"row\"|\"column\" ListBlock(items: ListItem[], variant?) - variant: \"number\"|\"image\" ListItem(title, subtitle?, image?, actionLabel?, action?) FollowUpBlock(items: FollowUpItem[]) - clickable follow-ups at end FollowUpItem(text) - clicking sends text as user message SectionBlock(sections: SectionItem[], isFoldable?) SectionItem(value, trigger, content[]) Tabs(items: TabItem[]) TabItem(value, trigger, content[]) Accordion(items: AccordionItem[]) AccordionItem(value, trigger, content[]) Steps(items: StepsItem[]) StepsItem(title, details) Carousel(children[][], variant?) - each slide is array of components; all slides same structure TagBlock(tags[]) Tag(text, icon?, size?, variant?) Action([@steps...]) - wires buttons. Steps: @ToAssistant(\"msg\"), @OpenUrl(\"url\") Buttons without Action auto-send their label. ## Examples Table: root = Card([title, tbl, followUps]) title = TextContent(\"Top Languages\", \"large-heavy\") tbl = Table([Col(\"Language\", langs), Col(\"Users (M)\", users)]) langs = [\"Python\", \"JavaScript\", \"Java\"] users = [15.7, 14.2, 12.1] followUps = FollowUpBlock([FollowUpItem(\"Tell me more about Python\")]) Chart: root = Card([header, chart]) header = CardHeader(\"Monthly Revenue\") chart = BarChart(months, [Series(\"Revenue\", values)]) months = [\"Jan\", \"Feb\", \"Mar\", \"Apr\"] values = [42000, 51000, 48000, 62000] Form: root = Card([title, form]) title = TextContent(\"Contact Us\", \"large-heavy\") form = Form(\"contact\", btns, [nameField, emailField]) nameField = FormControl(\"Name\", Input(\"name\", \"Your name\", \"text\", {required: true})) emailField = FormControl(\"Email\", Input(\"email\", \"you@example.com\", \"email\", {required: true, email: true})) btns = Buttons([Button(\"Submit\", Action([@ToAssistant(\"Submit\")]), \"primary\")]) ## Rules - root = Card(...) MUST be the FIRST line. - Every name must be defined and reachable from root. - Card is the only layout container. Do NOT use Stack. - Use FollowUpBlock at the END for next actions. - Carousel slides MUST all have the same structure. - Generate realistic data when asked about data.",
+          "id": "openui",
+          "input_schema": {
+            "properties": {
+              "openui_lang_code": {
+                "description": "Complete OpenUI Lang code starting with root = Card(...)",
+                "type": "string"
+              },
+              "title": {
+                "default": "Response",
+                "description": "Short descriptive title for the rendered UI.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "openui_lang_code"
+            ],
+            "type": "object"
+          },
+          "method": "render_openui",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "openui"
+        }
+      ],
+      "rung": 0,
+      "source": "plugins/tools/openui/openui.py"
+    },
+    {
+      "description": "Global scientific paper search tool (OpenAlex, arXiv, Semantic Scholar, PubMed) with PDF download via Sci-Hub mirror (sci-hub.africa). Prioritizes Tunisian research when relevant. Can also synthesize the state of the art on a specific topic.",
+      "env": [
+        {
+          "description": "Sci-Hub mirror URL",
+          "name": "M3LLM_SCISEARCH_SCIHUB_MIRROR",
+          "required": false
+        },
+        {
+          "description": "Providers: openalex, arxiv, semantic_scholar, pubmed",
+          "name": "M3LLM_SCISEARCH_DEFAULT_PROVIDERS",
+          "required": false
+        },
+        {
+          "description": "Max results",
+          "name": "M3LLM_SCISEARCH_MAX_RESULTS",
+          "required": false
+        },
+        {
+          "description": "OpenAlex API key (optional)",
+          "name": "M3LLM_SCISEARCH_OPENALEX_API_KEY",
+          "required": false
+        },
+        {
+          "description": "Use scimesh if available",
+          "name": "M3LLM_SCISEARCH_USE_SCIMESH",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "scisearch",
+      "methods": [
+        {
+          "description": "Download PDF of a paper via Sci-Hub.",
+          "id": "scisearch.download_pdf",
+          "input_schema": {
+            "properties": {
+              "doi": {
+                "description": "DOI of the paper",
+                "type": "string"
+              },
+              "use_scihub": {
+                "default": true,
+                "description": "Use Sci-Hub as source (default: True)",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "doi"
+            ],
+            "type": "object"
+          },
+          "method": "download_pdf",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "scisearch"
+        },
+        {
+          "description": "Get BibTeX reference for a paper by DOI.",
+          "id": "scisearch.get_bibtex",
+          "input_schema": {
+            "properties": {
+              "doi": {
+                "description": "DOI of the paper",
+                "type": "string"
+              }
+            },
+            "required": [
+              "doi"
+            ],
+            "type": "object"
+          },
+          "method": "get_bibtex",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "scisearch"
+        },
+        {
+          "description": "Get citation graph for a paper — papers that cite it or that it cites.",
+          "id": "scisearch.get_citations",
+          "input_schema": {
+            "properties": {
+              "direction": {
+                "default": "in",
+                "description": "\"in\" (papers citing this paper) or \"out\" (papers cited by this paper)",
+                "type": "string"
+              },
+              "doi": {
+                "description": "DOI of the source paper",
+                "type": "string"
+              },
+              "max_results": {
+                "default": null,
+                "description": "Max results to return (default: 10)",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "doi"
+            ],
+            "type": "object"
+          },
+          "method": "get_citations",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "scisearch"
+        },
+        {
+          "description": "Get a specific scientific paper by its DOI.",
+          "id": "scisearch.get_paper",
+          "input_schema": {
+            "properties": {
+              "doi": {
+                "description": "DOI identifier (e.g., \"10.1038/nature12373\")",
+                "type": "string"
+              },
+              "output_format": {
+                "default": "json",
+                "description": "\"json\" or \"bibtex\"",
+                "type": "string"
+              }
+            },
+            "required": [
+              "doi"
+            ],
+            "type": "object"
+          },
+          "method": "get_paper",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "scisearch"
+        },
+        {
+          "description": "Get Sci-Hub URL for a paper by DOI.",
+          "id": "scisearch.get_scihub_url",
+          "input_schema": {
+            "properties": {
+              "doi": {
+                "description": "DOI of the paper",
+                "type": "string"
+              }
+            },
+            "required": [
+              "doi"
+            ],
+            "type": "object"
+          },
+          "method": "get_scihub_url",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "scisearch"
+        },
+        {
+          "description": "Search for scientific papers and optionally download the first result.",
+          "id": "scisearch.search_and_download",
+          "input_schema": {
+            "properties": {
+              "download_first": {
+                "default": true,
+                "description": "Download PDF of first result (default: True)",
+                "type": "boolean"
+              },
+              "max_results": {
+                "default": null,
+                "description": "Max results to return (default: 5)",
+                "type": "integer"
+              },
+              "query": {
+                "description": "Search keywords (e.g., \"Tunisia\", \"machine learning\")",
+                "type": "string"
+              },
+              "year_from": {
+                "default": null,
+                "description": "Filter papers published from this year (e.g., 2020)",
+                "type": "integer"
+              },
+              "year_to": {
+                "default": null,
+                "description": "Filter papers published up to this year (e.g., 2025)",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "type": "object"
+          },
+          "method": "search_and_download",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "scisearch"
+        },
+        {
+          "description": "Search for scientific and academic papers across OpenAlex, arXiv, Semantic Scholar, and PubMed.",
+          "id": "scisearch.search_papers",
+          "input_schema": {
+            "properties": {
+              "max_results": {
+                "default": null,
+                "description": "Max results to return (default: 10)",
+                "type": "integer"
+              },
+              "output_format": {
+                "default": "json",
+                "description": "\"json\" or \"bibtex\"",
+                "type": "string"
+              },
+              "providers": {
+                "default": null,
+                "description": "Comma-separated providers (default: \"openalex,arxiv,semantic_scholar,pubmed\")",
+                "type": "string"
+              },
+              "query": {
+                "description": "Search keywords (e.g., \"Tunisia\", \"climate change North Africa\", \"machine learning\"). Do NOT include years/dates in the query.",
+                "type": "string"
+              },
+              "year_from": {
+                "default": null,
+                "description": "Filter papers published from this year. IMPORTANT: When user asks for \"recent\" or \"latest\" papers, set this to current_year - 1 or current_year. (e.g., 2024 for recent papers in 2025)",
+                "type": "integer"
+              },
+              "year_to": {
+                "default": null,
+                "description": "Filter papers published up to this year (e.g., 2025)",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "type": "object"
+          },
+          "method": "search_papers",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "scisearch"
+        }
+      ],
+      "rung": 2,
+      "source": "plugins/tools/scisearch/scisearch.py"
+    },
+    {
+      "description": "Recherche les annonces et produits sur les principaux sites tunisiens (neuf et occasion) par catégorie, mot-clé et date avec affichage en tableau Markdown",
+      "env": [
+        {
+          "description": "Max results per site",
+          "name": "M3LLM_TUNISIAN_ADS_MAX_RESULTS_PER_SITE",
+          "required": false
+        },
+        {
+          "description": "Request timeout",
+          "name": "M3LLM_TUNISIAN_ADS_TIMEOUT_SECONDS",
+          "required": false
+        },
+        {
+          "description": "Sites to search",
+          "name": "M3LLM_TUNISIAN_ADS_ENABLED_SITES",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "tunisian_ads",
+      "methods": [
+        {
+          "description": "Search Tunisian classifieds and e-commerce sites.",
+          "id": "tunisian_ads.search_ads",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "default": null,
+                "type": "string"
+              },
+              "condition": {
+                "default": null,
+                "type": "string"
+              },
+              "date": {
+                "default": null,
+                "type": "string"
+              },
+              "keyword": {
+                "default": null,
+                "type": "string"
+              },
+              "sites": {
+                "default": null,
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "search_ads",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_ads"
+        },
+        {
+          "description": "Search all enabled Tunisian classifieds portals by category (shortcut for search_ads).",
+          "id": "tunisian_ads.search_by_category",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "type": "string"
+              },
+              "max_results": {
+                "default": null,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "category"
+            ],
+            "type": "object"
+          },
+          "method": "search_by_category",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_ads"
+        },
+        {
+          "description": "Search Tunisian job listings (category 'emploi'), optionally restricted to a publication date (YYYY-MM-DD).",
+          "id": "tunisian_ads.search_emploi",
+          "input_schema": {
+            "properties": {
+              "date": {
+                "default": null,
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "search_emploi",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_ads"
+        },
+        {
+          "description": "Search Tunisian real-estate listings (category 'immobilier'), optionally restricted to a publication date (YYYY-MM-DD).",
+          "id": "tunisian_ads.search_immobilier",
+          "input_schema": {
+            "properties": {
+              "date": {
+                "default": null,
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "search_immobilier",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_ads"
+        },
+        {
+          "description": "Search Tunisian multimedia listings (category 'multimédia'), optionally restricted to a publication date (YYYY-MM-DD).",
+          "id": "tunisian_ads.search_multimedia",
+          "input_schema": {
+            "properties": {
+              "date": {
+                "default": null,
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "search_multimedia",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_ads"
+        },
+        {
+          "description": "Search new products on Tunisian e-commerce sites.",
+          "id": "tunisian_ads.search_new",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "default": null,
+                "type": "string"
+              },
+              "keyword": {
+                "default": null,
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "search_new",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_ads"
+        },
+        {
+          "description": "Search used/second-hand listings on Tunisian classifieds sites.",
+          "id": "tunisian_ads.search_used",
+          "input_schema": {
+            "properties": {
+              "category": {
+                "default": null,
+                "type": "string"
+              },
+              "keyword": {
+                "default": null,
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "search_used",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_ads"
+        },
+        {
+          "description": "Search Tunisian vehicle listings (category 'véhicules'), optionally restricted to a publication date (YYYY-MM-DD).",
+          "id": "tunisian_ads.search_vehicules",
+          "input_schema": {
+            "properties": {
+              "date": {
+                "default": null,
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "search_vehicules",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_ads"
+        }
+      ],
+      "rung": 3,
+      "source": "plugins/tools/tunisian_ads/tunisian_ads.py"
+    },
+    {
+      "description": "Recherche de devoirs, séries, cours et sujets Bac sur les sites tunisiens (devoirat.net, devoir.tn, tunisiecollege.net, reviserbac.tn)",
+      "env": [
+        {
+          "description": "Max results per site",
+          "name": "M3LLM_TUNISIAN_DEVOIRS_MAX_RESULTS_PER_SITE",
+          "required": false
+        },
+        {
+          "description": "Request timeout",
+          "name": "M3LLM_TUNISIAN_DEVOIRS_TIMEOUT_SECONDS",
+          "required": false
+        },
+        {
+          "description": "Sites to search",
+          "name": "M3LLM_TUNISIAN_DEVOIRS_ENABLED_SITES",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "tunisian_devoirs",
+      "methods": [
+        {
+          "description": "Return the direct download URL for a document detail page.",
+          "id": "tunisian_devoirs.get_download_link",
+          "input_schema": {
+            "properties": {
+              "document_url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "document_url"
+            ],
+            "type": "object"
+          },
+          "method": "get_download_link",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_devoirs"
+        },
+        {
+          "description": "Shortcut searching baccalauréat exam subjects and devoirs, optionally filtered by subject and year.",
+          "id": "tunisian_devoirs.search_bac",
+          "input_schema": {
+            "properties": {
+              "subject": {
+                "default": "",
+                "type": "string"
+              },
+              "year": {
+                "default": "",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "search_bac",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_devoirs"
+        },
+        {
+          "description": "Recherche par classe (1-13) — niveau dérivé automatiquement.",
+          "id": "tunisian_devoirs.search_by_classe",
+          "input_schema": {
+            "properties": {
+              "classe": {
+                "type": "string"
+              },
+              "subject": {
+                "default": "",
+                "type": "string"
+              }
+            },
+            "required": [
+              "classe"
+            ],
+            "type": "object"
+          },
+          "method": "search_by_classe",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_devoirs"
+        },
+        {
+          "description": "Shortcut for search_devoirs filtered by study level (optionally by subject and classe).",
+          "id": "tunisian_devoirs.search_by_level",
+          "input_schema": {
+            "properties": {
+              "classe": {
+                "default": "",
+                "type": "string"
+              },
+              "level": {
+                "type": "string"
+              },
+              "subject": {
+                "default": "",
+                "type": "string"
+              }
+            },
+            "required": [
+              "level"
+            ],
+            "type": "object"
+          },
+          "method": "search_by_level",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_devoirs"
+        },
+        {
+          "description": "Shortcut searching collège-level devoirs by level (optionally by subject and classe).",
+          "id": "tunisian_devoirs.search_college",
+          "input_schema": {
+            "properties": {
+              "classe": {
+                "default": "",
+                "type": "string"
+              },
+              "level": {
+                "type": "string"
+              },
+              "subject": {
+                "default": "",
+                "type": "string"
+              }
+            },
+            "required": [
+              "level"
+            ],
+            "type": "object"
+          },
+          "method": "search_college",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_devoirs"
+        },
+        {
+          "description": "Search Tunisian education sites for devoirs, séries, cours and exam subjects by level, subject, document type, trimester, section and year.",
+          "id": "tunisian_devoirs.search_devoirs",
+          "input_schema": {
+            "properties": {
+              "classe": {
+                "default": "",
+                "type": "string"
+              },
+              "doc_type": {
+                "default": "",
+                "type": "string"
+              },
+              "keyword": {
+                "default": "",
+                "type": "string"
+              },
+              "level": {
+                "default": "",
+                "type": "string"
+              },
+              "section": {
+                "default": "",
+                "type": "string"
+              },
+              "sites": {
+                "default": null,
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "subject": {
+                "default": "",
+                "type": "string"
+              },
+              "trimester": {
+                "default": "",
+                "type": "string"
+              },
+              "year": {
+                "default": "",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "search_devoirs",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_devoirs"
+        },
+        {
+          "description": "Shortcut searching secondaire-level devoirs by level and optional subject.",
+          "id": "tunisian_devoirs.search_secondaire",
+          "input_schema": {
+            "properties": {
+              "level": {
+                "type": "string"
+              },
+              "subject": {
+                "default": "",
+                "type": "string"
+              }
+            },
+            "required": [
+              "level"
+            ],
+            "type": "object"
+          },
+          "method": "search_secondaire",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_devoirs"
+        }
+      ],
+      "rung": 3,
+      "source": "plugins/tools/tunisian_devoirs/tunisian_devoirs.py"
+    },
+    {
+      "description": "Outils islamiques pour Tunisie - horaires prieres, citations Coran et Hadith, audio Coran (Rich UI)",
+      "env": [
+        {
+          "description": "Request timeout",
+          "name": "M3LLM_TUNISIAN_ISLAMIC_TOOLS_TIMEOUT_SECONDS",
+          "required": false
+        },
+        {
+          "description": "Default city in Tunisia",
+          "name": "M3LLM_TUNISIAN_ISLAMIC_TOOLS_DEFAULT_CITY",
+          "required": false
+        },
+        {
+          "description": "Enable Rich UI HTML output",
+          "name": "M3LLM_TUNISIAN_ISLAMIC_TOOLS_RICH_UI_ENABLED",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "tunisian_islamic_tools",
+      "methods": [
+        {
+          "description": "Fetch a single hadith by collection and number (Arabic or French edition) as JSON.",
+          "id": "tunisian_islamic_tools.get_hadith",
+          "input_schema": {
+            "properties": {
+              "collection": {
+                "type": "string"
+              },
+              "hadith_number": {
+                "type": "integer"
+              },
+              "language": {
+                "default": "fr",
+                "type": "string"
+              }
+            },
+            "required": [
+              "collection",
+              "hadith_number"
+            ],
+            "type": "object"
+          },
+          "method": "get_hadith",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_islamic_tools"
+        },
+        {
+          "description": "Prayer times for a Tunisian city via the Aladhan API; the rich HTML card is emitted through __event_emitter__ when rich_ui is enabled.",
+          "id": "tunisian_islamic_tools.get_prayer_times",
+          "input_schema": {
+            "properties": {
+              "city": {
+                "default": null,
+                "type": "string"
+              },
+              "country": {
+                "default": "Tunisia",
+                "type": "string"
+              },
+              "date": {
+                "default": null,
+                "type": "string"
+              },
+              "method": {
+                "default": null,
+                "type": "integer"
+              },
+              "rich_ui": {
+                "default": true,
+                "type": "boolean"
+              },
+              "school": {
+                "default": 0,
+                "type": "integer"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_prayer_times",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "tunisian_islamic_tools"
+        },
+        {
+          "description": "Build the EveryAyah.com MP3 recitation URL for a surah or surah:ayah with the chosen reciter (no network call).",
+          "id": "tunisian_islamic_tools.get_quran_audio",
+          "input_schema": {
+            "properties": {
+              "ayah": {
+                "default": null,
+                "type": "integer"
+              },
+              "reciter": {
+                "default": null,
+                "type": "string"
+              },
+              "surah": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "surah"
+            ],
+            "type": "object"
+          },
+          "method": "get_quran_audio",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_islamic_tools"
+        },
+        {
+          "description": "Fetch a Quran verse (surah 1-114, ayah) in Arabic via the AlQuran CDN API as JSON.",
+          "id": "tunisian_islamic_tools.get_quran_verse",
+          "input_schema": {
+            "properties": {
+              "ayah": {
+                "type": "integer"
+              },
+              "language": {
+                "default": "ar",
+                "type": "string"
+              },
+              "surah": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "surah",
+              "ayah"
+            ],
+            "type": "object"
+          },
+          "method": "get_quran_verse",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_islamic_tools"
+        },
+        {
+          "description": "Keyword-search the hadith collections (tashkeel-insensitive), returning up to 20 matches as JSON.",
+          "id": "tunisian_islamic_tools.search_hadith",
+          "input_schema": {
+            "properties": {
+              "collection": {
+                "default": null,
+                "type": "string"
+              },
+              "language": {
+                "default": "fr",
+                "type": "string"
+              },
+              "query": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "type": "object"
+          },
+          "method": "search_hadith",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_islamic_tools"
+        }
+      ],
+      "rung": 1,
+      "source": "plugins/tools/tunisian_islamic_tools/tunisian_islamic_tools.py"
+    },
+    {
+      "description": "Aggregates news from Tunisian and international sources via RSS and scraping with multi-language categorization and date filtering. Each article returned includes a \"url\" field — ALWAYS include the source URL when presenting articles to the user (format: [Source](url) or Source — url). Never cite a source name without its link.",
+      "env": [
+        {
+          "description": "Max articles per source",
+          "name": "M3LLM_TUNISIAN_NEWS_MAX_ARTICLES_PER_SOURCE",
+          "required": false
+        },
+        {
+          "description": "Request timeout",
+          "name": "M3LLM_TUNISIAN_NEWS_TIMEOUT_SECONDS",
+          "required": false
+        },
+        {
+          "description": "Prefer RSS when available",
+          "name": "M3LLM_TUNISIAN_NEWS_PREFER_RSS",
+          "required": false
+        },
+        {
+          "description": "Default content categories to include",
+          "name": "M3LLM_TUNISIAN_NEWS_DEFAULT_CATEGORIES",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "tunisian_news",
+      "methods": [
+        {
+          "description": "Fetch both Tunisian and international news. Ask for category first; date filter is optional.",
+          "id": "tunisian_news.get_all_news",
+          "input_schema": {
+            "properties": {
+              "exclude_categories": {
+                "default": null,
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "include_categories": {
+                "default": null,
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "max_articles": {
+                "default": null,
+                "type": "integer"
+              },
+              "older_than": {
+                "default": null,
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_all_news",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_news"
+        },
+        {
+          "description": "Fetch international news. Ask for category first; date filter is optional.",
+          "id": "tunisian_news.get_international_news",
+          "input_schema": {
+            "properties": {
+              "exclude_categories": {
+                "default": null,
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "include_categories": {
+                "default": null,
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "max_articles": {
+                "default": null,
+                "type": "integer"
+              },
+              "older_than": {
+                "default": null,
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_international_news",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_news"
+        },
+        {
+          "description": "Fetch news articles by category.",
+          "id": "tunisian_news.get_news",
+          "input_schema": {
+            "properties": {
+              "exclude_categories": {
+                "default": null,
+                "description": "List of categories to exclude.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "include_categories": {
+                "default": null,
+                "description": "List of categories to include, e.g. [\"sport\", \"economie\"]. Categories: politique, economie, sport, culture, societe, technologie, international, autres.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "max_articles": {
+                "default": null,
+                "description": "Max articles per source.",
+                "type": "integer"
+              },
+              "older_than": {
+                "default": null,
+                "description": "Optional date filter: \"today\", \"yesterday\", \"week\", \"month\", \"lastNdays\".",
+                "type": "string"
+              },
+              "scope": {
+                "default": "both",
+                "description": "\"tunisie\", \"international\", or \"both\".",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_news",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_news"
+        },
+        {
+          "description": "Fetch news from a specific source.",
+          "id": "tunisian_news.get_news_by_source",
+          "input_schema": {
+            "properties": {
+              "exclude_categories": {
+                "default": null,
+                "description": "Optional categories to exclude.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "include_categories": {
+                "default": null,
+                "description": "Optional categories to include.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "older_than": {
+                "default": null,
+                "description": "Optional date filter.",
+                "type": "string"
+              },
+              "source_name": {
+                "description": "Source key or name, e.g. \"tekiano\", \"La Presse\", \"BBC World\".",
+                "type": "string"
+              }
+            },
+            "required": [
+              "source_name"
+            ],
+            "type": "object"
+          },
+          "method": "get_news_by_source",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_news"
+        },
+        {
+          "description": "Fetch Tunisian news. Ask for category first; date filter is optional.",
+          "id": "tunisian_news.get_tunisia_news",
+          "input_schema": {
+            "properties": {
+              "exclude_categories": {
+                "default": null,
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "include_categories": {
+                "default": null,
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "max_articles": {
+                "default": null,
+                "type": "integer"
+              },
+              "older_than": {
+                "default": null,
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_tunisia_news",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_news"
+        },
+        {
+          "description": "Search news by keyword.",
+          "id": "tunisian_news.search_news",
+          "input_schema": {
+            "properties": {
+              "exclude_categories": {
+                "default": null,
+                "description": "Optional categories to exclude.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "include_categories": {
+                "default": null,
+                "description": "Optional categories to include.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "older_than": {
+                "default": null,
+                "description": "Optional date filter.",
+                "type": "string"
+              },
+              "query": {
+                "description": "Keyword or phrase to search in titles and summaries.",
+                "type": "string"
+              },
+              "scope": {
+                "default": "both",
+                "description": "\"tunisie\", \"international\", or \"both\".",
+                "type": "string"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "type": "object"
+          },
+          "method": "search_news",
+          "output_kind": "text",
+          "timeout_s": 60,
+          "tool": "tunisian_news"
+        }
+      ],
+      "rung": 3,
+      "source": "plugins/tools/tunisian_news/tunisian_news.py"
+    },
+    {
+      "description": "High-quality tables, charts, heatmaps, timelines, flowcharts, and trees. Supports text (Markdown/ASCII) and embed (HTML + optional Plotly CDN). No dashboards, no knowledge, no time utilities.",
+      "env": [
+        {
+          "description": "If true, charts/heatmaps can load Plotly from CDN in embed mode. If false, uses ASCII/text fallbacks.",
+          "name": "M3LLM_VISUALS_CORE_ALLOW_EXTERNAL_CDN",
+          "required": false
+        },
+        {
+          "description": "Safety cap for table rows.",
+          "name": "M3LLM_VISUALS_CORE_MAX_ROWS",
+          "required": false
+        },
+        {
+          "description": "Safety cap for table columns.",
+          "name": "M3LLM_VISUALS_CORE_MAX_COLS",
+          "required": false
+        },
+        {
+          "description": "ASCII chart height (lines).",
+          "name": "M3LLM_VISUALS_CORE_ASCII_CHART_HEIGHT",
+          "required": false
+        },
+        {
+          "description": "ASCII chart width (chars).",
+          "name": "M3LLM_VISUALS_CORE_ASCII_CHART_WIDTH",
+          "required": false
+        },
+        {
+          "description": "Embedded chart height (px).",
+          "name": "M3LLM_VISUALS_CORE_EMBED_CHART_HEIGHT",
+          "required": false
+        },
+        {
+          "description": "Embedded chart width (CSS).",
+          "name": "M3LLM_VISUALS_CORE_EMBED_CHART_WIDTH",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "visuals_core",
+      "methods": [
+        {
+          "description": "Render an ASCII bar chart from x labels and y values.",
+          "id": "visuals_core.render_bar_chart",
+          "input_schema": {
+            "properties": {
+              "height": {
+                "default": 12,
+                "type": "integer"
+              },
+              "title": {
+                "default": "Bar Chart",
+                "type": "string"
+              },
+              "width": {
+                "default": 60,
+                "type": "integer"
+              },
+              "x": {
+                "type": "object"
+              },
+              "y": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "type": "object"
+          },
+          "method": "render_bar_chart",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "visuals_core"
+        },
+        {
+          "description": "Render a single-series chart (bar, line or scatter) as text/ASCII or an embeddable Plotly HTML page.",
+          "id": "visuals_core.render_chart",
+          "input_schema": {
+            "properties": {
+              "chart_type": {
+                "default": "line",
+                "enum": [
+                  "bar",
+                  "line",
+                  "scatter"
+                ],
+                "type": "string"
+              },
+              "mode": {
+                "default": "auto",
+                "enum": [
+                  "embed",
+                  "text",
+                  "auto"
+                ],
+                "type": "string"
+              },
+              "title": {
+                "default": "Chart",
+                "type": "string"
+              },
+              "x": {
+                "type": "object"
+              },
+              "x_label": {
+                "default": "",
+                "type": "string"
+              },
+              "y": {
+                "type": "object"
+              },
+              "y_label": {
+                "default": "",
+                "type": "string"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "type": "object"
+          },
+          "method": "render_chart",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "visuals_core"
+        },
+        {
+          "description": "Render a comparison table scoring items against criteria, optionally highlighting the best values.",
+          "id": "visuals_core.render_comparison_table",
+          "input_schema": {
+            "properties": {
+              "criteria": {
+                "type": "object"
+              },
+              "highlight_best": {
+                "default": true,
+                "type": "boolean"
+              },
+              "items": {
+                "type": "object"
+              },
+              "mode": {
+                "default": "auto",
+                "enum": [
+                  "embed",
+                  "text",
+                  "auto"
+                ],
+                "type": "string"
+              },
+              "scores": {
+                "type": "object"
+              },
+              "title": {
+                "default": "Comparison",
+                "type": "string"
+              }
+            },
+            "required": [
+              "items",
+              "criteria",
+              "scores"
+            ],
+            "type": "object"
+          },
+          "method": "render_comparison_table",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "visuals_core"
+        },
+        {
+          "description": "steps: list of objects like: { \"from\": \"A\", \"to\": \"B\", \"label\": \"optional\" } Produces an ASCII flow.",
+          "id": "visuals_core.render_flowchart",
+          "input_schema": {
+            "properties": {
+              "direction": {
+                "default": "tb",
+                "enum": [
+                  "lr",
+                  "tb"
+                ],
+                "type": "string"
+              },
+              "mode": {
+                "default": "auto",
+                "enum": [
+                  "embed",
+                  "text",
+                  "auto"
+                ],
+                "type": "string"
+              },
+              "steps": {
+                "type": "object"
+              },
+              "title": {
+                "default": "Flowchart",
+                "type": "string"
+              }
+            },
+            "required": [
+              "steps"
+            ],
+            "type": "object"
+          },
+          "method": "render_flowchart",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "visuals_core"
+        },
+        {
+          "description": "Render a heatmap of a 2D matrix with row/column labels, as text or an embeddable HTML page.",
+          "id": "visuals_core.render_heatmap",
+          "input_schema": {
+            "properties": {
+              "col_labels": {
+                "type": "object"
+              },
+              "data": {
+                "type": "object"
+              },
+              "mode": {
+                "default": "auto",
+                "enum": [
+                  "embed",
+                  "text",
+                  "auto"
+                ],
+                "type": "string"
+              },
+              "row_labels": {
+                "type": "object"
+              },
+              "title": {
+                "default": "Heatmap",
+                "type": "string"
+              }
+            },
+            "required": [
+              "data",
+              "row_labels",
+              "col_labels"
+            ],
+            "type": "object"
+          },
+          "method": "render_heatmap",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "visuals_core"
+        },
+        {
+          "description": "Render an ASCII line chart from x and y values.",
+          "id": "visuals_core.render_line_chart",
+          "input_schema": {
+            "properties": {
+              "height": {
+                "default": 12,
+                "type": "integer"
+              },
+              "title": {
+                "default": "Line Chart",
+                "type": "string"
+              },
+              "width": {
+                "default": 60,
+                "type": "integer"
+              },
+              "x": {
+                "type": "object"
+              },
+              "y": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "type": "object"
+          },
+          "method": "render_line_chart",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "visuals_core"
+        },
+        {
+          "description": "Render a multi-series chart as text/ASCII or an embeddable Plotly HTML page.",
+          "id": "visuals_core.render_multi_chart",
+          "input_schema": {
+            "properties": {
+              "chart_type": {
+                "default": "line",
+                "enum": [
+                  "bar",
+                  "line",
+                  "scatter"
+                ],
+                "type": "string"
+              },
+              "mode": {
+                "default": "auto",
+                "enum": [
+                  "embed",
+                  "text",
+                  "auto"
+                ],
+                "type": "string"
+              },
+              "series": {
+                "type": "object"
+              },
+              "title": {
+                "default": "Chart",
+                "type": "string"
+              },
+              "x_label": {
+                "default": "",
+                "type": "string"
+              },
+              "y_label": {
+                "default": "",
+                "type": "string"
+              }
+            },
+            "required": [
+              "series"
+            ],
+            "type": "object"
+          },
+          "method": "render_multi_chart",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "visuals_core"
+        },
+        {
+          "description": "Render a list of row objects as a Markdown/text table or an embeddable HTML table.",
+          "id": "visuals_core.render_table",
+          "input_schema": {
+            "properties": {
+              "mode": {
+                "default": "auto",
+                "enum": [
+                  "embed",
+                  "text",
+                  "auto"
+                ],
+                "type": "string"
+              },
+              "rows": {
+                "type": "object"
+              },
+              "title": {
+                "default": "Table",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rows"
+            ],
+            "type": "object"
+          },
+          "method": "render_table",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "visuals_core"
+        },
+        {
+          "description": "events: list of objects like: { \"date\": \"2026-01-01\", \"label\": \"Kickoff\", \"detail\": \"Optional\" }",
+          "id": "visuals_core.render_timeline",
+          "input_schema": {
+            "properties": {
+              "events": {
+                "type": "object"
+              },
+              "mode": {
+                "default": "auto",
+                "enum": [
+                  "embed",
+                  "text",
+                  "auto"
+                ],
+                "type": "string"
+              },
+              "show_dates": {
+                "default": true,
+                "type": "boolean"
+              },
+              "title": {
+                "default": "Timeline",
+                "type": "string"
+              }
+            },
+            "required": [
+              "events"
+            ],
+            "type": "object"
+          },
+          "method": "render_timeline",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "visuals_core"
+        },
+        {
+          "description": "tree: either - dict nested objects - list of edges: { \"parent\": \"...\", \"child\": \"...\" }",
+          "id": "visuals_core.render_tree",
+          "input_schema": {
+            "properties": {
+              "max_depth": {
+                "default": 12,
+                "type": "integer"
+              },
+              "mode": {
+                "default": "auto",
+                "enum": [
+                  "embed",
+                  "text",
+                  "auto"
+                ],
+                "type": "string"
+              },
+              "root_label": {
+                "default": "root",
+                "type": "string"
+              },
+              "title": {
+                "default": "Tree",
+                "type": "string"
+              },
+              "tree": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "tree"
+            ],
+            "type": "object"
+          },
+          "method": "render_tree",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "visuals_core"
+        }
+      ],
+      "rung": 0,
+      "source": "plugins/tools/visuals_core/visuals_core.py"
+    },
+    {
+      "description": "Carte météo interactive bilingue (français/arabe) avec conditions de baignade inspirée de OpenWebui-Tools/weather.",
+      "env": [
+        {
+          "description": "Localisation par défaut si aucune n'est fournie (ex: 'Tunis').",
+          "name": "M3LLM_WEATHER_DEFAULT_LOCATION",
+          "required": false
+        },
+        {
+          "description": "Langue de la réponse : 'fr', 'tun_ar', ou 'bilingual'.",
+          "name": "M3LLM_WEATHER_LOCALE",
+          "required": false
+        },
+        {
+          "description": "Température minimale pour la baignade (°C).",
+          "name": "M3LLM_WEATHER_SWIM_TEMP_MIN",
+          "required": false
+        },
+        {
+          "description": "Vitesse maximale du vent pour la baignade (km/h).",
+          "name": "M3LLM_WEATHER_SWIM_WIND_MAX",
+          "required": false
+        },
+        {
+          "description": "Unité de température : 'celsius' ou 'fahrenheit'.",
+          "name": "M3LLM_WEATHER_DEFAULT_UNIT",
+          "required": false
+        }
+      ],
+      "has_store": false,
+      "id": "weather",
+      "methods": [
+        {
+          "description": "Obtenir une carte météo interactive pour n'importe quelle ville du monde. Affiche les conditions actuelles, le prévisions horaires pour aujourd'hui, les prévisions sur 7 jours, et indique si la baignade est possible. Utilisez cet outil chaque fois que l'utilisateur demande le temps, la température, les prévisions, la pluie, le vent ou le climat pour un lieu.",
+          "id": "weather",
+          "input_schema": {
+            "properties": {
+              "locale": {
+                "default": null,
+                "description": "'fr', 'tun_ar', ou 'bilingual'. Null pour utiliser la valeur par défaut.",
+                "type": "string"
+              },
+              "location": {
+                "default": null,
+                "description": "Ville explicitement mentionnée par l'utilisateur. Null si non précisée.",
+                "type": "string"
+              },
+              "unit": {
+                "default": null,
+                "description": "'celsius' ou 'fahrenheit'. Null pour utiliser la valeur par défaut.",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "method": "get_weather",
+          "output_kind": "ui-html",
+          "timeout_s": 60,
+          "tool": "weather"
+        }
+      ],
+      "rung": 1,
+      "source": "plugins/tools/weather/weather.py"
+    }
+  ]
+}
