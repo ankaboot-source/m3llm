@@ -1,0 +1,83 @@
+name: ops-rescue
+
+# TEMPORARY operational workflow — applies the upstream kong fix to the live
+# Supabase stack. Delete after use.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rescue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apply kong route fix
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          command_timeout: 15m
+          script_stop: false
+          script: |
+            set +e
+            echo "----- sync ansible repo to origin/main (future renders) -----"
+            cd ~/ansible-supabase 2>/dev/null && {
+              git fetch origin main 2>&1 | tail -1
+              git reset --hard origin/main 2>&1 | tail -1
+              grep -n "rest-v1-openapi-root" -A6 roles/supabase/templates/kong-supabase.yml.j2 | head -12
+            } || echo "~/ansible-supabase not present"
+
+            echo "----- locate rendered kong.yml -----"
+            F=$(sudo find /home /root /opt /srv -path '*/volumes/api/kong.yml' 2>/dev/null | head -1)
+            echo "file: $F"
+            [ -z "$F" ] && { echo "FATAL: kong.yml not found"; exit 1; }
+            echo "--- before ---"
+            sudo grep -n "expression" "$F" | head
+            echo "--- patch ---"
+            sudo python3 - "$F" <<'PY'
+import sys, re
+p = sys.argv[1]
+s = open(p).read()
+new = re.sub(
+    r"^(\s*)expression: 'http\.path == \"/rest/v1/\"'\s*$",
+    r"\1paths:\n\1  - '~/rest/v1/$'",
+    s, flags=re.M)
+if new == s:
+    print("NO CHANGE (already patched or pattern absent)")
+else:
+    open(p, 'w').write(new)
+    print("patched")
+try:
+    import yaml
+    d = yaml.safe_load(open(p))
+    routes = [r for svc in d['services'] for r in svc.get('routes', [])]
+    print("yaml ok, services:", len(d['services']), "routes:", len(routes))
+    print("routes still using expression:", [r['name'] for r in routes if 'expression' in r])
+    for svc in d['services']:
+        if svc['name'] == 'rest-v1-openapi':
+            print("route now:", svc['routes'][0])
+except ImportError:
+    print("PyYAML missing — skipped structural re-check")
+PY
+            echo "--- after ---"
+            sudo grep -n "rest-v1-openapi-root" -A6 "$F" | head -12
+
+            echo "----- restart kong -----"
+            sudo docker restart supabase-kong 2>&1
+            sleep 20
+            sudo docker ps -a --format '{{.Names}}\t{{.Status}}' | grep -E "kong|auth|rest" | head
+
+            echo "----- kong logs -----"
+            sudo docker logs supabase-kong --tail 12 2>&1
+
+            echo "----- gateway checks -----"
+            STACK=$(dirname "$(dirname "$(dirname "$F")")")
+            echo "stack: $STACK"
+            KEY=$(sudo grep -E '^ANON_KEY=' "$STACK/.env" 2>/dev/null | head -1 | sed -E "s/^ANON_KEY=//; s/^[\"']//; s/[\"']$//")
+            if [ -n "$KEY" ]; then
+              printf 'rest /rest/v1/ -> '; sudo curl -s -o /dev/null -w '%{http_code}\n' -m 15 -H "apikey: $KEY" http://localhost:8000/rest/v1/
+              printf 'auth /auth/v1/health -> '; sudo curl -s -o /dev/null -w '%{http_code}\n' -m 15 http://localhost:8000/auth/v1/health
+            else
+              echo "ANON_KEY not found in $STACK/.env"
+            fi
+            echo "===== DONE ====="
