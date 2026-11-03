@@ -4,7 +4,6 @@ author: Badreddine
 author_url: https://github.com/badreddine
 git_url: https://github.com/badreddine/football-tunisia-tool
 description: Outils de données pour le football tunisien - Classement, résultats, stats équipes/joueurs, historique clubs
-required_open_webui_version: 0.1.0
 requirements: httpx, curl_cffi
 version: 0.1.0
 license: MIT

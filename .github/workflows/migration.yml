@@ -1,0 +1,107 @@
+# Migration CI gate — the repo's FIRST pytest gate (issue #244, P1 core).
+#
+# Jobs:
+#   ac2-grep        — AC-2: zero `open_webui` references in plugins/tools/
+#                     (sub_agent excepted; the 3 required_open_webui_version
+#                     frontmatter lines are removed per decision D14)
+#   tests           — unit suites: m3llm_tools core/CLI/MCP/stores/proofs
+#                     (non-integration) + filter kernel/purity/compat tests
+#   manifest-drift  — AC-7: tools/manifest.json is byte-identical to the
+#                     regenerated output (deterministic, no timestamps)
+#
+# Triggers: every PR and pushes to main touching migration-relevant paths.
+# The root pyproject.toml (name: m3llm-tools, extras dev/tools/opt) is the
+# single install source for all Python jobs; Python is pinned to 3.14 (D12:
+# validated on 3.14.7 incl. mcp, curl_cffi, pdfitdown, scimesh).
+#
+# NEVER add [skip ci] to the final commit of a migration PR — this workflow
+# is a pre-merge gate (AC-2/AC-3/AC-5/AC-6/AC-7).
+
+name: migration
+
+on:
+  pull_request:
+    paths:
+      - 'm3llm_tools/**'
+      - 'plugins/**'
+      - 'tools/**'
+      - 'tests/**'
+      - 'librechat/**'
+      - '.github/workflows/migration.yml'
+      - 'pyproject.toml'
+      - 'doc/migration/**'
+  push:
+    branches:
+      - main
+    paths:
+      - 'm3llm_tools/**'
+      - 'plugins/**'
+      - 'tools/**'
+      - 'tests/**'
+      - 'librechat/**'
+      - '.github/workflows/migration.yml'
+      - 'pyproject.toml'
+      - 'doc/migration/**'
+
+concurrency:
+  group: migration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ac2-grep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: AC-2 grep — no open_webui outside sub_agent
+        run: |
+          HITS=$(grep -rn "open_webui" plugins/tools/ --include="*.py" | grep -v sub_agent || true)
+          if [ -n "$HITS" ]; then
+            echo "$HITS"
+            echo "::error::AC-2 violation — 'open_webui' referenced in plugins/tools/ outside sub_agent (lines above)"
+            exit 1
+          fi
+          echo "AC-2 OK: zero hits."
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+
+      - name: Install package (dev + tools + opt extras)
+        run: pip install -e ".[dev,tools,opt]"
+
+      - name: Unit tests — m3llm_tools core/CLI/MCP/stores/proofs
+        run: pytest tests/m3llm_tools -q -m "not integration"
+
+      - name: Unit tests — filter kernels + purity + msa compat
+        run: pytest plugins/functions -q -k "kernel or purity or compat"
+
+  manifest-drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+
+      - name: Install package (dev + tools + opt extras)
+        run: pip install -e ".[dev,tools,opt]"
+
+      - name: AC-7 — manifest regeneration must be byte-identical
+        run: python -m m3llm_tools.manifest --check

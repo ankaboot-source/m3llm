@@ -1,0 +1,187 @@
+# ============================================================================
+# UNVALIDATED — P2.4 skeleton, not yet run against a LibreChat instance.
+# ============================================================================
+# Issue #244 Phase 2 config skeleton for LibreChat (MIT), replacing the
+# rebranded OpenWebUI deployment at m3llm.cafe.
+#
+# Status:      DRAFT. Schema keys were checked against librechat.ai docs
+#              (version 1.3.x config structure, mcpServers, mcpSettings,
+#              speech, agents endpoint, OIDC env guides) on 2026-11-02, but
+#              nothing here has been loaded by a real LibreChat server.
+# Validates:   AC-13 (`docker compose config` + api↔m3llm-tools connectivity
+#              smoke) and AC-17 (stack serves a chat) — Phase 2.
+# Deployment:  mount read-only into the api container, e.g.
+#              ./librechat/librechat.yaml:/app/librechat.yaml:ro  (see
+#              docker-compose.librechat.yml). LibreChat exits(1) on
+#              validation errors — NEVER paper over them with
+#              CONFIG_BYPASS_VALIDATION=true.
+#
+# Env interpolation: ${VAR} reads from the api container's environment
+# (.env / compose). Values marked `# UNVERIFIED` could not be confirmed
+# against upstream docs and MUST be re-checked before AC-13.
+# ============================================================================
+
+version: 1.3.18
+cache: true
+
+# ---------------------------------------------------------------------------
+# Models — LiteLLM proxy as an openAI-compatible custom endpoint.
+# Model group names are the real ones from litellm/config-litellm.yaml:
+#   m3llm, m3llm-reasoning, m3llm-vision, namoos (embeddings), kharbech.
+# The lite-coupled `litellm` service lives in the ROOT docker-compose.yml
+# (network m3llm-net) and stays there — this stack only consumes it.
+# ---------------------------------------------------------------------------
+endpoints:
+  custom:
+    - name: "m3llm"
+      apiKey: "${LITELLM_MASTER_KEY}"
+      baseURL: "http://litellm:4000/v1"
+      models:
+        # `fetch: false` — LiteLLM's /v1/models needs the master key and the
+        # list is deployment-curated; keep it explicit.
+        default:
+          - "m3llm"
+          - "m3llm-reasoning"
+          - "m3llm-vision"
+          - "namoos"
+          - "kharbech"
+        fetch: false
+      titleConvo: true
+      titleModel: "m3llm"
+      modelDisplayLabel: "m3llm (LiteLLM)"
+      # No endpoints.allowedAddresses entry needed: the SSRF exemption list
+      # applies to user_provided baseURLs only; this one is operator-set.
+  # Agents endpoint tuning. NOTE: named agents (m3llm-general and friends)
+  # are NOT declarable in librechat.yaml — per-agent Instructions (←
+  # config/SYSTEM_PROMPT.md) are created via the Builder / LibreChat admin
+  # API by the P2.8 deployment script. This block only tunes the endpoint.
+  agents:
+    recursionLimit: 50
+    disableBuilder: false
+    allowedProviders:
+      - "m3llm" # the custom endpoint name above
+    capabilities: # defaults minus nothing; listed explicitly as the P2 baseline
+      - "deferred_tools"
+      - "execute_code"
+      - "file_search"
+      - "web_search"
+      - "artifacts"
+      - "subagents" # ← replaces the dropped sub_agent tool (porting-matrix §1)
+      - "actions"
+      - "context"
+      - "skills" # ← the 13 SKILL.md conversions (porting-matrix §3)
+      - "memory" # ← memory_filter destination (porting-matrix §2)
+      - "ask_user_question"
+      - "tools"
+      - "ocr"
+      # Opt-in, deliberately OFF for now:
+      # - "run_in_background"   # P2.11 decides per-tool background eligibility
+      # - "tool_intents"
+
+# ---------------------------------------------------------------------------
+# MCP — the m3llm tool layer (m3llm-mcp, streamable-http, :8010/mcp).
+# P2.4b verdict (D16): ONE shared app-level entry; no `m3llm-tools-user`
+# entry, no customUserVars — every Valve is global config injected as
+# container env on the m3llm-tools service.
+# ---------------------------------------------------------------------------
+mcpServers:
+  m3llm-tools-shared:
+    type: streamable-http
+    url: "http://m3llm-tools:8010/mcp"
+    timeout: 30000 # P2.13 replaces this guess with per-tool p95-derived values
+    initTimeout: 10000
+    serverInstructions: true # P1.11 moves shared tool context here
+
+mcpSettings:
+  # The api container reaches m3llm-tools over a docker network (private
+  # address space), which LibreChat blocks by default. Whitelist the exact
+  # internal service URL. (Task-pin said `allowedDomains: []`; an empty list
+  # leaves the SSRF default that BLOCKS private addresses — connectivity
+  # (AC-13) requires this entry or the allowedAddresses alternative below.)
+  allowedDomains:
+    - "http://m3llm-tools:8010"
+  # Alternative (keeps public destinations reachable, exempts one host:port):
+  # allowedAddresses:
+  #   - "m3llm-tools:8010"
+
+# ---------------------------------------------------------------------------
+# Speech — STT via the faster-whisper shim (P2.6, TC-MIG-009/AC-14).
+# The shim is an OpenAI-compatible FastAPI wrapper around
+# models/whisper-small-ar-ct2/ exposing /v1/audio/transcriptions.
+# PLACEHOLDER — the whisper-shim service is commented out in
+# docker-compose.librechat.yml; this block stays inert until P2.6 lands.
+# ---------------------------------------------------------------------------
+speech:
+  stt:
+    # Private host:port exemption for the shim (SSRF guard):
+    allowedAddresses:
+      - "whisper-shim:8000"
+    openai:
+      url: "http://whisper-shim:8000/v1"
+      apiKey: "${WHISPER_SHIM_API_KEY}" # shim-side key; # UNVERIFIED — the shim does not exist yet, pick the real env name in P2.6
+      model: "whisper-small-ar-ct2"
+  # TTS: none today (OWUI deployment has no TTS). Configure at most ONE
+  # provider per direction — multiple providers hard-fail requests.
+  speechTab:
+    conversationMode: false
+    advancedMode: false
+    speechToText:
+      engineSTT: "external" # "browser" until the P2.6 shim is validated
+      languageSTT: "ar"
+      autoTranscribeAudio: false
+    textToSpeech: false
+
+# ---------------------------------------------------------------------------
+# Interface permissions — conservative baseline mirroring the OWUI product.
+# ---------------------------------------------------------------------------
+interface:
+  customWelcome: "Bienvenue sur m3llm 🇹🇳 — pose ta question, je m'occupe du reste."
+  agents: true
+  memories: true # memory_filter → LibreChat User Memory (P3.3 migration)
+  multiConvo: true
+  temporaryChat: true
+  modelSelect: true
+  parameters: false # hide raw conversation settings from end users; # UNVERIFIED default vs product intent — confirm at P2.4 validation
+  presets: false
+  prompts: true # P3.5 re-creates prompts + prompt suggestions
+  bookmarks: true
+  mcpServers: true
+  runCode: false
+  webSearch: true # ← replaces OWUI-native `search_web` refs in SYSTEM_PROMPT (P1.8 registry)
+  fileSearch: true # RAG-backed (P3.4 knowledge ingestion)
+  fileCitations: true
+  feedback: true
+  privacyPolicy:
+    externalUrl: "https://m3llm.cafe/privacy" # UNVERIFIED — confirm the real landing-page URL at P2.4 validation
+  termsOfService:
+    externalUrl: "https://m3llm.cafe/terms" # UNVERIFIED — same
+  # peoplePicker / marketplace: left at defaults for this single-tenant product.
+
+# ---------------------------------------------------------------------------
+# Auth — Supabase GoTrue via the OIDC bridge.
+# The OPENID_* values are ENV variables (.env / compose), not yaml keys; the
+# only yaml-side switch is registration.socialLogins. Issuer/audience of the
+# Supabase JWT MUST match the GoTrue config (AUTH_JWT_SECRET side) — see
+# issue P2.1 and TC-MIG-011.
+#   OPENID_ISSUER=<Supabase GoTrue issuer URL>          (compose placeholder)
+#   OPENID_CLIENT_ID / OPENID_CLIENT_SECRET             (GoTrue OIDC client)
+#   OPENID_SESSION_SECRET=<random>
+#   OPENID_CALLBACK_URL=/oauth/openid/callback
+#   OPENID_SCOPE="openid profile email"
+#   ALLOW_SOCIAL_LOGIN=true
+#   OPENID_BUTTON_LABEL="Continuer avec m3llm"
+# Role/group mapping (free/Prestige gating → roles/groups) is P3.2 work;
+# per-tool gating MUST be resolved per issue R7 before P2.4 validation.
+# ---------------------------------------------------------------------------
+registration:
+  socialLogins:
+    - "openid"
+
+# ---------------------------------------------------------------------------
+# Rate limits — keep defaults for now; revisit stt limits when the P2.6
+# whisper shim goes live.
+# ---------------------------------------------------------------------------
+# rateLimits:
+#   stt:
+#     userMax: 50
+#     userWindowInMinutes: 1

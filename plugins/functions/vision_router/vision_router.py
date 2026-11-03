@@ -5,8 +5,32 @@ description: Route les requêtes contenant des images vers le groupe m3llm-visio
 Version: 1.0.0
 """
 
-from pydantic import BaseModel, Field
+# ruff: noqa: UP009, UP045
+# ^ Inherited from VERBATIM-moved legacy code: frontmatter coding line and
+#   OWUI Optional[...] dunder signatures. Task 3 moves code UNCHANGED by
+#   design (issue #244 P1.2 / AC-3).
+
+import os as _os
+import sys as _sys
 from typing import Optional
+
+from pydantic import BaseModel, Field
+
+# The kernel lives beside this shell. OpenWebUI loads this file standalone
+# (spec_from_file_location), pytest imports it as a package module, and the
+# gardener tool imports it via the repo-root namespace path — make the
+# kernel import work in all three loading styles.
+_KERNEL_DIR = _os.path.dirname(_os.path.abspath(__file__))
+if _KERNEL_DIR not in _sys.path:
+    _sys.path.insert(0, _KERNEL_DIR)
+
+from vision_router_kernel import (
+    has_image_content,
+    maybe_rewrite_model,
+)
+
+# Backwards-compatible underscore alias (moved name re-export).
+_has_image_content = has_image_content
 
 
 class Filter:
@@ -30,35 +54,9 @@ class Filter:
         __user__: Optional[dict] = None,
         __metadata__: Optional[dict] = None,
     ) -> dict:
-        if not self.valves.enabled:
-            return body
-
-        # Idempotency: don't rewrite if already targeting the vision model.
-        if body.get("model") == self.valves.vision_model:
-            return body
-
-        # Only rewrite when the request actually carries an image.
-        if not _has_image_content(body.get("messages", [])):
-            return body
-
-        body["model"] = self.valves.vision_model
+        maybe_rewrite_model(
+            body,
+            enabled=self.valves.enabled,
+            vision_model=self.valves.vision_model,
+        )
         return body
-
-
-def _has_image_content(messages: list) -> bool:
-    """Return True if any message in *messages* contains an ``image_url``
-    content part.
-
-    OpenWebUI sends image uploads as multipart content:
-    ``content: [{"type": "text", ...}, {"type": "image_url", "image_url": {"url": "data:..."}}]``
-    Text-only messages send ``content`` as a plain string. We check every
-    message (not just the latest user turn) so that images in conversation
-    history are also detected.
-    """
-    for msg in messages:
-        content = msg.get("content")
-        if isinstance(content, list):
-            for part in content:
-                if isinstance(part, dict) and part.get("type") == "image_url":
-                    return True
-    return False

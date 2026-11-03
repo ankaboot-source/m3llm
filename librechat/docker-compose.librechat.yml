@@ -1,0 +1,231 @@
+# ============================================================================
+# UNVALIDATED — P2.9 skeleton, not yet brought up against a LibreChat instance.
+# ============================================================================
+# LibreChat stack for issue #244, designed to sit BESIDE the existing root
+# docker-compose.yml (which keeps owning: caddy, litellm, db, redis, searxng,
+# docling-serve, stockfish, open-webui [until P3.6 cutover], fail2ban,
+# plugin-sync). Nothing here duplicates those services; the api container
+# consumes litellm over the shared m3llm-net network.
+#
+# Validates: AC-17 (`docker compose -f librechat/docker-compose.librechat.yml
+# up` serves a chat with tools available) together with librechat.yaml (AC-13).
+#
+# Conventions copied from the root docker-compose.yml: `restart:
+# unless-stopped`, env as ${VAR} references resolved from the repo .env,
+# named volumes, localhost-bound published ports (Caddy owns 80/443).
+# Values marked `# UNVERIFIED` are best-effort from upstream LibreChat docs/
+# examples and MUST be re-checked when the stack is first brought up.
+#
+# Networks: the root compose OWNS m3llm-net (project-scoped bridge) while
+# shared-net and supabase_default are external. When this file runs as its
+# OWN compose project, m3llm-net must be joined by its runtime name
+# (<root-project>_m3llm-net — verify with `docker network ls`, override via
+# M3LLM_NET_NAME). Alternative: `docker compose -f docker-compose.yml -f
+# librechat/docker-compose.librechat.yml` in one project (then m3llm-net is
+# the plain local network and the external declaration below must go).
+# ============================================================================
+
+services:
+
+  api:
+    image: ghcr.io/danny-avila/librechat:latest
+    container_name: librechat-api
+    restart: unless-stopped
+    ports:
+      # Caddy will reverse_proxy here at cutover (P3.6: open-webui:8080 →
+      # librechat api). Localhost-bound like every other service in this repo.
+      - "127.0.0.1:${LIBRECHAT_PORT:-3080}:3080"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=3080
+      - CONFIG_PATH=/app/librechat.yaml
+      - MONGO_URI=mongodb://mongodb:27017/LibreChat
+      - MEILI_HOST=http://meilisearch:7700
+      - MEILI_NO_ANALYTICS=true
+      - MEILI_MASTER_KEY=${MEILI_MASTER_KEY}
+      - RAG_API_URL=http://rag_api:8000 # UNVERIFIED — confirm env name against upstream compose override
+      - VECTRASTDB_URI=postgresql://${VECTOR_DB_USER:-postgres}:${VECTOR_DB_PASSWORD}@vectordb:5432/postgres # UNVERIFIED — confirm env name against upstream compose override
+      # Encryption key/IV for stored credentials (MCP customUserVars etc.):
+      - CREDS_KEY=${LIBRECHAT_CREDS_KEY} # UNVERIFIED name — 32-byte hex; generate before first up
+      - CREDS_IV=${LIBRECHAT_CREDS_IV} # UNVERIFIED name — 16-byte hex
+      - ALLOW_REGISTRATION=${LIBRECHAT_ALLOW_REGISTRATION:-false}
+      - ALLOW_SOCIAL_LOGIN=true
+      # ---- Supabase GoTrue OIDC bridge (P3.2 / TC-MIG-011) ----
+      # Issuer/audience of the Supabase JWT MUST match GoTrue's config.
+      - OPENID_ISSUER=${OPENID_ISSUER:-} # e.g. the GoTrue URL Caddy proxies at /auth/v1/* (host.docker.internal:8000 internally)
+      - OPENID_CLIENT_ID=${OPENID_CLIENT_ID:-}
+      - OPENID_CLIENT_SECRET=${OPENID_CLIENT_SECRET:-}
+      - OPENID_SESSION_SECRET=${OPENID_SESSION_SECRET:-}
+      - OPENID_CALLBACK_URL=/oauth/openid/callback
+      - OPENID_SCOPE=openid profile email
+      - OPENID_BUTTON_LABEL=${OPENID_BUTTON_LABEL:-Continuer avec m3llm}
+      # ---- Model gateway (consumed by librechat.yaml ${LITELLM_MASTER_KEY}) ----
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
+    volumes:
+      - ./librechat.yaml:/app/librechat.yaml:ro
+      - librechat-images:/app/client/public/images # UNVERIFIED path — generated images
+      - librechat-data:/app/data # UNVERIFIED path — uploads / file strategy "local"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      meilisearch:
+        condition: service_started
+      vectordb:
+        condition: service_healthy
+      rag_api:
+        condition: service_started
+      m3llm-tools:
+        condition: service_started
+    networks:
+      - m3llm-net
+      - shared-net
+      - supabase_default
+
+  mongodb:
+    image: mongo
+    container_name: librechat-mongodb
+    restart: unless-stopped
+    # No published port — LibreChat is the only client.
+    volumes:
+      - mongodb-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"] # UNVERIFIED — mongosh availability in the mongo image tag
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - m3llm-net
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.15 # UNVERIFIED tag — pin whatever upstream LibreChat currently ships with
+    container_name: librechat-meilisearch
+    restart: unless-stopped
+    environment:
+      - MEILI_NO_ANALYTICS=true
+      - MEILI_MASTER_KEY=${MEILI_MASTER_KEY}
+    volumes:
+      - meilisearch-data:/meili_data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - m3llm-net
+
+  vectordb:
+    image: ankane/pgvector
+    container_name: librechat-vectordb
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${VECTOR_DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${VECTOR_DB_PASSWORD}
+      POSTGRES_DB: postgres
+    volumes:
+      - vectordb-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${VECTOR_DB_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - m3llm-net
+
+  rag_api:
+    image: ghcr.io/danny-avila/rag_api:latest
+    container_name: librechat-rag-api
+    restart: unless-stopped
+    environment:
+      - DB_URI=mongodb://mongodb:27017/RAG # UNVERIFIED — confirm against upstream compose override
+      # Embeddings route through LiteLLM exactly like the OWUI stack did
+      # (RAG_EMBEDDING_ENGINE=openai, RAG_EMBEDDING_MODEL=namoos,
+      # RAG_OPENAI_API_BASE_URL=http://litellm:4000/v1):
+      - OPENAI_BASE_URL=http://litellm:4000/v1 # UNVERIFIED env name
+      - OPENAI_API_KEY=${LITELLM_MASTER_KEY} # UNVERIFIED env name
+      - EMBEDDINGS_MODEL=${RAG_EMBEDDING_MODEL:-namoos} # UNVERIFIED env name — namoos is the embedding group in litellm/config-litellm.yaml
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      vectordb:
+        condition: service_healthy
+    networks:
+      - m3llm-net
+
+  # --------------------------------------------------------------------------
+  # The m3llm tool layer (P2.3 image, P2.2 server): one core, exposed as
+  # m3llm-mcp streamable-http on :8010/mcp. The CLI (m3llmctl) rides along in
+  # the same image for `docker compose exec m3llm-tools m3llmctl ...` ops use.
+  # Rung-3 SQLite+FTS5 stores live on the m3llm-stores volume at /data
+  # (M3LLM_STORE_DIR). Per-tool Valves arrive as M3LLM_<TOOL>_<FIELD> env
+  # (naming per m3llm_tools/settings.py); tool-internal fallbacks such as
+  # SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are passed through unchanged.
+  # --------------------------------------------------------------------------
+  m3llm-tools:
+    build:
+      context: .. # repo root — the image needs plugins/, m3llm_tools/, pyproject.toml
+      dockerfile: librechat/Dockerfile.m3llm-tools
+    container_name: m3llm-tools
+    restart: unless-stopped
+    environment:
+      - M3LLM_STORE_DIR=/data
+      - PYTHONUNBUFFERED=1
+      # Deployment-global tool config (P2.4b verdict: ALL Valves are global):
+      - SUPABASE_URL=${SUPABASE_URL}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      # - M3LLM_GARDENER_TREFLE_API_KEY=${TREFLE_API_KEY}        # examples — fill from .env as needed
+      # - M3LLM_OPENSTREETMAP_ORS_API_KEY=${OPENROUTESERVICE_API_KEY}
+      # - M3LLM_SCISCIENCEHUB_... etc. per tools/manifest.json env entries
+    volumes:
+      - m3llm-stores:/data
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8010/mcp', timeout=5)\" || exit 1"] # UNVERIFIED — /mcp may 4xx on a bare GET; adjust when the server lands (P2.2)
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    networks:
+      - m3llm-net # reaches litellm/searxng siblings if a tool ever needs them
+      - supabase_default # Supabase (Storage for docx2pdf/json2docx/career_tunisia) via container DNS
+
+  # --------------------------------------------------------------------------
+  # whisper-shim — P2.6 placeholder (OpenAI-compatible faster-whisper over
+  # models/whisper-small-ar-ct2/, /v1/audio/transcriptions, TC-MIG-009/AC-14).
+  # Uncomment when the shim image exists; librechat.yaml speech.stt.openai.url
+  # already points at http://whisper-shim:8000/v1.
+  # --------------------------------------------------------------------------
+  # whisper-shim:
+  #   build:
+  #     context: ..
+  #     dockerfile: librechat/Dockerfile.whisper-shim   # does not exist yet (P2.6)
+  #   container_name: whisper-shim
+  #   restart: unless-stopped
+  #   volumes:
+  #     - ../models/whisper-small-ar-ct2:/models/whisper-small-ar-ct2:ro
+  #   environment:
+  #     - WHISPER_MODEL=/models/whisper-small-ar-ct2
+  #     - WHISPER_BEAM_SIZE=${WHISPER_BEAM_SIZE:-1}
+  #     - WHISPER_CPU_THREADS=${WHISPER_CPU_THREADS:-0}
+  #     - WHISPER_NUM_WORKERS=${WHISPER_NUM_WORKERS:-1}
+  #     - WHISPER_LANGUAGE=${WHISPER_LANGUAGE:-ar}
+  #   networks:
+  #     - m3llm-net
+
+volumes:
+  mongodb-data:
+  meilisearch-data:
+  vectordb-data:
+  librechat-images:
+  librechat-data:
+  # Rung-3 tool stores (SQLite+FTS5) — the single deployment unit's state:
+  m3llm-stores:
+
+networks:
+  m3llm-net:
+    external: true
+    name: ${M3LLM_NET_NAME:-m3llm_m3llm-net} # UNVERIFIED — runtime name carries the root compose project prefix; confirm with `docker network ls`
+  shared-net:
+    external: true
+  supabase_default:
+    external: true

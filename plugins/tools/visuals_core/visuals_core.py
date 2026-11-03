@@ -4,7 +4,6 @@ author: Cole
 version: 1.0.0
 license: MIT
 description: High-quality tables, charts, heatmaps, timelines, flowcharts, and trees. Supports text (Markdown/ASCII) and embed (HTML + optional Plotly CDN). No dashboards, no knowledge, no time utilities.
-required_open_webui_version: 0.4.0
 
 tool_instructions: |
   When calling this tool, arguments MUST be passed as valid JSON objects.

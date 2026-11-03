@@ -5,121 +5,83 @@ description: Extrait et stocke les faits durables sur l'utilisateur (intérêts,
 Version: 1.0.0
 """
 
-from pydantic import BaseModel, Field
-from typing import List, Optional
+# ruff: noqa: UP009, UP045, BLE001, SIM102
+# ^ Inherited from VERBATIM-moved legacy code: frontmatter coding line,
+#   OWUI Optional[...] dunder signatures, best-effort blind-except guards,
+#   and a legacy nested-if shape. Task 3 moves code UNCHANGED by design
+#   (issue #244 P1.2 / AC-3).
+
 import asyncio
-import json
 import logging
-import os
+import os as _os
+import sys as _sys
+from typing import Optional
 
 from curl_cffi import AsyncSession
+from pydantic import BaseModel, Field
+
+# The kernel lives beside this shell. OpenWebUI loads this file standalone
+# (spec_from_file_location), pytest imports it as a package module — make
+# the kernel import work in every loading style.
+_KERNEL_DIR = _os.path.dirname(_os.path.abspath(__file__))
+if _KERNEL_DIR not in _sys.path:
+    _sys.path.insert(0, _KERNEL_DIR)
+
+from memory_filter_kernel import (
+    CONSOLIDATE_SYSTEM_PROMPT,
+    IDENTIFY_SYSTEM_PROMPT,
+    MemoryStorePort,
+    build_consolidate_messages,
+    build_identify_messages,
+    call_litellm,
+    consolidate,
+    count_user_turns,
+    extract_and_store,
+    format_messages_for_prompt,
+    parse_json_list,
+    resolve_litellm_key,
+    should_extract,
+)
 
 logger = logging.getLogger("memory_filter")
 
+# Underscore aliases — moved names re-exported under their legacy private
+# names so internal call sites and existing tests keep working.
+_resolve_litellm_key = resolve_litellm_key
+_format_messages_for_prompt = format_messages_for_prompt
 
-def _resolve_litellm_key(valve_key: str) -> str:
-    """Resolve the LiteLLM API key.
-
-    Priority:
-    1. Explicit valve value (admin-configured).
-    2. OPENAI_API_KEY env var (set on the open-webui container in prod).
-    3. LITELLM_MASTER_KEY env var (fallback).
-
-    Returns "" if none found — the caller logs a diagnostic.
-    """
-    if valve_key and valve_key.strip():
-        return valve_key.strip()
-    for env_name in ("OPENAI_API_KEY", "LITELLM_MASTER_KEY"):
-        v = os.environ.get(env_name)
-        if v and v.strip():
-            logger.info("memory_filter: litellm key resolved from env %s", env_name)
-            return v.strip()
-    logger.warning("memory_filter: no litellm key found (valve empty, OPENAI_API_KEY/LITELLM_MASTER_KEY unset)")
-    return ""
+# Public API preserved 1:1 from the pre-extraction plugin (issue #244
+# Task 3): every moved name stays importable from this shell.
+__all__ = [
+    "CONSOLIDATE_SYSTEM_PROMPT",
+    "IDENTIFY_SYSTEM_PROMPT",
+    "Filter",
+    "MemoryStorePort",
+    "OWUIMemoryStore",
+    "Valves",
+    "build_consolidate_messages",
+    "build_identify_messages",
+    "call_litellm",
+    "consolidate",
+    "count_user_turns",
+    "extract_and_store",
+    "format_messages_for_prompt",
+    "parse_json_list",
+    "resolve_litellm_key",
+    "should_extract",
+]
 
 # In-process OpenWebUI imports — the filter runs inside OWUI, so we can
 # call the memory routers directly without HTTP or admin tokens.
 try:
-    from open_webui.models.users import Users
     from open_webui.models.memories import Memories
+    from open_webui.models.users import Users
     OWUI_MEMORY_AVAILABLE = True
 except ImportError:
     # Fallback for local dev / tests where open_webui is not importable
     OWUI_MEMORY_AVAILABLE = False
     Users = None
     Memories = None
-
-
-IDENTIFY_SYSTEM_PROMPT = """You are a memory extraction assistant. Given recent conversation messages, extract ALL durable personal data about the USER that would be useful to remember across future conversations.
-
-Extract durable, long-lived facts such as:
-- Identity: name, nickname, how they like to be addressed
-- Contact info: email, phone, social handles
-- Demographics: age, gender
-- Language preferences (spoken languages, preferred response language)
-- Location: city, country, region, neighborhood
-- Interests and hobbies
-- Professional background and career path: current job, past roles, industry, company
-- Education: degrees, schools, field of study
-- Skills (technical, soft, languages)
-- Stated goals and ongoing projects
-- Preferences: food, style, tools, workflows
-- Any answers the user has shared to personal questions (parcours pro, background, family situation, etc.)
-
-LEARNING PROGRESS (critical — for the pedagogue / Al-Tadaruj method):
-Extract structured learning state whenever the user is studying, revising, or being taught:
-- Subject being learned (e.g. "mathematics", "arabic grammar", "Python programming")
-- Level / chapter / unit currently being studied (e.g. "4ème année primaire", "Bac math", "chapter 3: fractions")
-- Concepts mastered (the user demonstrated competence — from flashcard results, correct answers, successful exercises)
-- Concepts still struggling with (flashcards marked mastered:false, wrong answers, confusion)
-- Last session position (what was the last topic / activity — e.g. "last session: flashcards on photosynthesis, 4/5 mastered")
-- Learning objective (exam prep, skill acquisition, curiosity, professional)
-- Preferred learning language if different from general language preference
-
-Format learning facts as single sentences starting with "User", e.g.:
-- "User is learning mathematics at 4ème année primaire level"
-- "User mastered fractions addition but struggles with mixed numbers"
-- "User last studied photosynthesis flashcards on 2026-07-07, mastered 4/5 cards"
-- "User is preparing for Bac math exam"
-- "User learning objective: professional Python programming"
-
-DO NOT extract:
-- Ephemeral or task-specific requests ("remember to remind me tomorrow")
-- One-time questions that are not about the user
-- Assistant summaries or opinions
-- Facts about the assistant or third parties (unless directly related to the user)
-- Transient emotional states ("user is frustrated right now")
-
-Translate any non-English fact to English for storage consistency.
-
-Return a JSON array of strings, one fact per item. Each fact should be a single sentence starting with "User". Example: ["User likes chess", "User lives in Tunis", "User works as a data engineer", "User studied at ENIT", "User is learning Python programming at intermediate level", "User mastered loops but struggles with recursion"]. If no durable facts are present, return an empty array [].
-
-Return ONLY the JSON array, no other text."""
-
-CONSOLIDATE_SYSTEM_PROMPT = """You are a memory consolidation assistant. You receive a list of EXISTING memories and a list of NEW candidate memories about a user.
-
-Your job:
-1. Remove duplicates (same fact stated differently → keep the clearest version).
-2. Resolve conflicts (if a new fact contradicts an existing one, the new fact wins as it is more recent).
-3. Return the final merged list of memories to store.
-
-Return a JSON array of strings. Each fact is a single sentence starting with "User". Return ONLY the JSON array, no other text."""
-
-
-def _format_messages_for_prompt(messages: list) -> str:
-    """Render conversation messages into a readable transcript string."""
-    lines = []
-    for m in messages:
-        role = m.get("role", "unknown")
-        content = m.get("content", "")
-        if isinstance(content, list):
-            # Handle OpenWebUI list-type content
-            content = " ".join(
-                part.get("text", "") for part in content
-                if isinstance(part, dict) and part.get("type") == "text"
-            )
-        lines.append(f"{role}: {content}")
-    return "\n".join(lines)
 
 
 class Valves(BaseModel):
@@ -178,7 +140,7 @@ class Filter:
 
     def _count_user_turns(self, messages: list) -> int:
         """Count user-role messages in the conversation."""
-        return sum(1 for m in messages if isinstance(m, dict) and m.get("role") == "user")
+        return count_user_turns(messages)
 
     def _should_extract(self, count: int, threshold: int, interval: int) -> bool:
         """Decide whether to extract at this user-turn count.
@@ -186,30 +148,15 @@ class Filter:
         - Extract at exactly the threshold (first trigger).
         - After threshold, extract every `interval` turns.
         """
-        if count < threshold:
-            return False
-        if count == threshold:
-            return True
-        # count > threshold: extract when (count - threshold) is a multiple of interval
-        return (count - threshold) % interval == 0
+        return should_extract(count, threshold, interval)
 
     def _build_identify_messages(self, messages: list, messages_to_consider: int) -> list:
         """Build the LLM message list for the IDENTIFY extraction call."""
-        recent = messages[-messages_to_consider:] if messages else []
-        transcript = _format_messages_for_prompt(recent)
-        return [
-            {"role": "system", "content": IDENTIFY_SYSTEM_PROMPT},
-            {"role": "user", "content": f"Conversation transcript:\n\n{transcript}\n\nExtract durable user facts as a JSON array."},
-        ]
+        return build_identify_messages(messages, messages_to_consider)
 
     def _build_consolidate_messages(self, existing: list, candidates: list) -> list:
         """Build the LLM message list for the CONSOLIDATE dedup call."""
-        existing_str = json.dumps(existing, ensure_ascii=False)
-        candidates_str = json.dumps(candidates, ensure_ascii=False)
-        return [
-            {"role": "system", "content": CONSOLIDATE_SYSTEM_PROMPT},
-            {"role": "user", "content": f"EXISTING memories:\n{existing_str}\n\nNEW candidate memories:\n{candidates_str}\n\nReturn the merged deduplicated JSON array."},
-        ]
+        return build_consolidate_messages(existing, candidates)
 
     async def _fetch_memories(self, user) -> list:
         """Fetch existing memories for the user via in-process OWUI model."""
@@ -244,53 +191,27 @@ class Filter:
     async def _call_litellm(self, messages: list) -> list:
         """Call LiteLLM proxy for extraction. Returns parsed JSON list of strings.
 
-        Uses curl_cffi AsyncSession (Chrome impersonation) per project HTTP policy.
-        The API key is resolved from the valve or env vars (OPENAI_API_KEY / LITELLM_MASTER_KEY).
+        Thin shell over the kernel's ``call_litellm`` (raw HTTP via
+        curl_cffi) + ``parse_json_list``. The API key is resolved from the
+        valve or env vars (OPENAI_API_KEY / LITELLM_MASTER_KEY).
+        ``AsyncSession`` is read from THIS module's namespace at call time
+        so the historical monkeypatch seam
+        (``memory_filter.memory_filter.AsyncSession``) keeps working.
         """
         api_key = _resolve_litellm_key(self.valves.litellm_api_key)
         if not api_key:
             logger.warning("memory_filter: skipping litellm call — no API key resolved")
             return []
 
-        url = f"{self.valves.litellm_api_url}/v1/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        }
-        payload = {
-            "model": self.valves.extraction_model,
-            "messages": messages,
-            "temperature": 0,
-        }
-        timeout = float(self.valves.litellm_timeout)
-        try:
-            async with AsyncSession(impersonate="chrome120", timeout=timeout) as session:
-                resp = await session.post(url, json=payload, headers=headers)
-                if resp.status_code != 200:
-                    body_snippet = resp.text[:300] if resp.text else ""
-                    logger.warning(
-                        "memory_filter: litellm call failed status=%s model=%s body=%s",
-                        resp.status_code, self.valves.extraction_model, body_snippet,
-                    )
-                    return []
-                data = resp.json()
-                content = data["choices"][0]["message"]["content"]
-                # Parse JSON array from content (strip markdown fences if present)
-                content = content.strip()
-                if content.startswith("```"):
-                    content = content.split("```")[1]
-                    if content.startswith("json"):
-                        content = content[4:]
-                    content = content.strip()
-                parsed = json.loads(content)
-                if isinstance(parsed, list):
-                    logger.info("memory_filter: extracted %d candidate memories", len(parsed))
-                    return parsed
-                logger.warning("memory_filter: litellm returned non-list JSON: %s", type(parsed).__name__)
-                return []
-        except Exception as e:
-            logger.warning("memory_filter: litellm call error: %s", e)
-            return []
+        content = await call_litellm(
+            self.valves.litellm_api_url,
+            api_key,
+            self.valves.extraction_model,
+            messages,
+            self.valves.litellm_timeout,
+            session_factory=AsyncSession,
+        )
+        return parse_json_list(content)
 
     async def _consolidate(self, existing: list, candidates: list) -> list:
         """Deduplicate candidates against existing memories via LLM consolidation.
@@ -298,16 +219,7 @@ class Filter:
         Returns the final list of memories to store (new + merged existing).
         On LLM failure, returns candidates as-is (best effort).
         """
-        if not candidates:
-            return existing
-        if not existing:
-            return candidates
-        messages = self._build_consolidate_messages(existing, candidates)
-        merged = await self._call_litellm(messages)
-        if not merged:
-            # LLM failed — fall back to candidates only (don't lose new facts)
-            return candidates
-        return merged
+        return await consolidate(existing, candidates, llm_call=self._call_litellm)
 
     async def inlet(self, body: dict, __user__: Optional[dict] = None,
                     __metadata__: Optional[dict] = None) -> dict:
@@ -321,42 +233,19 @@ class Filter:
         """Background extraction task — runs fire-and-forget, never blocks the outlet.
 
         Extracted from outlet() so the outlet can schedule it via
-        asyncio.create_task() and return body immediately. This guarantees
-        zero UX impact even in non-streaming mode.
+        asyncio.create_task() and return body immediately. The portable
+        loop lives in the kernel (``extract_and_store``); the OWUI ORM
+        touchpoints stay in this shell — ``OWUIMemoryStore`` routes the
+        ``MemoryStorePort`` calls through ``_fetch_memories`` /
+        ``_post_memory`` below.
         """
-        try:
-            messages = body.get("messages", [])
-
-            # 1. Fetch existing memories
-            existing = await self._fetch_memories(user=user)
-            existing_contents = [m.get("content", "") for m in existing if isinstance(m, dict)]
-
-            # 2. Extract candidates from recent messages
-            identify_msgs = self._build_identify_messages(messages, self.valves.messages_to_consider)
-            candidates = await self._call_litellm(identify_msgs)
-
-            if not candidates:
-                return
-
-            # 3. Consolidate (dedupe against existing)
-            final_memories = await self._consolidate(existing_contents, candidates)
-
-            # 4. Determine which are truly new (not already in existing by content match)
-            existing_set = set(existing_contents)
-            new_memories = [m for m in final_memories if m not in existing_set]
-
-            # 5. Respect max_memories cap
-            slots = max(0, self.valves.max_memories - len(existing_contents))
-            new_memories = new_memories[:slots]
-
-            # 6. Store new memories via in-process router
-            for mem in new_memories:
-                await self._post_memory(user=user, content=mem)
-
-            logger.info("memory_filter: background extraction stored %d memories", len(new_memories))
-
-        except Exception as e:
-            logger.warning("memory_filter: background extraction error: %s", e)
+        await extract_and_store(
+            body.get("messages", []),
+            getattr(user, "id", None),
+            self.valves,
+            OWUIMemoryStore(self, user),
+            llm_call=self._call_litellm,
+        )
 
     async def outlet(self, body: dict, __user__: Optional[dict] = None,
                      __metadata__: Optional[dict] = None, __event_emitter__=None) -> dict:
@@ -391,3 +280,29 @@ class Filter:
         asyncio.create_task(self._extract_and_store(body, user))
 
         return body
+
+
+class OWUIMemoryStore:
+    """``MemoryStorePort`` implementation over the in-process OWUI ORM.
+
+    Routes through the Filter's ``_fetch_memories`` / ``_post_memory`` so
+    every ``open_webui.models.*`` touchpoint remains in this shell and the
+    kernel stays host-agnostic.
+    """
+
+    def __init__(self, filter_ref: "Filter", user):
+        self._filter = filter_ref
+        self._user = user
+
+    @property
+    def user_id(self):
+        return getattr(self._user, "id", None)
+
+    async def list_memories(self, user_id=None) -> list:
+        return await self._filter._fetch_memories(user=self._user)
+
+    async def add_memory(self, user_id=None, content: str = "", mtype: str = "") -> None:
+        await self._filter._post_memory(user=self._user, content=content)
+
+    def get_user_settings(self, user_id=None) -> Optional[dict]:
+        return None
