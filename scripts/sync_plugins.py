@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import ast
 import hashlib
 import json
 import os
@@ -332,6 +333,98 @@ def authenticate():
                 raise
 
 
+def _is_docstring(node):
+    return (
+        isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Constant)
+        and isinstance(node.value.value, str)
+    )
+
+
+def _kernel_shim_regions(shell_tree, shell_lines, kernel_module):
+    """Locate the kernel-import shim inside a shell module's AST.
+
+    Returns merged (start, end) 1-based inclusive line regions covering the
+    sys.path bootstrap (``_KERNEL_DIR`` assignment + guard), any comment
+    lines attached directly above it, and the ``from <kernel_module>
+    import ...`` statement(s). Regions separated only by blank lines are
+    merged into one.
+    """
+    regions = []
+    for node in shell_tree.body:
+        is_kernel_import = (
+            isinstance(node, ast.ImportFrom) and node.module == kernel_module
+        )
+        is_shim_assign = isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "_KERNEL_DIR"
+            for target in node.targets
+        )
+        is_shim_guard = (
+            isinstance(node, ast.If) and "_KERNEL_DIR" in ast.unparse(node.test)
+        )
+        if is_kernel_import or is_shim_assign or is_shim_guard:
+            regions.append((node.lineno, node.end_lineno))
+    merged = []
+    for start, end in sorted(regions):
+        while start >= 2 and shell_lines[start - 2].lstrip().startswith("#"):
+            start -= 1
+        if merged and all(
+            not line.strip() for line in shell_lines[merged[-1][1]:start - 1]
+        ):
+            merged[-1] = (merged[-1][0], end)
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def inline_kernel_content(shell_text, kernel_text, kernel_module):
+    """Compose a self-contained single-file module from a shell + its kernel.
+
+    OpenWebUI executes ONE ``content`` blob per function and has no
+    ``*_kernel.py`` on disk, so discovery uploads the synthesized module:
+    shell frontmatter first (both OWUI and ``parse_frontmatter`` read the
+    FIRST docstring for title/description), then the kernel's top-level
+    code with its module docstring dropped, then the rest of the shell with
+    the sys.path shim and the kernel import removed. The shell's underscore
+    aliases (``_foo = foo``) resolve against the kernel names now sharing
+    the module namespace. Raises ValueError when either side of the
+    contract is missing, failing the sync loudly instead of uploading a
+    module that would ImportError in prod (issue #244).
+    """
+    shell_tree = ast.parse(shell_text)
+    kernel_tree = ast.parse(kernel_text)
+    shell_lines = shell_text.splitlines(keepends=True)
+    kernel_lines = kernel_text.splitlines(keepends=True)
+
+    front = shell_tree.body[0] if shell_tree.body else None
+    if not _is_docstring(front):
+        raise ValueError(f"{kernel_module}: shell has no frontmatter docstring")
+    frontmatter = "".join(shell_lines[:front.end_lineno])
+
+    kfront = kernel_tree.body[0] if kernel_tree.body else None
+    kernel_body = (
+        "".join(kernel_lines[kfront.end_lineno:])
+        if _is_docstring(kfront)
+        else kernel_text
+    )
+
+    regions = _kernel_shim_regions(shell_tree, shell_lines, kernel_module)
+    if not regions:
+        raise ValueError(
+            f"{kernel_module}: no kernel-import shim found in shell; "
+            "refusing to compose content that would break OpenWebUI"
+        )
+    dropped = set()
+    for start, end in regions:
+        dropped.update(range(start, end + 1))
+    remainder = "".join(
+        line
+        for lineno, line in enumerate(shell_lines, start=1)
+        if lineno > front.end_lineno and lineno not in dropped
+    )
+    return frontmatter + "\n" + kernel_body + "\n" + remainder
+
+
 def discover_plugins(plugins_dir):
     plugins = []
     base = Path(plugins_dir)
@@ -350,6 +443,15 @@ def discover_plugins(plugins_dir):
             if not plugin_id.isidentifier():
                 continue
             content = py_file.read_text(encoding="utf-8")
+            kernel_file = entry / f"{entry.name}_kernel.py"
+            if kernel_file.is_file():
+                # Self-contained upload: OpenWebUI prod executes a single
+                # content blob and has no kernel file on disk (issue #244).
+                content = inline_kernel_content(
+                    content,
+                    kernel_file.read_text(encoding="utf-8"),
+                    f"{entry.name}_kernel",
+                )
             title, description = parse_frontmatter(content)
             plugins.append({
                 "id": plugin_id,
