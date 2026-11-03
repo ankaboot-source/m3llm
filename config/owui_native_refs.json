@@ -1,0 +1,303 @@
+{
+  "_meta": {
+    "purpose": "Centralize every OpenWebUI-native reference in the m3llm codebase so Phase 2 of the LibreChat migration can do a single mechanical sweep. Each entry maps an OWUI-native construct to its LibreChat replacement (or 'DECIDE' if the replacement is a Phase 2 decision).",
+    "issue": "https://github.com/ankaboot-io/m3llm/issues/244",
+    "phase": 1,
+    "deliverable": "P1.8",
+    "generated_at": "2026-08-05",
+    "usage": "Phase 2 reads this file to drive find/replace sweeps across config/SYSTEM_PROMPT.md, plugins/, scripts/, and caddy/. Update the 'librechat_replacement' fields as Phase 2 decisions are made; do not delete entries — mark them 'DONE' once migrated."
+  },
+
+  "system_prompt_owui_native_tools": {
+    "_description": "OWUI built-in tools referenced in config/SYSTEM_PROMPT.md that are NOT in M3LLM_REQUIRED_TOOL_IDS. These are OWUI defaults, not m3llm plugins. They must be replaced or removed in the migrated system prompt.",
+    "entries": [
+      {
+        "owui_name": "add_memory",
+        "occurrences": [
+          {"file": "config/SYSTEM_PROMPT.md", "line": 20, "context": "Appelle `add_memory` immediatement"},
+          {"file": "config/SYSTEM_PROMPT.md", "line": 24, "context": "add_memory(content, type=\"user\")"}
+        ],
+        "librechat_replacement": "DECIDE",
+        "notes": "OWUI native memory tool. LibreChat has its own memory store (or none). Phase 2 must pick the equivalent and update the prompt."
+      },
+      {
+        "owui_name": "search_memories",
+        "occurrences": [
+          {"file": "config/SYSTEM_PROMPT.md", "line": 23, "context": "Appelle `search_memories(query=\"\")` ou `list_memories()`"},
+          {"file": "config/SYSTEM_PROMPT.md", "line": 24, "context": "search_memories(query, count=5)"}
+        ],
+        "librechat_replacement": "DECIDE",
+        "notes": "OWUI native memory search. Paired with add_memory; whatever replaces add_memory also replaces this."
+      },
+      {
+        "owui_name": "list_memories",
+        "occurrences": [
+          {"file": "config/SYSTEM_PROMPT.md", "line": 23, "context": "ou `list_memories()`"}
+        ],
+        "librechat_replacement": "DECIDE",
+        "notes": "OWUI native memory list. Paired with search_memories."
+      },
+      {
+        "owui_name": "search_web",
+        "occurrences": [
+          {"file": "config/SYSTEM_PROMPT.md", "line": 54, "context": "L'outil web s'appelle `search_web` (PAS `web_search`)"},
+          {"file": "config/SYSTEM_PROMPT.md", "line": 70, "context": "routing hierarchy"},
+          {"file": "config/SYSTEM_PROMPT.md", "line": 74, "context": "routing hierarchy"},
+          {"file": "config/SYSTEM_PROMPT.md", "line": 75, "context": "routing hierarchy"}
+        ],
+        "librechat_replacement": "DECIDE",
+        "notes": "OWUI default web-search tool. The prompt explicitly warns 'PAS web_search' because the model hallucinates the wrong name. The replacement must preserve an equivalent disambiguation. Appears in 4 lines forming the routing hierarchy (scisearch first -> KB -> search_web last)."
+      }
+    ]
+  },
+
+  "build_sed_patches": {
+    "_description": "The 7 guarded sed patches in scripts/build_openwebui.sh. All are OWUI-native and discarded on migration EXCEPT patch D (postMessage bridge), whose behavioral contract must be reimplemented on LibreChat. See doc/migration/coupling-audit.md section 3.",
+    "build_script": "scripts/build_openwebui.sh",
+    "upstream_tag": "v0.11.0",
+    "patches": [
+      {
+        "id": "A",
+        "target": "Dockerfile",
+        "guard": "grep -q \"RUN npm run build\"",
+        "what": "Insert ENV NODE_OPTIONS=--dns-result-order=ipv4first before RUN npm run build",
+        "reason": "Force IPv4-first DNS during frontend build (avoids intermittent npm registry failures on IPv6-broken hosts)",
+        "migration_action": "DISCARD",
+        "librechat_replacement": "N/A — LibreChat has its own Dockerfile"
+      },
+      {
+        "id": "B",
+        "target": "backend/open_webui/env.py",
+        "guard": "grep -q \"WEBUI_NAME += ' (Open Web UI)'\"",
+        "what": "Delete 2 lines appending ' (Open Web UI)' branding suffix",
+        "reason": "Strip upstream branding so WEBUI_NAME=m3llm renders cleanly",
+        "migration_action": "DISCARD",
+        "librechat_replacement": "N/A — LibreChat branding is configured differently"
+      },
+      {
+        "id": "C",
+        "target": "src/app.html",
+        "guard": "grep -q \"<title>Open WebUI</title>\"",
+        "what": "s|<title>Open WebUI</title>|<title>m3llm</title>|",
+        "reason": "Pre-hydration browser-tab title",
+        "migration_action": "DISCARD",
+        "librechat_replacement": "N/A — LibreChat has its own HTML shell"
+      },
+      {
+        "id": "D",
+        "target": "src/lib/components/chat/Chat.svelte",
+        "guard": "grep -q \"const isSameOrigin = event.origin === window.origin;\"",
+        "what": "Add || event.origin === \"null\" — treats srcdoc opaque-origin iframes as trusted",
+        "reason": "Restores postMessage bridge for Rich UI embeds (flashcards, openui, etc.). Upstream issue https://github.com/open-webui/open-webui/issues/26912. Writes .patch-sentinel to bust Docker cache.",
+        "migration_action": "DISCARD patch, REIMPLEMENT contract",
+        "librechat_replacement": "DECIDE — find LibreChat's equivalent chat component that renders tool-result iframes and implement the same onMessageHandler that accepts 'null' origin (or uses a trustedContentWindows allowlist). Wire input:prompt:submit -> submit user message; iframe:height -> resize handler.",
+        "must_not_regress": true,
+        "regression_tests": [
+          "plugins/tools/flashcards/test_unit.py:195-197 (asserts input:prompt:submit + window.parent.postMessage in body)",
+          "E2E: flashcards, openui, chitranj, weather, tunisian_islamic_tools"
+        ]
+      },
+      {
+        "id": "E",
+        "target": "backend/open_webui/config.py",
+        "guard": "grep -q \"WHISPER_LANGUAGE = os.getenv\" AND ! grep -q \"WHISPER_BEAM_SIZE\"",
+        "what": "Insert WHISPER_BEAM_SIZE/CPU_THREADS/NUM_WORKERS os.getenv reads",
+        "reason": "Expose faster-whisper tuning knobs as env vars",
+        "migration_action": "DISCARD",
+        "librechat_replacement": "N/A — LibreChat STT is configured differently (or m3llm runs STT as a sidecar)"
+      },
+      {
+        "id": "F",
+        "target": "backend/open_webui/routers/audio.py",
+        "guard": "3 sub-patches",
+        "what": "Add 3 vars to WHISPER_* import block; add cpu_threads/num_workers kwargs to WhisperModel(); replace beam_size=5 with beam_size=WHISPER_BEAM_SIZE",
+        "reason": "Wire patch E env vars into the actual WhisperModel() call",
+        "migration_action": "DISCARD",
+        "librechat_replacement": "N/A — same reason as E"
+      },
+      {
+        "id": "G",
+        "target": "package.json",
+        "guard": "grep -q '\"build\": \"npm run pyodide:fetch && vite build\"'",
+        "what": "Strip pyodide:fetch from build script",
+        "reason": "v0.11.0 added a Pyodide download that the build server can't reach; m3llm doesn't use the in-browser code interpreter",
+        "migration_action": "DISCARD",
+        "librechat_replacement": "N/A — LibreChat has its own build script"
+      }
+    ]
+  },
+
+  "owui_rest_endpoints": {
+    "_description": "The ~35 OWUI REST endpoints called by scripts/sync_plugins.py (2443 lines, 100% OWUI REST). The entire script is OWUI-native and replaced by a sync_librechat.py in Phase 2. This list is preserved so Phase 2 can map each endpoint to its LibreChat equivalent. See doc/migration/coupling-audit.md section 2.2.",
+    "sync_script": "scripts/sync_plugins.py",
+    "base_url": "${OPENWEBUI_URL}/api/v1",
+    "endpoints": [
+      {"path": "/models/list", "method": "GET", "used_by": "list_models", "line": 65},
+      {"path": "/models/base", "method": "GET", "used_by": "get_base_models", "line": 111},
+      {"path": "/models/create", "method": "POST", "used_by": "create_model, sync_auxiliary_model", "line": "133, 1762"},
+      {"path": "/models/model/update", "method": "POST", "used_by": "update_model, sync_system_prompt verify, assign_filters_to_models", "line": "274, 494, 2300"},
+      {"path": "/models/id/{model_id}/update", "method": "POST", "used_by": "base-model fallback", "line": 287},
+      {"path": "/models", "method": "GET", "used_by": "refresh_models_cache", "line": 1272, "query": "refresh=true"},
+      {"path": "/auths/signin", "method": "POST/GET", "used_by": "authenticate", "line": "296, 319"},
+      {"path": "/auths/admin/config", "method": "GET/POST", "used_by": "admin config sync", "line": "1442, 1468"},
+      {"path": "/{endpoint}/create", "method": "POST", "used_by": "upsert_plugin (generic tools/functions)", "line": 433},
+      {"path": "/{endpoint}/id/{plugin_id}/update", "method": "POST", "used_by": "upsert_plugin (generic)", "line": 446},
+      {"path": "/{endpoint}/id/{plugin_id}/access/update", "method": "POST", "used_by": "_make_plugin_public (tools + skills)", "line": 2218},
+      {"path": "/functions/id/{plugin_id}", "method": "GET", "used_by": "ensure_function_active_and_global", "line": 2244},
+      {"path": "/functions/id/{plugin_id}/toggle", "method": "POST", "used_by": "activate filter", "line": 2253},
+      {"path": "/functions/id/{plugin_id}/toggle/global", "method": "POST", "used_by": "make filter global", "line": 2261},
+      {"path": "/files/", "method": "POST", "used_by": "upload_file", "line": 567, "query": "process=true"},
+      {"path": "/files/{file_id}/process/status", "method": "GET", "used_by": "wait_for_file_processing", "line": 656},
+      {"path": "/files/{file_id}", "method": "DELETE", "used_by": "delete_file", "line": 733},
+      {"path": "/knowledge/{kb_id}/file/add", "method": "POST", "used_by": "add_file_to_knowledge", "line": 642},
+      {"path": "/knowledge/{kb_id}/files", "method": "GET", "used_by": "get_kb_files", "line": 688, "query": "page, limit"},
+      {"path": "/knowledge/{kb_id}/reset", "method": "POST", "used_by": "reset before re-sync", "line": 1065},
+      {"path": "/knowledge/{kb_id}", "method": "DELETE/GET", "used_by": "delete KB / ensure_oikb_kb", "line": "1144, 1221"},
+      {"path": "/knowledge/", "method": "GET", "used_by": "list KBs", "line": 1171},
+      {"path": "/knowledge/create", "method": "POST", "used_by": "ensure_oikb_kb", "line": 1186},
+      {"path": "/knowledge/{kb_id}/access/update", "method": "POST", "used_by": "ensure_kb_public", "line": 1207},
+      {"path": "/retrieval/embedding/update", "method": "POST", "used_by": "sync_rag_config", "line": 873},
+      {"path": "/groups/", "method": "GET", "used_by": "list_groups", "line": 1356},
+      {"path": "/groups/create", "method": "POST", "used_by": "create_group", "line": 1370},
+      {"path": "/groups/id/{group_id}/update", "method": "POST", "used_by": "update_group", "line": 1384},
+      {"path": "/configs", "method": "POST", "used_by": "set_config_if_unset (default permissions)", "line": 1425},
+      {"path": "/users/default/permissions", "method": "POST", "used_by": "sync_default_user_permissions", "line": 1510},
+      {"path": "/configs/suggestions", "method": "POST", "used_by": "sync_prompt_suggestions", "line": 1968},
+      {"path": "/prompts/", "method": "GET", "used_by": "list workspace prompts", "line": 1994},
+      {"path": "/prompts/id/{prompt_id}/update", "method": "POST", "used_by": "update prompt", "line": 2072},
+      {"path": "/prompts/create", "method": "POST", "used_by": "create prompt", "line": 2080},
+      {"path": "/skills/create", "method": "POST", "used_by": "create skill", "line": 2154},
+      {"path": "/skills/list", "method": "GET", "used_by": "find existing skill id", "line": 2166, "query": "page=1"},
+      {"path": "/skills/id/{skill_id}/update", "method": "POST", "used_by": "update skill", "line": 2176},
+      {"path": "/skills/id/{skill_id}/access/update", "method": "POST", "used_by": "make skill public", "line": 2200}
+    ],
+    "migration_action": "Replace scripts/sync_plugins.py with sync_librechat.py targeting LibreChat's API. Preserve the 3 ID lists (M3LLM_REQUIRED_TOOL_IDS, M3LLM_REQUIRED_FILTER_IDS, M3LLM_REQUIRED_SKILL_IDS) as data and re-apply via LibreChat's equivalent assignment mechanism."
+  },
+
+  "sync_registries": {
+    "_description": "The 3 ID lists in scripts/sync_plugins.py that define what the m3llm model can call. These are portable DATA (not code) and must be preserved across the migration. The code that applies them is OWUI-native (see owui_rest_endpoints above).",
+    "M3LLM_MODEL_ID": "m3llm",
+    "M3LLM_AUXILIARY_MODELS": ["m3llm-vision", "m3llm-reasoning"],
+    "M3LLM_REQUIRED_CAPABILITIES": {"vision": true, "image_generation": true, "web_search": true},
+    "M3LLM_REQUIRED_DEFAULT_FEATURES": ["web_search", "image_generation"],
+    "M3LLM_REQUIRED_TOOL_IDS": [
+      "tunisian_news", "football_tunisia", "gardener", "scisearch", "chitranj",
+      "tunisian_islamic_tools", "tunisian_ads", "career_tunisia", "weather",
+      "openstreetmap", "visuals_core", "openui", "sub_agent", "flashcards",
+      "tunisian_devoirs", "json2docx", "docx2pdf", "diagrams", "illustration"
+    ],
+    "M3LLM_REQUIRED_FILTER_IDS": [
+      "vision_router", "tunisian_holiday_filter", "msa_tunisien_filter",
+      "error_handler", "memory_filter"
+    ],
+    "M3LLM_REQUIRED_SKILL_IDS": [
+      "conte-tunisien", "echecs", "jardinage", "sciences", "football", "sante",
+      "cuisine", "petites-annonces", "code", "emploi", "pedagogue",
+      "illustration", "demarches-tunisie"
+    ]
+  },
+
+  "caddy_owui_specific": {
+    "_description": "Caddy rules that are OWUI-specific (not generic reverse-proxying). See doc/migration/coupling-audit.md section 6.",
+    "file": "caddy/Caddyfile",
+    "entries": [
+      {
+        "rule": "@userSearch path /api/v1/users/search -> respond 403",
+        "lines": "18-25",
+        "reason": "Blocks OWUI user-enumeration endpoint (GHSA-w9f8-gxf9-rhvw). Admins still use /api/v1/users/.",
+        "migration_action": "DISCARD",
+        "librechat_replacement": "N/A — LibreChat has its own user-search auth"
+      },
+      {
+        "rule": "reverse_proxy open-webui:8080",
+        "lines": "catch-all handle",
+        "reason": "Main proxy to OWUI container",
+        "migration_action": "REPOINT",
+        "librechat_replacement": "reverse_proxy librechat:3000 (or whatever the LibreChat container is named)"
+      }
+    ]
+  },
+
+  "filter_owui_imports": {
+    "_description": "Filters with in-process open_webui imports. Only memory_filter has them. See doc/migration/coupling-audit.md section 1.2.",
+    "entries": [
+      {
+        "filter": "memory_filter",
+        "file": "plugins/functions/memory_filter/memory_filter.py",
+        "imports": [
+          {"line": 43, "import": "from open_webui.models.users import Users"},
+          {"line": 44, "import": "from open_webui.models.memories import Memories"}
+        ],
+        "usage": "Users.get_user_by_id(__user__['id']) at L378 — bypasses HTTP, reaches into running OWUI process ORM",
+        "guard": "try/except -> OWUI_MEMORY_AVAILABLE=False fallback",
+        "migration_action": "Replace with LibreChat user-memory store (or HTTP client to a memory service). Highest-risk filter to port.",
+        "librechat_replacement": "DECIDE"
+      }
+    ]
+  },
+
+  "tool_owui_imports": {
+    "_description": "Tools with open_webui imports. sub_agent is critical (22 imports); the other 3 are light utility imports. See doc/migration/coupling-audit.md sections 8-9.",
+    "entries": [
+      {
+        "tool": "sub_agent",
+        "file": "plugins/tools/sub_agent/sub_agent.py",
+        "lines": 2870,
+        "import_count": 22,
+        "critical": true,
+        "migration_action": "Reimplement on LibreChat agent primitive, OR replace with external agent runner, OR drop. Phase 2 decision.",
+        "librechat_replacement": "DECIDE"
+      },
+      {
+        "tool": "football_tunisia",
+        "file": "plugins/tools/football_tunisia/football_tunisia.py",
+        "critical": false,
+        "migration_action": "Remove/replace light utility imports",
+        "librechat_replacement": "DECIDE"
+      },
+      {
+        "tool": "openstreetmap",
+        "file": "plugins/tools/openstreetmap/openstreetmap.py",
+        "critical": false,
+        "migration_action": "Remove/replace light utility imports",
+        "librechat_replacement": "DECIDE"
+      },
+      {
+        "tool": "visuals_core",
+        "file": "plugins/tools/visuals_core/visuals_core.py",
+        "critical": false,
+        "migration_action": "Remove/replace light utility imports",
+        "librechat_replacement": "DECIDE"
+      }
+    ]
+  },
+
+  "postmessage_bridge": {
+    "_description": "The Rich UI postMessage contract that must survive the migration. Tools emit postMessage events to the parent window from srcdoc iframes. The parent-side listener is OWUI-specific (sed patch D). See doc/migration/coupling-audit.md section 4.",
+    "event_types": [
+      {
+        "type": "input:prompt:submit",
+        "purpose": "Iframe sends a prompt that auto-submits as a new user message",
+        "emitted_by": [
+          {"tool": "flashcards", "file": "plugins/tools/flashcards/flashcards.py", "line": 1238},
+          {"tool": "openui", "file": "plugins/tools/openui/openui.py", "line": 101},
+          {"tool": "openstreetmap", "file": "plugins/tools/openstreetmap/openstreetmap.py", "line": 363}
+        ]
+      },
+      {
+        "type": "iframe:height",
+        "purpose": "Iframe requests a height resize",
+        "emitted_by": [
+          {"tool": "flashcards", "file": "plugins/tools/flashcards/flashcards.py", "line": 1298},
+          {"tool": "chitranj", "file": "plugins/tools/chitranj/chitranj.py", "lines": "2179, 2220"},
+          {"tool": "weather", "file": "plugins/tools/weather/weather.py", "line": 748},
+          {"tool": "tunisian_islamic_tools", "file": "plugins/tools/tunisian_islamic_tools/tunisian_islamic_tools.py", "line": 362}
+        ]
+      }
+    ],
+    "owui_gate": "Chat.svelte onMessageHandler drops postMessage unless event.origin === window.origin. srcdoc iframes have opaque origin 'null', so the gate silently drops all Rich UI events. Sed patch D adds || event.origin === 'null' to fix.",
+    "upstream_issue": "https://github.com/open-webui/open-webui/issues/26912",
+    "migration_action": "Reimplement the parent-side listener on LibreChat's equivalent chat component. Accept 'null' origin or use a trustedContentWindows allowlist. Wire both event types.",
+    "must_not_regress": true
+  }
+}

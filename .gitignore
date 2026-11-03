@@ -39,7 +39,8 @@ htmlcov/
 *.mo
 .env.local
 .worktrees/
-doc/
+doc/*
+!doc/migration/
 .envsitter/
 *.bak
 # OpenUI bundle — downloaded by build_openwebui.sh
