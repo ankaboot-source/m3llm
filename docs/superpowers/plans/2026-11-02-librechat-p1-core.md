@@ -241,8 +241,8 @@ Filter kernels (Task 3) — file `plugins/functions/<name>/<name>_kernel.py`, ze
 
 Branch `issue-244-p1-core` from merged `issue-244` (f6b085a); spec snapshot saved; venv bootstrap launched (root `.venv`, deps: pytest pytest-asyncio pytest-cov ruff typer click rich pydantic httpx fastapi uvicorn python-dotenv mcp requests curl_cffi beautifulsoup4 feedparser python-dateutil python-docx pillow python-chess openrouteservice pygments hijridate + tolerant: scimesh pdfitdown aladhan-python-api mcp-ui-server).
 
-- [ ] Verify import-check matrix from bootstrap output; if `mcp` FAILs on 3.14 → recreate venv with python3.12 if present, else record `mcp`-degraded mode (Task 6 falls back to in-process parity tests only, MCP server gated by importorskip) and note in decisions doc.
-- [ ] Editable-install once Task 1's pyproject exists: `.venv/bin/pip install -e ".[dev,tools]"` (orchestrator runs after Task 1 lands).
+- [x] Verify import-check matrix from bootstrap output; if `mcp` FAILs on 3.14 → recreate venv with python3.12 if present, else record `mcp`-degraded mode (Task 6 falls back to in-process parity tests only, MCP server gated by importorskip) and note in decisions doc.
+- [x] Editable-install once Task 1's pyproject exists: `.venv/bin/pip install -e ".[dev,tools]"` (orchestrator runs after Task 1 lands).
 
 ### Task 1: Core framework + 3 exemplar adapters (Lane A1)
 
@@ -286,10 +286,10 @@ Branch `issue-244-p1-core` from merged `issue-244` (f6b085a); spec snapshot save
 
 **Interfaces:** Consumes: nothing from m3llm_tools (kernels are standalone; purity test lives in tests/ but only stdlib+pytest). Produces: kernel modules per Contract; `replace_exact_words` remains importable from `plugins.functions.msa_tunisien_filter.msa_tunisien_filter` (gardener compat).
 
-- [ ] Failing tests first, per kernel (table-driven): error_handler — classification of fixture bodies for each pattern family, strip_reasoning_fields, format messages bilingual constants present; memory_filter — count_user_turns/should_extract scheduling matrix, prompt builders shape, `extract_and_store` against an in-memory fake `MemoryStorePort` with monkeypatched `call_litellm`; msa — known translation pairs (pick 5 from the map incl. a prefix-stripped case وَلل), sacred-region ﴿﴾ preservation, U+2060 watermark strip, `StreamBuffer` batching at 50 chars + per-instance isolation, has_arabic; tunisian_holiday — civil holiday date hit, hijri holiday hit with fake hijri, Friday/morning greeting flags, once-per-day dedupe via GreetingCache(tmp_path), maghrib checker injected fake; vision_router — image part detection nested in history, rewrite once + idempotent, disabled → no rewrite.
-- [ ] Run existing shell tests to capture baseline: `.venv/bin/pytest plugins/functions -q` (some may need deps — record failures that pre-date this task and leave them).
-- [ ] Extract kernels by MOVING code (not retyping the 2150-line map — use careful cut/paste; the map moves verbatim), rewire shells, keep behavior identical.
-- [ ] All kernel tests + purity test green; pre-existing shell tests no worse than baseline; `test_msa_compat`: `from plugins.functions.msa_tunisien_filter.msa_tunisien_filter import replace_exact_words` resolves.
+- [x] Failing tests first, per kernel (table-driven): error_handler — classification of fixture bodies for each pattern family, strip_reasoning_fields, format messages bilingual constants present; memory_filter — count_user_turns/should_extract scheduling matrix, prompt builders shape, `extract_and_store` against an in-memory fake `MemoryStorePort` with monkeypatched `call_litellm`; msa — known translation pairs (pick 5 from the map incl. a prefix-stripped case وَلل), sacred-region ﴿﴾ preservation, U+2060 watermark strip, `StreamBuffer` batching at 50 chars + per-instance isolation, has_arabic; tunisian_holiday — civil holiday date hit, hijri holiday hit with fake hijri, Friday/morning greeting flags, once-per-day dedupe via GreetingCache(tmp_path), maghrib checker injected fake; vision_router — image part detection nested in history, rewrite once + idempotent, disabled → no rewrite.
+- [x] Run existing shell tests to capture baseline: `.venv/bin/pytest plugins/functions -q` (some may need deps — record failures that pre-date this task and leave them).
+- [x] Extract kernels by MOVING code (not retyping the 2150-line map — use careful cut/paste; the map moves verbatim), rewire shells, keep behavior identical.
+- [x] All kernel tests + purity test green; pre-existing shell tests no worse than baseline; `test_msa_compat`: `from plugins.functions.msa_tunisien_filter.msa_tunisien_filter import replace_exact_words` resolves.
 
 ### Task 4: m3llmctl CLI + convention suite + flag proof (Lane B — after Task 1)
 
@@ -299,10 +299,10 @@ Branch `issue-244-p1-core` from merged `issue-244` (f6b085a); spec snapshot save
 
 **Interfaces:** Consumes: Task 1 registry/manifest/output/exceptions exactly as Contracted (Task 1 report: additive helpers available — `registry.classify_result`, `clear_adapter_cache`, `manifest.manifest_bytes/parse_docstring`; conftest autouse resets the adapter cache; chitranj tuple returns surface as `meta["json_payload"]`; scisearch tests need `M3LLM_SCISEARCH_USE_SCIMESH=false`); `get_store` hook from Task 5 Contract (import guarded: `try: from m3llm_tools.store import get_store except ImportError: get_store = lambda _: None` — so Lane B can run before Lane D lands; final integration verifies the real wiring). Produces: `m3llmctl` console script; `--describe` output = MethodSpec.input_schema JSON (parity proof reads it).
 
-- [ ] Failing tests (click CliRunner + monkeypatched adapters — no network): auto-JSON when piped (is_tty False) vs table when tty; `--json` forces JSON on tty; `--compact` ⊆ full & high-gravity preserved (TC-MIG-003); `--select a,b`; `--csv`; `--quiet` silences stderr hints; `--no-color`; `--stdin` feeds required str param; `--no-input` → exit 2 on missing required instead of prompt; `--yes` → assume_yes into invoke (docx2pdf shim path); `--dry-run` accepted on sync-less tools as documented no-op note; exit-code taxonomy per class (UsageError 2 w/ offending flag named, unknown tool/method → 3, AuthError 4, UpstreamError 5 w/ actionable text, RateLimitedError 7) — TC-MIG-004; bounded output keeps JSON valid + hint on stderr (Review Focus 3); utf-8 Arabic piped (Review Focus 1); bad enum → exit 2 naming flag + allowed values (Review Focus 4); `--describe` on method == manifest schema; single-method tool callable without method name.
-- [ ] Flag proof (AC-6a): introspect every click Command's params; assert the 11 global flags present on every method command; assert each global flag name appears in cli.py's handling code (source-introspection: `inspect.getsource` contains the dest name) — dead flags fail the build.
-- [ ] Implement `build_app`/`main` per Contract; help texts in English, one line each; root `--version`.
-- [ ] Green: `.venv/bin/pytest tests/m3llm_tools/test_cli_conventions.py tests/m3llm_tools/proofs -q`; smoke: `.venv/bin/m3llmctl --help`, `.venv/bin/m3llmctl scisearch --describe` (after editable install).
+- [x] Failing tests (click CliRunner + monkeypatched adapters — no network): auto-JSON when piped (is_tty False) vs table when tty; `--json` forces JSON on tty; `--compact` ⊆ full & high-gravity preserved (TC-MIG-003); `--select a,b`; `--csv`; `--quiet` silences stderr hints; `--no-color`; `--stdin` feeds required str param; `--no-input` → exit 2 on missing required instead of prompt; `--yes` → assume_yes into invoke (docx2pdf shim path); `--dry-run` accepted on sync-less tools as documented no-op note; exit-code taxonomy per class (UsageError 2 w/ offending flag named, unknown tool/method → 3, AuthError 4, UpstreamError 5 w/ actionable text, RateLimitedError 7) — TC-MIG-004; bounded output keeps JSON valid + hint on stderr (Review Focus 3); utf-8 Arabic piped (Review Focus 1); bad enum → exit 2 naming flag + allowed values (Review Focus 4); `--describe` on method == manifest schema; single-method tool callable without method name.
+- [x] Flag proof (AC-6a): introspect every click Command's params; assert the 11 global flags present on every method command; assert each global flag name appears in cli.py's handling code (source-introspection: `inspect.getsource` contains the dest name) — dead flags fail the build.
+- [x] Implement `build_app`/`main` per Contract; help texts in English, one line each; root `--version`.
+- [x] Green: `.venv/bin/pytest tests/m3llm_tools/test_cli_conventions.py tests/m3llm_tools/proofs -q`; smoke: `.venv/bin/m3llmctl --help`, `.venv/bin/m3llmctl scisearch --describe` (after editable install).
 
 ### Task 5: Store framework + career_tunisia exemplar + pipeline proof (Lane D — after Task 1)
 
@@ -323,9 +323,9 @@ Branch `issue-244-p1-core` from merged `issue-244` (f6b085a); spec snapshot save
 
 **Interfaces:** Consumes: Task 1 Contract + `tools/manifest.json` (Task 2 — emitted, all 18 tools, zero empty descriptions; chitranj tuple returns surface as `meta["json_payload"]` which the MCP json-mapping must also emit as structuredContent when kind is ui-html; `mcp-ui-server` IS installed — use it as primary path, keep EmbeddedResource fallback tested via monkeypatched importability). Produces: `m3llm-mcp` console script (streamable-http :8010/mcp).
 
-- [ ] Failing tests (in-process, no sockets): registration — `list_tools()` ids/descriptions/inputSchemas byte-equal to manifest MethodSpecs (AC-6c parity, together with CLI `--describe` equality: parity proof compares all three surfaces); name-collision policy honored; output kinds — fake adapter returns text/json/ui-html → TextContent / structuredContent+Text / UIResource-or-EmbeddedResource with mimeType `text/html;profile=mcp-app` (TC-MIG-005); errors — each ToolError class → McpError carrying `[exit=N]` + data dict (taxonomy identical to CLI).
-- [ ] Implement with `mcp` SDK (prefer `FastMCP` + `mcp.run(transport="streamable-http")` if the installed SDK version supports it — check `mcp` version at task start; else low-level `Server` + `streamable_http_app()`). `mcp_ui_server` used when importable (bootstrap matrix decides), EmbeddedResource fallback otherwise — both paths tested via monkeypatched importability.
-- [ ] Green; smoke: `.venv/bin/m3llm-mcp --help` exits 0 (does not bind).
+- [x] Failing tests (in-process, no sockets): registration — `list_tools()` ids/descriptions/inputSchemas byte-equal to manifest MethodSpecs (AC-6c parity, together with CLI `--describe` equality: parity proof compares all three surfaces); name-collision policy honored; output kinds — fake adapter returns text/json/ui-html → TextContent / structuredContent+Text / UIResource-or-EmbeddedResource with mimeType `text/html;profile=mcp-app` (TC-MIG-005); errors — each ToolError class → McpError carrying `[exit=N]` + data dict (taxonomy identical to CLI).
+- [x] Implement with `mcp` SDK (prefer `FastMCP` + `mcp.run(transport="streamable-http")` if the installed SDK version supports it — check `mcp` version at task start; else low-level `Server` + `streamable_http_app()`). `mcp_ui_server` used when importable (bootstrap matrix decides), EmbeddedResource fallback otherwise — both paths tested via monkeypatched importability.
+- [x] Green; smoke: `.venv/bin/m3llm-mcp --help` exits 0 (does not bind).
 
 ### Task 7: Docs, CI gate, LibreChat skeletons (Lane F — parallel, after Task 1 contract frozen)
 
@@ -345,10 +345,10 @@ Branch `issue-244-p1-core` from merged `issue-244` (f6b085a); spec snapshot save
 
 ### Task 8: Integration & ship (orchestrator — after all lanes)
 
-- [ ] `.venv/bin/pip install -e ".[dev,tools]"`; full run: `.venv/bin/pytest tests/m3llm_tools -q -m "not integration"` + `.venv/bin/pytest plugins/functions -q -k "kernel or compat"`; fix reconciliations (interface drift between lanes lands here).
-- [ ] CLI↔store wiring check: `m3llmctl career_tunisia sync --dry-run --provider fixture` path exists; regenerate `tools/manifest.json`; `python -m m3llm_tools.manifest --check` byte-identical.
-- [ ] Coverage: `pytest --cov=m3llm_tools --cov-report=term` ≥80% on new code (record number; add tests if short).
-- [ ] Ruff clean; commit per lane-group (conventional, no `[skip ci]` on the final commit so the new migration workflow runs on the PR); push `issue-244-p1-core`.
-- [ ] Open PR: head `issue-244-p1-core`, **base `issue-244`** (stacked; note retarget-to-main after #246 merges), body: scope table (tasks P1.2/P1.4/P1.5/P1.6-exemplar/P1.7/P2.2-min + ACs 2,3,5,6,7,11,12 + TC-MIG statuses), decisions summary, "Part of #244" (NO auto-close keyword), AC-21 statement (AGENTS.md untouched because it is now the Boucle engine guide; inventory moved to owui-inventory.md + manifest).
-- [ ] Comment on issue #244: one harness-session report (branch, PR link, delivered ACs, deferred list). No labels, no assignees.
-- [ ] Final user-facing summary + decisions recap.
+- [x] `.venv/bin/pip install -e ".[dev,tools]"`; full run: `.venv/bin/pytest tests/m3llm_tools -q -m "not integration"` + `.venv/bin/pytest plugins/functions -q -k "kernel or compat"`; fix reconciliations (interface drift between lanes lands here).
+- [x] CLI↔store wiring check: `m3llmctl career_tunisia sync --dry-run --provider fixture` path exists; regenerate `tools/manifest.json`; `python -m m3llm_tools.manifest --check` byte-identical.
+- [x] Coverage: `pytest --cov=m3llm_tools --cov-report=term` ≥80% on new code (record number; add tests if short).
+- [x] Ruff clean; commit per lane-group (conventional, no `[skip ci]` on the final commit so the new migration workflow runs on the PR); push `issue-244-p1-core`.
+- [x] Open PR: head `issue-244-p1-core`, **base `issue-244`** (stacked; note retarget-to-main after #246 merges), body: scope table (tasks P1.2/P1.4/P1.5/P1.6-exemplar/P1.7/P2.2-min + ACs 2,3,5,6,7,11,12 + TC-MIG statuses), decisions summary, "Part of #244" (NO auto-close keyword), AC-21 statement (AGENTS.md untouched because it is now the Boucle engine guide; inventory moved to owui-inventory.md + manifest).
+- [x] Comment on issue #244: one harness-session report (branch, PR link, delivered ACs, deferred list). No labels, no assignees.
+- [x] Final user-facing summary + decisions recap.
