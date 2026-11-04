@@ -95,49 +95,79 @@ python serve_tts.py --batch conte.txt conte_laroui.wav --voice laroui-hq
 
 ## Déploiement serveur prod (16 cœurs, 23 Go RAM — vérifié nov. 2026)
 
-```bash
-# 1. Fichiers (models/ est gitignored — transfert manuel)
-#    serve_tts.py + candidates2/ref4_short.wav + candidates2/ref4_asr_tn.txt
-#    → /opt/m3llm-tts/  (prévoir ~4 Go RAM résidents : Habibi 3,4 + Supertonic 0,5)
+Le gateway est packagé comme **service compose `tts`** (`Dockerfile.tts` +
+`tts/serve_tts.py`), intégré au pipeline CI existant : un push touchant
+`docker-compose.yml`, `Dockerfile*` ou `tts/**` déclenche `deploy.yml`, qui
+clone/reset le repo dans `~/m3llm-prod` puis `docker compose up -d --build`.
+Le build installe torch CPU + f5-tts + supertonic + habibi (`--no-deps`).
 
-# 2. venv (python ≥ 3.11) + ffmpeg système
+```bash
+# 1. ONE-SHOT — référence voix Laroui (audio copyrighté, JAMAIS dans git).
+#    Depuis le poste de dev, avec accès SSH au serveur :
+scripts/deploy_tts_ref.sh <user@host> [port]
+#    → copie ref4_short.wav + ref4_asr_tn.txt dans ~/m3llm-prod/models/laroui-ref/
+
+# 2. Déclencher le deploy (CI) : committer/pousser docker-compose.yml + tts/**.
+#    Le premier `up` télécharge ~1,7 Go depuis HF dans le volume tts-hf-cache
+#    (Habibi Unified + vocos + Supertonic-3). start_period=900s le tolère.
+
+# 3. Vérifier (depuis le serveur) :
+ssh <user@host> 'cd ~/m3llm-prod && docker compose logs -f tts'   # "[gateway] moteurs chargés"
+ssh <user@host> 'curl -s localhost:8787/health'                    # {"status":"ok","habibi":true,...}
+```
+
+Le conteneur monte `./models/laroui-ref:/ref:ro` ; **sans ces fichiers il démarre
+en mode dégradé** (voix `chat-*` servies, `laroui*` → 503) au lieu de crasher —
+donc l'ordre 1./2. n'est pas bloquant. `TTS_THREADS=8` (défaut) laisse la moitié
+des cœurs à Open WebUI, whisper STT, SearXNG. Réseau interne `m3llm-net` seul
+(pas de port publié) ; les UI l'atteignent par le nom de service `tts:8787`.
+La clé bearer du gateway = `${AUDIO_TTS_API_KEY}` (secret déjà injecté par CI).
+
+<details><summary>Alternative bare-metal (hors compose, venv + systemd)</summary>
+
+```bash
+# Fichiers : tts/serve_tts.py + models/laroui-ref/{ref4_short.wav,ref4_asr_tn.txt}
+# → /opt/m3llm-tts/  (~4 Go RAM résidents : Habibi 3,4 + Supertonic 0,5)
 python3 -m venv /opt/m3llm-tts/.venv
 /opt/m3llm-tts/.venv/bin/pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
 /opt/m3llm-tts/.venv/bin/pip install f5-tts supertonic fastapi "uvicorn[standard]" soundfile
 /opt/m3llm-tts/.venv/bin/pip install --no-deps habibi-tts   # son pin torch<2.9 est intenable
-
-# 3. Premier démarrage : télécharge Habibi Unified (~1,4 Go) + vocos depuis HF
-TTS_THREADS=8 TTS_PORT=8787 TTS_API_KEY=<clé> /opt/m3llm-tts/.venv/bin/python serve_tts.py
+TTS_THREADS=8 TTS_PORT=8787 TTS_API_KEY=<clé> \
+  LAROUI_REF_AUDIO=/opt/m3llm-tts/ref4_short.wav \
+  LAROUI_REF_TEXT_FILE=/opt/m3llm-tts/ref4_asr_tn.txt \
+  /opt/m3llm-tts/.venv/bin/python serve_tts.py
 ```
-
-`TTS_THREADS=8` : laisse la moitié des cœurs à Open WebUI, whisper STT, SearXNG.
-Unit systemd ou service compose au choix (working dir = /opt/m3llm-tts, variables
-d'env ci-dessus, `Restart=on-failure`, `Nice=5`).
+Unit systemd : working dir `/opt/m3llm-tts`, variables ci-dessus,
+`Restart=on-failure`, `Nice=5`.
+</details>
 
 ### LibreChat (`librechat.yaml`)
 
 ```yaml
 speech:
   tts:
-    # exemption SSRF OBLIGATOIRE pour destination privée — host:port exact
-    allowedAddresses: ["127.0.0.1:8787"]
+    # exemption SSRF OBLIGATOIRE pour destination privée — host:port exact,
+    # aligné sur le nom de service compose (pas d'URL, pas de CIDR).
+    allowedAddresses: ["tts:8787"]
     openai:
-      url: "http://127.0.0.1:8787/v1"
-      apiKey: "${TTS_API_KEY}"
+      url: "http://tts:8787/v1"
+      apiKey: "${AUDIO_TTS_API_KEY}"
       model: "m3llm-tts"
       voices: ["chat-m1", "chat-f1", "laroui", "laroui-hq"]
     maxInputChars: 3000
 ```
 
-(Adapter `allowedAddresses`/`url` au réseau compose, ex. `tts:8787`. Un seul
-provider TTS autorisé par LibreChat — d'où le gateway multi-voix.)
+(Un seul provider TTS autorisé par LibreChat — d'où le gateway multi-voix.
+LibreChat doit être sur le même réseau compose `m3llm-net` pour joindre `tts`.)
 
 ### Open WebUI
 
-Admin → Paramètres → Audio → TTS : moteur OpenAI-compatible,
-URL `http://127.0.0.1:8787/v1/audio/speech`, clé = `TTS_API_KEY`,
-voix `chat-m1` (défaut tchat) + `laroui` / `laroui-hq` (lecture). Remplace la
-config ElevenLabs existante.
+Bascule déjà câblée dans `.env.example` + `scripts/generate_env.sh` :
+`AUDIO_TTS_ENGINE=openai`, `AUDIO_TTS_OPENAI_API_BASE_URL=http://tts:8787/v1`,
+`AUDIO_TTS_OPENAI_API_KEY` = même secret, voix `chat-m1`. En UI :
+Admin → Paramètres → Audio → TTS, moteur OpenAI-compatible, URL
+`http://tts:8787/v1`, clé = `AUDIO_TTS_API_KEY`, voix `chat-m1` (tchat) ou
+`laroui` / `laroui-hq` (lecture). Remplace la config ElevenLabs existante.
 
 ## Éthique & licences
 
@@ -163,7 +193,9 @@ cd models/laroui-voice
 
 ## Suite possible
 
-1. Déploiement prod du gateway + bascule Open WebUI/LibreChat (recette ci-dessus).
+1. ✅ Déploiement prod câblé au pipeline (service compose `tts`, recette
+   ci-dessus). Reste : exécuter `scripts/deploy_tts_ref.sh` (one-shot), pousser
+   pour déclencher le build CI, puis basculer l'UI Open WebUI/LibreChat.
 2. STT Derja en face (LinTO ASR / whisper-tunisian déjà en prod en ct2) pour un
    pipeline vocal complet.
 3. Batch de contes Laroui (corpus حكّايات) pré-générés la nuit en `laroui-hq`.

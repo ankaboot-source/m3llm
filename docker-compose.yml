@@ -137,6 +137,39 @@ services:
     networks:
       - m3llm-net
 
+  tts:
+    # Gateway TTS OpenAI-compatible : Habibi (voix Laroui, lecture) +
+    # Supertonic-3 (voix chat-* légères). Voir docs/tts-voix-laroui.md.
+    build:
+      context: .
+      dockerfile: Dockerfile.tts
+    container_name: m3llm-tts
+    restart: unless-stopped
+    volumes:
+      # Référence voix Laroui : audio copyrighté, JAMAIS dans git.
+      # Transfert one-shot : scripts/deploy_tts_ref.sh. Si absent, le
+      # service démarre dégradé (chat-* seulement, laroui* → 503).
+      - ./models/laroui-ref:/ref:ro
+      - tts-hf-cache:/hf
+    environment:
+      - TTS_HOST=0.0.0.0
+      - TTS_PORT=8787
+      - TTS_THREADS=${TTS_THREADS:-8}
+      - TTS_API_KEY=${AUDIO_TTS_API_KEY}
+      - LAROUI_REF_AUDIO=/ref/ref4_short.wav
+      - LAROUI_REF_TEXT_FILE=/ref/ref4_asr_tn.txt
+      - LAROUI_NFE=${LAROUI_NFE:-12}
+      - HF_HOME=/hf
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8787/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      # Premier lancement : ~1,7 Go de téléchargements HF (persistés dans tts-hf-cache)
+      start_period: 900s
+    networks:
+      - m3llm-net
+
   docling-serve:
     image: quay.io/docling-project/docling-serve-cpu:latest
     container_name: docling-serve
@@ -295,6 +328,7 @@ volumes:
   caddy_config:
   redis_data:
   searxng-data:
+  tts-hf-cache:
 
 networks:
   m3llm-net:

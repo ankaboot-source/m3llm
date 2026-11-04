@@ -13,6 +13,7 @@ on:
       - '.github/workflows/deploy.yml'
       - 'docker-compose.yml'
       - 'Dockerfile*'
+      - 'tts/**'
       - 'caddy/**'
       - 'fail2ban/**'
       - '.env.example'
@@ -51,6 +52,7 @@ jobs:
               - 'scripts/convert_whisper_model.sh'
               - 'docker-compose.yml'
               - 'Dockerfile*'
+              - 'tts/**'
 
   deploy:
     runs-on: ubuntu-latest
@@ -179,7 +181,7 @@ jobs:
             # Clean up any stale containers from interrupted deployments.
             # ⚠️ CRITICAL: Never use -v here or you will destroy caddy_data volume and lose all SSL certificates.
             docker compose down --remove-orphans -t 30 || true
-            docker rm -f m3llm-prod m3llm-stockfish litellm-proxy litellm-db m3llm-redis caddy-proxy plugin-sync docling-serve 2>/dev/null || true
+            docker rm -f m3llm-prod m3llm-stockfish m3llm-tts litellm-proxy litellm-db m3llm-redis caddy-proxy plugin-sync docling-serve 2>/dev/null || true
             sleep 3
 
             # Deploy the full stack (images must already exist; this workflow does not build them).
