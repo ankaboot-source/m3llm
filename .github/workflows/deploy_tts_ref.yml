@@ -38,7 +38,12 @@ jobs:
             set -e
             cd ~/m3llm-prod
             mkdir -p models/laroui-ref
+            # Docker crée ce répertoire en ROOT quand il est absent au `compose up`
+            # (bind mount ./models/laroui-ref) — même piège que searxng/ dans
+            # deploy.yml. Se réapproprier (sudo NOPASSWD dispo, cf deploy.yml).
+            sudo chown -R "$(id -u):$(id -g)" models/laroui-ref
             cd models/laroui-ref
+            echo "diag: pwd=$(pwd) owner=$(stat -c%U .) free=$(df -h . | awk 'NR==2{print $4}')"
 
             echo "=== Téléchargement des actifs de la release laroui-ref-v1 ==="
             REL_JSON=$(curl -sfL --retry 3 \
