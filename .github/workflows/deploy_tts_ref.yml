@@ -1,0 +1,97 @@
+name: Deploy TTS Laroui Reference
+
+# One-shot (déclenchement manuel) : déploie la référence voix Laroui sur le
+# serveur prod, redémarre le service tts et vérifie le moteur Habibi de bout
+# en bout.
+#
+# Les fichiers de référence sont un extrait audio copyrighté (Abdelaziz
+# Laroui, YouTube SB4-NU6PX-Y) : JAMAIS dans git. Ils vivent comme actifs de
+# la release PRIVÉE `laroui-ref-v1` de ce repo ; le serveur les télécharge
+# directement via l'API GitHub avec le token éphémère du run.
+#
+# Idempotent : re-exécuter réinstalle les fichiers et revérifie. À relancer
+# après tout rebuild du serveur (~/m3llm-prod/models/laroui-ref est gitignored).
+#
+# Déclenchement : onglet Actions → "Deploy TTS Laroui Reference" → Run
+# workflow, ou API :
+#   POST /repos/<owner>/<repo>/actions/workflows/deploy_tts_ref.yml/dispatches
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-ref:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch reference, restart tts, verify Habibi end-to-end
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          command_timeout: 20m
+          envs: GH_TOKEN,GITHUB_API_URL,GITHUB_REPOSITORY
+          script: |
+            set -e
+            cd ~/m3llm-prod
+            mkdir -p models/laroui-ref
+            cd models/laroui-ref
+
+            echo "=== Téléchargement des actifs de la release laroui-ref-v1 ==="
+            REL_JSON=$(curl -sfL --retry 3 \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/laroui-ref-v1")
+            for A in ref4_short.wav ref4_asr_tn.txt; do
+              META=$(echo "$REL_JSON" | A="$A" python3 -c \
+                "import os,sys,json;d=json.load(sys.stdin);a=[x for x in d['assets'] if x['name']==os.environ['A']][0];print(a['id'],a['size'])")
+              ID=${META% *}; WANT=${META#* }
+              curl -sfL --retry 3 \
+                -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" \
+                "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/assets/$ID" -o "$A.tmp"
+              mv "$A.tmp" "$A"
+              # intégrité : taille exacte de l'actif + signature RIFF pour le wav
+              GOT=$(stat -c%s "$A")
+              [ "$GOT" = "$WANT" ] || { echo "TAILLE INATTENDUE $A: $GOT != $WANT"; exit 1; }
+            done
+            test "$(head -c 4 ref4_short.wav)" = "RIFF"
+            test -s ref4_asr_tn.txt
+            chmod 600 ref4_short.wav ref4_asr_tn.txt
+            ls -la
+
+            echo "=== Redémarrage de tts (poids Habibi déjà en cache volume) ==="
+            cd ~/m3llm-prod
+            docker compose restart tts
+
+            echo "=== Attente de /health avec Habibi actif (max 10 min) ==="
+            OK=0
+            for i in $(seq 1 60); do
+              if docker exec m3llm-tts curl -sf http://127.0.0.1:8787/health > /tmp/tts_health.json 2>/dev/null; then
+                OK=1; break
+              fi
+              sleep 10
+            done
+            [ "$OK" = "1" ] || { echo "TIMEOUT health"; docker logs --tail 80 m3llm-tts; exit 1; }
+            cat /tmp/tts_health.json; echo
+            grep -q '"habibi":true' /tmp/tts_health.json || {
+              echo "HABIBI NON ACTIF — référence invalide ?"; docker logs --tail 80 m3llm-tts; exit 1; }
+
+            echo "=== Test de bout en bout : synthèse voix laroui ==="
+            # clé bearer lue depuis le .env prod — jamais affichée
+            KEY=$(grep '^AUDIO_TTS_API_KEY=' .env | cut -d= -f2- | tr -d "'\"")
+            CODE=$(docker exec m3llm-tts curl -s -o /tmp/tts_test.mp3 -w '%{http_code}' --max-time 600 \
+              -X POST http://127.0.0.1:8787/v1/audio/speech \
+              -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+              -d '{"input":"صباح الخير يا أحبابي","voice":"laroui","response_format":"mp3"}')
+            SIZE=$(docker exec m3llm-tts stat -c%s /tmp/tts_test.mp3)
+            echo "speech test: HTTP $CODE, $SIZE bytes"
+            [ "$CODE" = "200" ] && [ "$SIZE" -gt 2000 ] || {
+              docker logs --tail 80 m3llm-tts; exit 1; }
+            docker exec m3llm-tts rm -f /tmp/tts_test.mp3
+            echo "=== TTS voix Laroui opérationnel en prod ==="
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}

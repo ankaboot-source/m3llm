@@ -102,18 +102,22 @@ clone/reset le repo dans `~/m3llm-prod` puis `docker compose up -d --build`.
 Le build installe torch CPU + f5-tts + supertonic + habibi (`--no-deps`).
 
 ```bash
-# 1. ONE-SHOT — référence voix Laroui (audio copyrighté, JAMAIS dans git).
-#    Depuis le poste de dev, avec accès SSH au serveur :
-scripts/deploy_tts_ref.sh <user@host> [port]
-#    → copie ref4_short.wav + ref4_asr_tn.txt dans ~/m3llm-prod/models/laroui-ref/
+# 1. ONE-SHOT — référence voix Laroui (audio copyrighté, JAMAIS dans git ;
+#    stocké comme actif de la release PRIVÉE `laroui-ref-v1` du repo).
+#    GitHub → Actions → « Deploy TTS Laroui Reference » → Run workflow :
+#    le serveur télécharge les actifs, redémarre tts, vérifie "habibi":true
+#    et une synthèse laroui de bout en bout. Idempotent — à relancer après
+#    tout rebuild serveur. (Alternative avec SSH direct depuis le poste de
+#    dev : scripts/deploy_tts_ref.sh <user@host> [port])
 
 # 2. Déclencher le deploy (CI) : committer/pousser docker-compose.yml + tts/**.
 #    Le premier `up` télécharge ~1,7 Go depuis HF dans le volume tts-hf-cache
 #    (Habibi Unified + vocos + Supertonic-3). start_period=900s le tolère.
 
-# 3. Vérifier (depuis le serveur) :
-ssh <user@host> 'cd ~/m3llm-prod && docker compose logs -f tts'   # "[gateway] moteurs chargés"
-ssh <user@host> 'curl -s localhost:8787/health'                    # {"status":"ok","habibi":true,...}
+# 3. Vérifier (depuis le serveur — pas de port publié, passer par docker exec) :
+ssh <user@host> 'cd ~/m3llm-prod && docker compose logs --tail 20 tts'
+ssh <user@host> 'docker exec m3llm-tts curl -s http://127.0.0.1:8787/health'
+#    → {"status":"ok","habibi":true,"voices":["laroui","laroui-hq","chat-*",...]}
 ```
 
 Le conteneur monte `./models/laroui-ref:/ref:ro` ; **sans ces fichiers il démarre
@@ -193,9 +197,11 @@ cd models/laroui-voice
 
 ## Suite possible
 
-1. ✅ Déploiement prod câblé au pipeline (service compose `tts`, recette
-   ci-dessus). Reste : exécuter `scripts/deploy_tts_ref.sh` (one-shot), pousser
-   pour déclencher le build CI, puis basculer l'UI Open WebUI/LibreChat.
+1. ✅ **Déployé en prod** (nov. 2026) : service compose `tts` (deploy.yml) +
+   transfert de la référence via le workflow `deploy_tts_ref.yml` (actifs de la
+   release privée `laroui-ref-v1`). Reste : bascule UI Open WebUI
+   (Admin → Audio → TTS — le config DB existante override l'env) et snippet
+   LibreChat à son arrivée.
 2. STT Derja en face (LinTO ASR / whisper-tunisian déjà en prod en ct2) pour un
    pipeline vocal complet.
 3. Batch de contes Laroui (corpus حكّايات) pré-générés la nuit en `laroui-hq`.
