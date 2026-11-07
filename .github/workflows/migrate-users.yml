@@ -1,0 +1,58 @@
+name: Migrate users to LibreChat
+
+# One-shot OpenWebUI(Postgres) → LibreChat(MongoDB) ACCOUNT migration
+# (issue #244). Chats/knowledge/prompts are NOT migrated here (P3.x).
+#
+# Dry-run by default: dispatch without ticking `execute` to print the report
+# (counts per category, nothing written). Tick `execute` to write.
+# Idempotent: emails already present in LibreChat are skipped, never updated.
+#
+# Prereq: the LibreChat stack must be up (deploy-librechat.yml) — the
+# migration container joins m3llm-net to reach librechat-mongodb and
+# supabase_default to reach OpenWebUI's Postgres.
+
+on:
+  workflow_dispatch:
+    inputs:
+      execute:
+        description: 'Actually write to LibreChat (unchecked = dry-run report only)'
+        type: boolean
+        default: false
+
+jobs:
+  migrate-users:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run migration on the prod host
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          command_timeout: 30m
+          envs: DATABASE_URL,MIGRATION_DRY_RUN
+          env:
+            # OpenWebUI's Postgres (same secret the infra deploy injects).
+            DATABASE_URL: ${{ secrets.SH_SUPABASE_DOCKER_NETWORK_DB_URL }}
+            MIGRATION_DRY_RUN: ${{ inputs.execute && '0' || '1' }}
+          script: |
+            set -e
+
+            cd ~/m3llm-prod
+            git fetch origin main
+            git reset --hard origin/main
+
+            NET=$(docker network ls --format '{{.Name}}' | grep -E '(^|_)m3llm-net$' | head -1)
+            export M3LLM_NET_NAME="${NET:-m3llm-prod_m3llm-net}"
+
+            if [ "$MIGRATION_DRY_RUN" = "0" ]; then
+              echo "=== EXECUTING migration (writes to LibreChat mongo) ==="
+            else
+              echo "=== DRY RUN (report only, nothing written) ==="
+            fi
+
+            docker compose --env-file .env -p librechat \
+              -f librechat/docker-compose.librechat.yml \
+              --profile migrate run --rm \
+              -e DATABASE_URL -e DRY_RUN="$MIGRATION_DRY_RUN" \
+              user-migrate

@@ -1,231 +1,200 @@
 # ============================================================================
-# UNVALIDATED — P2.9 skeleton, not yet brought up against a LibreChat instance.
+# LibreChat pilot stack (issue #244) — VALIDATED SUBSET.
 # ============================================================================
-# LibreChat stack for issue #244, designed to sit BESIDE the existing root
-# docker-compose.yml (which keeps owning: caddy, litellm, db, redis, searxng,
-# docling-serve, stockfish, open-webui [until P3.6 cutover], fail2ban,
-# plugin-sync). Nothing here duplicates those services; the api container
-# consumes litellm over the shared m3llm-net network.
+# Services here mirror the locally E2E-validated topology (login → agent →
+# MCP tool call over streamable-http → SSE through a strip-prefix proxy):
+#   api          LibreChat (branded overlay image, see Dockerfile.librechat)
+#   mongodb      LibreChat's datastore (MongoDB-only until LibreChat v1)
+#   m3llm-tools  the tool layer (m3llm-mcp streamable-http :8010/mcp)
+#   user-migrate one-shot OpenWebUI→LibreChat account migration (profile)
 #
-# Validates: AC-17 (`docker compose -f librechat/docker-compose.librechat.yml
-# up` serves a chat with tools available) together with librechat.yaml (AC-13).
+# The P2.9 RAG/search services from the original skeleton (meilisearch,
+# vectordb, rag_api) stay OUT of the pilot: they were never brought up, and
+# LibreChat runs without them (chat search / file parsing degrade). Re-add
+# them under the P2.9 gate with their own validation.
 #
-# Conventions copied from the root docker-compose.yml: `restart:
-# unless-stopped`, env as ${VAR} references resolved from the repo .env,
-# named volumes, localhost-bound published ports (Caddy owns 80/443).
-# Values marked `# UNVERIFIED` are best-effort from upstream LibreChat docs/
-# examples and MUST be re-checked when the stack is first brought up.
+# Runs as its OWN compose project beside the root docker-compose.yml (which
+# keeps owning caddy/litellm/db/redis/searxng/docling/stockfish/open-webui/
+# fail2ban). Separate project ⇒ the infra deploy's `compose down
+# --remove-orphans` never touches these containers, and vice versa.
 #
-# Networks: the root compose OWNS m3llm-net (project-scoped bridge) while
-# shared-net and supabase_default are external. When this file runs as its
-# OWN compose project, m3llm-net must be joined by its runtime name
-# (<root-project>_m3llm-net — verify with `docker network ls`, override via
-# M3LLM_NET_NAME). Alternative: `docker compose -f docker-compose.yml -f
-# librechat/docker-compose.librechat.yml` in one project (then m3llm-net is
-# the plain local network and the external declaration below must go).
+# Invocation (from the repo root — .env lives there):
+#   NET=$(docker network ls --format '{{.Name}}' | grep -E '(^|_)m3llm-net$' | head -1)
+#   M3LLM_NET_NAME=${NET:-m3llm-prod_m3llm-net} \
+#   docker compose --env-file .env -p librechat \
+#     -f librechat/docker-compose.librechat.yml up -d --build
+#
+# Migration one-shot (dry-run by default; MIGRATION_DRY_RUN=0 executes):
+#   docker compose --env-file .env -p librechat \
+#     -f librechat/docker-compose.librechat.yml --profile migrate \
+#     run --rm user-migrate
+#
+# Relative paths below resolve from librechat/ (the compose file's directory).
 # ============================================================================
 
 services:
 
   api:
-    image: ghcr.io/danny-avila/librechat:latest
+    image: m3llm-librechat:latest
+    build:
+      context: ..
+      dockerfile: librechat/Dockerfile.librechat
     container_name: librechat-api
     restart: unless-stopped
     ports:
-      # Caddy will reverse_proxy here at cutover (P3.6: open-webui:8080 →
-      # librechat api). Localhost-bound like every other service in this repo.
+      # Localhost-bound like every service in this repo — Caddy owns 80/443
+      # and reverse-proxies /librechat/* here (prefix stripped, see Caddyfile).
       - "127.0.0.1:${LIBRECHAT_PORT:-3080}:3080"
     environment:
+      - NODE_ENV=production
       - HOST=0.0.0.0
       - PORT=3080
       - CONFIG_PATH=/app/librechat.yaml
       - MONGO_URI=mongodb://mongodb:27017/LibreChat
-      - MEILI_HOST=http://meilisearch:7700
-      - MEILI_NO_ANALYTICS=true
-      - MEILI_MASTER_KEY=${MEILI_MASTER_KEY}
-      - RAG_API_URL=http://rag_api:8000 # UNVERIFIED — confirm env name against upstream compose override
-      - VECTRASTDB_URI=postgresql://${VECTOR_DB_USER:-postgres}:${VECTOR_DB_PASSWORD}@vectordb:5432/postgres # UNVERIFIED — confirm env name against upstream compose override
-      # Encryption key/IV for stored credentials (MCP customUserVars etc.):
-      - CREDS_KEY=${LIBRECHAT_CREDS_KEY} # UNVERIFIED name — 32-byte hex; generate before first up
-      - CREDS_IV=${LIBRECHAT_CREDS_IV} # UNVERIFIED name — 16-byte hex
-      - ALLOW_REGISTRATION=${LIBRECHAT_ALLOW_REGISTRATION:-false}
+      # Subpath deployment: the server rewrites <base href> from the
+      # DOMAIN_CLIENT pathname; Caddy's handle_path strips the same prefix.
+      - DOMAIN_CLIENT=${LIBRECHAT_DOMAIN_CLIENT:-https://m3llm.cafe/librechat}
+      - DOMAIN_SERVER=${LIBRECHAT_DOMAIN_SERVER:-https://m3llm.cafe/librechat}
+      # Crypto/session material — STABLE GitHub secrets (LIBRECHAT_*), never
+      # regenerated per deploy (generate_env.sh + ensure-env.sh keep them).
+      - CREDS_KEY=${LIBRECHAT_CREDS_KEY}
+      - CREDS_IV=${LIBRECHAT_CREDS_IV}
+      - JWT_SECRET=${LIBRECHAT_JWT_SECRET}
+      - JWT_REFRESH_SECRET=${LIBRECHAT_JWT_REFRESH_SECRET}
+      # Auth: email/password + Google SSO reusing the OpenWebUI prod OAuth
+      # client (same GOOGLE_CLIENT_ID/SECRET the infra deploy already injects).
+      # Google Console MUST list the redirect URI:
+      #   https://m3llm.cafe/librechat/oauth/google/callback
+      # (LibreChat builds it as ${DOMAIN_SERVER}${GOOGLE_CALLBACK_URL}).
+      - ALLOW_REGISTRATION=${LIBRECHAT_ALLOW_REGISTRATION:-true}
+      - ALLOW_EMAIL_LOGIN=true
       - ALLOW_SOCIAL_LOGIN=true
-      # ---- Supabase GoTrue OIDC bridge (P3.2 / TC-MIG-011) ----
-      # Issuer/audience of the Supabase JWT MUST match GoTrue's config.
-      - OPENID_ISSUER=${OPENID_ISSUER:-} # e.g. the GoTrue URL Caddy proxies at /auth/v1/* (host.docker.internal:8000 internally)
-      - OPENID_CLIENT_ID=${OPENID_CLIENT_ID:-}
-      - OPENID_CLIENT_SECRET=${OPENID_CLIENT_SECRET:-}
-      - OPENID_SESSION_SECRET=${OPENID_SESSION_SECRET:-}
-      - OPENID_CALLBACK_URL=/oauth/openid/callback
-      - OPENID_SCOPE=openid profile email
-      - OPENID_BUTTON_LABEL=${OPENID_BUTTON_LABEL:-Continuer avec m3llm}
-      # ---- Model gateway (consumed by librechat.yaml ${LITELLM_MASTER_KEY}) ----
+      - ALLOW_SOCIAL_REGISTRATION=true
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - GOOGLE_CALLBACK_URL=/oauth/google/callback
+      # Consumed by librechat.yaml ${LITELLM_MASTER_KEY} interpolation
+      # (custom endpoint m3llm → http://litellm:4000/v1 on m3llm-net).
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
+      - APP_TITLE=M3LLM
+      # Validated locally: single-process scheduler + telemetry off.
+      - SCHEDULES_SINGLE_PROCESS=true
+      - DISABLE_TELEMETRY=true
+      - DISABLE_ANALYTICS=true
+      - DISABLE_STARTUP_ANALYTICS=true
     volumes:
       - ./librechat.yaml:/app/librechat.yaml:ro
-      - librechat-images:/app/client/public/images # UNVERIFIED path — generated images
-      - librechat-data:/app/data # UNVERIFIED path — uploads / file strategy "local"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - librechat-images:/app/client/public/images
+      - librechat-data:/app/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "fetch('http://localhost:3080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 40s
     depends_on:
       mongodb:
         condition: service_healthy
-      meilisearch:
-        condition: service_started
-      vectordb:
-        condition: service_healthy
-      rag_api:
-        condition: service_started
       m3llm-tools:
         condition: service_started
     networks:
       - m3llm-net
-      - shared-net
-      - supabase_default
 
   mongodb:
-    image: mongo
+    image: mongo:7
     container_name: librechat-mongodb
     restart: unless-stopped
-    # No published port — LibreChat is the only client.
+    # No published port — the api container is the only client (m3llm-net).
     volumes:
       - mongodb-data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"] # UNVERIFIED — mongosh availability in the mongo image tag
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - m3llm-net
-
-  meilisearch:
-    image: getmeili/meilisearch:v1.15 # UNVERIFIED tag — pin whatever upstream LibreChat currently ships with
-    container_name: librechat-meilisearch
-    restart: unless-stopped
-    environment:
-      - MEILI_NO_ANALYTICS=true
-      - MEILI_MASTER_KEY=${MEILI_MASTER_KEY}
-    volumes:
-      - meilisearch-data:/meili_data
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - m3llm-net
-
-  vectordb:
-    image: ankane/pgvector
-    container_name: librechat-vectordb
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${VECTOR_DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${VECTOR_DB_PASSWORD}
-      POSTGRES_DB: postgres
-    volumes:
-      - vectordb-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${VECTOR_DB_USER:-postgres}"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    networks:
-      - m3llm-net
-
-  rag_api:
-    image: ghcr.io/danny-avila/rag_api:latest
-    container_name: librechat-rag-api
-    restart: unless-stopped
-    environment:
-      - DB_URI=mongodb://mongodb:27017/RAG # UNVERIFIED — confirm against upstream compose override
-      # Embeddings route through LiteLLM exactly like the OWUI stack did
-      # (RAG_EMBEDDING_ENGINE=openai, RAG_EMBEDDING_MODEL=namoos,
-      # RAG_OPENAI_API_BASE_URL=http://litellm:4000/v1):
-      - OPENAI_BASE_URL=http://litellm:4000/v1 # UNVERIFIED env name
-      - OPENAI_API_KEY=${LITELLM_MASTER_KEY} # UNVERIFIED env name
-      - EMBEDDINGS_MODEL=${RAG_EMBEDDING_MODEL:-namoos} # UNVERIFIED env name — namoos is the embedding group in litellm/config-litellm.yaml
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      vectordb:
-        condition: service_healthy
     networks:
       - m3llm-net
 
   # --------------------------------------------------------------------------
-  # The m3llm tool layer (P2.3 image, P2.2 server): one core, exposed as
-  # m3llm-mcp streamable-http on :8010/mcp. The CLI (m3llmctl) rides along in
-  # the same image for `docker compose exec m3llm-tools m3llmctl ...` ops use.
-  # Rung-3 SQLite+FTS5 stores live on the m3llm-stores volume at /data
-  # (M3LLM_STORE_DIR). Per-tool Valves arrive as M3LLM_<TOOL>_<FIELD> env
-  # (naming per m3llm_tools/settings.py); tool-internal fallbacks such as
-  # SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are passed through unchanged.
+  # The m3llm tool layer (P2.3 image): ONE shared deployment unit exposing
+  # m3llm-mcp streamable-http on :8010/mcp; m3llmctl rides along for
+  # `docker compose exec m3llm-tools m3llmctl ...` ops use. Rung-3 SQLite+FTS5
+  # stores persist on the m3llm-stores volume (M3LLM_STORE_DIR=/data).
+  # Per-tool Valves arrive as M3LLM_<TOOL>_<FIELD> env (m3llm_tools/settings.py
+  # naming); tool-internal fallbacks (SUPABASE_*, SERPER_API_KEY…) pass through.
   # --------------------------------------------------------------------------
   m3llm-tools:
+    image: m3llm-tools:latest
     build:
-      context: .. # repo root — the image needs plugins/, m3llm_tools/, pyproject.toml
+      context: .. # repo root — editable install needs pyproject + m3llm_tools/ + plugins/
       dockerfile: librechat/Dockerfile.m3llm-tools
     container_name: m3llm-tools
     restart: unless-stopped
     environment:
       - M3LLM_STORE_DIR=/data
       - PYTHONUNBUFFERED=1
-      # Deployment-global tool config (P2.4b verdict: ALL Valves are global):
+      # Deployment-global tool config (P2.4b verdict: ALL Valves are global).
       - SUPABASE_URL=${SUPABASE_URL}
       - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
-      # - M3LLM_GARDENER_TREFLE_API_KEY=${TREFLE_API_KEY}        # examples — fill from .env as needed
+      - SERPER_API_KEY=${SERPER_API_KEY:-}
+      # Add M3LLM_<TOOL>_<FIELD> valves here as tools are enabled (tools/
+      # manifest.json env entries), e.g.:
       # - M3LLM_OPENSTREETMAP_ORS_API_KEY=${OPENROUTESERVICE_API_KEY}
-      # - M3LLM_SCISCIENCEHUB_... etc. per tools/manifest.json env entries
     volumes:
       - m3llm-stores:/data
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8010/mcp', timeout=5)\" || exit 1"] # UNVERIFIED — /mcp may 4xx on a bare GET; adjust when the server lands (P2.2)
+      # TCP-only on purpose: a bare GET on the streamable-http /mcp endpoint
+      # legitimately answers 4xx, which must not mark the container unhealthy.
+      test: ["CMD-SHELL", "python -c \"import socket; s=socket.create_connection(('127.0.0.1',8010),5); s.close()\""]
       interval: 15s
       timeout: 10s
       retries: 5
-      start_period: 20s
+      start_period: 30s
     networks:
       - m3llm-net # reaches litellm/searxng siblings if a tool ever needs them
-      - supabase_default # Supabase (Storage for docx2pdf/json2docx/career_tunisia) via container DNS
+      - supabase_default # Supabase Storage (docx2pdf/json2docx/career_tunisia) via container DNS
 
   # --------------------------------------------------------------------------
-  # whisper-shim — P2.6 placeholder (OpenAI-compatible faster-whisper over
-  # models/whisper-small-ar-ct2/, /v1/audio/transcriptions, TC-MIG-009/AC-14).
-  # Uncomment when the shim image exists; librechat.yaml speech.stt.openai.url
-  # already points at http://whisper-shim:8000/v1.
+  # One-shot account migration OpenWebUI(Postgres) → LibreChat(MongoDB).
+  # Profile-gated: never started by `up -d`. Dry-run by default — the report
+  # prints to stdout (visible in the migrate-users workflow log). Execute:
+  #   MIGRATION_DRY_RUN=0 docker compose ... --profile migrate run --rm user-migrate
+  # Idempotent: existing LibreChat emails are skipped, never overwritten.
   # --------------------------------------------------------------------------
-  # whisper-shim:
-  #   build:
-  #     context: ..
-  #     dockerfile: librechat/Dockerfile.whisper-shim   # does not exist yet (P2.6)
-  #   container_name: whisper-shim
-  #   restart: unless-stopped
-  #   volumes:
-  #     - ../models/whisper-small-ar-ct2:/models/whisper-small-ar-ct2:ro
-  #   environment:
-  #     - WHISPER_MODEL=/models/whisper-small-ar-ct2
-  #     - WHISPER_BEAM_SIZE=${WHISPER_BEAM_SIZE:-1}
-  #     - WHISPER_CPU_THREADS=${WHISPER_CPU_THREADS:-0}
-  #     - WHISPER_NUM_WORKERS=${WHISPER_NUM_WORKERS:-1}
-  #     - WHISPER_LANGUAGE=${WHISPER_LANGUAGE:-ar}
-  #   networks:
-  #     - m3llm-net
+  user-migrate:
+    profiles: ["migrate"]
+    image: python:3.12-alpine
+    container_name: librechat-user-migrate
+    volumes:
+      - ./migrate_users.py:/app/migrate_users.py:ro
+    environment:
+      - DATABASE_URL=${DATABASE_URL} # OpenWebUI's Postgres (Supabase stack, supabase_default net)
+      - MONGO_URI=mongodb://mongodb:27017/LibreChat
+      - DRY_RUN=${MIGRATION_DRY_RUN:-1}
+      - PYTHONUNBUFFERED=1
+    command: sh -c "pip install --quiet psycopg2-binary pymongo && python /app/migrate_users.py"
+    restart: "no"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - m3llm-net
+      - supabase_default
 
 volumes:
   mongodb-data:
-  meilisearch-data:
-  vectordb-data:
   librechat-images:
   librechat-data:
-  # Rung-3 tool stores (SQLite+FTS5) — the single deployment unit's state:
+  # Rung-3 tool stores (SQLite+FTS5) — the tool layer's persistent state:
   m3llm-stores:
 
 networks:
+  # Owned by the ROOT compose project; joined by runtime name (project prefix).
+  # deploy-librechat.yml auto-detects it and exports M3LLM_NET_NAME.
   m3llm-net:
     external: true
-    name: ${M3LLM_NET_NAME:-m3llm_m3llm-net} # UNVERIFIED — runtime name carries the root compose project prefix; confirm with `docker network ls`
-  shared-net:
-    external: true
+    name: ${M3LLM_NET_NAME:-m3llm-prod_m3llm-net}
   supabase_default:
     external: true

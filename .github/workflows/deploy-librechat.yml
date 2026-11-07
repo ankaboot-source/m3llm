@@ -1,0 +1,92 @@
+name: Deploy LibreChat
+
+# Pilot deployment of the LibreChat stack under https://m3llm.cafe/librechat
+# (issue #244): librechat api (branded overlay image), its MongoDB, and the
+# m3llm-tools MCP server — as a SEPARATE compose project beside the root
+# stack, so infra deploys and LibreChat deploys never recreate each other.
+#
+# Serialization: takes the same /tmp/m3llm-deploy.lock as deploy.yml, so an
+# infra deploy (compose down/up of the root stack) and this one never run
+# concurrently on the host.
+#
+# Caddy: the /librechat route lives in caddy/Caddyfile (repo). This workflow
+# validates + reloads caddy in place (zero downtime) instead of recreating it.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'librechat/**'
+      - 'm3llm_tools/**'
+      - 'pyproject.toml'
+      - 'caddy/Caddyfile'
+      - '.github/workflows/deploy-librechat.yml'
+  workflow_dispatch: {}
+
+jobs:
+  deploy-librechat:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Execute Remote Deployment
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          # First run pulls the ~2GB LibreChat base image and builds the
+          # m3llm-tools wheel set; 60m keeps headroom without hiding hangs.
+          command_timeout: 60m
+          envs: LIBRECHAT_CREDS_KEY,LIBRECHAT_CREDS_IV,LIBRECHAT_JWT_SECRET,LIBRECHAT_JWT_REFRESH_SECRET
+          script: |
+            set -e
+
+            cd ~/m3llm-prod
+            git fetch origin main
+            git reset --hard origin/main
+
+            # Serialize against the infra deploy (same lock as deploy.yml).
+            LOCK_FILE="/tmp/m3llm-deploy.lock"
+            exec 9>"$LOCK_FILE"
+            flock -w 3600 9 || { echo "FATAL: could not acquire deploy lock after 60m" >&2; exit 1; }
+
+            # Bootstrap the LibreChat crypto/session secrets into .env
+            # (idempotent; existing values always win — they encrypt live data).
+            bash librechat/ensure-env.sh
+
+            # Runtime name of the root project's m3llm-net (project prefix).
+            NET=$(docker network ls --format '{{.Name}}' | grep -E '(^|_)m3llm-net$' | head -1)
+            export M3LLM_NET_NAME="${NET:-m3llm-prod_m3llm-net}"
+            echo "using m3llm-net runtime name: $M3LLM_NET_NAME"
+
+            DC="docker compose --env-file .env -p librechat -f librechat/docker-compose.librechat.yml"
+            $DC build
+            $DC up -d
+
+            # Zero-downtime caddy reload so the /librechat route goes live
+            # (validate first — a bad Caddyfile must never kill the live front).
+            if docker ps --format '{{.Names}}' | grep -q '^caddy-proxy$'; then
+              docker exec caddy-proxy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+              docker exec caddy-proxy caddy reload --config /etc/caddy/Caddyfile
+              echo "caddy reloaded"
+            else
+              echo "WARN: caddy-proxy not running — route goes live at next infra deploy"
+            fi
+
+            # Health gates: api directly, then through the public subpath.
+            sleep 15
+            PORT="${LIBRECHAT_PORT:-3080}"
+            for i in 1 2 3 4 5 6 7 8; do
+              if curl -sf -o /dev/null "http://127.0.0.1:$PORT/health"; then
+                echo "api health OK (direct)"; break
+              fi
+              [ "$i" = 8 ] && { echo "FATAL: api /health never came up"; $DC logs --tail 80 api; exit 1; }
+              sleep 10
+            done
+            if curl -sfk -o /dev/null https://m3llm.cafe/librechat/health; then
+              echo "public health OK (https://m3llm.cafe/librechat/health)"
+            else
+              echo "WARN: public /librechat/health not reachable yet (caddy route?)"
+              curl -sk -o /dev/null -w "public code=%{http_code}\n" https://m3llm.cafe/librechat/health || true
+            fi
+            $DC ps

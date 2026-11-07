@@ -1,0 +1,41 @@
+# ============================================================================
+# M3LLM branding overlay on the official LibreChat image (issue #244 pilot).
+# ============================================================================
+# Strategy: do NOT rebuild LibreChat from source (30 min frontend builds, the
+# class of failure behind the 2026-11-04 outage). Instead: official image +
+# COPY of the charte assets over the built shell + a deterministic index.html
+# patch (librechat/branding/patch-index.js) that fails the build loudly if an
+# upstream bump moves the anchors.
+#
+# Pin rationale: v0.8.9-rc1 is the closest published tag to upstream main
+# f4154b6 (2026-10-31), the exact revision the local E2E validated: login,
+# agents, MCP tool calls over streamable-http, theme tokens (librechat.yaml
+# schema 1.3.18), subpath deployment via DOMAIN_CLIENT + strip-prefix proxy.
+# Bump the tag ONLY together with a re-run of the librechat.yaml validation
+# (server exits 1 on schema errors) and the branding screenshot check.
+#
+# Build context = repo root (see docker-compose.librechat.yml).
+# ============================================================================
+FROM ghcr.io/librechat-ai/librechat:v0.8.9-rc1
+
+USER root
+
+# Charte assets over the built shell's served copies. The stock index.html
+# references assets/favicon-*.png / logo.svg relatively, so overwriting the
+# files rebrands those references without touching the HTML.
+COPY librechat/branding/m3llm.css \
+     librechat/branding/m3llm-favicon.png \
+     librechat/branding/logo.svg \
+     librechat/branding/favicon-16x16.png \
+     librechat/branding/favicon-32x32.png \
+     librechat/branding/apple-touch-icon-180x180.png \
+     librechat/branding/icon-192x192.png \
+     /app/client/dist/assets/
+
+# Shell patch: title, theme-color metas, Harmattan + m3llm.css links (relative
+# hrefs — <base href> is rewritten at runtime from DOMAIN_CLIENT), retitle
+# observer, pre-paint brand background.
+COPY librechat/branding/patch-index.js /tmp/patch-index.js
+RUN node /tmp/patch-index.js /app/client/dist/index.html && rm /tmp/patch-index.js
+
+USER node
