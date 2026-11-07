@@ -34,7 +34,7 @@ const warn = (m) => console.warn('WARN: ' + m);
 
 // 1. Tab title -----------------------------------------------------------------
 if (!/<title>[^<]*<\/title>/.test(html)) fail('no <title> anchor in ' + file);
-html = html.replace(/<title>[^<]*<\/title>/, '<title>M3LLM</title>');
+html = html.replace(/<title>[^<]*<\/title>/, '<title>m3llm</title>');
 
 // 2. theme-color: drop the stock meta, add light/dark brand pair --------------
 if (!/<meta name="theme-color"[^>]*>/.test(html)) fail('no theme-color meta anchor');

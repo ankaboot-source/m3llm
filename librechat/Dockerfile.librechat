@@ -38,4 +38,10 @@ COPY librechat/branding/m3llm.css \
 COPY librechat/branding/patch-index.js /tmp/patch-index.js
 RUN node /tmp/patch-index.js /app/client/dist/index.html && rm /tmp/patch-index.js
 
+# Wording patch: login/signup copy aligned on the OpenWebUI prod auth screens
+# (key-scoped value surgery on the built locale chunks, fails the build loudly
+# if an anchor string moves between upstream versions).
+COPY librechat/branding/patch-locales.js /tmp/patch-locales.js
+RUN node /tmp/patch-locales.js /app/client/dist/assets && rm /tmp/patch-locales.js
+
 USER node
