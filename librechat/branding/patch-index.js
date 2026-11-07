@@ -76,7 +76,7 @@ const brand = `    <link rel="icon" type="image/png" sizes="any" href="assets/m3
       (function () {
         function retitle() {
           if (/LibreChat/.test(document.title)) {
-            document.title = document.title.replace(/LibreChat/g, 'M3LLM');
+            document.title = document.title.replace(/LibreChat/g, 'm3llm');
           }
         }
         var title = document.head.querySelector('title');
@@ -107,5 +107,18 @@ if (prePaint.test(html)) {
   warn('pre-paint background anchor not found (cosmetic, skipped)');
 }
 
+// 5. Cache-bust the identity-critical URLs (build epoch) ----------------------
+// Incident 2026-11-07: a stale shared/edge cache keyed on the immutable hashed
+// asset URLs kept serving pre-brand chunks after redeploy. Appending a
+// build-epoch query makes every deploy's entry/css URL unique, so no cache can
+// hold a previous build's bytes for them (locale chunk imports are busted by
+// patch-locales.js, which rewrites the entry).
+const EPOCH = Date.now();
+const entryRe = /(assets\/index\.[A-Za-z0-9._-]+\.js)(\?[^"]*)?"/g;
+if (!entryRe.test(html)) fail('no entry script src anchor (assets/index.*.js)');
+entryRe.lastIndex = 0;
+html = html.replace(entryRe, (m, p) => p + '?v=' + EPOCH + '"');
+html = html.replace('href="assets/m3llm.css"', 'href="assets/m3llm.css?v=' + EPOCH + '"');
+
 fs.writeFileSync(file, html);
-console.log('patched OK: ' + file);
+console.log('patched OK: ' + file + ' (cache-bust v=' + EPOCH + ')');

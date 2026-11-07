@@ -101,6 +101,12 @@ jobs:
             curl -s "http://127.0.0.1:$PORT/$ENT" | grep -c 'Sign in to m3llm' || echo "WARN: branding string missing on direct origin"
             echo -n "public branding hits: "
             curl -sk "https://m3llm.cafe/librechat/$ENT" | grep -c 'Sign in to m3llm' || echo "WARN: branding string missing on public URL"
+            # Final caddy reload after the gates: guarantees the front's
+            # upstream DNS/view is fresh even if an earlier reload raced the
+            # container recreate.
+            if docker ps --format '{{.Names}}' | grep -q '^caddy-proxy$'; then
+              docker exec caddy-proxy caddy reload --config /etc/caddy/Caddyfile && echo "final caddy reload OK" || echo "WARN: final caddy reload failed"
+            fi
             $DC ps
 
         env:

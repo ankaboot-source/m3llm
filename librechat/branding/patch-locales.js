@@ -104,4 +104,21 @@ for (const [key, frV, enV] of PAIRS) {
   }
   if (!hits) fail(`key not found in any chunk: ${key}`);
 }
+// Cache-bust the fr locale chunk import inside the entry chunk: stale
+// URL-keyed caches (incident 2026-11-07) must not be able to serve a previous
+// build's fr strings. Same build-epoch idea as patch-index.js.
+const epoch = Date.now();
+let busted = 0;
+for (const f of files) {
+  const base = path.basename(f);
+  if (base.startsWith('locale-')) continue;
+  const src = fs.readFileSync(f, 'utf8');
+  const re = /(locale-fr\.[A-Za-z0-9._-]+\.js)(\?[^'"`]*)?/g;
+  if (!re.test(src)) continue;
+  re.lastIndex = 0;
+  fs.writeFileSync(f, src.replace(re, (m, p) => p + '?v=' + epoch));
+  busted++;
+  console.log(`patch-locales: cache-busted locale-fr import in ${base} (v=${epoch})`);
+}
+if (!busted) fail('no locale-fr chunk import found in any non-locale chunk');
 console.log('patch-locales: OK (' + PAIRS.length + ' keys)');
