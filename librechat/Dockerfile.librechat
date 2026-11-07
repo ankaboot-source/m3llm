@@ -44,4 +44,14 @@ RUN node /tmp/patch-index.js /app/client/dist/index.html && rm /tmp/patch-index.
 COPY librechat/branding/patch-locales.js /tmp/patch-locales.js
 RUN node /tmp/patch-locales.js /app/client/dist/assets && rm /tmp/patch-locales.js
 
+# Per-build rename of identity-critical assets (entry chunk, fr locale chunk,
+# charte css): a shared/edge cache in front of the domain keys on URL path and
+# ignores query busting (incident 2026-11-07), so every build gets fresh paths.
+COPY librechat/branding/rename-entry.js /tmp/rename-entry.js
+RUN E=$(date +%s) \
+    && cp /app/client/dist/assets/index.*.js /app/client/dist/assets/entry-$E.js \
+    && cp /app/client/dist/assets/locale-fr.*.js /app/client/dist/assets/locale-fr-b-$E.js \
+    && cp /app/client/dist/assets/m3llm.css /app/client/dist/assets/m3llm-$E.css \
+    && node /tmp/rename-entry.js "$E" && rm /tmp/rename-entry.js
+
 USER node

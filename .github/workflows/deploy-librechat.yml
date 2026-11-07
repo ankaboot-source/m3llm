@@ -95,7 +95,7 @@ jobs:
             echo "--- post-deploy diagnostics ---"
             docker ps -a --format '{{.Names}} | {{.Image}} | {{.Status}}' | grep -iE 'librechat|m3llm-tools' || true
             docker inspect librechat-api --format 'api image={{.Image}} created={{.Created}} nets={{range $k,$v := .NetworkSettings.Networks}}{{$k}}:{{$v.IPAddress}} {{end}}' || true
-            ENT=$(curl -s "http://127.0.0.1:$PORT/" | grep -oE 'assets/index[^"]+\.js' | head -1)
+            ENT=$(curl -s "http://127.0.0.1:$PORT/" | grep -oE 'assets/(index|entry)[^"]*\.js' | head -1)
             echo "direct entry: $ENT"
             echo -n "direct origin branding hits: "
             curl -s "http://127.0.0.1:$PORT/$ENT" | grep -c 'Sign in to m3llm' || echo "WARN: branding string missing on direct origin"
