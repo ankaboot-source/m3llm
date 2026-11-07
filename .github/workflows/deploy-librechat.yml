@@ -37,7 +37,7 @@ jobs:
           # First run pulls the ~2GB LibreChat base image and builds the
           # m3llm-tools wheel set; 60m keeps headroom without hiding hangs.
           command_timeout: 60m
-          envs: LIBRECHAT_CREDS_KEY,LIBRECHAT_CREDS_IV,LIBRECHAT_JWT_SECRET,LIBRECHAT_JWT_REFRESH_SECRET
+          envs: LIBRECHAT_CREDS_KEY,LIBRECHAT_CREDS_IV,LIBRECHAT_JWT_SECRET,LIBRECHAT_JWT_REFRESH_SECRET,LITELLM_MASTER_KEY,SERPER_API_KEY
           script: |
             set -e
 
@@ -96,3 +96,9 @@ jobs:
           LIBRECHAT_CREDS_IV: ${{ secrets.LIBRECHAT_CREDS_IV }}
           LIBRECHAT_JWT_SECRET: ${{ secrets.LIBRECHAT_JWT_SECRET }}
           LIBRECHAT_JWT_REFRESH_SECRET: ${{ secrets.LIBRECHAT_JWT_REFRESH_SECRET }}
+          # Process-env injection wins over --env-file interpolation: the root
+          # stack gets these the same way (deploy.yml envs), and it keeps the
+          # api's ${LITELLM_MASTER_KEY} (litellm endpoint apiKey) non-empty
+          # regardless of server .env parsing quirks.
+          LITELLM_MASTER_KEY: ${{ secrets.LITELLM_MASTER_KEY }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}

@@ -95,7 +95,6 @@ interface:
   presets: false
   prompts: true # P3.5 re-creates prompts + prompt suggestions
   bookmarks: true
-  mcpServers: true
   runCode: false
   webSearch: true # replaces OWUI-native `search_web` refs (P1.8 registry)
   fileSearch: true # RAG-backed (P3.4 knowledge ingestion; degrades until P2.9)
