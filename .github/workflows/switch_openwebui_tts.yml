@@ -1,0 +1,169 @@
+name: Switch Open WebUI TTS to m3llm gateway
+
+# One-shot (déclenchement manuel) : bascule le TTS d'Open WebUI prod du cloud
+# (ElevenLabs) vers le gateway interne tts:8787, via l'API admin d'Open WebUI
+# v0.11.0 — la config est stockée en base (table config, clés audio.tts.*),
+# les variables d'env ne font que seeder les valeurs absentes.
+#
+# Méthode : signin admin (secrets WEBUI_ADMIN_*) → GET /api/v1/audio/config →
+# override des champs TTS (engine=openai, base http://tts:8787/v1, clé =
+# AUDIO_TTS_API_KEY, model m3llm-tts, voice chat-m1) → POST /config/update
+# avec le STT round-trippé À L'IDENTIQUE (whisper prod intouché) → tests de
+# bout en bout POST /api/v1/audio/speech (voix chat-m1 puis voix laroui).
+#
+# Idempotent : re-exécuter réapplique la config et re-teste.
+# Déclenchement : Actions → « Switch Open WebUI TTS to m3llm gateway » → Run
+# workflow, ou POST /actions/workflows/switch_openwebui_tts.yml/dispatches.
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  switch-tts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Basculer le TTS Open WebUI via l'API admin + tests bout en bout
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          command_timeout: 15m
+          envs: OWUI_ADMIN_EMAIL,OWUI_ADMIN_PASSWORD,TTS_GATEWAY_KEY
+          script: |
+            set -e
+            docker exec -i \
+              -e OWUI_EMAIL="$OWUI_ADMIN_EMAIL" \
+              -e OWUI_PASS="$OWUI_ADMIN_PASSWORD" \
+              -e TTS_KEY="$TTS_GATEWAY_KEY" \
+              m3llm-prod python3 - <<'PYEOF'
+            import json, os, sys, time, urllib.request, urllib.error
+
+            BASE = "http://localhost:8080"
+
+            def req(method, path, token=None, body=None, timeout=120):
+                data = json.dumps(body).encode() if body is not None else None
+                r = urllib.request.Request(BASE + path, data=data, method=method)
+                r.add_header("Content-Type", "application/json")
+                if token:
+                    r.add_header("Authorization", "Bearer " + token)
+                try:
+                    with urllib.request.urlopen(r, timeout=timeout) as resp:
+                        return resp.status, resp.read(), dict(resp.headers)
+                except urllib.error.HTTPError as e:
+                    return e.code, e.read(), {}
+
+            def masked(d):
+                return {k: ("***" if ("KEY" in k or "key" in k) and v else v)
+                        for k, v in d.items()}
+
+            # 1. Signin admin
+            code, body, _ = req("POST", "/api/v1/auths/signin", body={
+                "email": os.environ["OWUI_EMAIL"], "password": os.environ["OWUI_PASS"]})
+            if code != 200:
+                print(f"ECHEC signin HTTP {code} — credentials WEBUI_ADMIN_* invalides "
+                      f"(mot de passe changé en UI ?)")
+                sys.exit(1)
+            token = json.loads(body)["token"]
+            print("signin: OK")
+
+            # 2. Config audio actuelle
+            code, body, _ = req("GET", "/api/v1/audio/config", token=token)
+            if code != 200:
+                print(f"ECHEC GET config HTTP {code}: {body[:300].decode(errors='replace')}")
+                sys.exit(1)
+            cfg = json.loads(body)
+            tts, stt = cfg.get("tts", {}), cfg.get("stt", {})
+            print("tts actuel:", json.dumps(masked(tts), ensure_ascii=False))
+            print("stt actuel:", json.dumps(masked(stt), ensure_ascii=False))
+
+            # 3. Payload cible — TTS gateway ; STT round-trippé à l'identique.
+            #    config_updates écrit TOUTES les valeurs fournies (y compris '') :
+            #    ne jamais envoyer un champ STT vide qui écraserait whisper.
+            TTS_DEFAULTS = {
+                "OPENAI_API_BASE_URL": "", "OPENAI_API_KEY": "", "OPENAI_PARAMS": None,
+                "API_KEY": "", "ENGINE": "openai", "MODEL": "m3llm-tts",
+                "VOICE": "chat-m1", "SPLIT_ON": "punctuation",
+                "AZURE_SPEECH_REGION": "", "AZURE_SPEECH_BASE_URL": "",
+                "AZURE_SPEECH_OUTPUT_FORMAT": "audio-24khz-160kbitrate-mono-mp3",
+                "MISTRAL_API_KEY": "", "MISTRAL_API_BASE_URL": "https://api.mistral.ai/v1",
+            }
+            new_tts = {**TTS_DEFAULTS, **{k: v for k, v in tts.items() if v is not None}}
+            new_tts.update({
+                "ENGINE": "openai",
+                "OPENAI_API_BASE_URL": "http://tts:8787/v1",   # OWUI ajoute /audio/speech
+                "OPENAI_API_KEY": os.environ["TTS_KEY"],
+                "MODEL": "m3llm-tts",
+                "VOICE": "chat-m1",
+            })
+            if new_tts.get("OPENAI_PARAMS") in ("", "null"):
+                new_tts["OPENAI_PARAMS"] = None
+            elif isinstance(new_tts.get("OPENAI_PARAMS"), str):
+                new_tts["OPENAI_PARAMS"] = json.loads(new_tts["OPENAI_PARAMS"])
+
+            STT_DEFAULTS = {
+                "OPENAI_API_BASE_URL": "", "OPENAI_API_KEY": "",
+                "OPENAI_API_REQUEST_FORMAT": "multipart",
+                "ENGINE": "", "MODEL": "whisper-1",
+                "SUPPORTED_CONTENT_TYPES": [], "ALLOWED_EXTENSIONS": [],
+                "WHISPER_MODEL": "", "DEEPGRAM_API_KEY": "",
+                "AZURE_API_KEY": "", "AZURE_REGION": "", "AZURE_LOCALES": "",
+                "AZURE_BASE_URL": "", "AZURE_MAX_SPEAKERS": "",
+                "MISTRAL_API_KEY": "", "MISTRAL_API_BASE_URL": "https://api.mistral.ai/v1",
+                "MISTRAL_USE_CHAT_COMPLETIONS": False,
+            }
+            new_stt = {**STT_DEFAULTS, **{k: v for k, v in stt.items() if v is not None}}
+            # Garde-fou whisper : ENGINE=='' (whisper local) → le handler recharge
+            # faster_whisper avec WHISPER_MODEL ; il ne doit JAMAIS être vide.
+            if not new_stt.get("WHISPER_MODEL"):
+                fallback = os.environ.get("WHISPER_MODEL", "small")
+                print("WARN: WHISPER_MODEL absent de la config — fallback env:", fallback)
+                new_stt["WHISPER_MODEL"] = fallback
+            if stt.get("ENGINE", "") != new_stt.get("ENGINE", ""):
+                print("WARN: STT ENGINE modifié inattendu:", stt.get("ENGINE"), "->", new_stt.get("ENGINE"))
+
+            # 4. Update
+            code, body, _ = req("POST", "/api/v1/audio/config/update", token=token,
+                                body={"tts": new_tts, "stt": new_stt})
+            if code != 200:
+                print(f"ECHEC update HTTP {code}: {body[:500].decode(errors='replace')}")
+                sys.exit(1)
+            updated = json.loads(body)
+            print("tts après update:", json.dumps(masked(updated.get("tts", {})), ensure_ascii=False))
+            if updated.get("tts", {}).get("ENGINE") != "openai":
+                print("ECHEC: engine != openai après update")
+                sys.exit(1)
+
+            # 5. Tests de bout en bout via Open WebUI → gateway
+            def speech(label, payload, timeout):
+                data = json.dumps(payload).encode()
+                r = urllib.request.Request(BASE + "/api/v1/audio/speech", data=data, method="POST")
+                r.add_header("Content-Type", "application/json")
+                r.add_header("Authorization", "Bearer " + token)
+                t0 = time.monotonic()
+                try:
+                    with urllib.request.urlopen(r, timeout=timeout) as resp:
+                        audio = resp.read()
+                        dt = time.monotonic() - t0
+                        print(f"{label}: HTTP {resp.status}, {len(audio)} bytes, "
+                              f"{resp.headers.get('Content-Type')}, {dt:.1f}s")
+                        if resp.status != 200 or len(audio) < 2000:
+                            sys.exit(1)
+                except urllib.error.HTTPError as e:
+                    print(f"ECHEC {label} HTTP {e.code}: {e.read()[:300].decode(errors='replace')}")
+                    sys.exit(1)
+
+            # unicité du texte = pas de collision avec le cache SPEECH_CACHE_DIR
+            stamp = str(int(time.time()))[-4:]
+            speech("test chat-m1 (défaut)", {"input": f"مرحبا، هذا اختبار الصوت رقم {stamp}",
+                                             "response_format": "mp3"}, timeout=180)
+            speech("test laroui (lecture)", {"input": f"صباح الخير يا أحبابي {stamp}",
+                                             "voice": "laroui", "response_format": "mp3"},
+                   timeout=600)
+            print("OK — Open WebUI TTS basculé sur le gateway m3llm "
+                  "(chat-m1 + laroui vérifiés de bout en bout)")
+            PYEOF
+        env:
+          OWUI_ADMIN_EMAIL: ${{ secrets.WEBUI_ADMIN_EMAIL }}
+          OWUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}
+          TTS_GATEWAY_KEY: ${{ secrets.AUDIO_TTS_API_KEY }}
