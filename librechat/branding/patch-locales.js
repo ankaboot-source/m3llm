@@ -9,11 +9,13 @@
  * account-toggle links mirror OpenWebUI's copy.
  *
  * Locales ship as JS chunks (en inlined in the entry chunk, one locale-<lng>
- * chunk per other language), so this performs key-scoped value surgery:
- *   <key>:"<old value>"  ->  <key>:"<new value>"
- * Key-scoping keeps same-valued keys elsewhere (e.g. com_ui_settings_label_*)
- * untouched. Missing anchor = build failure (same philosophy as patch-index.js):
- * a silent no-op would ship off-brand copy.
+ * chunk per other language). This performs KEY-SCOPED value surgery:
+ *   <key>:"<any stock value>"  ->  <key>:"<m3llm value>"
+ * Key-scoping (not value-anchoring) is deliberate: stock translations drift
+ * between upstream tags (v0.8.9-rc1 fr copy differs from main), while i18n keys
+ * are the stable contract. Same-valued keys elsewhere (com_ui_settings_label_*)
+ * stay untouched. Missing key = build failure (same philosophy as
+ * patch-index.js): a silent no-op would ship off-brand copy.
  *
  * Usage: node patch-locales.js [assetsDir]   (default /app/client/dist/assets)
  */
@@ -22,20 +24,20 @@ const path = require('path');
 
 const dir = process.argv[2] || '/app/client/dist/assets';
 
-// [i18n key, stock value (anchor), m3llm/OpenWebUI-aligned value]
+// [i18n key, m3llm/OpenWebUI-aligned value] — fr chunks and en chunk both
+// carry these keys; each occurrence is rewritten in whichever chunk holds it.
 const PAIRS = [
-  // fr — mirror the OpenWebUI prod auth screens verbatim where they exist
-  ['com_auth_welcome_back', 'Content de te revoir', 'Connectez-vous à m3llm'],
-  ['com_auth_create_account', 'Créez votre compte', 'Inscrivez-vous à m3llm'],
-  ['com_auth_email_address', 'Adresse courriel', 'E-mail'],
-  ['com_auth_sign_up', "S'inscrire", 'Inscrivez-vous'],
-  ['com_auth_already_have_account', 'Vous avez déjà un compte ?', 'Avez-vous déjà un compte ?'],
-  ['com_auth_no_account', "Vous n'avez pas de compte?", "Vous n'avez pas de compte ?"],
-  ['com_auth_google_login', 'Se connecter avec Google', 'Continuer avec Google'],
-  // en — same identity, English fallback
-  ['com_auth_welcome_back', 'Welcome back', 'Sign in to m3llm'],
-  ['com_auth_create_account', 'Create your account', 'Sign up to m3llm'],
-  ['com_auth_email_address', 'Email address', 'Email'],
+  // fr + en headings name the product (OpenWebUI: "Connectez-vous à m3llm")
+  ['com_auth_welcome_back', 'Connectez-vous à m3llm', 'Sign in to m3llm'],
+  ['com_auth_create_account', 'Inscrivez-vous à m3llm', 'Sign up to m3llm'],
+  // metropolitan French label (OpenWebUI: "E-mail"), en shortened to match
+  ['com_auth_email_address', 'E-mail', 'Email'],
+  // account-toggle links mirror OpenWebUI copy
+  ['com_auth_sign_up', 'Inscrivez-vous', 'Sign up'],
+  ['com_auth_already_have_account', 'Avez-vous déjà un compte ?', 'Already have an account?'],
+  ['com_auth_no_account', "Vous n'avez pas de compte ?", "Don't have an account?"],
+  // Google button: OpenWebUI fr says "Continuer avec Google"
+  ['com_auth_google_login', 'Continuer avec Google', 'Continue with Google'],
 ];
 
 function fail(msg) {
@@ -50,19 +52,29 @@ const files = fs
   .map((f) => path.join(dir, f));
 if (!files.length) fail('no .js chunks in ' + dir);
 
-for (const [key, oldV, newV] of PAIRS) {
-  const esc = oldV.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(key + '\\s*:\\s*"' + esc + '"', 'g');
+// Chunk language routing: locale-fr.*.js = fr; any other locale-<lng>.*.js is
+// SKIPPED (de/es/... keep their stock copy); a non-locale chunk holding the key
+// is the en payload (inlined in the entry or vendor chunk by rolldown).
+for (const [key, frV, enV] of PAIRS) {
+  const re = new RegExp(key + '\\s*:\\s*"([^"]*)"', 'g');
   let hits = 0;
   for (const f of files) {
+    const base = path.basename(f);
+    if (base.startsWith('locale-') && !base.startsWith('locale-fr')) continue;
     const src = fs.readFileSync(f, 'utf8');
-    const n = (src.match(re) || []).length;
-    if (n) {
-      fs.writeFileSync(f, src.replace(re, () => key + ':"' + newV + '"'));
-      hits += n;
-    }
+    const found = src.match(re);
+    if (!found) continue;
+    const isFr = base.startsWith('locale-fr');
+    const newV = isFr ? frV : enV;
+    fs.writeFileSync(
+      f,
+      src.replace(re, (m, oldV) => {
+        hits++;
+        console.log(`patch-locales: ${path.basename(f)} ${key} "${oldV}" -> "${newV}"`);
+        return key + ':"' + newV + '"';
+      }),
+    );
   }
-  if (!hits) fail(`anchor not found in any chunk: ${key} = "${oldV}"`);
-  console.log(`patch-locales: ${key} "${oldV}" -> "${newV}" (${hits}x)`);
+  if (!hits) fail(`key not found in any chunk: ${key}`);
 }
-console.log('patch-locales: OK (' + PAIRS.length + ' pairs)');
+console.log('patch-locales: OK (' + PAIRS.length + ' keys)');
