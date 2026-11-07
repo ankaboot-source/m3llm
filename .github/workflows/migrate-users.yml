@@ -31,10 +31,6 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           command_timeout: 30m
           envs: DATABASE_URL,MIGRATION_DRY_RUN
-          env:
-            # OpenWebUI's Postgres (same secret the infra deploy injects).
-            DATABASE_URL: ${{ secrets.SH_SUPABASE_DOCKER_NETWORK_DB_URL }}
-            MIGRATION_DRY_RUN: ${{ inputs.execute && '0' || '1' }}
           script: |
             set -e
 
@@ -56,3 +52,8 @@ jobs:
               --profile migrate run --rm \
               -e DATABASE_URL -e DRY_RUN="$MIGRATION_DRY_RUN" \
               user-migrate
+
+        env:
+          # OpenWebUI's Postgres (same secret the infra deploy injects).
+          DATABASE_URL: ${{ secrets.SH_SUPABASE_DOCKER_NETWORK_DB_URL }}
+          MIGRATION_DRY_RUN: ${{ inputs.execute && '0' || '1' }}
