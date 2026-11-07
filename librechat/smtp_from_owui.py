@@ -36,26 +36,11 @@ import sys
 KEY_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=")
 
 
-def fetch_smtp(database_url: str) -> dict | None:
-    """Read OpenWebUI's smtp block from its Postgres config table.
-
-    Returns the smtp dict, or None when absent/disabled. Raises on
-    connection or schema errors (caller maps that to exit 1).
-    """
-    import psycopg2
-
-    conn = psycopg2.connect(database_url, connect_timeout=15)
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT data FROM config ORDER BY updated_at DESC NULLS LAST LIMIT 1"
-            )
-            row = cur.fetchone()
-    finally:
-        conn.close()
-    if not row or not row[0]:
+def _extract_smtp(blob) -> dict | None:
+    """Validate a config JSON blob and return its smtp block, or None."""
+    if not blob:
         return None
-    data = row[0] if isinstance(row[0], dict) else json.loads(row[0])
+    data = blob if isinstance(blob, dict) else json.loads(blob)
     smtp = (data or {}).get("smtp") or None
     if not smtp or not str(smtp.get("host") or "").strip():
         return None
@@ -63,6 +48,66 @@ def fetch_smtp(database_url: str) -> dict | None:
         print("smtp: configured but DISABLED in OpenWebUI — treating as absent")
         return None
     return smtp
+
+
+def _try_known_schema(conn) -> dict | None:
+    """OWUI's documented layout: config(data JSONB) in the default path."""
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT data FROM config ORDER BY updated_at DESC NULLS LAST LIMIT 1"
+            )
+            row = cur.fetchone()
+    except Exception as exc:  # noqa: BLE001 — fall through to discovery
+        print(f"diag: config.data query failed: {type(exc).__name__}")
+        conn.rollback()
+        return None
+    return _extract_smtp(row[0]) if row else None
+
+
+def fetch_smtp(database_url: str) -> dict | None:
+    """Read OpenWebUI's smtp block from its Postgres config storage.
+
+    Tries the documented ``config(data)`` layout first, then discovers any
+    ``%config%`` table with a JSON column holding an ``smtp`` block (schema
+    drift tolerance; only table/column NAMES are printed, never values).
+    Returns the smtp dict, or None when absent/disabled. Raises on connection
+    errors (caller maps that to exit 1).
+    """
+    import psycopg2
+
+    conn = psycopg2.connect(database_url, connect_timeout=15)
+    try:
+        smtp = _try_known_schema(conn)
+        if smtp is not None:
+            return smtp
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT table_schema, table_name, column_name "
+                "FROM information_schema.columns "
+                "WHERE data_type IN ('jsonb', 'json') AND table_name ILIKE '%config%' "
+                "ORDER BY 1, 2 LIMIT 20"
+            )
+            candidates = cur.fetchall()
+        for schema, table, column in candidates:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        f'SELECT "{column}" FROM "{schema}"."{table}" LIMIT 5'
+                    )
+                    rows = cur.fetchall()
+            except Exception as exc:  # noqa: BLE001
+                print(f"diag: {schema}.{table}.{column} unreadable: {type(exc).__name__}")
+                conn.rollback()
+                continue
+            for (blob,) in rows:
+                smtp = _extract_smtp(blob)
+                if smtp is not None:
+                    print(f"smtp: found in {schema}.{table}.{column}")
+                    return smtp
+        return None
+    finally:
+        conn.close()
 
 
 def env_quote(value: str) -> str:
@@ -138,6 +183,34 @@ def update_env(env_file: str, mapping: dict[str, str]) -> tuple[list[str], list[
     return added, skipped
 
 
+def dump_schema_diagnostics(database_url: str) -> None:
+    """Print table/column NAMES (never values) to diagnose schema drift."""
+    try:
+        import psycopg2
+
+        conn = psycopg2.connect(database_url, connect_timeout=15)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT table_schema, table_name FROM information_schema.tables "
+                    "WHERE table_name ILIKE '%config%' ORDER BY 1, 2 LIMIT 20"
+                )
+                for schema, table in cur.fetchall():
+                    print(f"diag: table {schema}.{table}")
+                cur.execute(
+                    "SELECT column_name, data_type FROM information_schema.columns "
+                    "WHERE table_schema = 'public' AND table_name = 'config' "
+                    "ORDER BY ordinal_position"
+                )
+                cols = cur.fetchall()
+                rendered = ", ".join(f"{c}({t})" for c, t in cols) or "<none>"
+                print(f"diag: public.config columns: {rendered}")
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001
+        print(f"diag: schema introspection failed: {type(exc).__name__}")
+
+
 def main() -> int:
     database_url = (os.environ.get("DATABASE_URL") or "").strip()
     env_file = os.environ.get("ENV_FILE") or ".env"
@@ -154,6 +227,7 @@ def main() -> int:
             f"ERROR: cannot read OWUI config table: {type(exc).__name__}: {detail}",
             file=sys.stderr,
         )
+        dump_schema_diagnostics(database_url)
         return 1
     if smtp is None:
         print("smtp: NOT configured in OpenWebUI — nothing copied (reset stays disabled)")
