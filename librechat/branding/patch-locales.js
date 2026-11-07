@@ -55,25 +55,52 @@ if (!files.length) fail('no .js chunks in ' + dir);
 // Chunk language routing: locale-fr.*.js = fr; any other locale-<lng>.*.js is
 // SKIPPED (de/es/... keep their stock copy); a non-locale chunk holding the key
 // is the en payload (inlined in the entry or vendor chunk by rolldown).
+// rc1 serializes translation values as backtick template literals
+// (com_auth_welcome_back:`Welcome back`); other builds may use " or '.
+// Accept all three delimiters, always rewrite with backticks (no value
+// contains a backtick or ${).
 for (const [key, frV, enV] of PAIRS) {
-  const re = new RegExp(key + '\\s*:\\s*"([^"]*)"', 'g');
+  const re = new RegExp(key + '\\s*:\\s*(?:`([^`]*)`|"([^"]*)"|\'([^\']*)\')', 'g');
   let hits = 0;
   for (const f of files) {
     const base = path.basename(f);
     if (base.startsWith('locale-') && !base.startsWith('locale-fr')) continue;
-    const src = fs.readFileSync(f, 'utf8');
-    const found = src.match(re);
-    if (!found) continue;
+    let src = fs.readFileSync(f, 'utf8');
     const isFr = base.startsWith('locale-fr');
     const newV = isFr ? frV : enV;
-    fs.writeFileSync(
-      f,
-      src.replace(re, (m, oldV) => {
-        hits++;
-        console.log(`patch-locales: ${path.basename(f)} ${key} "${oldV}" -> "${newV}"`);
-        return key + ':"' + newV + '"';
-      }),
+    const direct = src.match(re);
+    if (direct) {
+      fs.writeFileSync(
+        f,
+        src.replace(re, (m, b, d, s) => {
+          const oldV = b !== undefined ? b : d !== undefined ? d : s;
+          hits++;
+          console.log(`patch-locales: ${base} ${key} "${oldV}" -> "${newV}"`);
+          return key + ':`' + newV + '`';
+        }),
+      );
+      continue;
+    }
+    // Lazy-getter indirection (rc1 locale chunks): key:()=>Var with the value
+    // bound elsewhere as Var=`...` / Var="..." — resolve then patch the def.
+    const thunk = src.match(new RegExp(key + '\\s*:\\s*\\(\\)\\s*=>\\s*([A-Za-z0-9_$]+)'));
+    if (!thunk) continue;
+    const varName = thunk[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const reDef = new RegExp(
+      '(^|[,;{}\\s])' + varName + '\\s*=\\s*(?:`([^`]*)`|"([^"]*)"|\'([^\']*)\')',
+      'g',
     );
+    let local = 0;
+    src = src.replace(reDef, (m, pre, b, d, s) => {
+      const oldV = b !== undefined ? b : d !== undefined ? d : s;
+      local++;
+      console.log(`patch-locales: ${base} ${key} (via ${thunk[1]}) "${oldV}" -> "${newV}"`);
+      return pre + thunk[1] + '=`' + newV + '`';
+    });
+    if (local) {
+      fs.writeFileSync(f, src);
+      hits += local;
+    }
   }
   if (!hits) fail(`key not found in any chunk: ${key}`);
 }
