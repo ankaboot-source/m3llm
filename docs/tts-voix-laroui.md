@@ -166,12 +166,26 @@ LibreChat doit être sur le même réseau compose `m3llm-net` pour joindre `tts`
 
 ### Open WebUI
 
-Bascule déjà câblée dans `.env.example` + `scripts/generate_env.sh` :
-`AUDIO_TTS_ENGINE=openai`, `AUDIO_TTS_OPENAI_API_BASE_URL=http://tts:8787/v1`,
-`AUDIO_TTS_OPENAI_API_KEY` = même secret, voix `chat-m1`. En UI :
-Admin → Paramètres → Audio → TTS, moteur OpenAI-compatible, URL
-`http://tts:8787/v1`, clé = `AUDIO_TTS_API_KEY`, voix `chat-m1` (tchat) ou
-`laroui` / `laroui-hq` (lecture). Remplace la config ElevenLabs existante.
+**Bascule effectuée en prod** (7 nov. 2026) via le workflow one-shot
+`.github/workflows/switch_openwebui_tts.yml` (re-exécutable) : la config audio
+vit en **base** (clés `audio.tts.*`, les env ne seedent que l'absent) — le
+workflow s'authentique en admin (signin, sinon JWT forgé avec
+`WEBUI_SECRET_KEY`), écrit `engine=openai`, base `http://tts:8787/v1`
+(Open WebUI ajoute `/audio/speech`), clé = `AUDIO_TTS_API_KEY`, model
+`m3llm-tts`, voix `chat-m1`, en round-trippant le STT whisper à l'identique,
+puis teste `/api/v1/audio/speech` en chat-m1 et laroui.
+
+Équivalent manuel : Admin → Paramètres → Audio → TTS, moteur
+OpenAI-compatible, URL `http://tts:8787/v1`, clé = `AUDIO_TTS_API_KEY`, voix
+`chat-m1` (tchat) ou `laroui` / `laroui-hq` (lecture). Les variables
+`.env.example` (`AUDIO_TTS_ENGINE=openai`, `AUDIO_TTS_OPENAI_API_BASE_URL`,
+`AUDIO_TTS_OPENAI_API_KEY` injectée par `generate_env.sh`) couvrent les
+installations fraîches.
+
+⚠️ Voix par utilisateur : si un compte a une voix ElevenLabs sauvegardée dans
+ses réglages personnels, le read-aloud l'enverra telle quelle (le gateway
+répondra 400 « voix inconnue ») — re-sélectionner `chat-m1`/`laroui` dans les
+réglages audio du compte.
 
 ## Éthique & licences
 
@@ -197,11 +211,11 @@ cd models/laroui-voice
 
 ## Suite possible
 
-1. ✅ **Déployé en prod** (nov. 2026) : service compose `tts` (deploy.yml) +
-   transfert de la référence via le workflow `deploy_tts_ref.yml` (actifs de la
-   release privée `laroui-ref-v1`). Reste : bascule UI Open WebUI
-   (Admin → Audio → TTS — le config DB existante override l'env) et snippet
-   LibreChat à son arrivée.
+1. ✅ **Déployé ET basculé en prod** (nov. 2026) : service compose `tts`
+   (deploy.yml), référence via `deploy_tts_ref.yml` (release privée
+   `laroui-ref-v1`), bascule Open WebUI via `switch_openwebui_tts.yml`
+   (tests bout en bout chat-m1 3,8 s / laroui 76 s). Reste : snippet
+   LibreChat (`speech.tts`, cf. ci-dessus) quand la migration #244 aboutit.
 2. STT Derja en face (LinTO ASR / whisper-tunisian déjà en prod en ct2) pour un
    pipeline vocal complet.
 3. Batch de contes Laroui (corpus حكّايات) pré-générés la nuit en `laroui-hq`.
