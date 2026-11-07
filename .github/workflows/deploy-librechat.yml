@@ -135,9 +135,11 @@ jobs:
           LIBRECHAT_CREDS_IV: ${{ secrets.LIBRECHAT_CREDS_IV }}
           LIBRECHAT_JWT_SECRET: ${{ secrets.LIBRECHAT_JWT_SECRET }}
           LIBRECHAT_JWT_REFRESH_SECRET: ${{ secrets.LIBRECHAT_JWT_REFRESH_SECRET }}
-          # OpenWebUI's Postgres — read-only reuse of its SMTP config block
-          # by librechat/smtp_from_owui.py (password-reset emails).
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # OpenWebUI's Postgres (same secret migrate-users.yml injects) —
+          # read-only reuse of its SMTP config block by
+          # librechat/smtp_from_owui.py (password-reset emails). Process env
+          # MUST win here: the root .env carries a different DATABASE_URL.
+          DATABASE_URL: ${{ secrets.SH_SUPABASE_DOCKER_NETWORK_DB_URL }}
           # Process-env injection wins over --env-file interpolation: the root
           # stack gets these the same way (deploy.yml envs), and it keeps the
           # api's ${LITELLM_MASTER_KEY} (litellm endpoint apiKey) non-empty

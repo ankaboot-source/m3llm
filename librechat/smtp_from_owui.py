@@ -146,8 +146,14 @@ def main() -> int:
         return 1
     try:
         smtp = fetch_smtp(database_url)
-    except Exception as exc:  # noqa: BLE001 — never print the message (DSN leak)
-        print(f"ERROR: cannot read OWUI config table: {type(exc).__name__}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 — redact any DSN before printing
+        detail = re.sub(
+            r"postgresql(?:ql)?://[^@\s]+@", "postgresql://<redacted>@", str(exc)
+        )
+        print(
+            f"ERROR: cannot read OWUI config table: {type(exc).__name__}: {detail}",
+            file=sys.stderr,
+        )
         return 1
     if smtp is None:
         print("smtp: NOT configured in OpenWebUI — nothing copied (reset stays disabled)")
