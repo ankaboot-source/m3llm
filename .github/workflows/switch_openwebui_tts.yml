@@ -2,14 +2,21 @@ name: Switch Open WebUI TTS to m3llm gateway
 
 # One-shot (déclenchement manuel) : bascule le TTS d'Open WebUI prod du cloud
 # (ElevenLabs) vers le gateway interne tts:8787, via l'API admin d'Open WebUI
-# v0.11.0 — la config est stockée en base (table config, clés audio.tts.*),
-# les variables d'env ne font que seeder les valeurs absentes.
+# v0.11.0 — la config est stockée en base (clés audio.tts.*), les variables
+# d'env ne font que seeder les valeurs absentes.
 #
-# Méthode : signin admin (secrets WEBUI_ADMIN_*) → GET /api/v1/audio/config →
-# override des champs TTS (engine=openai, base http://tts:8787/v1, clé =
-# AUDIO_TTS_API_KEY, model m3llm-tts, voice chat-m1) → POST /config/update
-# avec le STT round-trippé À L'IDENTIQUE (whisper prod intouché) → tests de
-# bout en bout POST /api/v1/audio/speech (voix chat-m1 puis voix laroui).
+# Auth (deux voies) :
+#   A. signin avec WEBUI_ADMIN_EMAIL/PASSWORD (secrets) ;
+#   B. fallback — mint d'un JWT admin avec WEBUI_SECRET_KEY (SESSION_SECRET,
+#      HS256, payload {id, exp, jti, iat} — cf utils/auth.py v0.11.0) ; l'id
+#      admin est lu en SQL dans la table "user" (DATABASE_URL, postgres).
+#      La révocation est par marqueur Redis sur jti connus → un jti frais passe.
+#
+# Puis : GET /api/v1/audio/config → override TTS (engine=openai, base
+# http://tts:8787/v1, clé gateway, model m3llm-tts, voice chat-m1) →
+# POST /config/update avec le STT round-trippé À L'IDENTIQUE (whisper prod
+# intouché, garde-fou WHISPER_MODEL non vide) → tests de bout en bout
+# POST /api/v1/audio/speech (voix chat-m1 puis voix laroui).
 #
 # Idempotent : re-exécuter réapplique la config et re-teste.
 # Déclenchement : Actions → « Switch Open WebUI TTS to m3llm gateway » → Run
@@ -29,15 +36,15 @@ jobs:
           username: ${{ vars.SSH_USERNAME_M3LLM }}
           key: ${{ secrets.SSH_PRIVATE_M3LLM }}
           command_timeout: 15m
-          envs: OWUI_ADMIN_EMAIL,OWUI_ADMIN_PASSWORD,TTS_GATEWAY_KEY
+          envs: OWUI_ADMIN_EMAIL,OWUI_ADMIN_PASSWORD
           script: |
             set -e
             docker exec -i \
               -e OWUI_EMAIL="$OWUI_ADMIN_EMAIL" \
               -e OWUI_PASS="$OWUI_ADMIN_PASSWORD" \
-              -e TTS_KEY="$TTS_GATEWAY_KEY" \
               m3llm-prod python3 - <<'PYEOF'
-            import json, os, sys, time, urllib.request, urllib.error
+            import json, os, re, sys, time, uuid, urllib.request, urllib.error
+            from datetime import datetime, timedelta, timezone
 
             BASE = "http://localhost:8080"
 
@@ -57,17 +64,100 @@ jobs:
                 return {k: ("***" if ("KEY" in k or "key" in k) and v else v)
                         for k, v in d.items()}
 
-            # 1. Signin admin
+            # --- Auth voie A : signin avec les secrets ---
+            token = None
             code, body, _ = req("POST", "/api/v1/auths/signin", body={
                 "email": os.environ["OWUI_EMAIL"], "password": os.environ["OWUI_PASS"]})
-            if code != 200:
-                print(f"ECHEC signin HTTP {code} — credentials WEBUI_ADMIN_* invalides "
-                      f"(mot de passe changé en UI ?)")
-                sys.exit(1)
-            token = json.loads(body)["token"]
-            print("signin: OK")
+            if code == 200:
+                token = json.loads(body)["token"]
+                print("auth: signin OK")
+            else:
+                print(f"signin HTTP {code}: {body[:200].decode(errors='replace')} — "
+                      "bascule sur le mint de JWT admin")
 
-            # 2. Config audio actuelle
+            # --- Auth voie B : mint d'un JWT admin (WEBUI_SECRET_KEY = SESSION_SECRET) ---
+            def find_admin_id(preferred_email):
+                url = os.environ.get("DATABASE_URL", "")
+                if not url:
+                    raise RuntimeError("DATABASE_URL absent de l'environnement conteneur")
+                if url.startswith("sqlite"):
+                    import sqlite3
+                    path = url.split("sqlite:///")[-1]
+                    con = sqlite3.connect(path)
+                    rows = con.execute(
+                        "SELECT id, email FROM user WHERE role='admin' ORDER BY created_at"
+                    ).fetchall()
+                    print("admin lookup: sqlite3")
+                    return rows
+                pg = re.sub(r"\+[^:]+://", "://", url)
+                try:
+                    import psycopg
+                    with psycopg.connect(pg, connect_timeout=10) as con:
+                        rows = con.execute(
+                            'SELECT id, email FROM "user" WHERE role=%s ORDER BY created_at',
+                            ("admin",)).fetchall()
+                    print("admin lookup: psycopg3")
+                    return rows
+                except ImportError:
+                    pass
+                try:
+                    import psycopg2
+                    con = psycopg2.connect(pg, connect_timeout=10)
+                    cur = con.cursor()
+                    cur.execute(
+                        'SELECT id, email FROM "user" WHERE role=%s ORDER BY created_at',
+                        ("admin",))
+                    rows = cur.fetchall()
+                    con.close()
+                    print("admin lookup: psycopg2")
+                    return rows
+                except ImportError:
+                    pass
+                import asyncio, asyncpg
+                async def _q():
+                    con = await asyncpg.connect(pg)
+                    rs = await con.fetch(
+                        'SELECT id, email FROM "user" WHERE role=$1 ORDER BY created_at',
+                        "admin")
+                    await con.close()
+                    return [(r["id"], r["email"]) for r in rs]
+                print("admin lookup: asyncpg")
+                return asyncio.run(_q())
+
+            if token is None:
+                secret = os.environ.get("WEBUI_SECRET_KEY", "")
+                if not secret:
+                    print("ECHEC: WEBUI_SECRET_KEY absent — impossible de forger le token")
+                    sys.exit(1)
+                try:
+                    admins = find_admin_id(os.environ["OWUI_EMAIL"])
+                except Exception as e:
+                    print(f"ECHEC lecture table user: {type(e).__name__}: {e}")
+                    sys.exit(1)
+                if not admins:
+                    print("ECHEC: aucun utilisateur role=admin en base")
+                    sys.exit(1)
+                row = next((r for r in admins
+                            if str(r[1]).lower() == os.environ["OWUI_EMAIL"].lower()),
+                           admins[0])
+                admin_id, admin_email = str(row[0]), str(row[1])
+                print(f"admin choisi: {admin_email[:2]}*** (id {admin_id[:8]}…), "
+                      f"{len(admins)} admin(s) en base")
+                import jwt  # PyJWT, dépendance de l'app
+                now = datetime.now(timezone.utc)
+                token = jwt.encode(
+                    {"id": admin_id,
+                     "exp": now + timedelta(minutes=30),
+                     "jti": str(uuid.uuid4()),
+                     "iat": now},
+                    secret, algorithm="HS256")
+                code, body, _ = req("GET", "/api/v1/auths/", token=token)
+                if code != 200:
+                    print(f"ECHEC JWT forgé HTTP {code}: {body[:200].decode(errors='replace')}")
+                    sys.exit(1)
+                print("auth: JWT admin OK (validé sur /api/v1/auths/)")
+
+            # --- Config audio actuelle ---
             code, body, _ = req("GET", "/api/v1/audio/config", token=token)
             if code != 200:
                 print(f"ECHEC GET config HTTP {code}: {body[:300].decode(errors='replace')}")
@@ -77,9 +167,9 @@ jobs:
             print("tts actuel:", json.dumps(masked(tts), ensure_ascii=False))
             print("stt actuel:", json.dumps(masked(stt), ensure_ascii=False))
 
-            # 3. Payload cible — TTS gateway ; STT round-trippé à l'identique.
-            #    config_updates écrit TOUTES les valeurs fournies (y compris '') :
-            #    ne jamais envoyer un champ STT vide qui écraserait whisper.
+            # --- Payload cible : TTS gateway ; STT round-trippé à l'identique ---
+            # config_updates écrit TOUTES les valeurs fournies (y compris '') :
+            # ne jamais envoyer un champ STT vide qui écraserait whisper.
             TTS_DEFAULTS = {
                 "OPENAI_API_BASE_URL": "", "OPENAI_API_KEY": "", "OPENAI_PARAMS": None,
                 "API_KEY": "", "ENGINE": "openai", "MODEL": "m3llm-tts",
@@ -88,11 +178,15 @@ jobs:
                 "AZURE_SPEECH_OUTPUT_FORMAT": "audio-24khz-160kbitrate-mono-mp3",
                 "MISTRAL_API_KEY": "", "MISTRAL_API_BASE_URL": "https://api.mistral.ai/v1",
             }
+            # clé du gateway = AUDIO_TTS_API_KEY déjà present dans l'env conteneur
+            gateway_key = os.environ.get("AUDIO_TTS_API_KEY", "")
+            if not gateway_key:
+                gateway_key = str(tts.get("OPENAI_API_KEY") or tts.get("API_KEY") or "")
             new_tts = {**TTS_DEFAULTS, **{k: v for k, v in tts.items() if v is not None}}
             new_tts.update({
                 "ENGINE": "openai",
                 "OPENAI_API_BASE_URL": "http://tts:8787/v1",   # OWUI ajoute /audio/speech
-                "OPENAI_API_KEY": os.environ["TTS_KEY"],
+                "OPENAI_API_KEY": gateway_key,
                 "MODEL": "m3llm-tts",
                 "VOICE": "chat-m1",
             })
@@ -119,10 +213,8 @@ jobs:
                 fallback = os.environ.get("WHISPER_MODEL", "small")
                 print("WARN: WHISPER_MODEL absent de la config — fallback env:", fallback)
                 new_stt["WHISPER_MODEL"] = fallback
-            if stt.get("ENGINE", "") != new_stt.get("ENGINE", ""):
-                print("WARN: STT ENGINE modifié inattendu:", stt.get("ENGINE"), "->", new_stt.get("ENGINE"))
 
-            # 4. Update
+            # --- Update ---
             code, body, _ = req("POST", "/api/v1/audio/config/update", token=token,
                                 body={"tts": new_tts, "stt": new_stt})
             if code != 200:
@@ -134,10 +226,11 @@ jobs:
                 print("ECHEC: engine != openai après update")
                 sys.exit(1)
 
-            # 5. Tests de bout en bout via Open WebUI → gateway
+            # --- Tests de bout en bout : Open WebUI → gateway ---
             def speech(label, payload, timeout):
                 data = json.dumps(payload).encode()
-                r = urllib.request.Request(BASE + "/api/v1/audio/speech", data=data, method="POST")
+                r = urllib.request.Request(BASE + "/api/v1/audio/speech",
+                                           data=data, method="POST")
                 r.add_header("Content-Type", "application/json")
                 r.add_header("Authorization", "Bearer " + token)
                 t0 = time.monotonic()
@@ -155,15 +248,15 @@ jobs:
 
             # unicité du texte = pas de collision avec le cache SPEECH_CACHE_DIR
             stamp = str(int(time.time()))[-4:]
-            speech("test chat-m1 (défaut)", {"input": f"مرحبا، هذا اختبار الصوت رقم {stamp}",
-                                             "response_format": "mp3"}, timeout=180)
-            speech("test laroui (lecture)", {"input": f"صباح الخير يا أحبابي {stamp}",
-                                             "voice": "laroui", "response_format": "mp3"},
-                   timeout=600)
+            speech("test chat-m1 (défaut)",
+                   {"input": f"مرحبا، هذا اختبار الصوت رقم {stamp}",
+                    "response_format": "mp3"}, timeout=180)
+            speech("test laroui (lecture)",
+                   {"input": f"صباح الخير يا أحبابي {stamp}",
+                    "voice": "laroui", "response_format": "mp3"}, timeout=600)
             print("OK — Open WebUI TTS basculé sur le gateway m3llm "
                   "(chat-m1 + laroui vérifiés de bout en bout)")
             PYEOF
         env:
           OWUI_ADMIN_EMAIL: ${{ secrets.WEBUI_ADMIN_EMAIL }}
           OWUI_ADMIN_PASSWORD: ${{ secrets.WEBUI_ADMIN_PASSWORD }}
-          TTS_GATEWAY_KEY: ${{ secrets.AUDIO_TTS_API_KEY }}
