@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+/*
+ * M3LLM branding patch for the built LibreChat shell (client/dist/index.html).
+ * Run at image-build time by librechat/Dockerfile.librechat.
+ *
+ * Deterministic string surgery: REQUIRED anchors fail the build loudly (so an
+ * upstream version bump can never silently drop the brand), optional cosmetic
+ * anchors only warn. All hrefs are RELATIVE — the LibreChat server rewrites
+ * <base href> from DOMAIN_CLIENT (subpath /librechat), and Caddy's handle_path
+ * strips the prefix, so relative URLs resolve correctly behind the subpath.
+ *
+ * Idempotent: if the shell is already patched, exits 0 without changes.
+ */
+const fs = require('fs');
+
+const file = process.argv[2];
+if (!file) {
+  console.error('usage: patch-index.js <path/to/dist/index.html>');
+  process.exit(2);
+}
+
+let html = fs.readFileSync(file, 'utf8');
+
+if (html.includes('assets/m3llm.css')) {
+  console.log('already patched — nothing to do');
+  process.exit(0);
+}
+
+const fail = (m) => {
+  console.error('FATAL: ' + m);
+  process.exit(1);
+};
+const warn = (m) => console.warn('WARN: ' + m);
+
+// 1. Tab title -----------------------------------------------------------------
+if (!/<title>[^<]*<\/title>/.test(html)) fail('no <title> anchor in ' + file);
+html = html.replace(/<title>[^<]*<\/title>/, '<title>M3LLM</title>');
+
+// 2. theme-color: drop the stock meta, add light/dark brand pair --------------
+if (!/<meta name="theme-color"[^>]*>/.test(html)) fail('no theme-color meta anchor');
+html = html.replace(/[ \t]*<meta name="theme-color"[^>]*>\r?\n?/g, '');
+if (/<meta charset="utf-8" \/>/.test(html)) {
+  html = html.replace(
+    '<meta charset="utf-8" />',
+    [
+      '<meta charset="utf-8" />',
+      '    <meta name="theme-color" content="#F5EFE6" media="(prefers-color-scheme: light)" />',
+      '    <meta name="theme-color" content="#34241B" media="(prefers-color-scheme: dark)" />',
+    ].join('\n'),
+  );
+} else if (/<head>/i.test(html)) {
+  html = html.replace(
+    /<head>/i,
+    '<head>\n    <meta name="theme-color" content="#F5EFE6" media="(prefers-color-scheme: light)" />\n    <meta name="theme-color" content="#34241B" media="(prefers-color-scheme: dark)" />',
+  );
+} else {
+  fail('no charset/head anchor for theme-color insertion');
+}
+
+// 3. Brand block before </head>: favicon, Harmattan faces, charte CSS, retitle
+if (!html.includes('</head>')) fail('no </head> anchor');
+const brand = `    <link rel="icon" type="image/png" sizes="any" href="assets/m3llm-favicon.png" />
+    <!-- M3LLM charte: Harmattan faces + typographic metrics (palette lives in
+         interface.theme, librechat.yaml) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Harmattan:wght@400..700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/m3llm.css" />
+    <script>
+      /* M3LLM branding: this version derives the document title from the APP_TITLE
+       * env var (\`interface.appTitle\` is not in its schema), so the shell keeps the
+       * tab title on-brand whenever the app restates it with the stock name. */
+      (function () {
+        function retitle() {
+          if (/LibreChat/.test(document.title)) {
+            document.title = document.title.replace(/LibreChat/g, 'M3LLM');
+          }
+        }
+        var title = document.head.querySelector('title');
+        if (title && window.MutationObserver) {
+          new MutationObserver(retitle).observe(title, {
+            childList: true,
+            characterData: true,
+            subtree: true,
+          });
+        }
+        retitle();
+      })();
+    </script>
+  `;
+html = html.replace('</head>', brand + '</head>');
+
+// 4. Pre-paint shell background (cosmetic, best-effort) -----------------------
+const prePaint = /let backgroundColor = dark \? \(contrast \? '#000000' : '#0d0d0d'\) : '#ffffff';/;
+if (prePaint.test(html)) {
+  html = html.replace(
+    prePaint,
+    "let backgroundColor = dark ? (contrast ? '#000000' : '#34241B') : '#F5EFE6';",
+  );
+} else if (html.includes('#0d0d0d')) {
+  html = html.replace(/'#0d0d0d'/g, "'#34241B'");
+  warn("pre-paint line minified/changed — replaced '#0d0d0d' only");
+} else {
+  warn('pre-paint background anchor not found (cosmetic, skipped)');
+}
+
+fs.writeFileSync(file, html);
+console.log('patched OK: ' + file);

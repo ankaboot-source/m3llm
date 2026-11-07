@@ -62,6 +62,16 @@ https://m3llm.cafe {
     }
     redir @root_not_welcomed /aslema?w=1 302
 
+    # LibreChat pilot (issue #244): /librechat/* → librechat-api, prefix
+    # STRIPPED (handle_path). LibreChat serves static+routes root-only and
+    # rewrites <base href> from DOMAIN_CLIENT=https://m3llm.cafe/librechat,
+    # so the app sees plain /api, /oauth, /health paths. reverse_proxy
+    # handles WebSocket upgrades and flushes SSE immediately.
+    redir /librechat /librechat/ 302
+    handle_path /librechat/* {
+        reverse_proxy librechat-api:3080
+    }
+
     handle {
         reverse_proxy open-webui:8080 {
             transport http {

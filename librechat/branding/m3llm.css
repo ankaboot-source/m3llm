@@ -1,0 +1,108 @@
+/* ==========================================================================
+   M3LLM — charte adaptation for LibreChat
+   --------------------------------------------------------------------------
+   The palette itself is applied through LibreChat's native theme tokens
+   (`interface.theme` in librechat.yaml), which repaints every semantic role
+   (surfaces, text, borders, buttons) in both light and dark modes.
+
+   This stylesheet carries what tokens cannot express:
+     1. Loading the charte typeface (Harmattan, Google Fonts) — the theme
+        definition names the family, the @import ships the faces.
+     2. The charte's typographic metrics: font-size-adjust 0.58 and the
+        airy 1.6 line-height feel (inherited properties, no layout hacks).
+     3. A few brand touches (selection color, scrollbar rounding).
+
+   Charte source of truth: openweb-ui/static/static/custom.css
+     Deep Mocha #4A3A30 · Dark Coffee #3D2B20 · Sand #D4C4B4
+     #EBE4DA · Linen #F5EFE6 · Floral White #FFF8ED
+   ========================================================================== */
+
+/* The charte typeface ships via <link> in index.html (Google Fonts, Harmattan);
+   the theme definition in librechat.yaml names the family for every token. */
+
+/* --- Charte metrics -------------------------------------------------------
+   Harmattan renders optically small for its nominal size; the charte
+   compensates with font-size-adjust 0.58 and a 1.6em line-height. Both are
+   inherited properties, so declaring them once on <html> retints the whole
+   app's rhythm without touching LibreChat's spacing or component sizes. */
+html {
+  font-size-adjust: 0.58;
+}
+
+body {
+  line-height: 1.6;
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Keep the charte weight out of code and preformatted output. */
+code,
+pre,
+kbd,
+samp {
+  font-weight: 400;
+}
+
+/* --- Selection: sand on coffee, inverted in dark -------------------------- */
+::selection {
+  background-color: #d4c4b4; /* Sand */
+  color: #3d2b20; /* Dark Coffee */
+}
+
+.dark ::selection {
+  background-color: #4a3a30; /* Deep Mocha */
+  color: #f5efe6; /* Linen */
+}
+
+/* --- Scrollbars: warm thumb, soft track -----------------------------------
+   The thumb color itself is theme-driven (`scrollbar-thumb` token); this only
+   rounds and pads it so it reads as part of the same soft visual language. */
+* {
+  scrollbar-width: thin;
+}
+
+::-webkit-scrollbar {
+  width: 0.5rem;
+  height: 0.5rem;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* --- Sign-in page: let the brand mark breathe ------------------------------
+   The stock logo band is 2.5rem tall; the m3llm glass mark is near-square, so
+   give it a little more room without moving anything else. */
+img[src='assets/logo.svg'] {
+  max-width: 4.5rem;
+  margin-inline: auto;
+}
+
+/* --- Footer: brand line instead of the stock tagline -----------------------
+   Hide the stock footer entirely and render the m3llm brand line as a fixed
+   bottom caption (upstream credit kept in the page source, not on screen). */
+div:has(> span > a[href='https://librechat.ai']) {
+  display: none !important;
+}
+
+body::after {
+  content: 'm3llm · propulsé par LibreChat';
+  position: fixed;
+  bottom: 0.5rem;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  color: #7a6656;
+  pointer-events: none;
+}
+
+.dark body::after,
+body:has(.dark)::after {
+  color: #b09b87;
+}
