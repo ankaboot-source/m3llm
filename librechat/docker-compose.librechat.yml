@@ -73,6 +73,21 @@ services:
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
       - GOOGLE_CALLBACK_URL=/oauth/google/callback
+      # Password-reset emails (issue #244): reuse OpenWebUI's SMTP, copied
+      # from OWUI's Postgres config table into .env as SMTP_* by
+      # librechat/smtp_from_owui.py at deploy time. SAFETY DEFAULT: with no
+      # EMAIL_* set, checkEmailConfig() is false and LibreChat returns the
+      # reset link directly in the HTTP response (account takeover) — so
+      # ALLOW_PASSWORD_RESET stays false unless the extraction found a real
+      # SMTP config and flipped LIBRECHAT_ALLOW_PASSWORD_RESET=true in .env.
+      - EMAIL_HOST=${SMTP_HOST:-}
+      - EMAIL_PORT=${SMTP_PORT:-587}
+      - EMAIL_USERNAME=${SMTP_USERNAME:-}
+      - EMAIL_PASSWORD=${SMTP_PASSWORD:-}
+      - EMAIL_FROM=${SMTP_FROM:-}
+      - EMAIL_FROM_NAME=${SMTP_FROM_NAME:-m3llm}
+      - EMAIL_ENCRYPTION=${LIBRECHAT_EMAIL_ENCRYPTION:-starttls}
+      - ALLOW_PASSWORD_RESET=${LIBRECHAT_ALLOW_PASSWORD_RESET:-false}
       # Consumed by librechat.yaml ${LITELLM_MASTER_KEY} interpolation
       # (custom endpoint m3llm → http://litellm:4000/v1 on m3llm-net).
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}

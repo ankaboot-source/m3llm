@@ -37,7 +37,7 @@ jobs:
           # First run pulls the ~2GB LibreChat base image and builds the
           # m3llm-tools wheel set; 60m keeps headroom without hiding hangs.
           command_timeout: 60m
-          envs: LIBRECHAT_CREDS_KEY,LIBRECHAT_CREDS_IV,LIBRECHAT_JWT_SECRET,LIBRECHAT_JWT_REFRESH_SECRET,LITELLM_MASTER_KEY,SERPER_API_KEY
+          envs: LIBRECHAT_CREDS_KEY,LIBRECHAT_CREDS_IV,LIBRECHAT_JWT_SECRET,LIBRECHAT_JWT_REFRESH_SECRET,LITELLM_MASTER_KEY,SERPER_API_KEY,DATABASE_URL
           script: |
             set -e
 
@@ -60,6 +60,23 @@ jobs:
             echo "using m3llm-net runtime name: $M3LLM_NET_NAME"
 
             DC="docker compose --env-file .env -p librechat -f librechat/docker-compose.librechat.yml"
+
+            # Reuse OpenWebUI's SMTP for LibreChat password-reset emails
+            # (issue #244): copy the smtp block from OWUI's Postgres config
+            # table into .env as SMTP_* (values NEVER printed; existing keys
+            # win). Non-fatal by design: on failure ALLOW_PASSWORD_RESET
+            # stays false and LibreChat simply hides the reset link.
+            if $DC --profile migrate run --rm \
+                 -e DATABASE_URL -e ENV_FILE=/.env \
+                 -v "$PWD/.env:/.env" \
+                 -v "$PWD/librechat/smtp_from_owui.py:/app/smtp_from_owui.py:ro" \
+                 user-migrate \
+                 sh -c "pip install --quiet psycopg2-binary && python /app/smtp_from_owui.py"; then
+              echo "smtp-from-owui: step OK"
+            else
+              echo "WARN: smtp-from-owui failed — password reset stays disabled"
+            fi
+
             $DC build
             $DC up -d
 
@@ -89,6 +106,10 @@ jobs:
               echo "WARN: public /librechat/health not reachable yet (caddy route?)"
               curl -sk -o /dev/null -w "public code=%{http_code}\n" https://m3llm.cafe/librechat/health || true
             fi
+            # Auth/email capability flags (booleans only — no values leak).
+            echo -n "auth config: "
+            curl -s "http://127.0.0.1:$PORT/api/config" | grep -oE '"(emailEnabled|passwordResetEnabled|registrationEnabled|socialLoginEnabled)":[a-z]+' | tr '\n' ' ' || true
+            echo
             # Post-deploy diagnostics + branding liveness gate (WARN-level):
             # catches split-brain containers / stale origins serving unpatched
             # client chunks (incident 2026-11-07: two api origins round-robin).
@@ -114,6 +135,9 @@ jobs:
           LIBRECHAT_CREDS_IV: ${{ secrets.LIBRECHAT_CREDS_IV }}
           LIBRECHAT_JWT_SECRET: ${{ secrets.LIBRECHAT_JWT_SECRET }}
           LIBRECHAT_JWT_REFRESH_SECRET: ${{ secrets.LIBRECHAT_JWT_REFRESH_SECRET }}
+          # OpenWebUI's Postgres — read-only reuse of its SMTP config block
+          # by librechat/smtp_from_owui.py (password-reset emails).
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           # Process-env injection wins over --env-file interpolation: the root
           # stack gets these the same way (deploy.yml envs), and it keeps the
           # api's ${LITELLM_MASTER_KEY} (litellm endpoint apiKey) non-empty
