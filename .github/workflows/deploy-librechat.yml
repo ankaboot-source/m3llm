@@ -89,6 +89,18 @@ jobs:
               echo "WARN: public /librechat/health not reachable yet (caddy route?)"
               curl -sk -o /dev/null -w "public code=%{http_code}\n" https://m3llm.cafe/librechat/health || true
             fi
+            # Post-deploy diagnostics + branding liveness gate (WARN-level):
+            # catches split-brain containers / stale origins serving unpatched
+            # client chunks (incident 2026-11-07: two api origins round-robin).
+            echo "--- post-deploy diagnostics ---"
+            docker ps -a --format '{{.Names}} | {{.Image}} | {{.Status}}' | grep -iE 'librechat|m3llm-tools' || true
+            docker inspect librechat-api --format 'api image={{.Image}} created={{.Created}} nets={{range $k,$v := .NetworkSettings.Networks}}{{$k}}:{{$v.IPAddress}} {{end}}' || true
+            ENT=$(curl -s "http://127.0.0.1:$PORT/" | grep -oE 'assets/index[^"]+\.js' | head -1)
+            echo "direct entry: $ENT"
+            echo -n "direct origin branding hits: "
+            curl -s "http://127.0.0.1:$PORT/$ENT" | grep -c 'Sign in to m3llm' || echo "WARN: branding string missing on direct origin"
+            echo -n "public branding hits: "
+            curl -sk "https://m3llm.cafe/librechat/$ENT" | grep -c 'Sign in to m3llm' || echo "WARN: branding string missing on public URL"
             $DC ps
 
         env:
