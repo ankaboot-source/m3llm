@@ -1,14 +1,16 @@
 # Browser E2E: LibreChat TTS zero-config (issue #272 — S3).
 # Proves the REAL client journey from a pristine profile: register a
-# synthetic account on the public URL, load the app, and assert that the
+# synthetic account on the public URL (logging in explicitly if the
+# registration does not auto-login), load the app, and assert that the
 # speech defaults arrive from librechat.yaml's speechTab WITHOUT any
 # settings interaction (engineTTS=external, voice=chat-m1), then read a
 # message aloud through the exact client request shape (multipart
 # FormData input+voice) and expect audio/mpeg back.
-# Auth rides on the browser session itself (cookies / whatever the client
-# stores) — the script never hand-crafts credentials into requests, it
-# reproduces what the page does. Runs entirely from the GitHub runner
-# over HTTPS — no ssh-action, immune to the drone-ssh CDN failure class.
+# Auth: the access token lives in axios memory in v0.8.9-rc1 (not in
+# localStorage), so API probes reuse the Authorization header captured
+# from the app's own requests, falling back to POST /api/auth/refresh
+# (httpOnly cookie). Runs entirely from the GitHub runner over HTTPS —
+# no ssh-action, immune to the drone-ssh CDN failure class.
 # Prints no secret values; the synthetic account email is printed so the
 # account can be identified/cleaned manually.
 name: verify-librechat-tts-browser
@@ -55,11 +57,19 @@ jobs:
             const consoleErrors = [];
             const pageErrors = [];
             const httpErrors = [];
+            const apiLog = [];
+            let capturedAuth = null;
             page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
             page.on('pageerror', (e) => pageErrors.push(String(e && e.message).slice(0, 300)));
+            page.on('request', (rq) => {
+              const h = rq.headers()['authorization'];
+              if (h && h.startsWith('Bearer ') && h.length > 30) capturedAuth = h.slice(7);
+            });
             page.on('response', (r) => {
-              if (r.url().includes('speech')) log('réseau speech:', r.status(), r.url());
-              if (r.status() >= 400 && httpErrors.length < 25) httpErrors.push(r.status() + ' ' + r.url().slice(0, 140));
+              const u = r.url();
+              if (u.includes('speech')) log('réseau speech:', r.status(), u.replace(BASE, ''));
+              if (u.includes('/api/') && apiLog.length < 80) apiLog.push(r.request().method() + ' ' + r.status() + ' ' + u.replace(BASE, ''));
+              if (r.status() >= 400 && httpErrors.length < 25) httpErrors.push(r.status() + ' ' + u.slice(0, 140));
             });
 
             const dumpState = async (label) => {
@@ -68,7 +78,6 @@ jobs:
                 const info = await page.evaluate(() => ({
                   title: document.title,
                   bodyText: (document.body && document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 300),
-                  lsKeys: Object.keys(localStorage),
                   ls: Object.entries(localStorage).map(([k, v]) => k + '=' + String(v).slice(0, 40)),
                 }));
                 const cookies = (await context.cookies()).map((c) => c.name + (c.httpOnly ? ' (httpOnly)' : ''));
@@ -79,6 +88,7 @@ jobs:
                 log('ÉTAT [' + label + '] pageErrors:', JSON.stringify(pageErrors.slice(-5)));
                 log('ÉTAT [' + label + '] httpErrors:', JSON.stringify(httpErrors.slice(-15)));
                 log('ÉTAT [' + label + '] consoleErrors:', JSON.stringify(consoleErrors.slice(-5)));
+                log('ÉTAT [' + label + '] apiLog:', JSON.stringify(apiLog.slice(-40)));
               } catch (e) { log('dumpState échoué:', e.message); }
             };
             const fail = async (msg) => {
@@ -99,23 +109,27 @@ jobs:
             await page.click('button[type="submit"]');
             await page.waitForURL((u) => !u.pathname.endsWith('/register'), { timeout: 60000 })
               .catch(() => fail('registration: pas de redirection (compte rejeté?)'));
-            if (page.url().includes('/login')) {
-              log('pas d auto-login apres register — reconnexion manuelle');
+            log('URL apres register:', page.url());
+
+            // 2. this deployment's register may not auto-login: the login form
+            //    renders even while the URL says /c/new. Detect it by PRESENCE
+            //    of the password field (never by URL) and log in explicitly.
+            await page.waitForTimeout(4000);
+            if (await page.locator('#password').count()) {
+              log('formulaire de connexion présent après register — login manuel');
               await page.fill('#email', email);
               await page.fill('#password', password);
               await page.click('button[type="submit"]');
-              await page.waitForURL((u) => !u.pathname.endsWith('/login'), { timeout: 60000 })
-                .catch(() => fail('login post-register echoue'));
+              await page.waitForFunction(() => document.querySelectorAll('#password').length === 0, null, { timeout: 60000 })
+                .catch(() => fail('login manuel: le formulaire est toujours présent'));
             }
             log('URL apres auth:', page.url());
 
-            // 2. let the SPA boot; a healthy app writes plenty of atoms to
-            //    localStorage (theme/nav/etc.) — an empty storage means the
-            //    shell never hydrated.
-            await page.waitForTimeout(10000);
+            // 3. let the SPA boot, then capture the live session state
+            await page.waitForTimeout(8000);
             await dumpState('post-auth');
 
-            // 3. zero-config assertion: speechTab defaults land WITHOUT any
+            // 4. zero-config assertion: speechTab defaults land WITHOUT any
             //    settings interaction
             await page.waitForFunction(() => localStorage.getItem('engineTTS') !== null, null, { timeout: 50000 })
               .catch(async () => { await fail('engineTTS jamais apparu dans localStorage (speechTab non applique?)'); });
@@ -127,29 +141,45 @@ jobs:
             if (ls.engineTTS !== 'external') await fail('engineTTS=' + ls.engineTTS + ' (attendu external)');
             if (ls.voice !== 'chat-m1') await fail('voice=' + ls.voice + ' (attendu chat-m1)');
 
-            // 4. server speech config as seen by this real browser session
-            //    (cookie/session auth — same as the app's own query)
-            const cfg = await page.evaluate(async (base) => {
-              const r = await fetch(base + '/api/files/speech/config');
+            // 5. access token: v0.8.9-rc1 keeps it in axios memory, so reuse
+            //    the header captured from the app's own requests; fall back to
+            //    the refresh endpoint (httpOnly cookie).
+            let auth = capturedAuth;
+            if (!auth) {
+              auth = await page.evaluate(async (base) => {
+                const r = await fetch(base + '/api/auth/refresh', { method: 'POST', credentials: 'include' });
+                if (!r.ok) return null;
+                const j = await r.json().catch(() => null);
+                return (j && j.token) || null;
+              }, BASE);
+            }
+            if (!auth) await fail('aucun access token (ni requête app capturée, ni /api/auth/refresh)');
+            log('access token obtenu via:', capturedAuth ? 'capture des requêtes de l app' : '/api/auth/refresh');
+
+            // 6. server speech config as seen through the real public URL
+            const cfg = await page.evaluate(async ({ base, tok }) => {
+              const r = await fetch(base + '/api/files/speech/config', { headers: { Authorization: 'Bearer ' + tok } });
               const text = await r.text();
               return { status: r.status, body: text.slice(0, 500) };
-            }, BASE);
+            }, { base: BASE, tok: auth });
             log('speech/config:', JSON.stringify(cfg));
             if (cfg.status !== 200) await fail('speech/config status=' + cfg.status);
             const cfgBody = JSON.parse(cfg.body);
             if (cfgBody.ttsExternal !== true || cfgBody.engineTTS !== 'external' || cfgBody.voice !== 'chat-m1')
               await fail('speech/config inattendu: ' + cfg.body.slice(0, 300));
 
-            // 5. read-aloud request in the EXACT client shape: multipart
-            //    FormData {input, voice} (session auth, like the app)
-            const tts = await page.evaluate(async (base) => {
+            // 7. read-aloud request in the EXACT client shape: multipart
+            //    FormData {input, voice} + Bearer (same as useTextToSpeechExternal)
+            const tts = await page.evaluate(async ({ base, tok }) => {
               const fd = new FormData();
               fd.append('input', 'مرحبا — اختبار E2E navigateur رقم ' + Date.now());
               fd.append('voice', JSON.parse(localStorage.getItem('voice')));
-              const r = await fetch(base + '/api/files/speech/tts/manual', { method: 'POST', body: fd });
+              const r = await fetch(base + '/api/files/speech/tts/manual', {
+                method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: fd,
+              });
               const buf = await r.arrayBuffer();
               return { status: r.status, type: r.headers.get('content-type'), bytes: buf.byteLength };
-            }, BASE);
+            }, { base: BASE, tok: auth });
             log('POST /manual (voix du localStorage = chat-m1):', JSON.stringify(tts));
             if (tts.status !== 200 || !String(tts.type).includes('audio/mpeg') || tts.bytes < 1000)
               await fail('audio non recu: ' + JSON.stringify(tts));
