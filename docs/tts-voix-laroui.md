@@ -219,6 +219,24 @@ Détails vérifiés dans les sources du tag épinglé (`v0.8.9-rc1`) :
   `tts-e2e-*@m3llm.local` jetable) — inscription UI → assert des défauts dans
   localStorage **sans aucune interaction réglages** → requête read-aloud au
   format exact du client (FormData multipart + Bearer) → `audio/mpeg`.
+  Exécuté le 8 nov. 2026 (run 42524350544) : **ALL BROWSER CHECKS PASSED** —
+  localStorage du profil neuf `{"engineTTS":"external","voice":"chat-m1",
+  "cacheTTS":true,"automaticPlayback":false}`, `/config/get` 200, `POST
+  /api/files/speech/tts/manual` 200 `audio/mpeg` 104 738 o.
+
+**Quirks `v0.8.9-rc1` découverts par l'E2E** (pièges pour tout test futur) :
+
+- `POST /api/auth/register` **n'auto-login pas** sur ce déploiement : le
+  formulaire de connexion se re-rend sur `/c/new` (URL trompeuse) — le
+  détecter par la **présence du champ `#password`**, jamais par l'URL, puis
+  se logger explicitement.
+- La vraie route config speech du client est **`/api/files/speech/config/get`**
+  (`/api/files/speech/config` → 404).
+- L'access token vit **en mémoire** (`axios.defaults.headers.Authorization`
+  via `setTokenHeader`), pas dans localStorage ; le refresh est un cookie
+  httpOnly. Une sonde JS doit capturer l'en-tête `Authorization` des requêtes
+  de l'app ou appeler `POST /api/auth/refresh` — jamais lire un token
+  hypothétique dans localStorage.
 
 ### Open WebUI
 
