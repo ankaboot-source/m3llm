@@ -10,8 +10,9 @@
 # Deferred (kept out on purpose — LibreChat exits 1 on schema errors, so the
 # first prod deployment carries only what is validated or doc-checked):
 #   - endpoints.agents tuning        → P2.4 validation (defaults are proven)
-#   - speech / whisper-shim          → P2.6 (service does not exist yet; an
-#     inert config block referencing absent env would risk fail-fast)
+#   - speech.stt / whisper-shim      → P2.6 (no STT service yet — the mic
+#     falls back to the browser engine). speech.tts IS live: m3llm gateway,
+#     see the `speech:` section below.
 #   - registration.socialLogins openid → P3.2 (Supabase GoTrue OIDC bridge)
 #   - interface.privacyPolicy/termsOfService → landing has no /privacy /terms
 #     pages yet; re-add with real URLs at P2.4.
@@ -360,6 +361,43 @@ interface:
           dialogTitleFontFamily: "'Harmattan', 'Noto Sans Arabic', sans-serif"
           controlFontWeight: "500"
           leadingBase: "1.6"
+
+# ---------------------------------------------------------------------------
+# Speech — TTS through the m3llm gateway (root compose service `tts`,
+# tts/serve_tts.py, shared m3llm-net network). LibreChat allows exactly ONE
+# provider per section: `openai` = any OpenAI-compatible /v1/audio/speech.
+# Voice-based routing happens gateway-side (the `model` field is ignored):
+#   chat-*    → Supertonic-3 (light, ~1 s/phrase) — chat default
+#   laroui    → Habibi-TTS/F5 nfe12 (storyteller voice; latency accepted)
+#   laroui-hq → same model nfe32 (tales — expect minutes per message)
+# LibreChat sends no response_format → the gateway default is mp3, exactly
+# the audio/mpeg Content-Type LibreChat announces to the browser.
+# SSRF: tts:8787 is a private docker address, so the section-level
+# allowedAddresses exemption is REQUIRED (exact host:port, same shape as
+# mcpSettings.allowedAddresses above). speech.stt stays unconfigured until
+# the P2.6 whisper shim: sttExternal=false → mic uses the browser engine.
+# ---------------------------------------------------------------------------
+speech:
+  tts:
+    allowedAddresses:
+      - "tts:8787"
+    openai:
+      url: "http://tts:8787/v1/audio/speech"
+      apiKey: "${AUDIO_TTS_API_KEY}"
+      model: "m3llm-tts"
+      voices:
+        - "chat-m1"
+        - "chat-f1"
+        - "laroui"
+        - "laroui-hq"
+  speechTab:
+    textToSpeech:
+      engineTTS: "external"
+      # Stable default: with an unknown/absent client voice the server picks
+      # a RANDOM one from `voices` — chat-m1 keeps first-run behavior sane.
+      voice: "chat-m1"
+      cacheTTS: true
+      automaticPlayback: false
 
 # ---------------------------------------------------------------------------
 # Auth — Google SSO reusing the OpenWebUI prod OAuth client (GOOGLE_CLIENT_ID/

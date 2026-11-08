@@ -91,6 +91,11 @@ services:
       # Consumed by librechat.yaml ${LITELLM_MASTER_KEY} interpolation
       # (custom endpoint m3llm → http://litellm:4000/v1 on m3llm-net).
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
+      # Consumed by librechat.yaml ${AUDIO_TTS_API_KEY} interpolation
+      # (speech.tts → m3llm TTS gateway http://tts:8787 on m3llm-net). Same
+      # key the root compose's tts service already reads from the shared
+      # .env — no new GitHub secret, nothing for ensure-env.sh to bootstrap.
+      - AUDIO_TTS_API_KEY=${AUDIO_TTS_API_KEY}
       # Lowercase wordmark: matches the OpenWebUI prod identity ("m3llm").
       - APP_TITLE=m3llm
       # Validated locally: single-process scheduler + telemetry off.

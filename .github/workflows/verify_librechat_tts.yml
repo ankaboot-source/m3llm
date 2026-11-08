@@ -1,0 +1,99 @@
+# One-shot verification: LibreChat TTS through the m3llm gateway.
+# Run AFTER deploy-librechat.yml has redeployed with the `speech:` section
+# (Actions → verify-librechat-tts → Run workflow).
+# Prints NO secret values and NO PII: only statuses, byte sizes, booleans.
+# The end-to-end call mints a short-lived JWT inside the api container
+# (jsonwebtoken + JWT_SECRET, user id read from Mongo via mongoose — both
+# already ship in the LibreChat image) and POSTs the real client route
+# /api/files/speech/tts/manual, so config parsing, the SSRF exemption and
+# the gateway auth are all exercised exactly as a browser would.
+name: verify-librechat-tts
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify LibreChat TTS on the server
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ vars.SSH_IP_M3LLM }}
+          username: ${{ vars.SSH_USERNAME_M3LLM }}
+          key: ${{ secrets.SSH_PRIVATE_M3LLM }}
+          command_timeout: 20m
+          script: |
+            set -e
+            cd ~/m3llm-prod
+
+            echo "== 1. api container health =="
+            docker inspect librechat-api \
+              --format 'health={{.State.Health.Status}} running={{.State.Running}}'
+
+            echo "== 2. live config carries the speech section =="
+            N=$(docker exec librechat-api grep -c 'allowedAddresses' /app/librechat.yaml || true)
+            echo "allowedAddresses occurrences in /app/librechat.yaml: $N (expect >=2)"
+            [ "$N" -ge 2 ] || { echo "FATAL: stale librechat.yaml in container"; exit 1; }
+
+            echo "== 3. AUDIO_TTS_API_KEY present in api env (boolean) =="
+            docker exec librechat-api node -e \
+              'console.log("key_present=" + !!process.env.AUDIO_TTS_API_KEY)'
+
+            echo "== 4-7. end-to-end through the LibreChat routes =="
+            cat > /tmp/verify-librechat-tts.cjs <<'NODE_EOF'
+            const jwt = require('jsonwebtoken');
+            const mongoose = require('mongoose');
+
+            const post = async (path, body, token, label, minBytes) => {
+              const r = await fetch('http://localhost:3080' + path, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+                body: JSON.stringify(body),
+              });
+              const buf = Buffer.from(await r.arrayBuffer());
+              console.log(label + ': status=' + r.status +
+                ' type=' + r.headers.get('content-type') + ' bytes=' + buf.length);
+              if (r.status !== 200 || buf.length < minBytes) {
+                throw new Error(label + ' failed (' + buf.toString('utf8').slice(0, 200) + ')');
+              }
+            };
+
+            (async () => {
+              await mongoose.connect(process.env.MONGO_URI);
+              const u = await mongoose.connection.db
+                .collection('users').findOne({}, { projection: { _id: 1 } });
+              if (!u) throw new Error('no user found in LibreChat mongo');
+              console.log('user_found=yes');
+              const token = jwt.sign({ id: u._id.toString() }, process.env.JWT_SECRET,
+                { expiresIn: '10m' });
+
+              // 4. gateway straight from the api container (network + key)
+              const vr = await fetch('http://tts:8787/v1/voices',
+                { headers: { Authorization: 'Bearer ' + process.env.AUDIO_TTS_API_KEY } });
+              console.log('gateway_voices: status=' + vr.status);
+              if (!vr.ok) throw new Error('gateway /v1/voices status ' + vr.status);
+
+              const stamp = Date.now();
+              // 5. light chat voice (~1 s synthesis)
+              await post('/api/files/speech/tts/manual',
+                { input: 'مرحبا، هذا اختبار للصوت في ليبرشات رقم ' + stamp, voice: 'chat-m1' },
+                token, 'chat-m1', 1000);
+              // 6. Laroui voice (Habibi nfe12 — short text, tens of seconds)
+              await post('/api/files/speech/tts/manual',
+                { input: 'كان يا ما كان في قديم الزمان ' + stamp, voice: 'laroui' },
+                token, 'laroui', 1000);
+              // 7. voices endpoint the client dropdown uses (also proves the
+              //    speech config parses — an invalid schema 500s here)
+              const lv = await fetch('http://localhost:3080/api/files/speech/tts/voices',
+                { headers: { Authorization: 'Bearer ' + token } });
+              const lt = await lv.text();
+              console.log('librechat_voices: status=' + lv.status + ' body=' + lt.slice(0, 300));
+              if (!lv.ok) throw new Error('voices route status ' + lv.status);
+
+              await mongoose.disconnect();
+              console.log('ALL CHECKS PASSED');
+            })().catch((e) => { console.error('FAIL: ' + e.message); process.exit(1); });
+            NODE_EOF
+            docker exec -i librechat-api node - < /tmp/verify-librechat-tts.cjs
+            rm -f /tmp/verify-librechat-tts.cjs
