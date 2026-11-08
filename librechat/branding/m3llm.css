@@ -74,12 +74,111 @@ samp {
   background: transparent;
 }
 
-/* --- Sign-in page: let the brand mark breathe ------------------------------
+/* --- In-app logo: let the brand mark breathe -------------------------------
    The stock logo band is 2.5rem tall; the m3llm glass mark is near-square, so
-   give it a little more room without moving anything else. */
+   give it a little more room without moving anything else. (On the auth
+   screens the band is hidden entirely — see the auth section below.) */
 img[src='assets/logo.svg'] {
   max-width: 4.5rem;
   margin-inline: auto;
+}
+
+/* ==========================================================================
+   Auth screens (login / register / password reset): OpenWebUI parity
+   --------------------------------------------------------------------------
+   Reference: the OpenWebUI prod auth screens at m3llm.cafe/auth — neutral
+   white surface, the chechia mascot portrait above the heading, charte-weight
+   heading, full-round pill buttons, Deep Mocha filled Google button.
+
+   Selectors verified against the live LibreChat DOM (v0.8.9-rc1, Playwright):
+     - the auth card carries the tailwind token class `w-authPageWidth`
+       (client/tailwind.config.cjs `authPageWidth`, AuthLayout.tsx);
+     - the login submit button is `#login-button` (LoginForm.tsx);
+     - the social button is `a#google` (SocialLoginRender.tsx);
+     - the "or" divider chip is the `.absolute.px-3.text-xs` div in the card.
+   `patch-locales.js` fails the build if `w-authPageWidth` or `login-button`
+   disappear from the client chunks, so a silent selector drift is impossible.
+   ========================================================================== */
+
+/* 1. Neutral white surface in light mode, exactly like the OWUI auth page
+      (root container, card, fields, divider chip). Dark mode keeps the
+      theme tokens — the charte dark surfaces already match OWUI's. */
+#root > div:has(.w-authPageWidth),
+#root > div:has(.w-authPageWidth) .w-authPageWidth,
+#root > div:has(.w-authPageWidth) .w-authPageWidth input,
+#root > div:has(.w-authPageWidth) .w-authPageWidth .absolute.px-3.text-xs {
+  background-color: #ffffff;
+}
+
+/* 2. Drop the stock top logo band on auth routes: OWUI's auth screens carry
+      no top mark, the mascot below is the only brand image. The band is the
+      first child of the auth route container (a `div.mt-6.h-10.bg-cover`). */
+#root > div:has(.w-authPageWidth) > div:first-child {
+  display: none;
+}
+
+/* 3. The chechia mascot portrait above the heading — same asset, same sizes
+      as the OWUI auth avatar (openweb-ui custom.css: 5rem mobile, 10rem
+      desktop). Relative url(): the charte css lives in assets/ next to it. */
+#root > div:has(.w-authPageWidth) .w-authPageWidth > h1::before {
+  content: '';
+  display: block;
+  height: 10rem;
+  margin: 0 auto 0.75rem;
+  background: url(m3llm-avatar.png) center / contain no-repeat;
+}
+
+.dark #root > div:has(.w-authPageWidth) .w-authPageWidth > h1::before {
+  background-image: url(m3llm-avatar-dark.png);
+}
+
+@media (max-width: 640px) {
+  #root > div:has(.w-authPageWidth) .w-authPageWidth > h1::before {
+    height: 5rem;
+  }
+}
+
+/* 4. Heading at the charte weight (Harmattan 500), like OWUI's medium
+      heading — not LibreChat's stock semibold. */
+#root > div:has(.w-authPageWidth) .w-authPageWidth h1 {
+  font-weight: 500;
+}
+
+/* 5. Pill buttons: OWUI's auth buttons are rounded-full. */
+#login-button,
+#root > div:has(.w-authPageWidth) form button[type='submit'],
+a#google {
+  border-radius: 9999px;
+}
+
+/* 6. Google button filled Deep Mocha (OWUI retints it like every primary
+      button); hover follows the charte: Dark Coffee in light, Pale Oak on
+      Dark Coffee in dark. The Google glyph keeps its own colors. */
+a#google {
+  background-color: #4a3a30; /* Deep Mocha */
+  border-color: transparent;
+  color: #fff8ed; /* Floral White */
+}
+
+a#google:hover {
+  background-color: #3d2b20; /* Dark Coffee */
+  color: #fff8ed;
+}
+
+.dark a#google {
+  background-color: #4a3a30; /* Deep Mocha — dark */
+  color: #f5efe6; /* Linen */
+}
+
+.dark a#google:hover {
+  background-color: #d4c4b4; /* Pale Oak — light */
+  color: #3d2b20; /* Dark Coffee — brown */
+}
+
+/* 7. Divider word lowercase ("or" / "ou"), like OWUI — the stock chip
+      renders it uppercased. */
+#root > div:has(.w-authPageWidth) .absolute.px-3.text-xs {
+  text-transform: none;
 }
 
 /* --- Footer: brand line instead of the stock tagline -----------------------

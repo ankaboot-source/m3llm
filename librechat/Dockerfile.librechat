@@ -22,9 +22,13 @@ USER root
 
 # Charte assets over the built shell's served copies. The stock index.html
 # references assets/favicon-*.png / logo.svg relatively, so overwriting the
-# files rebrands those references without touching the HTML.
+# files rebrands those references without touching the HTML. The m3llm-avatar
+# pair is the chechia mascot portrait the OpenWebUI prod auth screens show
+# above the heading (m3llm.css §3 references them relatively from assets/).
 COPY librechat/branding/m3llm.css \
      librechat/branding/m3llm-favicon.png \
+     librechat/branding/m3llm-avatar.png \
+     librechat/branding/m3llm-avatar-dark.png \
      librechat/branding/logo.svg \
      librechat/branding/favicon-16x16.png \
      librechat/branding/favicon-32x32.png \

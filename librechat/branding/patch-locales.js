@@ -38,6 +38,16 @@ const PAIRS = [
   ['com_auth_no_account', "Vous n'avez pas de compte ?", "Don't have an account?"],
   // Google button: OpenWebUI fr says "Continuer avec Google"
   ['com_auth_google_login', 'Continuer avec Google', 'Continue with Google'],
+  // Divider word lowercase, like OpenWebUI ("ou" / "or"); the charte css
+  // (m3llm.css §7) removes the stock uppercasing of the chip.
+  ['com_auth_or', 'ou', 'or'],
+  // Register screen: the e-mail label must match the login one (OpenWebUI
+  // uses a single "E-mail" string for both screens).
+  ['com_auth_email', 'E-mail', 'Email'],
+  // Optional-username hint parity with the en copy ("(optional)").
+  ['com_auth_username', "Nom d'utilisateur (facultatif)", 'Username (optional)'],
+  // Register toggle link: OpenWebUI's "Sign in" (fr "Connexion"), not "Login".
+  ['com_auth_login', 'Connexion', 'Sign in'],
 ];
 
 function fail(msg) {
@@ -51,6 +61,15 @@ const files = fs
   .filter((f) => f.endsWith('.js'))
   .map((f) => path.join(dir, f));
 if (!files.length) fail('no .js chunks in ' + dir);
+
+// Build-time anchors for the runtime auth-copy patch (patch-index.js) and the
+// charte auth selectors (m3llm.css): both key on `#login-button` and on the
+// `w-authPageWidth` tailwind token class. CSS/DOM patches cannot fail loudly
+// at runtime, so the build fails here if an upstream bump moves them.
+for (const anchor of ['login-button', 'w-authPageWidth']) {
+  const hit = files.some((f) => fs.readFileSync(f, 'utf8').includes(anchor));
+  if (!hit) fail('auth anchor not found in any chunk: ' + anchor);
+}
 
 // Chunk language routing: locale-fr.*.js = fr; any other locale-<lng>.*.js is
 // SKIPPED (de/es/... keep their stock copy); a non-locale chunk holding the key

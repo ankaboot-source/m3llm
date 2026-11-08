@@ -90,6 +90,66 @@ const brand = `    <link rel="icon" type="image/png" sizes="any" href="assets/m3
         retitle();
       })();
     </script>
+    <script>
+      /* M3LLM auth wording: the submit labels of the login/register screens
+       * mirror the OpenWebUI prod auth copy ("Sign in" / "Sign up", fr
+       * "Connexion" / "Inscrivez-vous"). They cannot be patched in the locale
+       * chunks: both screens share com_auth_continue with the password-reset
+       * screens, where "Connexion" would be wrong. This route-scoped DOM patch
+       * survives SPA navigation (MutationObserver) and only rewrites a button
+       * whose label is still the stock value, so it is idempotent and never
+       * fights a spinner or another locale. */
+      (function () {
+        var TARGET = {
+          fr: { login: 'Connexion', register: 'Inscrivez-vous' },
+          en: { login: 'Sign in', register: 'Sign up' },
+        };
+        var STOCK = { fr: 'Continuer', en: 'Continue' };
+        function lang() {
+          var l = (document.documentElement.lang || '').toLowerCase();
+          return l.indexOf('fr') === 0 ? 'fr' : 'en';
+        }
+        function relabel(btn, wanted) {
+          if (!btn) return;
+          var current = btn.textContent.trim();
+          if (!current || current === wanted) return;
+          if (current !== STOCK[lang()]) return; /* other locale: leave alone */
+          btn.textContent = wanted;
+          if (btn.hasAttribute('aria-label')) btn.setAttribute('aria-label', wanted);
+        }
+        function apply() {
+          var card = document.querySelector('div.w-authPageWidth');
+          if (!card) return; /* not an auth screen */
+          var t = TARGET[lang()];
+          if (/\\/register\\/?$/.test(location.pathname)) {
+            relabel(card.querySelector('form button[type="submit"]'), t.register);
+          } else if (/\\/login\\/?$/.test(location.pathname)) {
+            relabel(document.getElementById('login-button'), t.login);
+          }
+        }
+        var pending = false;
+        function schedule() {
+          if (pending) return;
+          pending = true;
+          setTimeout(function () {
+            pending = false;
+            apply();
+          }, 0);
+        }
+        if (window.MutationObserver) {
+          new MutationObserver(schedule).observe(document.documentElement, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+            attributes: true,
+            attributeFilter: ['lang'],
+          });
+        }
+        window.addEventListener('popstate', schedule);
+        document.addEventListener('DOMContentLoaded', schedule);
+        schedule();
+      })();
+    </script>
   `;
 html = html.replace('</head>', brand + '</head>');
 
