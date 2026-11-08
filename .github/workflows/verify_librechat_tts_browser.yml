@@ -51,7 +51,7 @@ jobs:
             try {
               if (page) {
                 await page.screenshot({ path: 'failure-screenshot.png', fullPage: true });
-                const ls = await page.evaluate(() => JSON.stringify(localStorage)).catch(() => '{}');
+                const ls = await page.evaluate(() => JSON.stringify(Object.entries(localStorage))).catch(() => '[]');
                 console.error('[e2e] localStorage au moment de l echec:', String(ls).slice(0, 800));
               }
             } catch (e) { console.error('[e2e] (capture echec:', e.message, ')'); }
@@ -65,6 +65,7 @@ jobs:
             const page = await context.newPage();
             const consoleErrors = [];
             page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
+            page.on('response', (r) => { if (r.url().includes('speech')) log('réseau:', r.status(), r.url()); });
 
             // 1. fresh account through the real UI journey (pristine profile:
             //    empty localStorage -> speechTab defaults must apply by themselves)
@@ -88,18 +89,6 @@ jobs:
             }
             log('URL apres auth:', page.url());
 
-            // 2. zero-config assertion: speechTab defaults land in localStorage
-            //    with NO settings interaction whatsoever
-            await page.waitForFunction(() => localStorage.getItem('engineTTS') !== null, null, { timeout: 60000 })
-              .catch(() => fail(browser, page, 'engineTTS jamais apparu dans localStorage (speechTab non applique?) — console: ' + consoleErrors.slice(-3).join(' | ')));
-            const ls = await page.evaluate(() => {
-              const get = (k) => { const v = localStorage.getItem(k); return v === null ? null : JSON.parse(v); };
-              return { engineTTS: get('engineTTS'), voice: get('voice'), cacheTTS: get('cacheTTS'), automaticPlayback: get('automaticPlayback') };
-            });
-            log('localStorage speech:', JSON.stringify(ls));
-            if (ls.engineTTS !== 'external') await fail(browser, page, 'engineTTS=' + ls.engineTTS + ' (attendu external)');
-            if (ls.voice !== 'chat-m1') await fail(browser, page, 'voice=' + ls.voice + ' (attendu chat-m1)');
-
             // access token as the client stores it (raw string in localStorage)
             const token = await page.evaluate(() => {
               const t = localStorage.getItem('token');
@@ -112,14 +101,32 @@ jobs:
             });
             if (!token) await fail(browser, page, 'aucun JWT trouve dans localStorage (cle "token"?)');
 
-            // 3. server speech config as seen by this real browser session
-            const cfg = await page.evaluate(async (base) => {
-              const r = await fetch(base + '/api/files/speech/config', { headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } });
-              return { status: r.status, body: await r.json() };
-            }, BASE);
-            log('speech/config:', cfg.status, JSON.stringify(cfg.body));
-            if (cfg.status !== 200 || cfg.body.ttsExternal !== true || cfg.body.engineTTS !== 'external' || cfg.body.voice !== 'chat-m1')
-              await fail(browser, page, 'speech/config inattendu: ' + JSON.stringify(cfg).slice(0, 300));
+            // DIAGNOSTIC probe: what the client-side /speech/config actually answers
+            const probe = await page.evaluate(async ({ base, tok }) => {
+              const r = await fetch(base + '/api/files/speech/config', { headers: { Authorization: 'Bearer ' + tok } });
+              const text = await r.text();
+              return { status: r.status, body: text.slice(0, 500) };
+            }, { base: BASE, tok: token });
+            log('PROBE /api/files/speech/config:', JSON.stringify(probe));
+            log('clés localStorage:', JSON.stringify(await page.evaluate(() => Object.keys(localStorage))));
+
+            // 2. zero-config assertion: speechTab defaults land in localStorage
+            //    with NO settings interaction whatsoever
+            await page.waitForFunction(() => localStorage.getItem('engineTTS') !== null, null, { timeout: 60000 })
+              .catch(() => fail(browser, page, 'engineTTS jamais apparu dans localStorage (speechTab non applique?) — console: ' + consoleErrors.slice(-3).join(' | ')));
+            const ls = await page.evaluate(() => {
+              const get = (k) => { const v = localStorage.getItem(k); return v === null ? null : JSON.parse(v); };
+              return { engineTTS: get('engineTTS'), voice: get('voice'), cacheTTS: get('cacheTTS'), automaticPlayback: get('automaticPlayback') };
+            });
+            log('localStorage speech:', JSON.stringify(ls));
+            if (ls.engineTTS !== 'external') await fail(browser, page, 'engineTTS=' + ls.engineTTS + ' (attendu external)');
+            if (ls.voice !== 'chat-m1') await fail(browser, page, 'voice=' + ls.voice + ' (attendu chat-m1)');
+
+            // 3. assert the probed speech config content (fetched right after auth)
+            if (probe.status !== 200) await fail(browser, page, 'speech/config status=' + probe.status);
+            const cfgBody = JSON.parse(probe.body);
+            if (cfgBody.ttsExternal !== true || cfgBody.engineTTS !== 'external' || cfgBody.voice !== 'chat-m1')
+              await fail(browser, page, 'speech/config inattendu: ' + probe.body.slice(0, 300));
 
             // 4. read-aloud request in the EXACT client shape: multipart
             //    FormData {input, voice} + Bearer (same as useTextToSpeechExternal)
