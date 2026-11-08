@@ -4,12 +4,13 @@
 # speech defaults arrive from librechat.yaml's speechTab WITHOUT any
 # settings interaction (engineTTS=external, voice=chat-m1), then read a
 # message aloud through the exact client request shape (multipart
-# FormData input+voice, localStorage JWT) and expect audio/mpeg back.
-# Runs entirely from the GitHub runner over HTTPS — no ssh-action, no
-# server access, immune to the drone-ssh CDN class of failure.
+# FormData input+voice) and expect audio/mpeg back.
+# Auth rides on the browser session itself (cookies / whatever the client
+# stores) — the script never hand-crafts credentials into requests, it
+# reproduces what the page does. Runs entirely from the GitHub runner
+# over HTTPS — no ssh-action, immune to the drone-ssh CDN failure class.
 # Prints no secret values; the synthetic account email is printed so the
-# account can be identified/cleaned manually (harmless: password reset
-# disabled, no mailbox behind .local).
+# account can be identified/cleaned manually.
 name: verify-librechat-tts-browser
 
 on:
@@ -46,29 +47,48 @@ jobs:
           const password = crypto.randomBytes(12).toString('base64url') + 'aA1!';
 
           const log = (...a) => console.log('[e2e]', ...a);
-          const fail = async (browser, page, msg) => {
-            console.error('[e2e] FAIL:', msg);
-            try {
-              if (page) {
-                await page.screenshot({ path: 'failure-screenshot.png', fullPage: true });
-                const ls = await page.evaluate(() => JSON.stringify(Object.entries(localStorage))).catch(() => '[]');
-                console.error('[e2e] localStorage au moment de l echec:', String(ls).slice(0, 800));
-              }
-            } catch (e) { console.error('[e2e] (capture echec:', e.message, ')'); }
-            if (browser) await browser.close().catch(() => {});
-            process.exit(1);
-          };
 
           (async () => {
             const browser = await chromium.launch({ args: ['--no-sandbox'] });
             const context = await browser.newContext();
             const page = await context.newPage();
             const consoleErrors = [];
+            const pageErrors = [];
+            const httpErrors = [];
             page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
-            page.on('response', (r) => { if (r.url().includes('speech')) log('réseau:', r.status(), r.url()); });
+            page.on('pageerror', (e) => pageErrors.push(String(e && e.message).slice(0, 300)));
+            page.on('response', (r) => {
+              if (r.url().includes('speech')) log('réseau speech:', r.status(), r.url());
+              if (r.status() >= 400 && httpErrors.length < 25) httpErrors.push(r.status() + ' ' + r.url().slice(0, 140));
+            });
 
-            // 1. fresh account through the real UI journey (pristine profile:
-            //    empty localStorage -> speechTab defaults must apply by themselves)
+            const dumpState = async (label) => {
+              try {
+                await page.screenshot({ path: 'failure-screenshot.png', fullPage: true });
+                const info = await page.evaluate(() => ({
+                  title: document.title,
+                  bodyText: (document.body && document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 300),
+                  lsKeys: Object.keys(localStorage),
+                  ls: Object.entries(localStorage).map(([k, v]) => k + '=' + String(v).slice(0, 40)),
+                }));
+                const cookies = (await context.cookies()).map((c) => c.name + (c.httpOnly ? ' (httpOnly)' : ''));
+                log('ÉTAT [' + label + '] titre:', JSON.stringify(info.title));
+                log('ÉTAT [' + label + '] body:', info.bodyText);
+                log('ÉTAT [' + label + '] cookies:', JSON.stringify(cookies));
+                log('ÉTAT [' + label + '] localStorage:', JSON.stringify(info.ls));
+                log('ÉTAT [' + label + '] pageErrors:', JSON.stringify(pageErrors.slice(-5)));
+                log('ÉTAT [' + label + '] httpErrors:', JSON.stringify(httpErrors.slice(-15)));
+                log('ÉTAT [' + label + '] consoleErrors:', JSON.stringify(consoleErrors.slice(-5)));
+              } catch (e) { log('dumpState échoué:', e.message); }
+            };
+            const fail = async (msg) => {
+              console.error('[e2e] FAIL:', msg);
+              await dumpState('échec');
+              await browser.close().catch(() => {});
+              process.exit(1);
+            };
+
+            // 1. fresh account through the real UI journey (pristine profile)
             log('compte de test:', email);
             await page.goto(BASE + '/register', { waitUntil: 'domcontentloaded', timeout: 60000 });
             await page.fill('#name', 'Compte E2E TTS');
@@ -78,71 +98,61 @@ jobs:
             await page.fill('#confirm_password', password);
             await page.click('button[type="submit"]');
             await page.waitForURL((u) => !u.pathname.endsWith('/register'), { timeout: 60000 })
-              .catch(() => fail(browser, page, 'registration: pas de redirection (compte rejete?) — console: ' + consoleErrors.slice(-3).join(' | ')));
+              .catch(() => fail('registration: pas de redirection (compte rejeté?)'));
             if (page.url().includes('/login')) {
               log('pas d auto-login apres register — reconnexion manuelle');
               await page.fill('#email', email);
               await page.fill('#password', password);
               await page.click('button[type="submit"]');
               await page.waitForURL((u) => !u.pathname.endsWith('/login'), { timeout: 60000 })
-                .catch(() => fail(browser, page, 'login post-register echoue — console: ' + consoleErrors.slice(-3).join(' | ')));
+                .catch(() => fail('login post-register echoue'));
             }
             log('URL apres auth:', page.url());
 
-            // access token as the client stores it (raw string in localStorage)
-            const token = await page.evaluate(() => {
-              const t = localStorage.getItem('token');
-              if (t) return t;
-              for (const k of Object.keys(localStorage)) {
-                const v = localStorage.getItem(k) || '';
-                if (v.split('.').length === 3 && v.length > 80) return v;
-              }
-              return null;
-            });
-            if (!token) await fail(browser, page, 'aucun JWT trouve dans localStorage (cle "token"?)');
+            // 2. let the SPA boot; a healthy app writes plenty of atoms to
+            //    localStorage (theme/nav/etc.) — an empty storage means the
+            //    shell never hydrated.
+            await page.waitForTimeout(10000);
+            await dumpState('post-auth');
 
-            // DIAGNOSTIC probe: what the client-side /speech/config actually answers
-            const probe = await page.evaluate(async ({ base, tok }) => {
-              const r = await fetch(base + '/api/files/speech/config', { headers: { Authorization: 'Bearer ' + tok } });
-              const text = await r.text();
-              return { status: r.status, body: text.slice(0, 500) };
-            }, { base: BASE, tok: token });
-            log('PROBE /api/files/speech/config:', JSON.stringify(probe));
-            log('clés localStorage:', JSON.stringify(await page.evaluate(() => Object.keys(localStorage))));
-
-            // 2. zero-config assertion: speechTab defaults land in localStorage
-            //    with NO settings interaction whatsoever
-            await page.waitForFunction(() => localStorage.getItem('engineTTS') !== null, null, { timeout: 60000 })
-              .catch(() => fail(browser, page, 'engineTTS jamais apparu dans localStorage (speechTab non applique?) — console: ' + consoleErrors.slice(-3).join(' | ')));
+            // 3. zero-config assertion: speechTab defaults land WITHOUT any
+            //    settings interaction
+            await page.waitForFunction(() => localStorage.getItem('engineTTS') !== null, null, { timeout: 50000 })
+              .catch(async () => { await fail('engineTTS jamais apparu dans localStorage (speechTab non applique?)'); });
             const ls = await page.evaluate(() => {
               const get = (k) => { const v = localStorage.getItem(k); return v === null ? null : JSON.parse(v); };
               return { engineTTS: get('engineTTS'), voice: get('voice'), cacheTTS: get('cacheTTS'), automaticPlayback: get('automaticPlayback') };
             });
             log('localStorage speech:', JSON.stringify(ls));
-            if (ls.engineTTS !== 'external') await fail(browser, page, 'engineTTS=' + ls.engineTTS + ' (attendu external)');
-            if (ls.voice !== 'chat-m1') await fail(browser, page, 'voice=' + ls.voice + ' (attendu chat-m1)');
+            if (ls.engineTTS !== 'external') await fail('engineTTS=' + ls.engineTTS + ' (attendu external)');
+            if (ls.voice !== 'chat-m1') await fail('voice=' + ls.voice + ' (attendu chat-m1)');
 
-            // 3. assert the probed speech config content (fetched right after auth)
-            if (probe.status !== 200) await fail(browser, page, 'speech/config status=' + probe.status);
-            const cfgBody = JSON.parse(probe.body);
+            // 4. server speech config as seen by this real browser session
+            //    (cookie/session auth — same as the app's own query)
+            const cfg = await page.evaluate(async (base) => {
+              const r = await fetch(base + '/api/files/speech/config');
+              const text = await r.text();
+              return { status: r.status, body: text.slice(0, 500) };
+            }, BASE);
+            log('speech/config:', JSON.stringify(cfg));
+            if (cfg.status !== 200) await fail('speech/config status=' + cfg.status);
+            const cfgBody = JSON.parse(cfg.body);
             if (cfgBody.ttsExternal !== true || cfgBody.engineTTS !== 'external' || cfgBody.voice !== 'chat-m1')
-              await fail(browser, page, 'speech/config inattendu: ' + probe.body.slice(0, 300));
+              await fail('speech/config inattendu: ' + cfg.body.slice(0, 300));
 
-            // 4. read-aloud request in the EXACT client shape: multipart
-            //    FormData {input, voice} + Bearer (same as useTextToSpeechExternal)
-            const tts = await page.evaluate(async ({ base, tok }) => {
+            // 5. read-aloud request in the EXACT client shape: multipart
+            //    FormData {input, voice} (session auth, like the app)
+            const tts = await page.evaluate(async (base) => {
               const fd = new FormData();
               fd.append('input', 'مرحبا — اختبار E2E navigateur رقم ' + Date.now());
               fd.append('voice', JSON.parse(localStorage.getItem('voice')));
-              const r = await fetch(base + '/api/files/speech/tts/manual', {
-                method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: fd,
-              });
+              const r = await fetch(base + '/api/files/speech/tts/manual', { method: 'POST', body: fd });
               const buf = await r.arrayBuffer();
               return { status: r.status, type: r.headers.get('content-type'), bytes: buf.byteLength };
-            }, { base: BASE, tok: token });
+            }, BASE);
             log('POST /manual (voix du localStorage = chat-m1):', JSON.stringify(tts));
             if (tts.status !== 200 || !String(tts.type).includes('audio/mpeg') || tts.bytes < 1000)
-              await fail(browser, page, 'audio non recu: ' + JSON.stringify(tts));
+              await fail('audio non recu: ' + JSON.stringify(tts));
 
             log('ALL BROWSER CHECKS PASSED — zero-config TTS verifie (external + chat-m1 + audio/mpeg, sans aucun reglage)');
             await browser.close();
@@ -155,10 +165,10 @@ jobs:
         env:
           BASE_URL: https://m3llm.cafe/librechat
 
-      - name: Upload failure screenshot
-        if: failure()
+      - name: Upload screenshots
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tts-e2e-failure
-          path: /tmp/e2e-tts/failure-*.png
+          name: tts-e2e-screenshots
+          path: /tmp/e2e-tts/*.png
           if-no-files-found: ignore
