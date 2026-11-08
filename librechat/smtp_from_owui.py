@@ -69,19 +69,21 @@ def _try_key_value_schema(conn) -> dict | None:
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT key, value FROM config ORDER BY updated_at DESC NULLS LAST LIMIT 50"
+                "SELECT key, value FROM config ORDER BY updated_at DESC NULLS LAST LIMIT 200"
             )
             rows = cur.fetchall()
     except Exception as exc:  # noqa: BLE001 — fall through to discovery
         print(f"diag: key/value config query failed: {type(exc).__name__}")
         conn.rollback()
         return None
+    parsed_rows = []
     for key, value in rows:
         if isinstance(value, (str, bytes)):
             try:
                 value = json.loads(value)
             except (ValueError, TypeError):
-                continue
+                pass
+        parsed_rows.append((key, value))
         if key == "smtp" and isinstance(value, dict) and str(value.get("host") or "").strip():
             if value.get("enabled") is False:
                 print("smtp: configured but DISABLED in OpenWebUI — treating as absent")
@@ -92,6 +94,18 @@ def _try_key_value_schema(conn) -> dict | None:
         if smtp is not None:
             print(f"smtp: found nested under config key '{key}'")
             return smtp
+    # Miss: print names-only diagnostics (key names + value FIELD NAMES —
+    # structure, never values) so the next iteration can target the real
+    # storage location of the smtp block.
+    print(f"diag: key/value config has {len(parsed_rows)} row(s), no smtp block found")
+    for key, value in parsed_rows:
+        if isinstance(value, dict):
+            fields = ",".join(sorted(str(k) for k in value.keys()))[:220] or "-"
+            print(f"diag: key '{key}' fields: {fields}")
+        elif isinstance(value, list):
+            print(f"diag: key '{key}' value: list[{len(value)}]")
+        else:
+            print(f"diag: key '{key}' value type: {type(value).__name__}")
     return None
 
 
@@ -142,7 +156,7 @@ def fetch_smtp(database_url: str) -> dict | None:
             try:
                 with conn.cursor() as cur:
                     cur.execute(
-                        f'SELECT "{column}" FROM "{schema}"."{table}" LIMIT 5'
+                        f'SELECT "{column}" FROM "{schema}"."{table}" LIMIT 20'
                     )
                     rows = cur.fetchall()
             except Exception as exc:  # noqa: BLE001
