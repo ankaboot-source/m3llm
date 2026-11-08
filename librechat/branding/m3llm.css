@@ -93,8 +93,10 @@ img[src='assets/logo.svg'] {
    Selectors verified against the live LibreChat DOM (v0.8.9-rc1, Playwright):
      - the auth card carries the tailwind token class `w-authPageWidth`
        (client/tailwind.config.cjs `authPageWidth`, AuthLayout.tsx);
-     - the login submit button is `#login-button` (LoginForm.tsx);
-     - the social button is `a#google` (SocialLoginRender.tsx);
+     - the login submit button is the form's only `button[type='submit']`
+       (the built DOM carries NO `#login-button` id — verified live);
+     - the social button is `a[href*='/oauth/']` (absolute href built from
+       serverDomain; no `#google` id in the built DOM);
      - the "or" divider chip is the `.absolute.px-3.text-xs` div in the card.
    `patch-locales.js` fails the build if `w-authPageWidth` or `login-button`
    disappear from the client chunks, so a silent selector drift is impossible.
@@ -145,32 +147,31 @@ img[src='assets/logo.svg'] {
 }
 
 /* 5. Pill buttons: OWUI's auth buttons are rounded-full. */
-#login-button,
 #root > div:has(.w-authPageWidth) form button[type='submit'],
-a#google {
+#root > div:has(.w-authPageWidth) a[href*='/oauth/'] {
   border-radius: 9999px;
 }
 
 /* 6. Google button filled Deep Mocha (OWUI retints it like every primary
       button); hover follows the charte: Dark Coffee in light, Pale Oak on
       Dark Coffee in dark. The Google glyph keeps its own colors. */
-a#google {
+#root > div:has(.w-authPageWidth) a[href*='/oauth/'] {
   background-color: #4a3a30; /* Deep Mocha */
   border-color: transparent;
   color: #fff8ed; /* Floral White */
 }
 
-a#google:hover {
+#root > div:has(.w-authPageWidth) a[href*='/oauth/']:hover {
   background-color: #3d2b20; /* Dark Coffee */
   color: #fff8ed;
 }
 
-.dark a#google {
+.dark #root > div:has(.w-authPageWidth) a[href*='/oauth/'] {
   background-color: #4a3a30; /* Deep Mocha — dark */
   color: #f5efe6; /* Linen */
 }
 
-.dark a#google:hover {
+.dark #root > div:has(.w-authPageWidth) a[href*='/oauth/']:hover {
   background-color: #d4c4b4; /* Pale Oak — light */
   color: #3d2b20; /* Dark Coffee — brown */
 }

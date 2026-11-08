@@ -121,10 +121,13 @@ const brand = `    <link rel="icon" type="image/png" sizes="any" href="assets/m3
           var card = document.querySelector('div.w-authPageWidth');
           if (!card) return; /* not an auth screen */
           var t = TARGET[lang()];
+          /* The built DOM carries no #login-button id (verified on the live
+           * rc1 bundle): both routes relabel the form's submit button. */
+          var btn = card.querySelector('form button[type="submit"]');
           if (/\\/register\\/?$/.test(location.pathname)) {
-            relabel(card.querySelector('form button[type="submit"]'), t.register);
+            relabel(btn, t.register);
           } else if (/\\/login\\/?$/.test(location.pathname)) {
-            relabel(document.getElementById('login-button'), t.login);
+            relabel(btn, t.login);
           }
         }
         var pending = false;

@@ -63,10 +63,11 @@ const files = fs
 if (!files.length) fail('no .js chunks in ' + dir);
 
 // Build-time anchors for the runtime auth-copy patch (patch-index.js) and the
-// charte auth selectors (m3llm.css): both key on `#login-button` and on the
-// `w-authPageWidth` tailwind token class. CSS/DOM patches cannot fail loudly
+// charte auth selectors (m3llm.css): both key on the `/oauth/` social-button
+// href and on the `w-authPageWidth` tailwind token class (the built DOM has
+// no #login-button/#google ids). CSS/DOM patches cannot fail loudly
 // at runtime, so the build fails here if an upstream bump moves them.
-for (const anchor of ['login-button', 'w-authPageWidth']) {
+for (const anchor of ['/oauth/', 'w-authPageWidth']) {
   const hit = files.some((f) => fs.readFileSync(f, 'utf8').includes(anchor));
   if (!hit) fail('auth anchor not found in any chunk: ' + anchor);
 }
