@@ -145,7 +145,10 @@ Unit systemd : working dir `/opt/m3llm-tts`, variables ci-dessus,
 `Restart=on-failure`, `Nice=5`.
 </details>
 
-### LibreChat (`librechat.yaml`)
+### LibreChat (`librechat/librechat.yaml`)
+
+**Câblé en prod** (8 nov. 2026, migration #244 aboutie — stack compose
+`librechat/`, image épinglée `v0.8.9-rc1`, api sur `m3llm-net`) :
 
 ```yaml
 speech:
@@ -153,16 +156,40 @@ speech:
     # exemption SSRF OBLIGATOIRE pour destination privée — host:port exact,
     # aligné sur le nom de service compose (pas d'URL, pas de CIDR).
     allowedAddresses: ["tts:8787"]
-    openai:
-      url: "http://tts:8787/v1"
-      apiKey: "${AUDIO_TTS_API_KEY}"
-      model: "m3llm-tts"
-      voices: ["chat-m1", "chat-f1", "laroui", "laroui-hq"]
+    # >= 4096 caractères, LibreChat découpe en chunks de 1000 synthétisés
+    # séquentiellement — borne anti-saturation du gateway (surtout laroui).
     maxInputChars: 3000
+    openai:
+      # URL COMPLÈTE : LibreChat l'utilise telle quelle (il n'ajoute PAS
+      # /audio/speech, contrairement à Open WebUI qui complète la base).
+      url: "http://tts:8787/v1/audio/speech"
+      apiKey: "${AUDIO_TTS_API_KEY}" # interpolation env du conteneur api
+      model: "m3llm-tts"             # ignoré — le gateway route par voix
+      voices: ["chat-m1", "chat-f1", "laroui", "laroui-hq"]
+  speechTab:
+    textToSpeech:
+      engineTTS: "external"
+      voice: "chat-m1" # défaut stable : sans voix connue du serveur,
+      #                  LibreChat en tire une AU HASARD dans `voices`
+      cacheTTS: true
+      automaticPlayback: false
 ```
 
-(Un seul provider TTS autorisé par LibreChat — d'où le gateway multi-voix.
-LibreChat doit être sur le même réseau compose `m3llm-net` pour joindre `tts`.)
+Détails vérifiés dans les sources du tag épinglé (`v0.8.9-rc1`) :
+
+- un seul provider TTS autorisé par section — d'où le gateway multi-voix ;
+- `AUDIO_TTS_API_KEY` passé dans l'env du conteneur api
+  (`librechat/docker-compose.librechat.yml`) pour l'interpolation `${...}` —
+  même clé que le service `tts` du compose racine, aucun secret GitHub en plus ;
+- LibreChat n'envoie pas de `response_format` → défaut gateway **mp3**,
+  exactement le `Content-Type: audio/mpeg` annoncé au navigateur ;
+- garde SSRF au moment de la connexion (`applySSRFSafeAgentIfDirect`) : les
+  adresses privées sont bloquées sans l'exemption `host:port` exacte ;
+- STT non configuré (le shim whisper reste P2.6) → le micro retombe sur le
+  moteur du navigateur (Web Speech API), sans erreur ;
+- vérification bout en bout : workflow one-shot
+  `.github/workflows/verify_librechat_tts.yml` (JWT forgé dans le conteneur,
+  `POST /api/files/speech/tts/manual` en chat-m1 et laroui, `GET .../voices`).
 
 ### Open WebUI
 
@@ -211,11 +238,12 @@ cd models/laroui-voice
 
 ## Suite possible
 
-1. ✅ **Déployé ET basculé en prod** (nov. 2026) : service compose `tts`
-   (deploy.yml), référence via `deploy_tts_ref.yml` (release privée
-   `laroui-ref-v1`), bascule Open WebUI via `switch_openwebui_tts.yml`
-   (tests bout en bout chat-m1 3,8 s / laroui 76 s). Reste : snippet
-   LibreChat (`speech.tts`, cf. ci-dessus) quand la migration #244 aboutit.
+1. ✅ **Déployé et câblé sur les DEUX interfaces** (nov. 2026) : service
+   compose `tts` (deploy.yml), référence via `deploy_tts_ref.yml` (release
+   privée `laroui-ref-v1`), bascule Open WebUI via `switch_openwebui_tts.yml`
+   (tests bout en bout chat-m1 3,8 s / laroui 76 s), LibreChat via
+   `speech.tts` dans `librechat/librechat.yaml` (deploy-librechat.yml,
+   vérification one-shot `verify_librechat_tts.yml`).
 2. STT Derja en face (LinTO ASR / whisper-tunisian déjà en prod en ct2) pour un
    pipeline vocal complet.
 3. Batch de contes Laroui (corpus حكّايات) pré-générés la nuit en `laroui-hq`.

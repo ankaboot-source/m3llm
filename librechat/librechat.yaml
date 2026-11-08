@@ -381,6 +381,10 @@ speech:
   tts:
     allowedAddresses:
       - "tts:8787"
+    # Bound the read-aloud input: >=4096 chars LibreChat chunks by 1000 and
+    # synthesizes sequentially — with laroui (nfe12, ~24 CPU-s per audio-s)
+    # a long message would otherwise hog the gateway for tens of minutes.
+    maxInputChars: 3000
     openai:
       url: "http://tts:8787/v1/audio/speech"
       apiKey: "${AUDIO_TTS_API_KEY}"
