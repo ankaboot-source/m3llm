@@ -196,6 +196,30 @@ Détails vérifiés dans les sources du tag épinglé (`v0.8.9-rc1`) :
   `uaParser` de LibreChat rejette tout UA non-navigateur sur `/api/files/*`
   (« Illegal request ») — les tests serveur doivent envoyer un vrai UA.
 
+**Contrat zero-config** (issue #272 — l'utilisateur ne doit RIEN régler) :
+
+- Mécanisme (vérifié dans les sources `v0.8.9-rc1`) : `atomWithLocalStorage`
+  n'écrit dans le localStorage que sur **modification** ;
+  `useSpeechSettingsInit` (monté via `useAppStartup`) applique les défauts
+  `speechTab` servis par `/api/files/speech/config` **seulement si la clé est
+  absente**. Un profil neuf reçoit donc `engineTTS=external` + `voice=chat-m1`
+  automatiquement, sans ouvrir les réglages.
+- Migration des profils pollués : **abandonnée** (décision propriétaire —
+  aucun utilisateur existant au câblage ; tous les profils seront neufs).
+- Garantie anti-tirage-aléatoire : `engineTTS` et `voice` sont appliqués
+  atomiquement depuis la même réponse ; le dropdown « external »
+  (`ExternalVoiceDropdown`) n'expose que les voix du gateway — l'état incohérent
+  « voix navigateur + moteur externe » est inatteignable via l'UI. Trou résiduel
+  théorique (bascule manuelle du moteur pendant un échec de fetch config →
+  `voice=''` → le serveur tire au hasard dans la liste) : inatteignable en
+  l'absence d'utilisateurs préexistants ; le repli aléatoire serveur reste le
+  dernier filet, jamais atteint par le chemin par défaut.
+- E2E navigateur : `.github/workflows/verify_librechat_tts_browser.yml`
+  (Playwright depuis le runner, URL publique, compte synthétique
+  `tts-e2e-*@m3llm.local` jetable) — inscription UI → assert des défauts dans
+  localStorage **sans aucune interaction réglages** → requête read-aloud au
+  format exact du client (FormData multipart + Bearer) → `audio/mpeg`.
+
 ### Open WebUI
 
 **Bascule effectuée en prod** (7 nov. 2026) via le workflow one-shot

@@ -1,0 +1,157 @@
+# Browser E2E: LibreChat TTS zero-config (issue #272 — S3).
+# Proves the REAL client journey from a pristine profile: register a
+# synthetic account on the public URL, load the app, and assert that the
+# speech defaults arrive from librechat.yaml's speechTab WITHOUT any
+# settings interaction (engineTTS=external, voice=chat-m1), then read a
+# message aloud through the exact client request shape (multipart
+# FormData input+voice, localStorage JWT) and expect audio/mpeg back.
+# Runs entirely from the GitHub runner over HTTPS — no ssh-action, no
+# server access, immune to the drone-ssh CDN class of failure.
+# Prints no secret values; the synthetic account email is printed so the
+# account can be identified/cleaned manually (harmless: password reset
+# disabled, no mailbox behind .local).
+name: verify-librechat-tts-browser
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Playwright + chromium
+        run: |
+          mkdir -p /tmp/e2e-tts && cd /tmp/e2e-tts
+          npm init -y >/dev/null
+          npm install --no-fund --no-audit playwright >/dev/null
+          npx playwright install --with-deps chromium
+
+      - name: Write E2E script
+        run: |
+          cat > /tmp/e2e-tts/e2e.cjs <<'EOF'
+          const { chromium } = require('playwright');
+          const crypto = require('crypto');
+
+          const BASE = process.env.BASE_URL || 'https://m3llm.cafe/librechat';
+          const ts = Date.now();
+          const rand = Math.random().toString(36).slice(2, 8);
+          const email = 'tts-e2e-' + ts + '-' + rand + '@m3llm.local';
+          const username = 'ttse2e' + rand;
+          const password = crypto.randomBytes(12).toString('base64url') + 'aA1!';
+
+          const log = (...a) => console.log('[e2e]', ...a);
+          const fail = async (browser, page, msg) => {
+            console.error('[e2e] FAIL:', msg);
+            try {
+              if (page) {
+                await page.screenshot({ path: 'failure-screenshot.png', fullPage: true });
+                const ls = await page.evaluate(() => JSON.stringify(localStorage)).catch(() => '{}');
+                console.error('[e2e] localStorage au moment de l echec:', String(ls).slice(0, 800));
+              }
+            } catch (e) { console.error('[e2e] (capture echec:', e.message, ')'); }
+            if (browser) await browser.close().catch(() => {});
+            process.exit(1);
+          };
+
+          (async () => {
+            const browser = await chromium.launch({ args: ['--no-sandbox'] });
+            const context = await browser.newContext();
+            const page = await context.newPage();
+            const consoleErrors = [];
+            page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
+
+            // 1. fresh account through the real UI journey (pristine profile:
+            //    empty localStorage -> speechTab defaults must apply by themselves)
+            log('compte de test:', email);
+            await page.goto(BASE + '/register', { waitUntil: 'domcontentloaded', timeout: 60000 });
+            await page.fill('#name', 'Compte E2E TTS');
+            await page.fill('#username', username);
+            await page.fill('#email', email);
+            await page.fill('#password', password);
+            await page.fill('#confirm_password', password);
+            await page.click('button[type="submit"]');
+            await page.waitForURL((u) => !u.pathname.endsWith('/register'), { timeout: 60000 })
+              .catch(() => fail(browser, page, 'registration: pas de redirection (compte rejete?) — console: ' + consoleErrors.slice(-3).join(' | ')));
+            if (page.url().includes('/login')) {
+              log('pas d auto-login apres register — reconnexion manuelle');
+              await page.fill('#email', email);
+              await page.fill('#password', password);
+              await page.click('button[type="submit"]');
+              await page.waitForURL((u) => !u.pathname.endsWith('/login'), { timeout: 60000 })
+                .catch(() => fail(browser, page, 'login post-register echoue — console: ' + consoleErrors.slice(-3).join(' | ')));
+            }
+            log('URL apres auth:', page.url());
+
+            // 2. zero-config assertion: speechTab defaults land in localStorage
+            //    with NO settings interaction whatsoever
+            await page.waitForFunction(() => localStorage.getItem('engineTTS') !== null, null, { timeout: 60000 })
+              .catch(() => fail(browser, page, 'engineTTS jamais apparu dans localStorage (speechTab non applique?) — console: ' + consoleErrors.slice(-3).join(' | ')));
+            const ls = await page.evaluate(() => {
+              const get = (k) => { const v = localStorage.getItem(k); return v === null ? null : JSON.parse(v); };
+              return { engineTTS: get('engineTTS'), voice: get('voice'), cacheTTS: get('cacheTTS'), automaticPlayback: get('automaticPlayback') };
+            });
+            log('localStorage speech:', JSON.stringify(ls));
+            if (ls.engineTTS !== 'external') await fail(browser, page, 'engineTTS=' + ls.engineTTS + ' (attendu external)');
+            if (ls.voice !== 'chat-m1') await fail(browser, page, 'voice=' + ls.voice + ' (attendu chat-m1)');
+
+            // access token as the client stores it (raw string in localStorage)
+            const token = await page.evaluate(() => {
+              const t = localStorage.getItem('token');
+              if (t) return t;
+              for (const k of Object.keys(localStorage)) {
+                const v = localStorage.getItem(k) || '';
+                if (v.split('.').length === 3 && v.length > 80) return v;
+              }
+              return null;
+            });
+            if (!token) await fail(browser, page, 'aucun JWT trouve dans localStorage (cle "token"?)');
+
+            // 3. server speech config as seen by this real browser session
+            const cfg = await page.evaluate(async (base) => {
+              const r = await fetch(base + '/api/files/speech/config', { headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } });
+              return { status: r.status, body: await r.json() };
+            }, BASE);
+            log('speech/config:', cfg.status, JSON.stringify(cfg.body));
+            if (cfg.status !== 200 || cfg.body.ttsExternal !== true || cfg.body.engineTTS !== 'external' || cfg.body.voice !== 'chat-m1')
+              await fail(browser, page, 'speech/config inattendu: ' + JSON.stringify(cfg).slice(0, 300));
+
+            // 4. read-aloud request in the EXACT client shape: multipart
+            //    FormData {input, voice} + Bearer (same as useTextToSpeechExternal)
+            const tts = await page.evaluate(async ({ base, tok }) => {
+              const fd = new FormData();
+              fd.append('input', 'مرحبا — اختبار E2E navigateur رقم ' + Date.now());
+              fd.append('voice', JSON.parse(localStorage.getItem('voice')));
+              const r = await fetch(base + '/api/files/speech/tts/manual', {
+                method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: fd,
+              });
+              const buf = await r.arrayBuffer();
+              return { status: r.status, type: r.headers.get('content-type'), bytes: buf.byteLength };
+            }, { base: BASE, tok: token });
+            log('POST /manual (voix du localStorage = chat-m1):', JSON.stringify(tts));
+            if (tts.status !== 200 || !String(tts.type).includes('audio/mpeg') || tts.bytes < 1000)
+              await fail(browser, page, 'audio non recu: ' + JSON.stringify(tts));
+
+            log('ALL BROWSER CHECKS PASSED — zero-config TTS verifie (external + chat-m1 + audio/mpeg, sans aucun reglage)');
+            await browser.close();
+          })().catch(async (e) => { console.error('[e2e] FAIL (exception):', e && e.message); process.exit(1); });
+          EOF
+
+      - name: Run zero-config E2E
+        working-directory: /tmp/e2e-tts
+        run: node e2e.cjs
+        env:
+          BASE_URL: https://m3llm.cafe/librechat
+
+      - name: Upload failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tts-e2e-failure
+          path: /tmp/e2e-tts/failure-*.png
+          if-no-files-found: ignore
