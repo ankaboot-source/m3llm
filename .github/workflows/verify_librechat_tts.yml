@@ -44,11 +44,14 @@ jobs:
             cat > /tmp/verify-librechat-tts.cjs <<'NODE_EOF'
             const jwt = require('jsonwebtoken');
             const mongoose = require('mongoose');
+            // LibreChat's uaParser middleware rejects non-browser User-Agents
+            // ("Illegal request") on every /api/files route — send a real one.
+            const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 
             const post = async (path, body, token, label, minBytes) => {
               const r = await fetch('http://localhost:3080' + path, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'User-Agent': UA },
                 body: JSON.stringify(body),
               });
               const buf = Buffer.from(await r.arrayBuffer());
@@ -86,7 +89,7 @@ jobs:
               // 7. voices endpoint the client dropdown uses (also proves the
               //    speech config parses — an invalid schema 500s here)
               const lv = await fetch('http://localhost:3080/api/files/speech/tts/voices',
-                { headers: { Authorization: 'Bearer ' + token } });
+                { headers: { Authorization: 'Bearer ' + token, 'User-Agent': UA } });
               const lt = await lv.text();
               console.log('librechat_voices: status=' + lv.status + ' body=' + lt.slice(0, 300));
               if (!lv.ok) throw new Error('voices route status ' + lv.status);
