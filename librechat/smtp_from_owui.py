@@ -37,17 +37,62 @@ KEY_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=")
 
 
 def _extract_smtp(blob) -> dict | None:
-    """Validate a config JSON blob and return its smtp block, or None."""
+    """Validate a config JSON blob and return its smtp block, or None.
+
+    Accepts a dict, or a str/bytes holding one. Anything else (lists,
+    scalars — psycopg2 auto-parses `json` columns) is rejected, not raised.
+    """
     if not blob:
         return None
-    data = blob if isinstance(blob, dict) else json.loads(blob)
-    smtp = (data or {}).get("smtp") or None
+    if isinstance(blob, (str, bytes)):
+        try:
+            blob = json.loads(blob)
+        except (ValueError, TypeError):
+            return None
+    if not isinstance(blob, dict):
+        return None
+    smtp = blob.get("smtp") or None
     if not smtp or not str(smtp.get("host") or "").strip():
         return None
     if smtp.get("enabled") is False:
         print("smtp: configured but DISABLED in OpenWebUI — treating as absent")
         return None
     return smtp
+
+
+def _try_key_value_schema(conn) -> dict | None:
+    """Newer OWUI layout: config(key text, value json, updated_at bigint).
+
+    The smtp block may live as its own row (key='smtp', value=the block) or
+    nested inside a larger settings value ({..., "smtp": {...}}).
+    """
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT key, value FROM config ORDER BY updated_at DESC NULLS LAST LIMIT 50"
+            )
+            rows = cur.fetchall()
+    except Exception as exc:  # noqa: BLE001 — fall through to discovery
+        print(f"diag: key/value config query failed: {type(exc).__name__}")
+        conn.rollback()
+        return None
+    for key, value in rows:
+        if isinstance(value, (str, bytes)):
+            try:
+                value = json.loads(value)
+            except (ValueError, TypeError):
+                continue
+        if key == "smtp" and isinstance(value, dict) and str(value.get("host") or "").strip():
+            if value.get("enabled") is False:
+                print("smtp: configured but DISABLED in OpenWebUI — treating as absent")
+                return None
+            print("smtp: found as config key 'smtp'")
+            return value
+        smtp = _extract_smtp(value)
+        if smtp is not None:
+            print(f"smtp: found nested under config key '{key}'")
+            return smtp
+    return None
 
 
 def _try_known_schema(conn) -> dict | None:
@@ -68,9 +113,10 @@ def _try_known_schema(conn) -> dict | None:
 def fetch_smtp(database_url: str) -> dict | None:
     """Read OpenWebUI's smtp block from its Postgres config storage.
 
-    Tries the documented ``config(data)`` layout first, then discovers any
-    ``%config%`` table with a JSON column holding an ``smtp`` block (schema
-    drift tolerance; only table/column NAMES are printed, never values).
+    Tries the documented ``config(data)`` layout first, then the newer
+    key/value ``config(key, value)`` layout, then discovers any ``%config%``
+    table with a JSON column holding an ``smtp`` block (schema drift
+    tolerance; only table/column NAMES are printed, never values).
     Returns the smtp dict, or None when absent/disabled. Raises on connection
     errors (caller maps that to exit 1).
     """
@@ -79,6 +125,9 @@ def fetch_smtp(database_url: str) -> dict | None:
     conn = psycopg2.connect(database_url, connect_timeout=15)
     try:
         smtp = _try_known_schema(conn)
+        if smtp is not None:
+            return smtp
+        smtp = _try_key_value_schema(conn)
         if smtp is not None:
             return smtp
         with conn.cursor() as cur:
@@ -101,10 +150,12 @@ def fetch_smtp(database_url: str) -> dict | None:
                 conn.rollback()
                 continue
             for (blob,) in rows:
-                smtp = _extract_smtp(blob)
-                if smtp is not None:
-                    print(f"smtp: found in {schema}.{table}.{column}")
-                    return smtp
+                blobs = blob if isinstance(blob, list) else [blob]
+                for item in blobs:
+                    smtp = _extract_smtp(item)
+                    if smtp is not None:
+                        print(f"smtp: found in {schema}.{table}.{column}")
+                        return smtp
         return None
     finally:
         conn.close()
