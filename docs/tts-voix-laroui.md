@@ -190,6 +190,11 @@ Détails vérifiés dans les sources du tag épinglé (`v0.8.9-rc1`) :
 - vérification bout en bout : workflow one-shot
   `.github/workflows/verify_librechat_tts.yml` (JWT forgé dans le conteneur,
   `POST /api/files/speech/tts/manual` en chat-m1 et laroui, `GET .../voices`).
+  Exécuté le 8 nov. 2026 : **ALL CHECKS PASSED** — chat-m1 200 `audio/mpeg`
+  94 Ko, laroui 200 `audio/mpeg` 20 Ko, dropdown client
+  `["chat-m1","chat-f1","laroui","laroui-hq"]`. Piège connu : le middleware
+  `uaParser` de LibreChat rejette tout UA non-navigateur sur `/api/files/*`
+  (« Illegal request ») — les tests serveur doivent envoyer un vrai UA.
 
 ### Open WebUI
 
