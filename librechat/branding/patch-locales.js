@@ -67,7 +67,7 @@ if (!files.length) fail('no .js chunks in ' + dir);
 // href and on the `w-authPageWidth` tailwind token class (the built DOM has
 // no #login-button/#google ids). CSS/DOM patches cannot fail loudly
 // at runtime, so the build fails here if an upstream bump moves them.
-for (const anchor of ['/oauth/', 'w-authPageWidth']) {
+for (const anchor of ['/oauth/', 'w-authPageWidth', 'px-3 text-xs']) {
   const hit = files.some((f) => fs.readFileSync(f, 'utf8').includes(anchor));
   if (!hit) fail('auth anchor not found in any chunk: ' + anchor);
 }

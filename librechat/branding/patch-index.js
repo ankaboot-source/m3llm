@@ -129,6 +129,13 @@ const brand = `    <link rel="icon" type="image/png" sizes="any" href="assets/m3
           } else if (/\\/login\\/?$/.test(location.pathname)) {
             relabel(btn, t.login);
           }
+          /* Divider word: the fr locale chunk ships no com_auth_or key, so
+           * the i18n fallback renders the en "or" on French screens. Rewrite
+           * the chip only while it still holds the stock en word. */
+          var chip = card.querySelector('.absolute.px-3.text-xs');
+          if (chip && lang() === 'fr' && chip.textContent.trim() === 'or') {
+            chip.textContent = 'ou';
+          }
         }
         var pending = false;
         function schedule() {
