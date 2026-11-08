@@ -69,6 +69,15 @@ https://m3llm.cafe {
     # handles WebSocket upgrades and flushes SSE immediately.
     redir /librechat /librechat/ 302
     handle_path /librechat/* {
+        # Shared caches MUST NOT store LibreChat assets: express sets
+        # s-maxage=86400 on hashed assets and an upstream shared cache keyed
+        # on path served stale pre-brand chunks (incident 2026-11-07).
+        # private = browser cache yes, shared cache no. Non-asset responses
+        # (HTML/API) stay unstoreable everywhere.
+        @lcassets path /assets/*
+        header @lcassets Cache-Control "private, max-age=604800"
+        @lcnotassets not path /assets/*
+        header @lcnotassets Cache-Control "private, no-store"
         reverse_proxy librechat-api:3080
     }
 
