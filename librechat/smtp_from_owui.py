@@ -36,6 +36,34 @@ import sys
 KEY_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=")
 
 
+ALIASES = {
+    "host": ("host",),
+    "port": ("port",),
+    "user": ("user", "username"),
+    "pass": ("pass", "password"),
+    "from_address": ("from_address", "from", "from_email", "sender"),
+    "from_name": ("from_name", "sender_name"),
+    "tls": ("tls", "use_tls"),
+    "enabled": ("enabled",),
+}
+
+
+def _is_disabled(flag) -> bool:
+    return flag is False or str(flag).strip().lower() in ("false", "0", "no")
+
+
+def normalize_smtp(raw: dict) -> dict:
+    """Canonicalize an smtp mapping onto the keys build_mapping consumes."""
+    out: dict = {}
+    for canon, names in ALIASES.items():
+        for name in names:
+            value = raw.get(name)
+            if value is not None and str(value) != "":
+                out[canon] = value
+                break
+    return out
+
+
 def _extract_smtp(blob) -> dict | None:
     """Validate a config JSON blob and return its smtp block, or None.
 
@@ -51,21 +79,67 @@ def _extract_smtp(blob) -> dict | None:
             return None
     if not isinstance(blob, dict):
         return None
-    smtp = blob.get("smtp") or None
-    if not smtp or not str(smtp.get("host") or "").strip():
+    smtp = blob.get("smtp")
+    if not isinstance(smtp, dict):
         return None
-    if smtp.get("enabled") is False:
+    smtp = normalize_smtp(smtp)
+    if not str(smtp.get("host") or "").strip():
+        return None
+    if _is_disabled(smtp.get("enabled")):
         print("smtp: configured but DISABLED in OpenWebUI — treating as absent")
         return None
+    return smtp
+
+
+def _try_flat_smtp_keys(conn) -> dict | None:
+    """OWUI's real layout: flat dot-keys (smtp.host, smtp.port, ...) in
+    config(key text, value json). Targeted query — no LIMIT blind spots."""
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT key, value FROM config "
+                "WHERE key = 'smtp' OR key LIKE 'smtp.%' LIMIT 50"
+            )
+            rows = cur.fetchall()
+    except Exception as exc:  # noqa: BLE001 — fall through to nested scan
+        print(f"diag: flat smtp query failed: {type(exc).__name__}")
+        conn.rollback()
+        return None
+    if not rows:
+        return None
+    raw: dict = {}
+    for key, value in rows:
+        if key == "smtp":
+            if isinstance(value, (str, bytes)):
+                try:
+                    value = json.loads(value)
+                except (ValueError, TypeError):
+                    value = None
+            if isinstance(value, dict):
+                raw.update(value)
+        else:
+            raw[str(key)[len("smtp."):]] = value
+    print(f"diag: smtp.* config keys present: {', '.join(sorted(raw)) or '-'}")
+    smtp = normalize_smtp(raw)
+    if not str(smtp.get("host") or "").strip():
+        print("smtp: smtp.* keys present but no host — treating as not configured")
+        return None
+    if _is_disabled(smtp.get("enabled")):
+        print("smtp: configured but DISABLED in OpenWebUI — treating as absent")
+        return None
+    print("smtp: found as flat 'smtp.*' config keys")
     return smtp
 
 
 def _try_key_value_schema(conn) -> dict | None:
     """Newer OWUI layout: config(key text, value json, updated_at bigint).
 
-    The smtp block may live as its own row (key='smtp', value=the block) or
-    nested inside a larger settings value ({..., "smtp": {...}}).
+    Flat dot-keys first (smtp.host, ...), then a whole-row scan for a row
+    key='smtp' or a nested {"smtp": {...}} inside any value.
     """
+    flat = _try_flat_smtp_keys(conn)
+    if flat is not None:
+        return flat
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -85,20 +159,25 @@ def _try_key_value_schema(conn) -> dict | None:
                 pass
         parsed_rows.append((key, value))
         if key == "smtp" and isinstance(value, dict) and str(value.get("host") or "").strip():
-            if value.get("enabled") is False:
+            if _is_disabled(value.get("enabled")):
                 print("smtp: configured but DISABLED in OpenWebUI — treating as absent")
                 return None
             print("smtp: found as config key 'smtp'")
-            return value
+            return normalize_smtp(value)
         smtp = _extract_smtp(value)
         if smtp is not None:
             print(f"smtp: found nested under config key '{key}'")
             return smtp
-    # Miss: print names-only diagnostics (key names + value FIELD NAMES —
-    # structure, never values) so the next iteration can target the real
-    # storage location of the smtp block.
-    print(f"diag: key/value config has {len(parsed_rows)} row(s), no smtp block found")
-    for key, value in parsed_rows:
+    # Miss: names-only diagnostics (key names + value FIELD NAMES — structure,
+    # never values) plus the true row count (the LIMIT may have truncated).
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM config")
+            total = cur.fetchone()[0]
+        print(f"diag: config table has {total} row(s) total; scan covered {len(parsed_rows)}")
+    except Exception:  # noqa: BLE001
+        conn.rollback()
+    for key, value in parsed_rows[:60]:
         if isinstance(value, dict):
             fields = ",".join(sorted(str(k) for k in value.keys()))[:220] or "-"
             print(f"diag: key '{key}' fields: {fields}")
