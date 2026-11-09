@@ -87,11 +87,13 @@ mcpSettings:
 interface:
   appTitle: "M3LLM"
   customWelcome: "Bienvenue sur m3llm 🇹🇳 — pose ta question, je m'occupe du reste."
+  landingHeading: greeting # salutation horodatée + nom ≈ OWUI « عسلامة <name> تفضل » (Placeholder.svelte)
+  landingFooter: false # pas de disclaimer stock sous le composer — la ligne de marque vit AU-DESSUS de l'input (m3llm.css)
   agents: true
   memories: true # memory_filter → LibreChat User Memory (P3.3 migration)
   multiConvo: true
   temporaryChat: true
-  modelSelect: true
+  modelSelect: false # parité OWUI: un seul modèle apparent "m3llm" (custom.css masquait #model-selector-model-button); LiteLLM garde le routage interne
   parameters: false # hide raw conversation settings from end users
   presets: false
   prompts: true # P3.5 re-creates prompts + prompt suggestions

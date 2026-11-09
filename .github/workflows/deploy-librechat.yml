@@ -37,7 +37,7 @@ jobs:
           # First run pulls the ~2GB LibreChat base image and builds the
           # m3llm-tools wheel set; 60m keeps headroom without hiding hangs.
           command_timeout: 60m
-          envs: LIBRECHAT_CREDS_KEY,LIBRECHAT_CREDS_IV,LIBRECHAT_JWT_SECRET,LIBRECHAT_JWT_REFRESH_SECRET,LITELLM_MASTER_KEY,SERPER_API_KEY
+          envs: LIBRECHAT_CREDS_KEY,LIBRECHAT_CREDS_IV,LIBRECHAT_JWT_SECRET,LIBRECHAT_JWT_REFRESH_SECRET,LITELLM_MASTER_KEY,SERPER_API_KEY,EMAIL_SERVER,EMAIL_LOGIN,EMAIL_PASSWORD
           script: |
             set -e
 
@@ -64,23 +64,49 @@ jobs:
             # Password-reset gate (issue #244): LibreChat only emails reset
             # links when checkEmailConfig() passes; with no SMTP wired it
             # returns the link in the API response (account takeover), so the
-            # feature MUST stay off unless the root .env carries real SMTP
-            # credentials (EMAIL_SERVER / EMAIL_LOGIN / EMAIL_PASSWORD — the
-            # operator's own keys). Values are NEVER printed. An explicit
-            # LIBRECHAT_ALLOW_PASSWORD_RESET in .env always wins.
+            # feature MUST stay off unless real SMTP credentials exist —
+            # either GitHub secrets EMAIL_SERVER/EMAIL_LOGIN/EMAIL_PASSWORD
+            # (injected as process env below; process env wins over the
+            # --env-file for compose interpolation) or the root .env (any
+            # common dotenv shape: optional `export` prefix, surrounding
+            # spaces or quotes are parsed here and re-exported for compose).
+            # Run 42674311921 stayed disabled: the strict grep saw no
+            # EMAIL_SERVER/EMAIL_PASSWORD — the names-only diagnostic below
+            # tells which key shapes exist WITHOUT ever printing a value.
+            # All THREE creds are required (EMAIL_LOGIN feeds EMAIL_USERNAME
+            # and the EMAIL_FROM fallback checkEmailConfig() needs).
+            # An explicit LIBRECHAT_ALLOW_PASSWORD_RESET in .env always wins.
+            dotenv_get() {
+              sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=[[:space:]]*//p" .env \
+                | head -1 | sed -E 's/^"(.*)"$/\1/' | sed -E "s/^'(.*)'\$/\1/"
+            }
+            smtp_src=""
+            if [ -n "${EMAIL_SERVER:-}" ] && [ -n "${EMAIL_LOGIN:-}" ] && [ -n "${EMAIL_PASSWORD:-}" ]; then
+              smtp_src="github-secrets"
+            else
+              EMAIL_SERVER="$(dotenv_get EMAIL_SERVER)"
+              EMAIL_LOGIN="$(dotenv_get EMAIL_LOGIN)"
+              EMAIL_PASSWORD="$(dotenv_get EMAIL_PASSWORD)"
+              if [ -n "$EMAIL_SERVER" ] && [ -n "$EMAIL_LOGIN" ] && [ -n "$EMAIL_PASSWORD" ]; then
+                smtp_src="dotenv"
+                export EMAIL_SERVER EMAIL_LOGIN EMAIL_PASSWORD
+              fi
+            fi
+            echo -n "mail keys visible in .env (names only): "
+            sed -nE 's/^[[:space:]]*(export[[:space:]]+)?([A-Za-z0-9_]*(MAIL|SMTP)[A-Za-z0-9_]*)[[:space:]]*=.*/\2/p' .env | sort -u | tr '\n' ' '
+            echo
             if grep -q '^LIBRECHAT_ALLOW_PASSWORD_RESET=' .env; then
               echo "password-reset: LIBRECHAT_ALLOW_PASSWORD_RESET already set in .env (kept as-is)"
-            elif grep -q '^EMAIL_SERVER=.' .env && grep -q '^EMAIL_PASSWORD=.' .env; then
+            elif [ -n "$smtp_src" ]; then
               echo 'LIBRECHAT_ALLOW_PASSWORD_RESET=true' >> .env
               # checkEmailConfig() requires EMAIL_FROM: default it to the SMTP
-              # login (value stays inside .env, never echoed).
-              if ! grep -q '^EMAIL_FROM=' .env; then
-                LOGIN=$(sed -n 's/^EMAIL_LOGIN=//p' .env | head -1)
-                if [ -n "$LOGIN" ]; then printf 'EMAIL_FROM=%s\n' "$LOGIN" >> .env; fi
+              # login (value stays inside .env / process env, never echoed).
+              if [ -z "${EMAIL_FROM:-}" ] && [ -z "$(dotenv_get EMAIL_FROM)" ]; then
+                printf 'EMAIL_FROM=%s\n' "$EMAIL_LOGIN" >> .env
               fi
-              echo "password-reset: enabled (EMAIL_SERVER + EMAIL_PASSWORD present in .env)"
+              echo "password-reset: enabled (SMTP creds via $smtp_src)"
             else
-              echo "password-reset: disabled (EMAIL_SERVER/EMAIL_PASSWORD absent or empty)"
+              echo "password-reset: disabled (no complete SMTP creds in GitHub secrets or .env)"
             fi
 
             $DC build
@@ -150,3 +176,10 @@ jobs:
           # regardless of server .env parsing quirks.
           LITELLM_MASTER_KEY: ${{ secrets.LITELLM_MASTER_KEY }}
           SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          # Operator SMTP (optional): when these repo secrets exist, the
+          # password-reset gate enables email without any server-side dotenv
+          # edit. Undefined secrets inject empty strings and the gate falls
+          # back to the .env parsing path. Values never appear in logs.
+          EMAIL_SERVER: ${{ secrets.EMAIL_SERVER }}
+          EMAIL_LOGIN: ${{ secrets.EMAIL_LOGIN }}
+          EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}

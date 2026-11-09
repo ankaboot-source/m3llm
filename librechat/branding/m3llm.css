@@ -182,27 +182,30 @@ img[src='assets/logo.svg'] {
   text-transform: none;
 }
 
-/* --- Footer: brand line instead of the stock tagline -----------------------
-   Hide the stock footer entirely and render the m3llm brand line as a fixed
-   bottom caption (upstream credit kept in the page source, not on screen). */
+/* --- Brand line ABOVE the composer (issue #244, gap 3) ----------------------
+   The stock footer stays hidden entirely (upstream credit kept in the page
+   source, not on screen). The m3llm brand line moves from the fixed viewport
+   caption — which read as "under the chat input" — to a caption anchored
+   directly above the composer form, per operator request. `#prompt-textarea`
+   is rc1's stable composer id (packages/chat `mainTextareaId`);
+   patch-locales.js fails the build if the anchor leaves the client chunks.
+   Pure CSS, no DOM insertion: React keeps full ownership of its tree. */
 div:has(> span > a[href='https://librechat.ai']) {
   display: none !important;
 }
 
-body::after {
+form:has(#prompt-textarea)::before {
   content: 'm3llm · propulsé par LibreChat';
-  position: fixed;
-  bottom: 0.5rem;
-  left: 0;
-  right: 0;
+  display: block;
   text-align: center;
   font-size: 0.75rem;
   letter-spacing: 0.02em;
   color: #7a6656;
+  padding-bottom: 0.35rem;
   pointer-events: none;
 }
 
-.dark body::after,
-body:has(.dark)::after {
+.dark form:has(#prompt-textarea)::before,
+body:has(.dark) form:has(#prompt-textarea)::before {
   color: #b09b87;
 }

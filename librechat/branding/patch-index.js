@@ -92,11 +92,12 @@ const brand = `    <link rel="icon" type="image/png" sizes="any" href="assets/m3
     </script>
     <script>
       /* M3LLM auth wording: mirrors the CURRENT OpenWebUI prod auth screens
-       * (/auth?tab=login): no heading text, submit labels "Connexion" /
+       * (/auth?tab=login): heading "m3llm" (OWUI's custom.css replaces its
+       * stock auth heading with content:"m3llm"), submit labels "Connexion" /
        * "Créer un compte" (en "Sign in" / "Create Account"). The submits
        * cannot be patched in the locale chunks: both screens share
        * com_auth_continue with the password-reset screens, where "Connexion"
-       * would be wrong. The heading is BLANKED here (not display:none)
+       * would be wrong. The heading TEXT is replaced here (not display:none)
        * because the m3llm avatar is the h1's ::before (m3llm.css) and must
        * survive. Route-scoped, survives SPA navigation (MutationObserver),
        * only rewrites stock values — idempotent, never fights a spinner. */
@@ -130,12 +131,13 @@ const brand = `    <link rel="icon" type="image/png" sizes="any" href="assets/m3
           } else if (/\\/login\\/?$/.test(location.pathname)) {
             relabel(btn, t.login);
           }
-          /* No heading text on login/register (current OpenWebUI parity):
-           * blank the h1 text but keep the element — its ::before renders
-           * the m3llm avatar (m3llm.css). Guarded to stay idempotent. */
+          /* Heading "m3llm" on login/register (OpenWebUI parity — its
+           * custom.css swaps the stock auth heading for content:"m3llm"):
+           * set the h1 text, keep the element — its ::before renders the
+           * m3llm avatar (m3llm.css). Guarded to stay idempotent. */
           if (/\\/(login|register)\\/?$/.test(location.pathname)) {
             var h = card.querySelector('h1');
-            if (h && h.textContent.trim() !== '') h.textContent = '';
+            if (h && h.textContent.trim() !== 'm3llm') h.textContent = 'm3llm';
           }
           /* Divider word: the fr locale chunk ships no com_auth_or key, so
            * the i18n fallback renders the en "or" on French screens. Rewrite
