@@ -3,10 +3,12 @@
  * m3llm wording patch for the built LibreChat client locale chunks.
  *
  * The login/signup screens must carry the m3llm identity exactly like the
- * OpenWebUI prod auth screens do (logo + wording): headings name the product
- * ("Connectez-vous à m3llm" / "Inscrivez-vous à m3llm"), labels use metropolitan
- * French ("E-mail", not the stock "Adresse courriel"), the Google button and the
- * account-toggle links mirror OpenWebUI's copy.
+ * OpenWebUI prod auth screens do (logo + wording). The CURRENT OWUI screens
+ * (/auth?tab=login) carry NO heading text — only the logo above the form —
+ * so patch-index.js blanks the heading at runtime; the heading values patched
+ * here are neutral fallbacks matching the OWUI button copy. Labels use
+ * metropolitan French ("E-mail", not the stock "Adresse courriel"), the Google
+ * button and the account-toggle links mirror OpenWebUI's copy.
  *
  * Locales ship as JS chunks (en inlined in the entry chunk, one locale-<lng>
  * chunk per other language). This performs KEY-SCOPED value surgery:
@@ -27,9 +29,12 @@ const dir = process.argv[2] || '/app/client/dist/assets';
 // [i18n key, m3llm/OpenWebUI-aligned value] — fr chunks and en chunk both
 // carry these keys; each occurrence is rewritten in whichever chunk holds it.
 const PAIRS = [
-  // fr + en headings name the product (OpenWebUI: "Connectez-vous à m3llm")
-  ['com_auth_welcome_back', 'Connectez-vous à m3llm', 'Sign in to m3llm'],
-  ['com_auth_create_account', 'Inscrivez-vous à m3llm', 'Sign up to m3llm'],
+  // Headings: the current OpenWebUI auth screens show no heading text, so
+  // patch-index.js blanks the h1 at runtime (the m3llm avatar is its
+  // ::before). These neutral fallbacks match the OWUI button copy and never
+  // resurface the rejected "…à m3llm" product-name wording.
+  ['com_auth_welcome_back', 'Connexion', 'Sign in'],
+  ['com_auth_create_account', 'Créer un compte', 'Create Account'],
   // metropolitan French label (OpenWebUI: "E-mail"), en shortened to match
   ['com_auth_email_address', 'E-mail', 'Email'],
   // account-toggle links mirror OpenWebUI copy
@@ -44,8 +49,11 @@ const PAIRS = [
   // Register screen: the e-mail label must match the login one (OpenWebUI
   // uses a single "E-mail" string for both screens).
   ['com_auth_email', 'E-mail', 'Email'],
-  // Optional-username hint parity with the en copy ("(optional)").
-  ['com_auth_username', "Nom d'utilisateur (facultatif)", 'Username (optional)'],
+  // Register name field: OWUI labels it "Nom d'utilisateur" (en "Name").
+  ['com_auth_full_name', "Nom d'utilisateur", 'Name'],
+  // Optional-username hint: "Identifiant" keeps it distinct from the name
+  // label above; the en copy already says "(optional)".
+  ['com_auth_username', 'Identifiant (facultatif)', 'Username (optional)'],
   // Register toggle link: OpenWebUI's "Sign in" (fr "Connexion"), not "Login".
   ['com_auth_login', 'Connexion', 'Sign in'],
 ];

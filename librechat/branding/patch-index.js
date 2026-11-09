@@ -91,18 +91,19 @@ const brand = `    <link rel="icon" type="image/png" sizes="any" href="assets/m3
       })();
     </script>
     <script>
-      /* M3LLM auth wording: the submit labels of the login/register screens
-       * mirror the OpenWebUI prod auth copy ("Sign in" / "Sign up", fr
-       * "Connexion" / "Inscrivez-vous"). They cannot be patched in the locale
-       * chunks: both screens share com_auth_continue with the password-reset
-       * screens, where "Connexion" would be wrong. This route-scoped DOM patch
-       * survives SPA navigation (MutationObserver) and only rewrites a button
-       * whose label is still the stock value, so it is idempotent and never
-       * fights a spinner or another locale. */
+      /* M3LLM auth wording: mirrors the CURRENT OpenWebUI prod auth screens
+       * (/auth?tab=login): no heading text, submit labels "Connexion" /
+       * "Créer un compte" (en "Sign in" / "Create Account"). The submits
+       * cannot be patched in the locale chunks: both screens share
+       * com_auth_continue with the password-reset screens, where "Connexion"
+       * would be wrong. The heading is BLANKED here (not display:none)
+       * because the m3llm avatar is the h1's ::before (m3llm.css) and must
+       * survive. Route-scoped, survives SPA navigation (MutationObserver),
+       * only rewrites stock values — idempotent, never fights a spinner. */
       (function () {
         var TARGET = {
-          fr: { login: 'Connexion', register: 'Inscrivez-vous' },
-          en: { login: 'Sign in', register: 'Sign up' },
+          fr: { login: 'Connexion', register: 'Créer un compte' },
+          en: { login: 'Sign in', register: 'Create Account' },
         };
         var STOCK = { fr: 'Continuer', en: 'Continue' };
         function lang() {
@@ -128,6 +129,13 @@ const brand = `    <link rel="icon" type="image/png" sizes="any" href="assets/m3
             relabel(btn, t.register);
           } else if (/\\/login\\/?$/.test(location.pathname)) {
             relabel(btn, t.login);
+          }
+          /* No heading text on login/register (current OpenWebUI parity):
+           * blank the h1 text but keep the element — its ::before renders
+           * the m3llm avatar (m3llm.css). Guarded to stay idempotent. */
+          if (/\\/(login|register)\\/?$/.test(location.pathname)) {
+            var h = card.querySelector('h1');
+            if (h && h.textContent.trim() !== '') h.textContent = '';
           }
           /* Divider word: the fr locale chunk ships no com_auth_or key, so
            * the i18n fallback renders the en "or" on French screens. Rewrite
