@@ -37,7 +37,7 @@ jobs:
           # First run pulls the ~2GB LibreChat base image and builds the
           # m3llm-tools wheel set; 60m keeps headroom without hiding hangs.
           command_timeout: 60m
-          envs: LIBRECHAT_CREDS_KEY,LIBRECHAT_CREDS_IV,LIBRECHAT_JWT_SECRET,LIBRECHAT_JWT_REFRESH_SECRET,LITELLM_MASTER_KEY,SERPER_API_KEY,DATABASE_URL
+          envs: LIBRECHAT_CREDS_KEY,LIBRECHAT_CREDS_IV,LIBRECHAT_JWT_SECRET,LIBRECHAT_JWT_REFRESH_SECRET,LITELLM_MASTER_KEY,SERPER_API_KEY
           script: |
             set -e
 
@@ -61,20 +61,26 @@ jobs:
 
             DC="docker compose --env-file .env -p librechat -f librechat/docker-compose.librechat.yml"
 
-            # Reuse OpenWebUI's SMTP for LibreChat password-reset emails
-            # (issue #244): copy the smtp block from OWUI's Postgres config
-            # table into .env as SMTP_* (values NEVER printed; existing keys
-            # win). Non-fatal by design: on failure ALLOW_PASSWORD_RESET
-            # stays false and LibreChat simply hides the reset link.
-            if $DC --profile migrate run --rm \
-                 -e DATABASE_URL -e ENV_FILE=/.env \
-                 -v "$PWD/.env:/.env" \
-                 -v "$PWD/librechat/smtp_from_owui.py:/app/smtp_from_owui.py:ro" \
-                 user-migrate \
-                 sh -c "pip install --quiet psycopg2-binary && python /app/smtp_from_owui.py"; then
-              echo "smtp-from-owui: step OK"
+            # Password-reset gate (issue #244): LibreChat only emails reset
+            # links when checkEmailConfig() passes; with no SMTP wired it
+            # returns the link in the API response (account takeover), so the
+            # feature MUST stay off unless the root .env carries real SMTP
+            # credentials (EMAIL_SERVER / EMAIL_LOGIN / EMAIL_PASSWORD — the
+            # operator's own keys). Values are NEVER printed. An explicit
+            # LIBRECHAT_ALLOW_PASSWORD_RESET in .env always wins.
+            if grep -q '^LIBRECHAT_ALLOW_PASSWORD_RESET=' .env; then
+              echo "password-reset: LIBRECHAT_ALLOW_PASSWORD_RESET already set in .env (kept as-is)"
+            elif grep -q '^EMAIL_SERVER=.' .env && grep -q '^EMAIL_PASSWORD=.' .env; then
+              echo 'LIBRECHAT_ALLOW_PASSWORD_RESET=true' >> .env
+              # checkEmailConfig() requires EMAIL_FROM: default it to the SMTP
+              # login (value stays inside .env, never echoed).
+              if ! grep -q '^EMAIL_FROM=' .env; then
+                LOGIN=$(sed -n 's/^EMAIL_LOGIN=//p' .env | head -1)
+                if [ -n "$LOGIN" ]; then printf 'EMAIL_FROM=%s\n' "$LOGIN" >> .env; fi
+              fi
+              echo "password-reset: enabled (EMAIL_SERVER + EMAIL_PASSWORD present in .env)"
             else
-              echo "WARN: smtp-from-owui failed — password reset stays disabled"
+              echo "password-reset: disabled (EMAIL_SERVER/EMAIL_PASSWORD absent or empty)"
             fi
 
             $DC build
@@ -118,10 +124,13 @@ jobs:
             docker inspect librechat-api --format 'api image={{.Image}} created={{.Created}} nets={{range $k,$v := .NetworkSettings.Networks}}{{$k}}:{{$v.IPAddress}} {{end}}' || true
             ENT=$(curl -s "http://127.0.0.1:$PORT/" | grep -oE 'assets/(index|entry)[^"]*\.js' | head -1)
             echo "direct entry: $ENT"
+            # Branding marker: the entry chunk references the epoch-renamed fr
+            # locale chunk (locale-fr-b-<epoch>.js) only when the patch chain
+            # (patch-locales.js + rename-entry.js) ran on this exact build.
             echo -n "direct origin branding hits: "
-            curl -s "http://127.0.0.1:$PORT/$ENT" | grep -c 'Sign in to m3llm' || echo "WARN: branding string missing on direct origin"
+            curl -s "http://127.0.0.1:$PORT/$ENT" | grep -c 'locale-fr-b-' || echo "WARN: branding marker missing on direct origin"
             echo -n "public branding hits: "
-            curl -sk "https://m3llm.cafe/librechat/$ENT" | grep -c 'Sign in to m3llm' || echo "WARN: branding string missing on public URL"
+            curl -sk "https://m3llm.cafe/librechat/$ENT" | grep -c 'locale-fr-b-' || echo "WARN: branding marker missing on public URL"
             # Final caddy reload after the gates: guarantees the front's
             # upstream DNS/view is fresh even if an earlier reload raced the
             # container recreate.
@@ -135,11 +144,6 @@ jobs:
           LIBRECHAT_CREDS_IV: ${{ secrets.LIBRECHAT_CREDS_IV }}
           LIBRECHAT_JWT_SECRET: ${{ secrets.LIBRECHAT_JWT_SECRET }}
           LIBRECHAT_JWT_REFRESH_SECRET: ${{ secrets.LIBRECHAT_JWT_REFRESH_SECRET }}
-          # OpenWebUI's Postgres (same secret migrate-users.yml injects) —
-          # read-only reuse of its SMTP config block by
-          # librechat/smtp_from_owui.py (password-reset emails). Process env
-          # MUST win here: the root .env carries a different DATABASE_URL.
-          DATABASE_URL: ${{ secrets.SH_SUPABASE_DOCKER_NETWORK_DB_URL }}
           # Process-env injection wins over --env-file interpolation: the root
           # stack gets these the same way (deploy.yml envs), and it keeps the
           # api's ${LITELLM_MASTER_KEY} (litellm endpoint apiKey) non-empty
