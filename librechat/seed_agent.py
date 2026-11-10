@@ -127,6 +127,7 @@ def main() -> None:
     res = db["aclentries"].update_one(
         acl_filter,
         {"$set": {"permBits": 1}, "$setOnInsert": {"grantedAt": now, "createdAt": now}},
+        upsert=True,  # without this the grant is silently never inserted (matched_count=0)
     )
     print(f"public ACL (VIEW): {'created' if res.upserted_id else 'already present'}")
     print(f"author: role={author.get('role')} id={author['_id']} users_in_db={db['users'].count_documents({})}")
