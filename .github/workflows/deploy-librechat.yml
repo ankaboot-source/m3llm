@@ -19,6 +19,7 @@ on:
     paths:
       - 'librechat/**'
       - 'm3llm_tools/**'
+      - 'tools/**'
       - 'pyproject.toml'
       - 'caddy/Caddyfile'
       - '.github/workflows/deploy-librechat.yml'
@@ -80,6 +81,38 @@ jobs:
               sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=[[:space:]]*//p" .env \
                 | head -1 | sed -E 's/^"(.*)"$/\1/' | sed -E "s/^'(.*)'\$/\1/"
             }
+            # SMTP harvest (issue #244): when neither GitHub secrets nor the
+            # root .env carry the trio, copy it from the legacy OpenWebUI
+            # container's runtime env (EMAIL_* or OWUI-native EMAIL_SMTP_*
+            # naming) into .env so the gate below enables password reset.
+            # NAMES ONLY are printed; values never touch the log.
+            if [ -z "${EMAIL_SERVER:-}" ] && ! grep -qE '^[[:space:]]*(export[[:space:]]+)?EMAIL_SERVER=' .env; then
+              echo -n "owui container mail keys (names only): "
+              OW_ENV="$(docker inspect m3llm-prod --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null || true)"
+              printf '%s\n' "$OW_ENV" | sed -nE 's/^([A-Za-z0-9_]*(MAIL|SMTP)[A-Za-z0-9_]*)=.*/\1/p' | sort -u | tr '\n' ' '
+              echo
+              ow_get() { printf '%s\n' "$OW_ENV" | sed -nE "s/^$1=//p" | head -1; }
+              H_SERVER="$(ow_get EMAIL_SERVER)"
+              [ -n "$H_SERVER" ] || H_SERVER="$(ow_get EMAIL_SMTP_SERVER)"
+              H_LOGIN="$(ow_get EMAIL_LOGIN)"
+              [ -n "$H_LOGIN" ] || H_LOGIN="$(ow_get EMAIL_SMTP_USERNAME)"
+              [ -n "$H_LOGIN" ] || H_LOGIN="$(ow_get EMAIL_SMTP_FROM)"
+              H_PASS="$(ow_get EMAIL_PASSWORD)"
+              [ -n "$H_PASS" ] || H_PASS="$(ow_get EMAIL_SMTP_PASSWORD)"
+              H_PORT="$(ow_get EMAIL_PORT)"
+              [ -n "$H_PORT" ] || H_PORT="$(ow_get EMAIL_SMTP_PORT)"
+              if [ -n "$H_SERVER" ] && [ -n "$H_LOGIN" ] && [ -n "$H_PASS" ]; then
+                {
+                  printf 'EMAIL_SERVER=%s\n' "$H_SERVER"
+                  printf 'EMAIL_LOGIN=%s\n' "$H_LOGIN"
+                  printf 'EMAIL_PASSWORD=%s\n' "$H_PASS"
+                  if [ -n "$H_PORT" ]; then printf 'EMAIL_PORT=%s\n' "$H_PORT"; fi
+                } >> .env
+                echo "smtp-harvest: appended EMAIL_* to .env from the owui container env (values not printed)"
+              else
+                echo "smtp-harvest: no complete SMTP trio in the owui container env (creds may live in its DB config)"
+              fi
+            fi
             smtp_src=""
             if [ -n "${EMAIL_SERVER:-}" ] && [ -n "${EMAIL_LOGIN:-}" ] && [ -n "${EMAIL_PASSWORD:-}" ]; then
               smtp_src="github-secrets"
@@ -111,6 +144,10 @@ jobs:
 
             $DC build
             $DC up -d
+
+            # Seed/refresh the m3llm agent + public ACL (wave B, idempotent).
+            # Fails the deploy loudly if the agent doc or ACL can't be written.
+            $DC --profile seed run --rm agent-seed
 
             # Zero-downtime caddy reload so the /librechat route goes live
             # (validate first — a bad Caddyfile must never kill the live front).

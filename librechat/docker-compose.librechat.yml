@@ -90,6 +90,9 @@ services:
       - EMAIL_FROM_NAME=${EMAIL_FROM_NAME:-m3llm}
       - EMAIL_ENCRYPTION=${EMAIL_ENCRYPTION:-starttls}
       - ALLOW_PASSWORD_RESET=${LIBRECHAT_ALLOW_PASSWORD_RESET:-false}
+      # web_search agent tool (rc1 runs Serper on the api side; the m3llm-tools
+      # MCP container keeps its own copy for tool-internal fallbacks).
+      - SERPER_API_KEY=${SERPER_API_KEY:-}
       # Consumed by librechat.yaml ${LITELLM_MASTER_KEY} interpolation
       # (custom endpoint m3llm → http://litellm:4000/v1 on m3llm-net).
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
@@ -205,6 +208,32 @@ services:
     networks:
       - m3llm-net
       - supabase_default
+
+  # --------------------------------------------------------------------------
+  # Idempotent agent seed (issue #244 wave B): upserts the `m3llm معلّم` agent
+  # (instructions from agent-instructions.md, MCP tool keys derived from
+  # tools/manifest.json) + its public VIEW ACL, refreshing both on every
+  # deploy. Profile-gated: never started by `up -d`; the deploy workflow runs
+  # it explicitly (`--profile seed run --rm agent-seed`).
+  # --------------------------------------------------------------------------
+  agent-seed:
+    profiles: ["seed"]
+    image: python:3.12-alpine
+    container_name: librechat-agent-seed
+    volumes:
+      - ./seed_agent.py:/app/seed_agent.py:ro
+      - ./agent-instructions.md:/app/agent-instructions.md:ro
+      - ../tools/manifest.json:/app/manifest.json:ro
+    environment:
+      - MONGO_URI=mongodb://mongodb:27017/LibreChat
+      - PYTHONUNBUFFERED=1
+    command: sh -c "pip install --quiet pymongo && python /app/seed_agent.py"
+    restart: "no"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - m3llm-net
 
 volumes:
   mongodb-data:

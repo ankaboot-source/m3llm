@@ -78,6 +78,26 @@ mcpSettings:
     - "m3llm-tools:8010"
 
 # ---------------------------------------------------------------------------
+# Model specs (issue #244 wave B): one hard-default spec pins every new chat
+# to the seeded `m3llm معلّم` agent (librechat/seed_agent.py upserts it on
+# every deploy; librechat/agent-instructions.md is its persona). With
+# interface.modelSelect:false the spec menu stays hidden — users just chat,
+# OWUI-style: no model/endpoint choice. The raw m3llm endpoint remains the
+# agent's provider and stays reachable for existing conversations.
+# ---------------------------------------------------------------------------
+modelSpecs:
+  enforce: false
+  prioritize: true
+  list:
+    - name: "m3llm"
+      label: "m3llm معلّم"
+      default: true
+      description: "L'assistant m3llm : outils tunisiens, mémoire, recherche web."
+      preset:
+        endpoint: "agents"
+        agent_id: "agent_m3llm_general"
+
+# ---------------------------------------------------------------------------
 # Interface — conservative baseline mirroring the OWUI product + M3LLM charte.
 # The theme block is the LOCALLY VALIDATED one (light + dark, Harmattan):
 # Deep Mocha / sand / cream palette from openweb-ui/static/static/custom.css.
