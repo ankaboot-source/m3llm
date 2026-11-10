@@ -128,6 +128,11 @@ jobs:
                       psql "$DB_URL" -tAX -c "$1" 2>/dev/null || true
                   }
                   CTE="WITH RECURSIVE t(p,v) AS ((SELECT '', data::jsonb FROM config LIMIT 1) UNION ALL SELECT t.p||'/'||kv.key, kv.value FROM t, jsonb_each(t.v) kv WHERE jsonb_typeof(t.v)='object' AND length(t.p)<300)"
+                  # Connectivity signal (non-secret): distinguishes "psql could
+                  # not connect" from "connected, but no mail paths exist".
+                  echo -n "owui db probe: net=${PG_NET:-host} "
+                  psql_cfg "SELECT 'config_rows='||count(*) FROM config" | tr -d '\n'
+                  echo
                   echo -n "owui db config mail paths (names only): "
                   psql_cfg "$CTE SELECT p FROM t WHERE p ~* '(smtp|mail)' AND jsonb_typeof(v)<>'object' ORDER BY p LIMIT 40" | tr '\n' ' '
                   echo

@@ -115,8 +115,18 @@ def sign_token(user_id, secret: str) -> str:
 
 def existing_filenames(session, headers) -> set:
     r = session.get(f"{LIBRECHAT_URL}/api/files", headers=headers, timeout=PER_FILE_TIMEOUT)
-    r.raise_for_status()
-    data = r.json()
+    if r.status_code >= 400:
+        raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+    text = (r.text or "").strip()
+    if not text:
+        # rc1 quirk: for a brand-new account db.getFiles yields null and the
+        # route answers `200` with an EMPTY body (send(undefined)) — that is a
+        # legitimate "no files yet", not an error. Any non-empty non-JSON body
+        # (HTML fallback, proxy page) still raises below, loudly.
+        return set()
+    import json
+
+    data = json.loads(text)
     rows = data if isinstance(data, list) else data.get("files", [])
     return {row.get("filename") for row in rows if isinstance(row, dict)}
 
