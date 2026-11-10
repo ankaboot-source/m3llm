@@ -111,6 +111,46 @@ jobs:
                 echo "smtp-harvest: appended EMAIL_* to .env from the owui container env (values not printed)"
               else
                 echo "smtp-harvest: no complete SMTP trio in the owui container env (creds may live in its DB config)"
+                # OWUI persists admin-set config in its Postgres `config`
+                # table (single row, JSONB `data`). Probe it generically with a
+                # recursive key-path walk restricted to smtp/mail paths:
+                # NAMES ONLY are printed; a complete trio is copied straight
+                # into .env without ever echoing a value. Best-effort: every
+                # command is `|| true` so this never fails the deploy.
+                DB_URL="$(dotenv_get DATABASE_URL)"
+                if [ -n "$DB_URL" ]; then
+                  case "$DB_URL" in
+                    *localhost*|*127.0.0.1*) PG_NET="host" ;;
+                    *) PG_NET="$(docker network ls --format '{{.Name}}' | grep -E '(^|_)supabase_default$' | head -1)" ;;
+                  esac
+                  psql_cfg() {
+                    docker run --rm --network "${PG_NET:-host}" postgres:16-alpine \
+                      psql "$DB_URL" -tAX -c "$1" 2>/dev/null || true
+                  }
+                  CTE="WITH RECURSIVE t(p,v) AS ((SELECT '', data::jsonb FROM config LIMIT 1) UNION ALL SELECT t.p||'/'||kv.key, kv.value FROM t, jsonb_each(t.v) kv WHERE jsonb_typeof(t.v)='object' AND length(t.p)<300)"
+                  echo -n "owui db config mail paths (names only): "
+                  psql_cfg "$CTE SELECT p FROM t WHERE p ~* '(smtp|mail)' AND jsonb_typeof(v)<>'object' ORDER BY p LIMIT 40" | tr '\n' ' '
+                  echo
+                  db_leaf() { psql_cfg "$CTE SELECT v #>> '{}' FROM t WHERE p ~* '(smtp|mail)' AND p ~* '$1' AND jsonb_typeof(v)<>'object' LIMIT 1"; }
+                  D_SERVER="$(db_leaf '/(server|host)$')"
+                  D_LOGIN="$(db_leaf '/(username|login|user)$')"
+                  [ -n "$D_LOGIN" ] || D_LOGIN="$(db_leaf '/from$')"
+                  D_PASS="$(db_leaf '/password$')"
+                  D_PORT="$(db_leaf '/port$')"
+                  if [ -n "$D_SERVER" ] && [ -n "$D_LOGIN" ] && [ -n "$D_PASS" ]; then
+                    {
+                      printf 'EMAIL_SERVER=%s\n' "$D_SERVER"
+                      printf 'EMAIL_LOGIN=%s\n' "$D_LOGIN"
+                      printf 'EMAIL_PASSWORD=%s\n' "$D_PASS"
+                      if [ -n "$D_PORT" ]; then printf 'EMAIL_PORT=%s\n' "$D_PORT"; fi
+                    } >> .env
+                    echo "smtp-harvest: appended EMAIL_* to .env from the owui db config (values not printed)"
+                  else
+                    echo "smtp-harvest: no complete SMTP trio in the owui db config either"
+                  fi
+                else
+                  echo "smtp-harvest: no DATABASE_URL in .env — cannot probe the owui db config"
+                fi
               fi
             fi
             smtp_src=""
@@ -175,6 +215,12 @@ jobs:
               echo "WARN: public /librechat/health not reachable yet (caddy route?)"
               curl -sk -o /dev/null -w "public code=%{http_code}\n" https://m3llm.cafe/librechat/health || true
             fi
+            # Ingest knowledge/ as the agent's file_search knowledge (wave C).
+            # Idempotent: basenames already uploaded are skipped. The script
+            # only exits non-zero on massive failure (its own tolerance gate),
+            # which under set -e fails the deploy loudly.
+            echo "--- knowledge ingest ---"
+            $DC --profile ingest run --rm knowledge-ingest
             # Auth/email capability flags (booleans only — no values leak).
             echo -n "auth config: "
             curl -s "http://127.0.0.1:$PORT/api/config" | grep -oE '"(emailEnabled|passwordResetEnabled|registrationEnabled|socialLoginEnabled)":[a-z]+' | tr '\n' ' ' || true

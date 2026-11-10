@@ -8,10 +8,10 @@
 #   m3llm-tools  the tool layer (m3llm-mcp streamable-http :8010/mcp)
 #   user-migrate one-shot OpenWebUI→LibreChat account migration (profile)
 #
-# The P2.9 RAG/search services from the original skeleton (meilisearch,
-# vectordb, rag_api) stay OUT of the pilot: they were never brought up, and
-# LibreChat runs without them (chat search / file parsing degrade). Re-add
-# them under the P2.9 gate with their own validation.
+# Wave C (issue #244) clears the P2.9 RAG gate for file_search: vectordb
+# (pgvector) + rag_api join the stack, embeddings = namoos via LiteLLM, and
+# the knowledge-ingest one-shot seeds knowledge/ as the agent's knowledge.
+# meilisearch (chat-history search) stays OUT — it needs its own validation.
 #
 # Runs as its OWN compose project beside the root docker-compose.yml (which
 # keeps owning caddy/litellm/db/redis/searxng/docling/stockfish/open-webui/
@@ -93,6 +93,10 @@ services:
       # web_search agent tool (rc1 runs Serper on the api side; the m3llm-tools
       # MCP container keeps its own copy for tool-internal fallbacks).
       - SERPER_API_KEY=${SERPER_API_KEY:-}
+      # file_search (wave C): the api uploads/queries vectors through rag_api,
+      # which embeds with namoos via LiteLLM into pgvector. The api needs only
+      # this URL — embedding config lives on the rag_api service.
+      - RAG_API_URL=http://rag_api:8000
       # Consumed by librechat.yaml ${LITELLM_MASTER_KEY} interpolation
       # (custom endpoint m3llm → http://litellm:4000/v1 on m3llm-net).
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
@@ -125,6 +129,8 @@ services:
         condition: service_healthy
       m3llm-tools:
         condition: service_started
+      rag_api:
+        condition: service_started
     networks:
       - m3llm-net
 
@@ -140,6 +146,60 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - m3llm-net
+
+  # --------------------------------------------------------------------------
+  # RAG stack (issue #244 wave C) — mirrors the upstream rag.yml topology.
+  # vectordb: pgvector store, NO published port; the upstream default creds
+  # are kept because the DB is reachable only from rag_api over the internal
+  # m3llm-net (POSTGRES_PASSWORD only matters at first initdb anyway — the
+  # volume freezes it).
+  # --------------------------------------------------------------------------
+  vectordb:
+    image: pgvector/pgvector:0.8.0-pg15-trixie
+    container_name: librechat-vectordb
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=mydatabase
+      - POSTGRES_USER=myuser
+      - POSTGRES_PASSWORD=mypassword
+    volumes:
+      - librechat-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U myuser -d mydatabase"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - m3llm-net
+
+  # rag_api: chunking + embeddings + /query for the api's file_search.
+  # Embeddings go to namoos through LiteLLM's OpenAI-compatible proxy (same
+  # model the legacy OWUI hybrid RAG used). JWT_SECRET MUST equal the api's:
+  # LibreChat signs short-lived upload/query tokens with it (uploadVectors →
+  # generateShortLivedToken) and rag_api verifies them with the same secret.
+  rag_api:
+    image: registry.librechat.ai/librechat-ai/librechat-rag-api-dev:latest
+    container_name: librechat-rag-api
+    restart: unless-stopped
+    environment:
+      - DB_HOST=vectordb
+      - DB_PORT=5432
+      - POSTGRES_DB=mydatabase
+      - POSTGRES_USER=myuser
+      - POSTGRES_PASSWORD=mypassword
+      # Both spellings set on purpose: rag_api renamed this var across releases.
+      - RAG_OPENAI_API_BASE_URL=http://litellm:4000/v1
+      - RAG_OPENAI_BASEURL=http://litellm:4000/v1
+      - RAG_OPENAI_API_KEY=${LITELLM_MASTER_KEY}
+      - EMBEDDINGS_PROVIDER=openai
+      - EMBEDDINGS_MODEL=namoos
+      - COLLECTION_NAME=m3llm-knowledge
+      - JWT_SECRET=${LIBRECHAT_JWT_SECRET}
+    depends_on:
+      vectordb:
+        condition: service_healthy
     networks:
       - m3llm-net
 
@@ -235,10 +295,43 @@ services:
     networks:
       - m3llm-net
 
+  # --------------------------------------------------------------------------
+  # One-shot knowledge ingestion (issue #244 wave C): uploads knowledge/**
+  # (md/txt/pdf, ~130 files) as the seeded agent's file_search knowledge via
+  # the api's HTTP upload route — the same path the agent-builder UI uses, so
+  # storage, rag_api embeddings and the agent tool_resources.file_search
+  # attachment all happen server-side. Idempotent: files whose basename is
+  # already uploaded are skipped. Profile-gated; the deploy workflow runs it
+  # after the health gates (`--profile ingest run --rm knowledge-ingest`).
+  # --------------------------------------------------------------------------
+  knowledge-ingest:
+    profiles: ["ingest"]
+    image: python:3.12-alpine
+    container_name: librechat-knowledge-ingest
+    volumes:
+      - ./ingest_knowledge.py:/app/ingest_knowledge.py:ro
+      - ../knowledge:/app/knowledge:ro
+    environment:
+      - MONGO_URI=mongodb://mongodb:27017/LibreChat
+      - LIBRECHAT_URL=http://api:3080
+      - JWT_SECRET=${LIBRECHAT_JWT_SECRET}
+      - AGENT_ID=agent_m3llm_general
+      - DRY_RUN=${INGEST_DRY_RUN:-0}
+      - PYTHONUNBUFFERED=1
+    command: sh -c "pip install --quiet pymongo requests pyjwt && python /app/ingest_knowledge.py"
+    restart: "no"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - m3llm-net
+
 volumes:
   mongodb-data:
   librechat-images:
   librechat-data:
+  # Wave C vector store (pgvector) — rag_api's embeddings for file_search:
+  librechat-pgdata:
   # Rung-3 tool stores (SQLite+FTS5) — the tool layer's persistent state:
   m3llm-stores:
 

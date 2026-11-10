@@ -8,7 +8,8 @@ stay the single source of truth for the agent definition:
      from agent-instructions.md, MCP tool keys derived from tools/manifest.json
      (rc1 wire format `<method>_mcp_m3llm-tools`, delimiter `_mcp_` per
      packages/data-provider/src/config.ts Constants.mcp_delimiter), plus the
-     native `web_search` and `memory` tools. Author = oldest ADMIN user
+     native `web_search`, `memory` and `file_search` tools (file_search activates
+      once knowledge-ingest attaches tool_resources.file_search). Author = oldest ADMIN user
      (fallback: oldest user) — agents always need an author ObjectId.
   2. `aclentries` collection  — public VIEW grant (permBits=1, "can view and
      use agent" per PermissionBits) so all 179+ migrated users see and chat
@@ -37,7 +38,7 @@ PROVIDER = "m3llm"  # custom endpoint name in librechat.yaml (LiteLLM behind it)
 MODEL = "m3llm"
 MCP_SERVER = "m3llm-tools"
 MCP_DELIM = "_mcp_"
-NATIVE_TOOLS = ["web_search", "memory"]
+NATIVE_TOOLS = ["web_search", "memory", "file_search"]
 
 
 def tool_keys(manifest: dict) -> list:
