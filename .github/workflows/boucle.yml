@@ -229,6 +229,13 @@ env:
   BOUCLE_E2E_COMMAND: ${{ vars.BOUCLE_E2E_COMMAND || '' }}
   BOUCLE_GATE_COMMAND: ${{ vars.BOUCLE_GATE_COMMAND || '' }}
   BOUCLE_GATE_COMMAND_TIMEOUT: ${{ vars.BOUCLE_GATE_COMMAND_TIMEOUT || '900' }}
+  # Related past issues for the triage spec (#385). A repository variable that
+  # is not mapped here never reaches a GitHub job: without these three lines
+  # the injection would silently keep its defaults on GitHub consumers. On
+  # GitLab, project variables reach every job — .gitlab-ci.yml stays unchanged.
+  BOUCLE_RELATED_ENABLED: ${{ vars.BOUCLE_RELATED_ENABLED || 'true' }}
+  BOUCLE_RELATED_MAX: ${{ vars.BOUCLE_RELATED_MAX || '3' }}
+  BOUCLE_RELATED_MIN_SCORE: ${{ vars.BOUCLE_RELATED_MIN_SCORE || '0.30' }}
   BOUCLE_PROFILE: ${{ vars.BOUCLE_PROFILE || '' }}
   BOUCLE_FRONT_PATHS: ${{ vars.BOUCLE_FRONT_PATHS || '' }}
   BOUCLE_NONFRONT_PATHS: ${{ vars.BOUCLE_NONFRONT_PATHS || '' }}
@@ -562,6 +569,14 @@ jobs:
       BOUCLE_ROLE: ${{ github.event.inputs.BOUCLE_ROLE }}
       BOUCLE_OPS_TARGET: observe
       BOUCLE_OPS_SSH_KEY: ${{ secrets.BOUCLE_OPS_SSH_KEY }}
+      BOUCLE_OPS_INVENTORY: ${{ vars.BOUCLE_OPS_INVENTORY || 'ops/inventory.yml' }}
+      BOUCLE_OPS_KNOWN_HOSTS: ${{ vars.BOUCLE_OPS_KNOWN_HOSTS || 'ops/known_hosts' }}
+      BOUCLE_OPS_APPLY_USER: ${{ vars.BOUCLE_OPS_APPLY_USER || 'boucle-ops' }}
+      BOUCLE_OPS_OBSERVE_USER: ${{ vars.BOUCLE_OPS_OBSERVE_USER || 'boucle-observe' }}
+      BOUCLE_OPS_RUNNER_IP: ${{ vars.BOUCLE_OPS_RUNNER_IP }}
+      BOUCLE_OPS_RUNS_ON: ${{ vars.BOUCLE_OPS_RUNS_ON }}
+      BOUCLE_OPS_SSH_TIMEOUT: ${{ vars.BOUCLE_OPS_SSH_TIMEOUT || '10' }}
+      BOUCLE_RELEASE_TAG_PATTERN: ${{ vars.BOUCLE_RELEASE_TAG_PATTERN || 'v*' }}
     steps:
       # fetch-depth: 0 + all branches so origin/<default> (the inventory and
       # known_hosts source, never a PR branch) is available.
