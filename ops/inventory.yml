@@ -1,0 +1,12 @@
+# Fleet inventory read by the boucle ops lane (BOUCLE_OPS_INVENTORY).
+# Plain Ansible format: https://docs.ansible.com/ansible/latest/inventory_guide/intro_inventory.html
+all:
+  children:
+    production:
+      hosts:
+        m3llm.cafe:
+          ansible_user: boucle-ops
+          ansible_become: true
+          ansible_become_method: sudo
+    staging:
+      hosts: {}
