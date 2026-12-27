@@ -9,7 +9,7 @@
 # set the forge-agnostic variable BOUCLE_RUNS_ON to '["self-hosted", "boucle"]'
 # (or any runs-on expression). BOUCLE_RUNS_ON is forge-agnostic — on GitLab it
 # maps to `tags: [$BOUCLE_RUNS_ON]` (default `boucle`).
-# Secrets: BOUCLE_TOKEN (bot PAT), CLOUDFLARE_API_TOKEN, PI_AUTH, BOUCLE_LLM_API_KEY.
+# Secrets: BOUCLE_TOKEN (bot PAT), CLOUDFLARE_API_TOKEN, BOUCLE_LLM_API_KEY.
 # Variables: BOUCLE_FORGE, BOUCLE_FORGE_HOST, BOUCLE_RUNS_ON, BOUCLE_SPEC_PROFILE,
 #   BOUCLE_UPDATE_MODE, BOUCLE_MAX_PARALLEL_ISSUES, BOUCLE_MAX_ITERATIONS, etc.
 
@@ -24,7 +24,22 @@ on:
     # all, so the check on the PR stayed pinned to the SHA it opened with.
     # It is also the event dispatch maps to the GitLab `update` action, which
     # re-triggers the reviewer on a revised MR (SKILL.md §4.4).
-    types: [opened, edited, closed, reopened, ready_for_review, review_requested, synchronize]
+    #
+    # Four types, and only four, because `dispatch_github_mr_action` has an
+    # arm for exactly these: opened→open, synchronize→update,
+    # reopened→reopen, closed→merge|close. `edited`, `ready_for_review` and
+    # `review_requested` map to EMPTY there — deliberately, per that
+    # function's own contract — so each one spun a full workflow run
+    # (checkout, toolchain bootstrap, forge init) to reach the router's `*)`
+    # arm and no-op. `edited` was the expensive one: boucle rewrites its own
+    # MR descriptions (the worker writes the body, the reviewer embeds
+    # evidence), so every self-edit fired a dead run. Same reasoning already
+    # applied to `issue_comment` below — this is the pull_request half of it.
+    #
+    # A review that is not an approval still re-triggers the worker: it
+    # arrives as `pull_request_review` / `pull_request_review_comment`, both
+    # still subscribed below.
+    types: [opened, closed, reopened, synchronize]
   pull_request_review:
     types: [submitted, dismissed]
   # No `edited`: boucle rewrites its own comments in place — triage via
@@ -45,15 +60,21 @@ on:
     # job instead, so the workflow works regardless of the consumer's default
     # branch name (main, master, etc.).
     branches: [main, master]
+    # Release tags are the ops-apply trigger (#205). The literal `v*` family
+    # is the trigger on both forges; BOUCLE_RELEASE_TAG_PATTERN may narrow it
+    # in the job, never widen it. EVERY other job guards against a tag push
+    # with `github.ref_type != 'tag'`, so a tag run contains ops-apply alone.
+    tags:
+      - 'v*'
   schedule:
-    - cron: "*/10 * * * *"  # doctor runs every 10 min
+    - cron: "*/10 * * * *"  # doctor runs every 10 min (retro is chained by the doctor — NEVER a second cron)
   workflow_dispatch:
     inputs:
       BOUCLE_ISSUE:
         description: "Issue IID"
         required: false
       BOUCLE_ROLE:
-        description: "Role to trigger (triage/worker/reviewer/merger/e2e/catchup)"
+        description: "Role to trigger (triage/worker/reviewer/merger/e2e/catchup/retro)"
         required: false
       BOUCLE_ITERATION:
         description: "Iteration number"
@@ -76,6 +97,12 @@ on:
       BOUCLE_E2E_COMMAND:
         description: "Command-mode e2e verify command (replaces URL-probing agent)"
         required: false
+      BOUCLE_GATE_COMMAND:
+        description: "Deterministic gate command run before the reviewer (exit 0 = pass)"
+        required: false
+      BOUCLE_GATE_COMMAND_TIMEOUT:
+        description: "Max seconds for the gate command (default 900)"
+        required: false
       BOUCLE_E2E_COMMAND_TIMEOUT:
         description: "Max seconds for the e2e command (default 3600)"
         required: false
@@ -91,6 +118,12 @@ on:
       BOUCLE_PREVIEW_MARKER_PATH:
         description: "Path for SHA marker probe file"
         required: false
+      BOUCLE_CMD_ARGS:
+        description: "Args for /boucle command jobs (e.g. role for cmd-log)"
+        required: false
+      BOUCLE_AUTOMERGE_MR:
+        description: "Comma-separated list of bot PR numbers to auto-merge"
+        required: false
 
 # ── Environment ────────────────────────────────────────────────────────────────
 env:
@@ -102,6 +135,11 @@ env:
   BOUCLE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
   BOUCLE_PIPELINE_SOURCE: ${{ github.event_name }}
   BOUCLE_JOB_ID: ${{ github.run_id }}
+  # Current engine version, tracked as a forge Variable (GitHub Actions
+  # Variable). bin/update reads it to know the current version and writes it
+  # back after a successful sync. The submodule pointer is the fallback for
+  # submodule installs. No .boucle-version file.
+  BOUCLE_VERSION: ${{ vars.BOUCLE_VERSION }}
   # There is no `github.run_url` property — the expression resolved to an empty
   # string on every run. lib/boucle-ci.sh rebuilds the URL from GITHUB_RUN_ID
   # when this is empty, so the link survived, but spell it correctly here so the
@@ -121,12 +159,28 @@ env:
   BOUCLE_BOT_USERNAME: ${{ vars.BOUCLE_BOT_USERNAME || 'up-bot' }}
   BOUCLE_BOT_ID: ${{ vars.BOUCLE_BOT_ID || '' }}
   BOUCLE_RUNS_ON: ${{ vars.BOUCLE_RUNS_ON || 'ubuntu-latest' }}
+  # Bot-PR auto-merge (#138): opt-in. The doctor sweep chains the automerge
+  # role for bot PRs passing the policy (checks green, patch/minor or
+  # security); see LOOP.md §Bot-PR auto-merge.
+  BOUCLE_AUTOMERGE_ENABLED: ${{ vars.BOUCLE_AUTOMERGE_ENABLED || 'false' }}
+  # Default is GitHub-login-shaped; GitLab renovate installs usually run
+  # under a different username — override per repo.
+  BOUCLE_AUTOMERGE_BOTS: ${{ vars.BOUCLE_AUTOMERGE_BOTS || 'dependabot[bot],renovate[bot],github-actions[bot]' }}
   BOUCLE_SPEC_PROFILE: ${{ vars.BOUCLE_SPEC_PROFILE || 'strict' }}
   BOUCLE_UPDATE_MODE: ${{ vars.BOUCLE_UPDATE_MODE || 'release' }}
   BOUCLE_MAX_PARALLEL_ISSUES: ${{ vars.BOUCLE_MAX_PARALLEL_ISSUES || '5' }}
   BOUCLE_MAX_ITERATIONS: ${{ vars.BOUCLE_MAX_ITERATIONS || '5' }}
+  # Mechanical diff-size limit (#345): 0 = disabled. Empty exclude = default
+  # lockfiles + generated output; "none"/"off" excludes nothing. Keep in sync
+  # with the .gitlab-ci.yml default.
+  BOUCLE_MAX_DIFF_LINES: ${{ vars.BOUCLE_MAX_DIFF_LINES || '0' }}
+  BOUCLE_MAX_DIFF_EXCLUDE: ${{ vars.BOUCLE_MAX_DIFF_EXCLUDE || '' }}
   BOUCLE_STALENESS_THRESHOLD: ${{ vars.BOUCLE_STALENESS_THRESHOLD || '2400' }}
-  BOUCLE_BUILD_CMD: ${{ vars.BOUCLE_BUILD_CMD || 'npm run build' }}
+  # MUST stay in sync with the .gitlab-ci.yml default and LOOP.md: a build
+  # without dependency install exits 127 ("astro: not found") on a fresh
+  # runner — observed on a consumer, where every iteration burned
+  # on the same missing-node_modules failure.
+  BOUCLE_BUILD_CMD: ${{ vars.BOUCLE_BUILD_CMD || 'npm ci && npm run build' }}
   BOUCLE_BUILD_OUTPUT: ${{ vars.BOUCLE_BUILD_OUTPUT || 'public' }}
   BOUCLE_DEPLOY_CMD: ${{ vars.BOUCLE_DEPLOY_CMD || 'npx wrangler pages deploy public --project-name=$BOUCLE_DEPLOY_PROJECT' }}
   BOUCLE_DEPLOY_PROJECT: ${{ vars.BOUCLE_DEPLOY_PROJECT || '' }}
@@ -140,28 +194,68 @@ env:
   BOUCLE_DND_END: ${{ vars.BOUCLE_DND_END || '07:00' }}
   BOUCLE_DND_TZ: ${{ vars.BOUCLE_DND_TZ || 'UTC' }}
   BOUCLE_DND_EXCLUDE_DAYS: ${{ vars.BOUCLE_DND_EXCLUDE_DAYS || '' }}
-  BOUCLE_FALLBACK_MODEL_TRIAGE: ${{ vars.BOUCLE_FALLBACK_MODEL_TRIAGE || 'glm-5.2' }}
-  BOUCLE_FALLBACK_MODEL_WORKER: ${{ vars.BOUCLE_FALLBACK_MODEL_WORKER || 'deepseek-v4-flash' }}
-  BOUCLE_FALLBACK_MODEL_REVIEWER: ${{ vars.BOUCLE_FALLBACK_MODEL_REVIEWER || 'glm-5.2' }}
-  BOUCLE_FALLBACK_MODEL_E2E: ${{ vars.BOUCLE_FALLBACK_MODEL_E2E || 'deepseek-v4-flash' }}
+  BOUCLE_FALLBACK_MODEL_TRIAGE: ${{ vars.BOUCLE_FALLBACK_MODEL_TRIAGE || 'glm-5.3-flash' }}
+  BOUCLE_FALLBACK_MODEL_WORKER: ${{ vars.BOUCLE_FALLBACK_MODEL_WORKER || 'deepseek-v4.1-flash' }}
+  BOUCLE_FALLBACK_MODEL_REVIEWER: ${{ vars.BOUCLE_FALLBACK_MODEL_REVIEWER || 'glm-5.3-flash' }}
+  BOUCLE_FALLBACK_MODEL_E2E: ${{ vars.BOUCLE_FALLBACK_MODEL_E2E || 'deepseek-v4.1-flash' }}
   BOUCLE_FALLBACK_BASE_URL: ${{ secrets.BOUCLE_FALLBACK_BASE_URL || '' }}
   BOUCLE_FALLBACK_API_KEY: ${{ secrets.BOUCLE_FALLBACK_API_KEY || '' }}
   BOUCLE_MONO_USER: ${{ vars.BOUCLE_MONO_USER || 'false' }}
   BOUCLE_ALLOWED_USERS: ${{ vars.BOUCLE_ALLOWED_USERS || '' }}
+  # Entry policy: "label" (default) = opt-in, an issue opened with no
+  # boucle: label is left alone until a human adds boucle:triage or assigns
+  # the bot. "auto" = legacy, every new issue is taken into the loop.
+  BOUCLE_ENTRY_MODE: ${{ vars.BOUCLE_ENTRY_MODE || 'label' }}
+  # New-member onboarding (#339) — this block is the only path repo Variables
+  # reach the shell, so a missing line silently disables the feature on
+  # GitHub. The doctor polls the member list (no member webhook exists); the
+  # welcome issue is unlabelled and assigned to the newcomer.
+  BOUCLE_ONBOARD_ENABLED: ${{ vars.BOUCLE_ONBOARD_ENABLED || 'false' }}
+  BOUCLE_ONBOARD_LANG: ${{ vars.BOUCLE_ONBOARD_LANG || 'en' }}
+  BOUCLE_ONBOARD_DOC: ${{ vars.BOUCLE_ONBOARD_DOC || 'README.md' }}
+  BOUCLE_ONBOARD_EXCERPT_LINES: ${{ vars.BOUCLE_ONBOARD_EXCERPT_LINES || '40' }}
+  BOUCLE_ONBOARD_USERS: ${{ vars.BOUCLE_ONBOARD_USERS || '' }}
+  # Opportunistic doctor sweep at the end of dispatch — recovery rides
+  # the webhooks that arrive instead of a schedule that delivers 6.5% of
+  # its firings here. "auto" (default) = on for GitHub. See
+  # lib/boucle-ci/doctor.sh for the measurement.
+  BOUCLE_DOCTOR_ON_DISPATCH: ${{ vars.BOUCLE_DOCTOR_ON_DISPATCH || 'auto' }}
+  BOUCLE_DOCTOR_ON_DISPATCH_INTERVAL: ${{ vars.BOUCLE_DOCTOR_ON_DISPATCH_INTERVAL || '600' }}
   BOUCLE_VISION_ROUTING: ${{ vars.BOUCLE_VISION_ROUTING || 'enabled' }}
   BOUCLE_VISION_MODEL: ${{ vars.BOUCLE_VISION_MODEL || 'minimax-m3' }}
   BOUCLE_VISION_ROLES: ${{ vars.BOUCLE_VISION_ROLES || 'triage,worker,reviewer' }}
   BOUCLE_DEPLOY_MODE: ${{ vars.BOUCLE_DEPLOY_MODE || 'self' }}
   BOUCLE_REVIEW_MODE: ${{ vars.BOUCLE_REVIEW_MODE || 'preview' }}
   BOUCLE_E2E_COMMAND: ${{ vars.BOUCLE_E2E_COMMAND || '' }}
+  BOUCLE_GATE_COMMAND: ${{ vars.BOUCLE_GATE_COMMAND || '' }}
+  BOUCLE_GATE_COMMAND_TIMEOUT: ${{ vars.BOUCLE_GATE_COMMAND_TIMEOUT || '900' }}
+  BOUCLE_PROFILE: ${{ vars.BOUCLE_PROFILE || '' }}
+  BOUCLE_FRONT_PATHS: ${{ vars.BOUCLE_FRONT_PATHS || '' }}
+  BOUCLE_NONFRONT_PATHS: ${{ vars.BOUCLE_NONFRONT_PATHS || '' }}
   BOUCLE_E2E_COMMAND_TIMEOUT: ${{ vars.BOUCLE_E2E_COMMAND_TIMEOUT || '3600' }}
   BOUCLE_E2E_COMMAND_EVIDENCE_PARSER: ${{ vars.BOUCLE_E2E_COMMAND_EVIDENCE_PARSER || '' }}
   BOUCLE_EXTERNAL_DEPLOY_WAIT: ${{ vars.BOUCLE_EXTERNAL_DEPLOY_WAIT || '600' }}
   BOUCLE_REVIEW_CHECKS_WAIT: ${{ vars.BOUCLE_REVIEW_CHECKS_WAIT || '900' }}
   BOUCLE_PREVIEW_MARKER_PATH: ${{ vars.BOUCLE_PREVIEW_MARKER_PATH || '__boucle_commit__.txt' }}
   BOUCLE_DEPLOY_URL_REGEX: ${{ vars.BOUCLE_DEPLOY_URL_REGEX || 'https://[a-z0-9.-]+\\.pages\\.dev' }}
+  # ── Retro: periodic self-improvement sweep (#139) ──────────────────────────
+  # The doctor chains a `retro` workflow_dispatch (BOUCLE_ROLE=retro) once the
+  # cadence is due — NEVER through a second schedule entry: a second cron makes
+  # github.event_name == 'schedule' true for BOTH entries and double-runs the
+  # doctor. This block is the only path repo Variables reach the shell — a
+  # missing line silently disables the feature.
+  BOUCLE_RETRO_ENABLED: ${{ vars.BOUCLE_RETRO_ENABLED || 'true' }}
+  BOUCLE_RETRO_CONTRIBUTE: ${{ vars.BOUCLE_RETRO_CONTRIBUTE || 'auto' }}
+  BOUCLE_RETRO_EVERY_MERGES: ${{ vars.BOUCLE_RETRO_EVERY_MERGES || '10' }}
+  BOUCLE_RETRO_EVERY_DAYS: ${{ vars.BOUCLE_RETRO_EVERY_DAYS || '2' }}
+  BOUCLE_UPSTREAM_REPO: ${{ vars.BOUCLE_UPSTREAM_REPO || 'ankaboot-source/boucle' }}
+  BOUCLE_RETRO_DRY_RUN: ${{ vars.BOUCLE_RETRO_DRY_RUN || 'false' }}
+  # Never defaulted: absent, the retro degrades fail-open (no-op + doctor
+  # advisory) instead of failing. Secrets reach the shell through this block
+  # only — without this line BOUCLE_UPSTREAM_TOKEN is always unset.
+  BOUCLE_UPSTREAM_TOKEN: ${{ secrets.BOUCLE_UPSTREAM_TOKEN }}
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  PI_AUTH: ${{ secrets.PI_AUTH }}
+
 
 # `metadata: read` is a GitHub *App* permission, not a workflow one — the
 # workflow `permissions:` block only accepts the scopes listed at
@@ -178,14 +272,27 @@ permissions:
 # Serial merge: only one merger job at a time (lesson #8, #10).
 # Per-issue serialization: worker/reviewer/e2e for the same issue don't overlap.
 #
-# Two separate groups, mirroring the GitLab resource_group architecture
+# Three separate lanes, mirroring the GitLab resource_group architecture
 # (dispatch: boucle-dispatch, worker/reviewer/e2e: boucle-issue-$BOUCLE_ISSUE):
 #
 #   - workflow_dispatch (chain_to_role) → boucle-issue-<BOUCLE_ISSUE>
 #     Serializes role-specific runs (worker/reviewer/e2e) per issue, so two
 #     worker runs or two reviewer runs for the same issue queue, not overlap.
 #
-#   - webhook events (issues, issue_comment, pull_request, schedule) → boucle-dispatch-<issue|run_id>
+#   - issue_comment / pull_request_review_comment → boucle-dispatch-note-<issue|PR|run_id>
+#     Comment dispatches get their OWN lane because they carry the
+#     amend-in-flight path (dispatch.sh boucle:working branch): a human
+#     comment during a worker run must re-trigger the worker. GitHub
+#     Actions de-duplicates QUEUED runs inside one concurrency group even
+#     with cancel-in-progress: false, so a comment dispatch still waiting
+#     for a runner is cancelled by any newer run in the same group —
+#     notably the issues:labeled webhook of the worker's OWN terminal
+#     transition (observed on a consumer: the amend dispatch was
+#     cancelled 34s after the comment, the worker transitioned to
+#     boucle:review, the amendment never reached a worker, and the
+#     reviewer graded the wrong file against the frozen spec).
+#
+#   - other webhook events (issues, pull_request, schedule) → boucle-dispatch-<issue|run_id>
 #     The dispatch job is a fast router; it must NOT compete with a
 #     chain_to_role workflow_dispatch for the same concurrency slot.
 #     Previously both shared one group, so the issues webhook fired by
@@ -194,11 +301,37 @@ permissions:
 #     boucle:review and no-op'd, leaving the reviewer untriggered and the
 #     issue stuck at boucle:review until the doctor's stuck-issue recovery
 #     fired — producing the "FAIL loops" pattern (consumer 2026-08).
+#
+# Dispatch runs in different lanes may overlap in time; that is safe —
+# dispatch is a fast, idempotent router, and the role jobs it chains are
+# serialized per issue by their own job-level concurrency groups.
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && format('boucle-issue-{0}', github.event.inputs.BOUCLE_ISSUE) || format('boucle-dispatch-{0}', github.event.issue.number || github.event.pull_request.number || github.run_id) }}
+  group: ${{ github.event_name == 'workflow_dispatch' && format('boucle-issue-{0}', github.event.inputs.BOUCLE_ISSUE) || (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') && format('boucle-dispatch-note-{0}', github.event.issue.number || github.event.pull_request.number || github.run_id) || format('boucle-dispatch-{0}', github.event.issue.number || github.event.pull_request.number || github.run_id) }}
   cancel-in-progress: false
 
 # ── Jobs ────────────────────────────────────────────────────────────────────────
+#
+# EVERY job below opens with `vars.BOUCLE_ENABLED != 'false'`. That gate is the
+# master switch README.md and LOOP.md have always documented ("`false` to pause
+# boucle") and this file never implemented: .gitlab-ci.yml carried 16 of them,
+# this workflow carried zero. A consumer who set BOUCLE_ENABLED=false to stop
+# the noise got every job running exactly as before — dispatch on every issue,
+# comment and PR event, the doctor on every schedule firing, deploy on every
+# push — with no way to turn any of it off short of deleting the workflow.
+# `bin/setup` has been creating the variable on GitHub installs the whole time
+# (`gh variable set BOUCLE_ENABLED --body true`); nothing read it.
+#
+# The polarity differs from GitLab on purpose. GitLab gates on
+# `$BOUCLE_ENABLED != "true" → never`: fail-CLOSED, so a project missing the
+# variable runs nothing. Applying that here would silence every GitHub install
+# whose variable predates or outlives that setup line — an autonomous loop
+# going quiet with no error is the worst failure mode this harness has. So:
+# unset reads as ENABLED, which is also the documented default (`true`), and
+# only an explicit `false` pauses. GitHub's `!=` on strings is
+# case-insensitive, so `False` and `FALSE` pause too.
+#
+# A job whose `if` is false is skipped without allocating a runner: the pause
+# is free, not a fleet of no-op jobs.
 jobs:
   # ── check: lint + tests on push/PR to default branch ─────────────────────────
   check:
@@ -207,28 +340,39 @@ jobs:
     # have a Makefile, test/ directory, or bats tests. Running `make check` on
     # a consumer fails and sends spurious failure notifications.
     if: |
-      github.repository == 'ankaboot-source/boucle'
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && github.repository == 'ankaboot-source/boucle'
       && (github.event_name == 'push' || github.event_name == 'pull_request')
       && !contains(github.event.head_commit.message, '[skip ci]')
     steps:
       # test/*.bats load bats-support/bats-assert from test/test_helper/, which
       # are git submodules. Without them every test aborts in setup() with
       # "Could not find .../bats-support/load".
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      # `make check` = lint (shellcheck + shfmt) + test (bats). ubuntu-latest
+      # `make check` = lint (bin/check-shell: bash -n + shellcheck + trap
+      # ordering, then shfmt) + test (bats). ubuntu-latest
       # ships shellcheck but neither shfmt nor bats, and the Makefile guards
       # abort the job on the first missing one — so install them here. Pinned:
       # an shfmt minor bump can change formatting and would fail `shfmt -d` on
-      # untouched files.
+      # untouched files. The shfmt pin MUST stay in sync with
+      # bin/check-bootstrap.sh (GitLab CI) and .pre-commit-config.yaml
+      # (local hooks): a drift means code formatted by the hooks fails CI
+      # (2026-08: this job pinned 3.10.0 while hooks and GitLab CI used
+      # 3.13.1 — recurring red check runs).
+      # bats is the one pin that CANNOT match bin/check-bootstrap.sh: that
+      # script installs the 1.14.0 source tarball, and npm's `bats` package
+      # stops at 1.13.0. Both run the same suite green; bump this line when
+      # npm publishes 1.14.0.
       - name: Install lint/test tooling
         env:
-          SHFMT_VERSION: '3.10.0'
-          BATS_VERSION: '1.11.0'
+          SHFMT_VERSION: '3.14.1'
+          BATS_VERSION: '1.13.0'
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.local/bin"
@@ -254,17 +398,17 @@ jobs:
     # Only run on the engine repo itself (ankaboot-source/boucle), never on
     # consumers — the smoke test sources bin/forge/common.sh directly, which
     # only exists at the engine root, not inside the .boucle/ submodule.
-    if: github.repository == 'ankaboot-source/boucle'
+    if: vars.BOUCLE_ENABLED != 'false' && github.repository == 'ankaboot-source/boucle' && github.ref_type != 'tag'
     runs-on: ubuntu-latest
     continue-on-error: true  # boucle manages its own retries — exit 1 is normal (dispatch ABORT, reviewer re-trigger, etc.)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Bootstrap chain smoke test
         run: |
           set -euo pipefail
-          export BOUCLE_HOME="$PWD" BOUCLE_FORGE=gitlab BOUCLE_FORGE_HOST=framagit.org
+          export BOUCLE_HOME="$PWD" BOUCLE_FORGE=gitlab BOUCLE_FORGE_HOST=gitlab.example.com
           source bin/forge/common.sh
           forge_init
           source lib/boucle.sh
@@ -286,19 +430,23 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true  # boucle manages its own retries — exit 1 is normal (dispatch ABORT, reviewer re-trigger, etc.)
     if: |
-      github.event_name == 'issues'
-      || github.event_name == 'pull_request'
-      || github.event_name == 'issue_comment'
-      || github.event_name == 'pull_request_review'
-      || github.event_name == 'pull_request_review_comment'
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && (
+        github.event_name == 'issues'
+        || github.event_name == 'pull_request'
+        || github.event_name == 'issue_comment'
+        || github.event_name == 'pull_request_review'
+        || github.event_name == 'pull_request_review_comment'
+      )
     outputs:
       issue-iid: ${{ steps.dispatch.outputs.issue-iid }}
       role: ${{ steps.dispatch.outputs.role }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Install dependencies
@@ -306,7 +454,7 @@ jobs:
           apt-get update -qq && apt-get install -y -qq curl jq git
           npm install -g glab 2>/dev/null || true
           # Install jcode coding agent (standalone Rust binary)
-          JCODE_VER="${JCODE_VERSION:-v0.75.3}"
+          JCODE_VER="${JCODE_VERSION:-v1.12.0}"
           if ! command -v jcode &>/dev/null || ! jcode --version 2>/dev/null | grep -q "$JCODE_VER"; then
             echo "Installing jcode coding agent (standalone binary, $JCODE_VER)..."
             mkdir -p "$HOME/.local/bin"
@@ -330,7 +478,35 @@ jobs:
             *) exit 0 ;;
           esac
           [ "$_BRANCH" = "$BOUCLE_DEFAULT_BRANCH" ] || exit 0
-          bash "$PWD/.boucle/bin/update" || echo "[boucle] WARN: self-update failed, continuing with current version" >&2
+          # Orphan guard: if the submodule SHA is not reachable from the
+          # engine's main (force-push rewrote history), bin/update at the
+          # orphaned SHA may be buggy and cannot self-update. Recover by
+          # force-updating the submodule to main HEAD directly, bypassing
+          # bin/update. This prevents a bootstrap deadlock where a buggy
+          # old bin/update cannot pull the fix for its own bug.
+          #
+          # Shallow-safety: jobs that check out without fetch-depth: 0 get a
+          # shallow submodule clone (--depth=1), where merge-base cannot see
+          # across the shallow boundary and would flag EVERY pinned SHA as
+          # orphaned each time engine main advances — force-bumping the
+          # engine on every run. Unshallow before checking; if the clone
+          # cannot be deepened, skip recovery (a false positive is worse
+          # than a miss: full-depth jobs like worker still catch orphans).
+          if git -C .boucle fetch origin main 2>/dev/null; then
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" = "true" ]; then
+              git -C .boucle fetch --unshallow origin 2>/dev/null || true
+            fi
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" != "true" ] &&
+              ! git -C .boucle merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+              echo "[boucle] WARN: submodule SHA orphaned (not on engine main) — recovering to main HEAD"
+              git -C .boucle checkout origin/main 2>/dev/null
+              git add .boucle
+              git config user.email "${BOUCLE_BOT_EMAIL:-boucle-bot@boucle.local}"
+              git config user.name "${BOUCLE_BOT_USERNAME:-up-bot}"
+              git commit -m "chore(boucle): recover orphaned submodule to main HEAD" > /dev/null 2>&1 || true
+              git push 2>/dev/null || echo "[boucle] WARN: orphan recovery push failed, will retry next pipeline" >&2
+            fi
+          fi
       - name: Dispatch
         id: dispatch
         run: |
@@ -341,27 +517,100 @@ jobs:
             echo "issue-iid=$(cat .boucle-issue)" >> "$GITHUB_OUTPUT"
             echo "role=triage" >> "$GITHUB_OUTPUT"
           fi
+      # The doctor's `schedule` delivers 6.5% of what it asks for here
+      # (measured, 20 days — see lib/boucle-ci/doctor.sh). A webhook
+      # arrives, so the sweep rides one. Rate-limited inside the stage; the
+      # schedule stays as the backstop.
+      #
+      # if: always() is the point — a dispatch no-op exits non-zero BY
+      # DESIGN (the anti-accumulation trap), and that is exactly a run
+      # whose sweep is worth having. `|| true` because nothing in a
+      # best-effort sweep is worth failing the loop's most critical job.
+      - name: Doctor sweep (opportunistic)
+        if: always()
+        run: |
+          export BOUCLE_PROJECT_ID="${{ github.repository }}"
+          [ -d .boucle ] && export BOUCLE_HOME="$PWD/.boucle"
+          $BOUCLE_HOME/bin/boucle-ci doctor-opportunistic || true
+
+  # ── ops-observe: agent-free fleet collector (#204) ───────────────────────────
+  # The observe identity's SSH key is scoped to the `ops-observe` environment
+  # and reaches THIS job only. It never invokes bin/jc; triage/reviewer download
+  # its ops-snapshot.md artifact as read-only evidence. In the e2e role it runs
+  # the collector + `ops_smoke` checks and hands its exit code to the shared
+  # command-mode e2e verdict; the agent e2e job carries no key and skips.
+  ops-observe:
+    # No ubuntu-latest fallback: the credential-holding jobs run on the
+    # dedicated ops runner. bin/setup --profile ops refuses an install without
+    # BOUCLE_OPS_RUNS_ON.
+    runs-on: ${{ vars.BOUCLE_OPS_RUNS_ON }}
+    if: |
+      always() && vars.BOUCLE_ENABLED != 'false' && github.ref_type != 'tag' && vars.BOUCLE_PROFILE == 'ops'
+      && (
+        needs.dispatch.outputs.issue-iid != ''
+        || (github.event_name == 'workflow_dispatch' && (github.event.inputs.BOUCLE_ROLE == 'triage' || github.event.inputs.BOUCLE_ROLE == 'reviewer' || github.event.inputs.BOUCLE_ROLE == 'e2e'))
+      )
+    needs: [dispatch]
+    environment:
+      name: ops-observe
+    concurrency:
+      group: boucle-ops-observe
+      cancel-in-progress: false
+    timeout-minutes: 10
+    env:
+      BOUCLE_ISSUE: ${{ github.event.inputs.BOUCLE_ISSUE || needs.dispatch.outputs.issue-iid }}
+      BOUCLE_ROLE: ${{ github.event.inputs.BOUCLE_ROLE }}
+      BOUCLE_OPS_TARGET: observe
+      BOUCLE_OPS_SSH_KEY: ${{ secrets.BOUCLE_OPS_SSH_KEY }}
+    steps:
+      # fetch-depth: 0 + all branches so origin/<default> (the inventory and
+      # known_hosts source, never a PR branch) is available.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: true
+      - name: Fleet collector
+        run: |
+          : "${BOUCLE_OPS_RUNS_ON:?BOUCLE_OPS_RUNS_ON is required by the ops-observe job (see bin/setup --profile ops)}"
+          [ -d .boucle ] && export BOUCLE_HOME="$PWD/.boucle"
+          case "${BOUCLE_ROLE:-}" in
+            e2e) "$BOUCLE_HOME/bin/boucle-ci" ops-observe --e2e ;;
+            *) "$BOUCLE_HOME/bin/boucle-ci" ops-observe ;;
+          esac
+      - name: Upload fleet snapshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: boucle-ops-snapshot-${{ github.run_id }}
+          path: |
+            ops-snapshot.json
+            ops-snapshot.md
+          if-no-files-found: ignore
+          retention-days: 7
 
   # ── triage: analyze issue, post structured comment ───────────────────────────
   triage:
-    needs: dispatch
+    needs: [dispatch, ops-observe]
     runs-on: ${{ vars.BOUCLE_RUNS_ON || 'ubuntu-latest' }}
     continue-on-error: true  # boucle manages its own retries — exit 1 is normal (dispatch ABORT, reviewer re-trigger, etc.)
     # The doctor re-triggers triage via workflow_dispatch with an empty
-    # BOUCLE_ROLE (chain_to_role "$IID" ""). On GitLab, triage runs on
-    # `trigger` with empty BOUCLE_ROLE; on GitHub, dispatch doesn't run on
-    # workflow_dispatch, so `needs: dispatch` would skip triage. `always()`
+    # BOUCLE_ROLE (chain_to_role "$IID" ""). On GitLab the same call targets
+    # the triage role, which runs on `trigger` (#371); on GitHub, dispatch
+    # doesn't run on workflow_dispatch, so `needs: dispatch` would skip
+    # triage. `always()`
     # lets triage evaluate its `if` even when dispatch was skipped, and the
     # workflow_dispatch branch lets the doctor's re-trigger reach triage
     # (GitHub parity with GitLab's `$CI_PIPELINE_SOURCE == "trigger"` rule).
     if: |
-      always() && (
+      always() && vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && (
         needs.dispatch.outputs.issue-iid != ''
         || (github.event_name == 'workflow_dispatch' && (github.event.inputs.BOUCLE_ROLE == '' || github.event.inputs.BOUCLE_ROLE == 'triage'))
       )
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Setup
@@ -369,7 +618,7 @@ jobs:
           apt-get update -qq && apt-get install -y -qq curl jq git
           npm install -g glab 2>/dev/null || true
           # Install jcode coding agent (standalone Rust binary)
-          JCODE_VER="${JCODE_VERSION:-v0.75.3}"
+          JCODE_VER="${JCODE_VERSION:-v1.12.0}"
           if ! command -v jcode &>/dev/null || ! jcode --version 2>/dev/null | grep -q "$JCODE_VER"; then
             echo "Installing jcode coding agent (standalone binary, $JCODE_VER)..."
             mkdir -p "$HOME/.local/bin"
@@ -391,7 +640,45 @@ jobs:
             *) exit 0 ;;
           esac
           [ "$_BRANCH" = "$BOUCLE_DEFAULT_BRANCH" ] || exit 0
+          # Orphan guard: if the submodule SHA is not reachable from the
+          # engine's main (force-push rewrote history), bin/update at the
+          # orphaned SHA may be buggy and cannot self-update. Recover by
+          # force-updating the submodule to main HEAD directly, bypassing
+          # bin/update. This prevents a bootstrap deadlock where a buggy
+          # old bin/update cannot pull the fix for its own bug.
+          #
+          # Shallow-safety: jobs that check out without fetch-depth: 0 get a
+          # shallow submodule clone (--depth=1), where merge-base cannot see
+          # across the shallow boundary and would flag EVERY pinned SHA as
+          # orphaned each time engine main advances — force-bumping the
+          # engine on every run. Unshallow before checking; if the clone
+          # cannot be deepened, skip recovery (a false positive is worse
+          # than a miss: full-depth jobs like worker still catch orphans).
+          if git -C .boucle fetch origin main 2>/dev/null; then
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" = "true" ]; then
+              git -C .boucle fetch --unshallow origin 2>/dev/null || true
+            fi
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" != "true" ] &&
+              ! git -C .boucle merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+              echo "[boucle] WARN: submodule SHA orphaned (not on engine main) — recovering to main HEAD"
+              git -C .boucle checkout origin/main 2>/dev/null
+              git add .boucle
+              git config user.email "${BOUCLE_BOT_EMAIL:-boucle-bot@boucle.local}"
+              git config user.name "${BOUCLE_BOT_USERNAME:-up-bot}"
+              git commit -m "chore(boucle): recover orphaned submodule to main HEAD" > /dev/null 2>&1 || true
+              git push 2>/dev/null || echo "[boucle] WARN: orphan recovery push failed, will retry next pipeline" >&2
+            fi
+          fi
           bash "$PWD/.boucle/bin/update" || echo "[boucle] WARN: self-update failed, continuing with current version" >&2
+      - name: Download fleet snapshot (ops)
+        if: vars.BOUCLE_PROFILE == 'ops'
+        uses: actions/download-artifact@v7
+        with:
+          name: boucle-ops-snapshot-${{ github.run_id }}
+          path: .
+        # The artifact is absent on non-ops installs (where the collector job
+        # is excluded); triage must still run there.
+        continue-on-error: true
       - name: Triage
         env:
           BOUCLE_ISSUE: ${{ github.event.inputs.BOUCLE_ISSUE || needs.dispatch.outputs.issue-iid }}
@@ -404,22 +691,36 @@ jobs:
       # from the log before every exit path, so this is safe to upload.
       - name: Upload agent transcript
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: boucle-agent-log-triage-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             .boucle/**/agent-output.log
             .boucle-state/**/agent-output.log
+            .boucle-state/**/session/
+            .boucle-state/**/health.jsonl
+            .boucle-state/**/cost.json
+            .boucle-state/**/skills-used.json
+          # .boucle-state/ is a DOTTED directory, and upload-artifact v4
+          # defaults include-hidden-files to false — so every path above
+          # matched nothing and no artifact was ever produced, however
+          # correct the patterns looked. The agent transcript this step is
+          # named for has been silently absent all along.
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
 
-  # ── worker: implement on branch boucle/<iid> ─────────────────────────────────
+  # ── worker: implement on branch boucle/<iid>-<slug> ──────────────────────────
   worker:
     runs-on: ${{ vars.BOUCLE_RUNS_ON || 'ubuntu-latest' }}
     continue-on-error: true  # boucle manages its own retries — exit 1 is normal (dispatch ABORT, reviewer re-trigger, etc.)
     if: |
-      (github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'worker')
-      || (github.event_name == 'issues' && contains(github.event.action, 'labeled') && contains(github.event.label.name, 'boucle:todo'))
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && (
+        (github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'worker')
+        || (github.event_name == 'issues' && contains(github.event.action, 'labeled') && contains(github.event.label.name, 'boucle:todo'))
+      )
     timeout-minutes: 30
     # Job-level concurrency: serialize ALL worker runs for the same issue,
     # regardless of trigger source (workflow_dispatch from chain_to_role OR
@@ -431,11 +732,16 @@ jobs:
     # `resource_group: boucle-issue-$BOUCLE_ISSUE` on the worker job.
     # cancel-in-progress: false queues the second run instead of cancelling
     # the first — a worker mid-build must not be killed by a re-trigger.
+    # The group prefix MUST differ from the workflow-level concurrency group
+    # (boucle-issue-<N> for workflow_dispatch runs): an identical string at
+    # both levels made GitHub's scheduler reject the job instantly — 0 steps,
+    # no runner, no logs (2026-08-20: every worker dispatch failed for 10h,
+    # doctor loop re-dispatched forever).
     concurrency:
-      group: boucle-issue-${{ github.event.inputs.BOUCLE_ISSUE || github.event.issue.number }}
+      group: boucle-worker-${{ github.event.inputs.BOUCLE_ISSUE || github.event.issue.number }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: true
@@ -447,7 +753,7 @@ jobs:
       # submodule on consumers): git submodule update clobbers anything
       # inside the submodule, so state must never ride along with the engine.
       - name: Restore boucle state cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/boucle-state
           key: boucle-state-${{ github.event.inputs.BOUCLE_ISSUE || github.event.issue.number || 'default' }}
@@ -456,7 +762,7 @@ jobs:
           apt-get update -qq && apt-get install -y -qq curl jq git
           npm install -g glab 2>/dev/null || true
           # Install jcode coding agent (standalone Rust binary)
-          JCODE_VER="${JCODE_VERSION:-v0.75.3}"
+          JCODE_VER="${JCODE_VERSION:-v1.12.0}"
           if ! command -v jcode &>/dev/null || ! jcode --version 2>/dev/null | grep -q "$JCODE_VER"; then
             echo "Installing jcode coding agent (standalone binary, $JCODE_VER)..."
             mkdir -p "$HOME/.local/bin"
@@ -467,6 +773,16 @@ jobs:
             mv "$JCODE_TMP/jcode-linux-x86_64.bin" "$HOME/.local/bin/jcode"
             chmod +x "$HOME/.local/bin/jcode"
           fi
+          # shfmt for the worker's pre-push format pass (lib/boucle-ci/worker.sh).
+          # Hooks do not run in CI (not installed; safety-net commits use
+          # --no-verify), so without this the agent's shell edits can reach
+          # the branch unformatted and fail the `check` gate. Pin MUST stay
+          # in sync with the check job above and bin/check-bootstrap.sh.
+          SHFMT_VER="3.14.1"
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL -o "$HOME/.local/bin/shfmt" \
+            "https://github.com/mvdan/sh/releases/download/v${SHFMT_VER}/shfmt_v${SHFMT_VER}_linux_amd64"
+          chmod +x "$HOME/.local/bin/shfmt"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Self-update
         run: |
@@ -478,6 +794,35 @@ jobs:
             *) exit 0 ;;
           esac
           [ "$_BRANCH" = "$BOUCLE_DEFAULT_BRANCH" ] || exit 0
+          # Orphan guard: if the submodule SHA is not reachable from the
+          # engine's main (force-push rewrote history), bin/update at the
+          # orphaned SHA may be buggy and cannot self-update. Recover by
+          # force-updating the submodule to main HEAD directly, bypassing
+          # bin/update. This prevents a bootstrap deadlock where a buggy
+          # old bin/update cannot pull the fix for its own bug.
+          #
+          # Shallow-safety: jobs that check out without fetch-depth: 0 get a
+          # shallow submodule clone (--depth=1), where merge-base cannot see
+          # across the shallow boundary and would flag EVERY pinned SHA as
+          # orphaned each time engine main advances — force-bumping the
+          # engine on every run. Unshallow before checking; if the clone
+          # cannot be deepened, skip recovery (a false positive is worse
+          # than a miss: full-depth jobs like worker still catch orphans).
+          if git -C .boucle fetch origin main 2>/dev/null; then
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" = "true" ]; then
+              git -C .boucle fetch --unshallow origin 2>/dev/null || true
+            fi
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" != "true" ] &&
+              ! git -C .boucle merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+              echo "[boucle] WARN: submodule SHA orphaned (not on engine main) — recovering to main HEAD"
+              git -C .boucle checkout origin/main 2>/dev/null
+              git add .boucle
+              git config user.email "${BOUCLE_BOT_EMAIL:-boucle-bot@boucle.local}"
+              git config user.name "${BOUCLE_BOT_USERNAME:-up-bot}"
+              git commit -m "chore(boucle): recover orphaned submodule to main HEAD" > /dev/null 2>&1 || true
+              git push 2>/dev/null || echo "[boucle] WARN: orphan recovery push failed, will retry next pipeline" >&2
+            fi
+          fi
           bash "$PWD/.boucle/bin/update" || echo "[boucle] WARN: self-update failed, continuing with current version" >&2
       - name: Worker
         env:
@@ -490,17 +835,27 @@ jobs:
           $BOUCLE_HOME/bin/boucle-ci worker
       - name: Upload agent transcript
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: boucle-agent-log-worker-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             .boucle/**/agent-output.log
             .boucle-state/**/agent-output.log
+            .boucle-state/**/session/
+            .boucle-state/**/health.jsonl
+            .boucle-state/**/cost.json
+            .boucle-state/**/skills-used.json
+          # .boucle-state/ is a DOTTED directory, and upload-artifact v4
+          # defaults include-hidden-files to false — so every path above
+          # matched nothing and no artifact was ever produced, however
+          # correct the patterns looked. The agent transcript this step is
+          # named for has been silently absent all along.
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
       - name: Save boucle state cache
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/boucle-state
           key: boucle-state-${{ github.event.inputs.BOUCLE_ISSUE || github.event.issue.number || 'default' }}
@@ -510,18 +865,24 @@ jobs:
     runs-on: ${{ vars.BOUCLE_RUNS_ON || 'ubuntu-latest' }}
     continue-on-error: true  # boucle manages its own retries — exit 1 is normal (dispatch ABORT, reviewer re-trigger, etc.)
     if: |
-      github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'reviewer'
+      always() && vars.BOUCLE_ENABLED != 'false' && github.ref_type != 'tag'
+      && github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'reviewer'
+    needs: [ops-observe]
     timeout-minutes: 30
     # Job-level concurrency: serialize reviewer runs per issue (mirrors
     # GitLab's resource_group: boucle-issue-$BOUCLE_ISSUE). The reviewer
     # only triggers on workflow_dispatch today, but this is defense-in-depth
     # — a future trigger path (e.g. pull_request_review) would otherwise
     # race the workflow_dispatch re-trigger path.
+    # The group prefix MUST differ from the workflow-level concurrency group
+    # (boucle-issue-<N>): an identical string at both levels deadlocks the
+    # scheduler — the job tries to acquire the lock its own run already holds
+    # and GitHub fails it instantly (0 steps, no runner, no logs).
     concurrency:
-      group: boucle-issue-${{ github.event.inputs.BOUCLE_ISSUE }}
+      group: boucle-reviewer-${{ github.event.inputs.BOUCLE_ISSUE }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: true
@@ -530,7 +891,7 @@ jobs:
           apt-get update -qq && apt-get install -y -qq curl jq git
           npm install -g glab 2>/dev/null || true
           # Install jcode coding agent (standalone Rust binary)
-          JCODE_VER="${JCODE_VERSION:-v0.75.3}"
+          JCODE_VER="${JCODE_VERSION:-v1.12.0}"
           if ! command -v jcode &>/dev/null || ! jcode --version 2>/dev/null | grep -q "$JCODE_VER"; then
             echo "Installing jcode coding agent (standalone binary, $JCODE_VER)..."
             mkdir -p "$HOME/.local/bin"
@@ -552,7 +913,43 @@ jobs:
             *) exit 0 ;;
           esac
           [ "$_BRANCH" = "$BOUCLE_DEFAULT_BRANCH" ] || exit 0
+          # Orphan guard: if the submodule SHA is not reachable from the
+          # engine's main (force-push rewrote history), bin/update at the
+          # orphaned SHA may be buggy and cannot self-update. Recover by
+          # force-updating the submodule to main HEAD directly, bypassing
+          # bin/update. This prevents a bootstrap deadlock where a buggy
+          # old bin/update cannot pull the fix for its own bug.
+          #
+          # Shallow-safety: jobs that check out without fetch-depth: 0 get a
+          # shallow submodule clone (--depth=1), where merge-base cannot see
+          # across the shallow boundary and would flag EVERY pinned SHA as
+          # orphaned each time engine main advances — force-bumping the
+          # engine on every run. Unshallow before checking; if the clone
+          # cannot be deepened, skip recovery (a false positive is worse
+          # than a miss: full-depth jobs like worker still catch orphans).
+          if git -C .boucle fetch origin main 2>/dev/null; then
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" = "true" ]; then
+              git -C .boucle fetch --unshallow origin 2>/dev/null || true
+            fi
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" != "true" ] &&
+              ! git -C .boucle merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+              echo "[boucle] WARN: submodule SHA orphaned (not on engine main) — recovering to main HEAD"
+              git -C .boucle checkout origin/main 2>/dev/null
+              git add .boucle
+              git config user.email "${BOUCLE_BOT_EMAIL:-boucle-bot@boucle.local}"
+              git config user.name "${BOUCLE_BOT_USERNAME:-up-bot}"
+              git commit -m "chore(boucle): recover orphaned submodule to main HEAD" > /dev/null 2>&1 || true
+              git push 2>/dev/null || echo "[boucle] WARN: orphan recovery push failed, will retry next pipeline" >&2
+            fi
+          fi
           bash "$PWD/.boucle/bin/update" || echo "[boucle] WARN: self-update failed, continuing with current version" >&2
+      - name: Download fleet snapshot (ops)
+        if: vars.BOUCLE_PROFILE == 'ops'
+        uses: actions/download-artifact@v7
+        with:
+          name: boucle-ops-snapshot-${{ github.run_id }}
+          path: .
+        continue-on-error: true
       - name: Reviewer
         env:
           BOUCLE_ISSUE: ${{ github.event.inputs.BOUCLE_ISSUE }}
@@ -563,12 +960,22 @@ jobs:
           $BOUCLE_HOME/bin/boucle-ci reviewer
       - name: Upload agent transcript
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: boucle-agent-log-reviewer-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             .boucle/**/agent-output.log
             .boucle-state/**/agent-output.log
+            .boucle-state/**/session/
+            .boucle-state/**/health.jsonl
+            .boucle-state/**/cost.json
+            .boucle-state/**/skills-used.json
+          # .boucle-state/ is a DOTTED directory, and upload-artifact v4
+          # defaults include-hidden-files to false — so every path above
+          # matched nothing and no artifact was ever produced, however
+          # correct the patterns looked. The agent transcript this step is
+          # named for has been silently absent all along.
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
 
@@ -577,13 +984,15 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true  # boucle manages its own retries — exit 1 is normal (dispatch ABORT, reviewer re-trigger, etc.)
     if: |
-      github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'merger'
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'merger'
     timeout-minutes: 10
     concurrency:
       group: boucle-merge
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: true
@@ -592,7 +1001,7 @@ jobs:
           apt-get update -qq && apt-get install -y -qq curl jq git
           npm install -g glab 2>/dev/null || true
           # Install jcode coding agent (standalone Rust binary)
-          JCODE_VER="${JCODE_VERSION:-v0.75.3}"
+          JCODE_VER="${JCODE_VERSION:-v1.12.0}"
           if ! command -v jcode &>/dev/null || ! jcode --version 2>/dev/null | grep -q "$JCODE_VER"; then
             echo "Installing jcode coding agent (standalone binary, $JCODE_VER)..."
             mkdir -p "$HOME/.local/bin"
@@ -614,6 +1023,35 @@ jobs:
             *) exit 0 ;;
           esac
           [ "$_BRANCH" = "$BOUCLE_DEFAULT_BRANCH" ] || exit 0
+          # Orphan guard: if the submodule SHA is not reachable from the
+          # engine's main (force-push rewrote history), bin/update at the
+          # orphaned SHA may be buggy and cannot self-update. Recover by
+          # force-updating the submodule to main HEAD directly, bypassing
+          # bin/update. This prevents a bootstrap deadlock where a buggy
+          # old bin/update cannot pull the fix for its own bug.
+          #
+          # Shallow-safety: jobs that check out without fetch-depth: 0 get a
+          # shallow submodule clone (--depth=1), where merge-base cannot see
+          # across the shallow boundary and would flag EVERY pinned SHA as
+          # orphaned each time engine main advances — force-bumping the
+          # engine on every run. Unshallow before checking; if the clone
+          # cannot be deepened, skip recovery (a false positive is worse
+          # than a miss: full-depth jobs like worker still catch orphans).
+          if git -C .boucle fetch origin main 2>/dev/null; then
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" = "true" ]; then
+              git -C .boucle fetch --unshallow origin 2>/dev/null || true
+            fi
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" != "true" ] &&
+              ! git -C .boucle merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+              echo "[boucle] WARN: submodule SHA orphaned (not on engine main) — recovering to main HEAD"
+              git -C .boucle checkout origin/main 2>/dev/null
+              git add .boucle
+              git config user.email "${BOUCLE_BOT_EMAIL:-boucle-bot@boucle.local}"
+              git config user.name "${BOUCLE_BOT_USERNAME:-up-bot}"
+              git commit -m "chore(boucle): recover orphaned submodule to main HEAD" > /dev/null 2>&1 || true
+              git push 2>/dev/null || echo "[boucle] WARN: orphan recovery push failed, will retry next pipeline" >&2
+            fi
+          fi
           bash "$PWD/.boucle/bin/update" || echo "[boucle] WARN: self-update failed, continuing with current version" >&2
       - name: Merger
         env:
@@ -622,16 +1060,67 @@ jobs:
           export BOUCLE_PROJECT_ID="${{ github.repository }}"
           [ -d .boucle ] && export BOUCLE_HOME="$PWD/.boucle"
           $BOUCLE_HOME/bin/boucle-ci merger
+      # A terminal transition can happen here (merge → done/human) and writes
+      # the metrics liveness event into health.jsonl. Upload it, or a failed
+      # publish leaves no trace once the runner is gone.
+      - name: Upload metrics health
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: boucle-metrics-health-merger-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .boucle-state/**/health.jsonl
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ── automerge: merge bot chore PRs (serial) ─────────────────────────────
+  automerge:
+    runs-on: ${{ vars.BOUCLE_RUNS_ON || 'ubuntu-latest' }}
+    continue-on-error: true  # boucle manages its own retries — exit 1 is normal
+    if: |
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'automerge'
+    timeout-minutes: 15
+    concurrency:
+      group: boucle-merge
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Setup
+        # No jcode: the automerge role runs NO agent — API calls, one
+        # merge, at most one deploy.
+        run: |
+          apt-get update -qq && apt-get install -y -qq curl jq git
+          npm install -g glab 2>/dev/null || true
+      - name: Self-update
+        run: |
+          [ "${BOUCLE_UPDATE_DISABLE:-false}" = "true" ] && exit 0
+          [ -d .boucle/bin ] || exit 0
+          [ "${BOUCLE_PIPELINE_SOURCE:-}" = "push" ] && exit 0
+          bash "$PWD/.boucle/bin/update" || echo "[boucle] WARN: self-update failed, continuing with current version" >&2
+      - name: Automerge
+        env:
+          BOUCLE_AUTOMERGE_MR: ${{ github.event.inputs.BOUCLE_AUTOMERGE_MR }}
+        run: |
+          export BOUCLE_PROJECT_ID="${{ github.repository }}"
+          [ -d .boucle ] && export BOUCLE_HOME="$PWD/.boucle"
+          $BOUCLE_HOME/bin/boucle-ci automerge
 
   # ── post-merge: poll deploy, trigger e2e ──────────────────────────────────────
   post-merge:
     runs-on: ubuntu-latest
     continue-on-error: true  # boucle manages its own retries — exit 1 is normal (dispatch ABORT, reviewer re-trigger, etc.)
     if: |
-      github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'post-merge'
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'post-merge'
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Setup
@@ -639,7 +1128,7 @@ jobs:
           apt-get update -qq && apt-get install -y -qq curl jq git
           npm install -g glab 2>/dev/null || true
           # Install jcode coding agent (standalone Rust binary)
-          JCODE_VER="${JCODE_VERSION:-v0.75.3}"
+          JCODE_VER="${JCODE_VERSION:-v1.12.0}"
           if ! command -v jcode &>/dev/null || ! jcode --version 2>/dev/null | grep -q "$JCODE_VER"; then
             echo "Installing jcode coding agent (standalone binary, $JCODE_VER)..."
             mkdir -p "$HOME/.local/bin"
@@ -661,6 +1150,35 @@ jobs:
             *) exit 0 ;;
           esac
           [ "$_BRANCH" = "$BOUCLE_DEFAULT_BRANCH" ] || exit 0
+          # Orphan guard: if the submodule SHA is not reachable from the
+          # engine's main (force-push rewrote history), bin/update at the
+          # orphaned SHA may be buggy and cannot self-update. Recover by
+          # force-updating the submodule to main HEAD directly, bypassing
+          # bin/update. This prevents a bootstrap deadlock where a buggy
+          # old bin/update cannot pull the fix for its own bug.
+          #
+          # Shallow-safety: jobs that check out without fetch-depth: 0 get a
+          # shallow submodule clone (--depth=1), where merge-base cannot see
+          # across the shallow boundary and would flag EVERY pinned SHA as
+          # orphaned each time engine main advances — force-bumping the
+          # engine on every run. Unshallow before checking; if the clone
+          # cannot be deepened, skip recovery (a false positive is worse
+          # than a miss: full-depth jobs like worker still catch orphans).
+          if git -C .boucle fetch origin main 2>/dev/null; then
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" = "true" ]; then
+              git -C .boucle fetch --unshallow origin 2>/dev/null || true
+            fi
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" != "true" ] &&
+              ! git -C .boucle merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+              echo "[boucle] WARN: submodule SHA orphaned (not on engine main) — recovering to main HEAD"
+              git -C .boucle checkout origin/main 2>/dev/null
+              git add .boucle
+              git config user.email "${BOUCLE_BOT_EMAIL:-boucle-bot@boucle.local}"
+              git config user.name "${BOUCLE_BOT_USERNAME:-up-bot}"
+              git commit -m "chore(boucle): recover orphaned submodule to main HEAD" > /dev/null 2>&1 || true
+              git push 2>/dev/null || echo "[boucle] WARN: orphan recovery push failed, will retry next pipeline" >&2
+            fi
+          fi
           bash "$PWD/.boucle/bin/update" || echo "[boucle] WARN: self-update failed, continuing with current version" >&2
       - name: Post-merge
         env:
@@ -670,15 +1188,24 @@ jobs:
           [ -d .boucle ] && export BOUCLE_HOME="$PWD/.boucle"
           $BOUCLE_HOME/bin/boucle-ci post-merge
 
-  # ── catchup: close issue after merge, cascade parent ─────────────────────────
+  # ── catchup: direct merge recovery → chain to post-merge ────────────────
+  # Runs on a direct PR merge (pull_request closed+merged) OR via
+  # workflow_dispatch from dispatch (which extracts the IID from the branch).
+  # Extracts BOUCLE_ISSUE from the branch name (boucle/<iid>-<slug>), posts an audit
+  # note, sets boucle:merging, and chains to post-merge for deploy + e2e.
   catchup:
     runs-on: ubuntu-latest
     continue-on-error: true  # boucle manages its own retries — exit 1 is normal (dispatch ABORT, reviewer re-trigger, etc.)
     if: |
-      github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && (
+        (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true)
+        || (github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'catchup')
+      )
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Setup
@@ -686,7 +1213,7 @@ jobs:
           apt-get update -qq && apt-get install -y -qq curl jq git
           npm install -g glab 2>/dev/null || true
           # Install jcode coding agent (standalone Rust binary)
-          JCODE_VER="${JCODE_VERSION:-v0.75.3}"
+          JCODE_VER="${JCODE_VERSION:-v1.12.0}"
           if ! command -v jcode &>/dev/null || ! jcode --version 2>/dev/null | grep -q "$JCODE_VER"; then
             echo "Installing jcode coding agent (standalone binary, $JCODE_VER)..."
             mkdir -p "$HOME/.local/bin"
@@ -708,25 +1235,87 @@ jobs:
             *) exit 0 ;;
           esac
           [ "$_BRANCH" = "$BOUCLE_DEFAULT_BRANCH" ] || exit 0
+          # Orphan guard: if the submodule SHA is not reachable from the
+          # engine's main (force-push rewrote history), bin/update at the
+          # orphaned SHA may be buggy and cannot self-update. Recover by
+          # force-updating the submodule to main HEAD directly, bypassing
+          # bin/update. This prevents a bootstrap deadlock where a buggy
+          # old bin/update cannot pull the fix for its own bug.
+          #
+          # Shallow-safety: jobs that check out without fetch-depth: 0 get a
+          # shallow submodule clone (--depth=1), where merge-base cannot see
+          # across the shallow boundary and would flag EVERY pinned SHA as
+          # orphaned each time engine main advances — force-bumping the
+          # engine on every run. Unshallow before checking; if the clone
+          # cannot be deepened, skip recovery (a false positive is worse
+          # than a miss: full-depth jobs like worker still catch orphans).
+          if git -C .boucle fetch origin main 2>/dev/null; then
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" = "true" ]; then
+              git -C .boucle fetch --unshallow origin 2>/dev/null || true
+            fi
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" != "true" ] &&
+              ! git -C .boucle merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+              echo "[boucle] WARN: submodule SHA orphaned (not on engine main) — recovering to main HEAD"
+              git -C .boucle checkout origin/main 2>/dev/null
+              git add .boucle
+              git config user.email "${BOUCLE_BOT_EMAIL:-boucle-bot@boucle.local}"
+              git config user.name "${BOUCLE_BOT_USERNAME:-up-bot}"
+              git commit -m "chore(boucle): recover orphaned submodule to main HEAD" > /dev/null 2>&1 || true
+              git push 2>/dev/null || echo "[boucle] WARN: orphan recovery push failed, will retry next pipeline" >&2
+            fi
+          fi
           bash "$PWD/.boucle/bin/update" || echo "[boucle] WARN: self-update failed, continuing with current version" >&2
       - name: Catchup
+        env:
+          # On workflow_dispatch the IID is in the inputs; on a direct
+          # pull_request event it must be extracted from the branch name
+          # (boucle/<iid>-<slug> — prefix match on boucle/<iid>), which dispatch
+          # normally does but the direct catchup path bypasses.
+          BOUCLE_ISSUE: ${{ github.event.inputs.BOUCLE_ISSUE || '' }}
         run: |
           export BOUCLE_PROJECT_ID="${{ github.repository }}"
           [ -d .boucle ] && export BOUCLE_HOME="$PWD/.boucle"
+          # Extract BOUCLE_ISSUE from the PR branch if not set (direct
+          # pull_request event path — dispatch chains via workflow_dispatch
+          # and sets it in inputs, but the direct path does not).
+          if [ -z "${BOUCLE_ISSUE:-}" ]; then
+            BRANCH="${{ github.event.pull_request.head.ref }}"
+            BOUCLE_ISSUE=$(printf '%s' "$BRANCH" | sed -n 's/^boucle\/\([0-9]\+\).*/\1/p')
+            if [ -z "$BOUCLE_ISSUE" ]; then
+              echo "Catchup: branch '$BRANCH' is not a boucle branch — skipping."
+              exit 0
+            fi
+            export BOUCLE_ISSUE
+          fi
           $BOUCLE_HOME/bin/boucle-ci catchup
 
   # ── deploy: build + deploy to Cloudflare Pages (on push to default) ───────────
+  # External deploy mode: the consumer's own CI ships the site, so
+  # `boucle-ci deploy` returns immediately (boucle_is_external_deploy). What
+  # still ran was everything before it — a full checkout with fetch-depth: 0
+  # and submodules, setup-node, the dependency install, the self-update step —
+  # on EVERY push to the consumer's default branch, to reach a step that
+  # prints one skip line. Not running is the same behaviour minus the entry
+  # in their Actions tab. Mirrors the same guard on `build-site` and `deploy`
+  # in .gitlab-ci.yml.
+  #
+  # `vars.BOUCLE_DEPLOY_MODE`, not the `env:` value: the env context is NOT
+  # available in a job-level `if` (only in `steps[*].if`). Unset reads as ''
+  # here, which is correctly != 'external' — self mode is the default.
   deploy:
     runs-on: ${{ vars.BOUCLE_RUNS_ON || 'ubuntu-latest' }}
     if: |
-      github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && vars.BOUCLE_DEPLOY_MODE != 'external'
+      && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           # No cache: 'npm' — boucle is a shell project with no package-lock.json.
@@ -745,6 +1334,35 @@ jobs:
             *) exit 0 ;;
           esac
           [ "$_BRANCH" = "$BOUCLE_DEFAULT_BRANCH" ] || exit 0
+          # Orphan guard: if the submodule SHA is not reachable from the
+          # engine's main (force-push rewrote history), bin/update at the
+          # orphaned SHA may be buggy and cannot self-update. Recover by
+          # force-updating the submodule to main HEAD directly, bypassing
+          # bin/update. This prevents a bootstrap deadlock where a buggy
+          # old bin/update cannot pull the fix for its own bug.
+          #
+          # Shallow-safety: jobs that check out without fetch-depth: 0 get a
+          # shallow submodule clone (--depth=1), where merge-base cannot see
+          # across the shallow boundary and would flag EVERY pinned SHA as
+          # orphaned each time engine main advances — force-bumping the
+          # engine on every run. Unshallow before checking; if the clone
+          # cannot be deepened, skip recovery (a false positive is worse
+          # than a miss: full-depth jobs like worker still catch orphans).
+          if git -C .boucle fetch origin main 2>/dev/null; then
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" = "true" ]; then
+              git -C .boucle fetch --unshallow origin 2>/dev/null || true
+            fi
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" != "true" ] &&
+              ! git -C .boucle merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+              echo "[boucle] WARN: submodule SHA orphaned (not on engine main) — recovering to main HEAD"
+              git -C .boucle checkout origin/main 2>/dev/null
+              git add .boucle
+              git config user.email "${BOUCLE_BOT_EMAIL:-boucle-bot@boucle.local}"
+              git config user.name "${BOUCLE_BOT_USERNAME:-up-bot}"
+              git commit -m "chore(boucle): recover orphaned submodule to main HEAD" > /dev/null 2>&1 || true
+              git push 2>/dev/null || echo "[boucle] WARN: orphan recovery push failed, will retry next pipeline" >&2
+            fi
+          fi
           bash "$PWD/.boucle/bin/update" || echo "[boucle] WARN: self-update failed, continuing with current version" >&2
       - name: Deploy
         run: |
@@ -757,17 +1375,23 @@ jobs:
     runs-on: ${{ vars.BOUCLE_RUNS_ON || 'ubuntu-latest' }}
     continue-on-error: true  # boucle manages its own retries — exit 1 is normal (dispatch ABORT, reviewer re-trigger, etc.)
     if: |
-      github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'e2e'
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'e2e'
     timeout-minutes: 20
     # Job-level concurrency: serialize e2e runs per issue (mirrors GitLab's
     # resource_group: boucle-issue-$BOUCLE_ISSUE). Defense-in-depth: the e2e
     # only triggers on workflow_dispatch today, but a future trigger path
     # would otherwise race the workflow_dispatch re-trigger path.
+    # The group prefix MUST differ from the workflow-level concurrency group
+    # (boucle-issue-<N>): an identical string at both levels deadlocks the
+    # scheduler — the job tries to acquire the lock its own run already holds
+    # and GitHub fails it instantly (0 steps, no runner, no logs).
     concurrency:
-      group: boucle-issue-${{ github.event.inputs.BOUCLE_ISSUE }}
+      group: boucle-e2e-${{ github.event.inputs.BOUCLE_ISSUE }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Setup
@@ -775,7 +1399,7 @@ jobs:
           apt-get update -qq && apt-get install -y -qq curl jq git
           npm install -g glab 2>/dev/null || true
           # Install jcode coding agent (standalone Rust binary)
-          JCODE_VER="${JCODE_VERSION:-v0.75.3}"
+          JCODE_VER="${JCODE_VERSION:-v1.12.0}"
           if ! command -v jcode &>/dev/null || ! jcode --version 2>/dev/null | grep -q "$JCODE_VER"; then
             echo "Installing jcode coding agent (standalone binary, $JCODE_VER)..."
             mkdir -p "$HOME/.local/bin"
@@ -797,6 +1421,35 @@ jobs:
             *) exit 0 ;;
           esac
           [ "$_BRANCH" = "$BOUCLE_DEFAULT_BRANCH" ] || exit 0
+          # Orphan guard: if the submodule SHA is not reachable from the
+          # engine's main (force-push rewrote history), bin/update at the
+          # orphaned SHA may be buggy and cannot self-update. Recover by
+          # force-updating the submodule to main HEAD directly, bypassing
+          # bin/update. This prevents a bootstrap deadlock where a buggy
+          # old bin/update cannot pull the fix for its own bug.
+          #
+          # Shallow-safety: jobs that check out without fetch-depth: 0 get a
+          # shallow submodule clone (--depth=1), where merge-base cannot see
+          # across the shallow boundary and would flag EVERY pinned SHA as
+          # orphaned each time engine main advances — force-bumping the
+          # engine on every run. Unshallow before checking; if the clone
+          # cannot be deepened, skip recovery (a false positive is worse
+          # than a miss: full-depth jobs like worker still catch orphans).
+          if git -C .boucle fetch origin main 2>/dev/null; then
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" = "true" ]; then
+              git -C .boucle fetch --unshallow origin 2>/dev/null || true
+            fi
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" != "true" ] &&
+              ! git -C .boucle merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+              echo "[boucle] WARN: submodule SHA orphaned (not on engine main) — recovering to main HEAD"
+              git -C .boucle checkout origin/main 2>/dev/null
+              git add .boucle
+              git config user.email "${BOUCLE_BOT_EMAIL:-boucle-bot@boucle.local}"
+              git config user.name "${BOUCLE_BOT_USERNAME:-up-bot}"
+              git commit -m "chore(boucle): recover orphaned submodule to main HEAD" > /dev/null 2>&1 || true
+              git push 2>/dev/null || echo "[boucle] WARN: orphan recovery push failed, will retry next pipeline" >&2
+            fi
+          fi
           bash "$PWD/.boucle/bin/update" || echo "[boucle] WARN: self-update failed, continuing with current version" >&2
       - name: E2E
         env:
@@ -808,25 +1461,129 @@ jobs:
           $BOUCLE_HOME/bin/boucle-ci e2e
       - name: Upload agent transcript
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: boucle-agent-log-e2e-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             .boucle/**/agent-output.log
             .boucle-state/**/agent-output.log
+            .boucle-state/**/session/
+            .boucle-state/**/health.jsonl
+            .boucle-state/**/cost.json
+            .boucle-state/**/skills-used.json
+          # .boucle-state/ is a DOTTED directory, and upload-artifact v4
+          # defaults include-hidden-files to false — so every path above
+          # matched nothing and no artifact was ever produced, however
+          # correct the patterns looked. The agent transcript this step is
+          # named for has been silently absent all along.
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
+
+  # ── /boucle interactive commands (#61) ─────────────────────────────────────
+  # Forge-native observability: a human posts `/boucle <verb>` as an issue
+  # comment; dispatch parses it, authorizes the actor, and chains to one of
+  # these fast jobs via chain_to_role (which sets BOUCLE_ROLE=cmd-log etc.).
+  # Each verb is a SEPARATE job with a per-issue concurrency group so the
+  # dispatch job never blocks on an artifact fetch + comment post. Lightweight:
+  # no agent, no consumer checkout — only lib/boucle.sh + forge helpers +
+  # bin/health.
+  cmd-log:
+    runs-on: ${{ vars.BOUCLE_RUNS_ON || 'ubuntu-latest' }}
+    continue-on-error: true  # boucle manages its own retries — exit 1 is normal
+    if: |
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'cmd-log'
+    timeout-minutes: 2
+    concurrency:
+      group: boucle-cmd-${{ github.event.inputs.BOUCLE_ISSUE }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Setup
+        run: |
+          apt-get update -qq && apt-get install -y -qq curl jq git unzip
+          npm install -g glab 2>/dev/null || true
+      - name: Cmd-log
+        env:
+          BOUCLE_ISSUE: ${{ github.event.inputs.BOUCLE_ISSUE }}
+          BOUCLE_CMD_ARGS: ${{ github.event.inputs.BOUCLE_CMD_ARGS }}
+        run: |
+          export BOUCLE_PROJECT_ID="${{ github.repository }}"
+          [ -d .boucle ] && export BOUCLE_HOME="$PWD/.boucle"
+          $BOUCLE_HOME/bin/boucle-ci cmd-log
+
+  cmd-status:
+    runs-on: ubuntu-latest
+    continue-on-error: true  # boucle manages its own retries — exit 1 is normal
+    if: |
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'cmd-status'
+    timeout-minutes: 2
+    concurrency:
+      group: boucle-cmd-${{ github.event.inputs.BOUCLE_ISSUE }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Setup
+        run: |
+          apt-get update -qq && apt-get install -y -qq curl jq git
+          npm install -g glab 2>/dev/null || true
+      - name: Cmd
+        env:
+          BOUCLE_ISSUE: ${{ github.event.inputs.BOUCLE_ISSUE }}
+        run: |
+          export BOUCLE_PROJECT_ID="${{ github.repository }}"
+          [ -d .boucle ] && export BOUCLE_HOME="$PWD/.boucle"
+          $BOUCLE_HOME/bin/boucle-ci cmd-status
+
+  cmd-help:
+    runs-on: ubuntu-latest
+    continue-on-error: true  # boucle manages its own retries — exit 1 is normal
+    if: |
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'cmd-help'
+    timeout-minutes: 2
+    concurrency:
+      group: boucle-cmd-${{ github.event.inputs.BOUCLE_ISSUE }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Setup
+        run: |
+          apt-get update -qq && apt-get install -y -qq curl jq
+          echo "npm install -g glab 2>/dev/null || true"
+      - name: Cmd
+        env:
+          BOUCLE_ISSUE: ${{ github.event.inputs.BOUCLE_ISSUE }}
+        run: |
+          export BOUCLE_PROJECT_ID="${{ github.repository }}"
+          [ -d .boucle ] && export BOUCLE_HOME="$PWD/.boucle"
+          $BOUCLE_HOME/bin/boucle-ci cmd-help
 
   # ── doctor: periodic recovery (schedule) ──────────────────────────────────────
   doctor:
     runs-on: ubuntu-latest
     continue-on-error: true  # boucle manages its own retries — exit 1 is normal (dispatch ABORT, reviewer re-trigger, etc.)
     if: |
-      github.event_name == 'schedule'
-      || (github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'doctor')
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && (
+        github.event_name == 'schedule'
+        || (github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'doctor')
+      )
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Setup
@@ -834,7 +1591,7 @@ jobs:
           apt-get update -qq && apt-get install -y -qq curl jq git
           npm install -g glab 2>/dev/null || true
           # Install jcode coding agent (standalone Rust binary)
-          JCODE_VER="${JCODE_VERSION:-v0.75.3}"
+          JCODE_VER="${JCODE_VERSION:-v1.12.0}"
           if ! command -v jcode &>/dev/null || ! jcode --version 2>/dev/null | grep -q "$JCODE_VER"; then
             echo "Installing jcode coding agent (standalone binary, $JCODE_VER)..."
             mkdir -p "$HOME/.local/bin"
@@ -856,9 +1613,204 @@ jobs:
             *) exit 0 ;;
           esac
           [ "$_BRANCH" = "$BOUCLE_DEFAULT_BRANCH" ] || exit 0
+          # Orphan guard: if the submodule SHA is not reachable from the
+          # engine's main (force-push rewrote history), bin/update at the
+          # orphaned SHA may be buggy and cannot self-update. Recover by
+          # force-updating the submodule to main HEAD directly, bypassing
+          # bin/update. This prevents a bootstrap deadlock where a buggy
+          # old bin/update cannot pull the fix for its own bug.
+          #
+          # Shallow-safety: jobs that check out without fetch-depth: 0 get a
+          # shallow submodule clone (--depth=1), where merge-base cannot see
+          # across the shallow boundary and would flag EVERY pinned SHA as
+          # orphaned each time engine main advances — force-bumping the
+          # engine on every run. Unshallow before checking; if the clone
+          # cannot be deepened, skip recovery (a false positive is worse
+          # than a miss: full-depth jobs like worker still catch orphans).
+          if git -C .boucle fetch origin main 2>/dev/null; then
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" = "true" ]; then
+              git -C .boucle fetch --unshallow origin 2>/dev/null || true
+            fi
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" != "true" ] &&
+              ! git -C .boucle merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+              echo "[boucle] WARN: submodule SHA orphaned (not on engine main) — recovering to main HEAD"
+              git -C .boucle checkout origin/main 2>/dev/null
+              git add .boucle
+              git config user.email "${BOUCLE_BOT_EMAIL:-boucle-bot@boucle.local}"
+              git config user.name "${BOUCLE_BOT_USERNAME:-up-bot}"
+              git commit -m "chore(boucle): recover orphaned submodule to main HEAD" > /dev/null 2>&1 || true
+              git push 2>/dev/null || echo "[boucle] WARN: orphan recovery push failed, will retry next pipeline" >&2
+            fi
+          fi
           bash "$PWD/.boucle/bin/update" || echo "[boucle] WARN: self-update failed, continuing with current version" >&2
       - name: Doctor
         run: |
           export BOUCLE_PROJECT_ID="${{ github.repository }}"
           [ -d .boucle ] && export BOUCLE_HOME="$PWD/.boucle"
           $BOUCLE_HOME/bin/boucle-ci doctor
+      # Doctor sweeps are the most common terminal transition. Their health log
+      # carries the metrics_publish event, which must outlive the runner.
+      - name: Upload metrics health
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: boucle-metrics-health-doctor-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .boucle-state/**/health.jsonl
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ── retro: doctor-chained self-improvement sweep (#139) ───────────────────────
+  # Chained by the doctor via chain_to_role (workflow_dispatch with
+  # BOUCLE_ROLE=retro) once BOUCLE_RETRO_EVERY_MERGES merged PRs or
+  # BOUCLE_RETRO_EVERY_DAYS days have elapsed. NO dedicated schedule — a second
+  # cron entry would make github.event_name == 'schedule' true for BOTH and
+  # double-run the doctor. Analyze-only agent: it proposes anonymized reports
+  # upstream; its only local trace is a report issue (label boucle:retro,
+  # dispatch-skipped).
+  retro:
+    runs-on: ${{ vars.BOUCLE_RUNS_ON || 'ubuntu-latest' }}
+    continue-on-error: true  # boucle manages its own retries — exit 1 is normal
+    if: |
+      vars.BOUCLE_ENABLED != 'false'
+      && github.ref_type != 'tag'
+      && github.event_name == 'workflow_dispatch' && github.event.inputs.BOUCLE_ROLE == 'retro'
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Setup
+        run: |
+          apt-get update -qq && apt-get install -y -qq curl jq git
+          npm install -g glab 2>/dev/null || true
+          # Install jcode coding agent (standalone Rust binary)
+          JCODE_VER="${JCODE_VERSION:-v1.12.0}"
+          if ! command -v jcode &>/dev/null || ! jcode --version 2>/dev/null | grep -q "$JCODE_VER"; then
+            echo "Installing jcode coding agent (standalone binary, $JCODE_VER)..."
+            mkdir -p "$HOME/.local/bin"
+            JCODE_TMP="/tmp/jcode-${GITHUB_RUN_ID:-local}"
+            curl -fsSL "https://github.com/1jehuang/jcode/releases/download/${JCODE_VER}/jcode-linux-x86_64.tar.gz" -o "$JCODE_TMP.tar.gz"
+            mkdir -p "$JCODE_TMP"
+            tar xzf "$JCODE_TMP.tar.gz" -C "$JCODE_TMP"
+            mv "$JCODE_TMP/jcode-linux-x86_64.bin" "$HOME/.local/bin/jcode"
+            chmod +x "$HOME/.local/bin/jcode"
+          fi
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Self-update
+        run: |
+          [ "${BOUCLE_UPDATE_DISABLE:-false}" = "true" ] && exit 0
+          [ -d .boucle/bin ] || exit 0
+          [ "${BOUCLE_PIPELINE_SOURCE:-}" = "push" ] && exit 0
+          case "$GITHUB_REF" in
+            refs/heads/*) _BRANCH="${GITHUB_REF#refs/heads/}" ;;
+            *) exit 0 ;;
+          esac
+          [ "$_BRANCH" = "$BOUCLE_DEFAULT_BRANCH" ] || exit 0
+          # Orphan guard: if the submodule SHA is not reachable from the
+          # engine's main (force-push rewrote history), bin/update at the
+          # orphaned SHA may be buggy and cannot self-update. Recover by
+          # force-updating the submodule to main HEAD directly, bypassing
+          # bin/update. This prevents a bootstrap deadlock where a buggy
+          # old bin/update cannot pull the fix for its own bug.
+          #
+          # Shallow-safety: jobs that check out without fetch-depth: 0 get a
+          # shallow submodule clone (--depth=1), where merge-base cannot see
+          # across the shallow boundary and would flag EVERY pinned SHA as
+          # orphaned each time engine main advances — force-bumping the
+          # engine on every run. Unshallow before checking; if the clone
+          # cannot be deepened, skip recovery (a false positive is worse
+          # than a miss: full-depth jobs like worker still catch orphans).
+          if git -C .boucle fetch origin main 2>/dev/null; then
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" = "true" ]; then
+              git -C .boucle fetch --unshallow origin 2>/dev/null || true
+            fi
+            if [ "$(git -C .boucle rev-parse --is-shallow-repository)" != "true" ] &&
+              ! git -C .boucle merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+              echo "[boucle] WARN: submodule SHA orphaned (not on engine main) — recovering to main HEAD"
+              git -C .boucle checkout origin/main 2>/dev/null
+              git add .boucle
+              git config user.email "${BOUCLE_BOT_EMAIL:-boucle-bot@boucle.local}"
+              git config user.name "${BOUCLE_BOT_USERNAME:-up-bot}"
+              git commit -m "chore(boucle): recover orphaned submodule to main HEAD" > /dev/null 2>&1 || true
+              git push 2>/dev/null || echo "[boucle] WARN: orphan recovery push failed, will retry next pipeline" >&2
+            fi
+          fi
+          bash "$PWD/.boucle/bin/update" || echo "[boucle] WARN: self-update failed, continuing with current version" >&2
+      - name: Retro
+        run: |
+          export BOUCLE_PROJECT_ID="${{ github.repository }}"
+          [ -d .boucle ] && export BOUCLE_HOME="$PWD/.boucle"
+          $BOUCLE_HOME/bin/boucle-ci retro
+      - name: Upload agent transcript
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: boucle-agent-log-retro-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .boucle/**/agent-output.log
+            .boucle-state/**/agent-output.log
+            .boucle-state/agent-output.log
+            .boucle-state/retro-agent-output.log
+            .boucle-state/**/session/
+            .boucle-state/**/health.jsonl
+            .boucle-state/**/cost.json
+            .boucle-state/**/skills-used.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ── ops-apply: agent-free fleet rollout (#205) ─────────────────────────────
+  # Release tag → production; push to the default branch → staging when that
+  # inventory group is non-empty (an empty group is a deliberate no-op). This
+  # job holds no agent toolchain and never invokes bin/jc: the host credential
+  # is materialised only for the ansible-playbook process and wiped on exit.
+  # It is independent of every agent job (no needs, its own concurrency lane),
+  # so a rollout neither waits on nor blocks the loop's merge serialization.
+  ops-apply:
+    runs-on: ${{ vars.BOUCLE_OPS_RUNS_ON }}
+    if: |
+      vars.BOUCLE_ENABLED != 'false'
+      && vars.BOUCLE_PROFILE == 'ops'
+      && github.event_name == 'push'
+      && (
+        github.ref_type == 'tag'
+        || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      )
+    timeout-minutes: 60
+    concurrency:
+      group: boucle-apply
+      cancel-in-progress: false
+    environment:
+      name: ${{ github.ref_type == 'tag' && 'ops-apply-production' || 'ops-apply-staging' }}
+    env:
+      BOUCLE_OPS_TARGET: ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
+      BOUCLE_OPS_RUNS_ON: ${{ vars.BOUCLE_OPS_RUNS_ON }}
+      BOUCLE_OPS_INVENTORY: ${{ vars.BOUCLE_OPS_INVENTORY || 'ops/inventory.yml' }}
+      BOUCLE_OPS_KNOWN_HOSTS: ${{ vars.BOUCLE_OPS_KNOWN_HOSTS || 'ops/known_hosts' }}
+      BOUCLE_OPS_PLAYBOOK: ${{ vars.BOUCLE_OPS_PLAYBOOK || 'ops/site.yml' }}
+      BOUCLE_OPS_SSH_TIMEOUT: ${{ vars.BOUCLE_OPS_SSH_TIMEOUT || '10' }}
+      BOUCLE_OPS_APPLY_USER: ${{ vars.BOUCLE_OPS_APPLY_USER || 'boucle-ops' }}
+      BOUCLE_OPS_SERIAL: ${{ vars.BOUCLE_OPS_SERIAL || '1' }}
+      BOUCLE_RELEASE_TAG_PATTERN: ${{ vars.BOUCLE_RELEASE_TAG_PATTERN || 'v*' }}
+      # The public half of the apply identity, printed by bin/setup --profile
+      # ops (#203). Non-secret: the failure issue quotes it so the human can
+      # install the exact authorized_keys line. Empty until setup writes it;
+      # the stage then points the human at bin/setup --profile ops.
+      BOUCLE_OPS_APPLY_PUBKEY: ${{ vars.BOUCLE_OPS_APPLY_PUBKEY || '' }}
+      # The only secret this job needs: the apply environment's private key.
+      BOUCLE_OPS_SSH_KEY: ${{ secrets.BOUCLE_OPS_SSH_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history and tags: the production path proves HEAD is the
+          # pushed tag's commit (git describe --tags --exact-match HEAD).
+          fetch-depth: 0
+          fetch-tags: true
+          submodules: true
+      - name: Apply
+        run: |
+          export BOUCLE_PROJECT_ID="${{ github.repository }}"
+          [ -d .boucle ] && export BOUCLE_HOME="$PWD/.boucle"
+          "$BOUCLE_HOME/bin/boucle-ci" ops-apply
