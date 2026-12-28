@@ -5,7 +5,6 @@ all:
     production:
       hosts:
         m3llm.cafe:
-          ansible_user: boucle-ops
           ansible_become: true
           ansible_become_method: sudo
     staging:
