@@ -1,0 +1,58 @@
+# ops/site.yml — fleet configuration applied by boucle's ops lane.
+#
+# Applied by `ops-apply` at a release tag against the production inventory
+# (BOUCLE_OPS_PLAYBOOK, default ops/site.yml).
+#
+# Every change here is a change to the fleet: it goes through review, it MUST
+# be idempotent, and it MUST NOT lock the ops identity out. The SSH policy
+# below changes nothing for a key login: the ops identities and every deploy
+# account authenticate by key, and a wrong or rejected configuration is
+# removed before sshd is reloaded.
+---
+- name: Fleet baseline
+  hosts: all
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: SSH accepts keys only, and never as root
+      block:
+        - name: Install the SSH policy where sshd reads it first
+          copy:
+            dest: /etc/ssh/sshd_config.d/10-boucle-sshd-hardening.conf
+            owner: root
+            group: root
+            mode: '0644'
+            content: |
+              # Managed by boucle ops (ops/site.yml). Do not edit by hand.
+              # sshd keeps the first value it reads for each setting, and this
+              # file sorts before 50-cloud-init.conf, which sets
+              # PasswordAuthentication yes.
+              PermitRootLogin no
+              PasswordAuthentication no
+              KbdInteractiveAuthentication no
+              PubkeyAuthentication yes
+          register: ssh_policy
+
+        - name: Check that the whole sshd configuration parses
+          command: sshd -t
+          changed_when: false
+
+        - name: Reload sshd when the policy changed
+          when: ssh_policy is changed
+          ansible.builtin.service:
+            name: ssh
+            state: reloaded
+
+      rescue:
+        - name: Remove the policy sshd refused
+          when: ssh_policy is defined and ssh_policy is changed
+          file:
+            path: /etc/ssh/sshd_config.d/10-boucle-sshd-hardening.conf
+            state: absent
+
+        - name: Report the refusal
+          ansible.builtin.fail:
+            msg: >-
+              sshd rejected the SSH policy: the file was removed and sshd was
+              not reloaded. The previous policy is still in effect.
