@@ -16,3 +16,4 @@
 {"schema":1,"timestamp":"2026-12-28T10:06:17Z","project":"ankaboot-source/m3llm","event":"heartbeat","source":"doctor-opportunistic"}
 {"schema":1,"timestamp":"2026-12-28T10:23:02Z","project":"ankaboot-source/m3llm","event":"heartbeat","source":"doctor-opportunistic"}
 {"schema":1,"timestamp":"2026-12-28T14:57:06Z","project":"ankaboot-source/m3llm","event":"heartbeat","source":"e2e"}
+{"schema":1,"timestamp":"2026-12-28T20:43:52Z","project":"ankaboot-source/m3llm","event":"heartbeat","source":"doctor"}
